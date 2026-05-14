@@ -1,0 +1,387 @@
+{
+  "kind": "BeeLoopToolRegistry",
+  "version": "0.1.0",
+  "product": "planbee",
+  "tools": [
+    {
+      "name": "todos.search",
+      "version": "0.1.0",
+      "description": "Search PlanBee todos through the PlanBee Internal Tool API.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["query"],
+        "properties": {
+          "query": { "type": "string" },
+          "limit": { "type": "integer", "minimum": 1, "maximum": 20 }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["matches"],
+        "properties": {
+          "matches": { "type": "array" }
+        }
+      },
+      "requiredScope": "todos:read",
+      "riskLevel": "low",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["todo_manager"],
+      "resourceScopes": ["workspace"],
+      "implementationEndpoint": "planbee.internal.tools.todos.search",
+      "auditPolicy": "summary",
+      "timeoutMs": 3000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "read",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "todos.get",
+      "version": "0.1.0",
+      "description": "Read a single PlanBee todo through the PlanBee Internal Tool API.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["todoId"],
+        "properties": {
+          "todoId": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["todo"],
+        "properties": {
+          "todo": { "type": "object" }
+        }
+      },
+      "requiredScope": "todos:read",
+      "riskLevel": "low",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["todo_manager"],
+      "resourceScopes": ["workspace"],
+      "implementationEndpoint": "planbee.internal.tools.todos.get",
+      "auditPolicy": "summary",
+      "timeoutMs": 3000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "read",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "settings.get_taxonomy",
+      "version": "0.1.0",
+      "description": "Read PlanBee workspace taxonomy and allowed todo fields.",
+      "inputSchema": {
+        "type": "object",
+        "required": [],
+        "properties": {}
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["taxonomy"],
+        "properties": {
+          "taxonomy": { "type": "object" }
+        }
+      },
+      "requiredScope": "settings:read",
+      "riskLevel": "low",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["todo_manager"],
+      "resourceScopes": ["workspace"],
+      "implementationEndpoint": "planbee.internal.tools.settings.get_taxonomy",
+      "auditPolicy": "summary",
+      "timeoutMs": 3000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "read",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "todos.build_candidate",
+      "version": "0.1.0",
+      "description": "Build candidate Todo cards from chat or documents without committing database writes.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["sourceText"],
+        "properties": {
+          "sourceText": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["candidates"],
+        "properties": {
+          "candidates": { "type": "array" }
+        }
+      },
+      "requiredScope": "todos:propose",
+      "riskLevel": "medium",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["todo_manager"],
+      "resourceScopes": ["workspace"],
+      "implementationEndpoint": "planbee.internal.tools.todos.build_candidate",
+      "auditPolicy": "full_input_summary_output_summary",
+      "timeoutMs": 5000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "propose",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "dedupe.check",
+      "version": "0.1.0",
+      "description": "Check proposed todos against existing PlanBee todos for duplicates.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["candidates"],
+        "properties": {
+          "candidates": { "type": "array" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["duplicates"],
+        "properties": {
+          "duplicates": { "type": "array" }
+        }
+      },
+      "requiredScope": "todos:read",
+      "riskLevel": "low",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["todo_manager"],
+      "resourceScopes": ["workspace"],
+      "implementationEndpoint": "planbee.internal.tools.dedupe.check",
+      "auditPolicy": "summary",
+      "timeoutMs": 5000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "read",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "action_plans.create",
+      "version": "0.1.0",
+      "description": "Create an ActionPlan proposal for PlanBee Backend to show and execute only after user confirmation.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["summary", "steps"],
+        "properties": {
+          "summary": { "type": "string" },
+          "steps": { "type": "array" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["actionPlanId", "status"],
+        "properties": {
+          "actionPlanId": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending_user_confirmation"] }
+        }
+      },
+      "requiredScope": "action_plans:create",
+      "riskLevel": "medium",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["todo_manager"],
+      "resourceScopes": ["workspace"],
+      "implementationEndpoint": "planbee.internal.tools.action_plans.create",
+      "auditPolicy": "full_input_summary_output_summary",
+      "timeoutMs": 5000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "propose",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "docs.draft_from_chat",
+      "version": "0.1.0",
+      "description": "Draft Markdown from chat context without saving final documents.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["chatContext"],
+        "properties": {
+          "chatContext": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["markdown"],
+        "properties": {
+          "markdown": { "type": "string" }
+        }
+      },
+      "requiredScope": "docs:draft",
+      "riskLevel": "low",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["decision_council", "docs_assistant"],
+      "resourceScopes": ["workspace"],
+      "implementationEndpoint": "planbee.internal.tools.docs.draft_from_chat",
+      "auditPolicy": "summary",
+      "timeoutMs": 5000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "draft",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "docs.draft_decision_note",
+      "version": "0.1.0",
+      "description": "Draft a Markdown decision note from Council discussion without saving the final document.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["discussionContext"],
+        "properties": {
+          "discussionContext": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["markdown"],
+        "properties": {
+          "markdown": { "type": "string" }
+        }
+      },
+      "requiredScope": "docs:draft",
+      "riskLevel": "low",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["decision_council", "docs_assistant"],
+      "resourceScopes": ["workspace"],
+      "implementationEndpoint": "planbee.internal.tools.docs.draft_decision_note",
+      "auditPolicy": "summary",
+      "timeoutMs": 5000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "draft",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "docs.propose_link_todos",
+      "version": "0.1.0",
+      "description": "Propose Doc-to-Todo links for PlanBee Backend to present and confirm without committing writes.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["docRef", "todoRefs"],
+        "properties": {
+          "docRef": { "type": "string" },
+          "todoRefs": { "type": "array" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["proposalId", "status"],
+        "properties": {
+          "proposalId": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending_user_confirmation"] }
+        }
+      },
+      "requiredScope": "docs:propose_link",
+      "riskLevel": "medium",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["todo_manager", "docs_assistant"],
+      "resourceScopes": ["workspace"],
+      "implementationEndpoint": "planbee.internal.tools.docs.propose_link_todos",
+      "auditPolicy": "full_input_summary_output_summary",
+      "timeoutMs": 5000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "propose",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "memory.recall",
+      "version": "0.1.0",
+      "description": "Recall scoped session or approved long-term memory through BeeLoop Memory Service.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["query", "scope"],
+        "properties": {
+          "query": { "type": "string" },
+          "scope": { "type": "string", "enum": ["session", "user", "workspace"] }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["memories"],
+        "properties": {
+          "memories": { "type": "array" }
+        }
+      },
+      "requiredScope": "memory:recall",
+      "riskLevel": "low",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["todo_manager", "decision_council", "docs_assistant"],
+      "resourceScopes": ["session", "user", "workspace"],
+      "implementationEndpoint": "beeloop.memory.recall",
+      "auditPolicy": "summary",
+      "timeoutMs": 2000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "read",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "memory.propose_write",
+      "version": "0.1.0",
+      "description": "Create a governed memory write proposal instead of writing long-term memory directly.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["memory", "scope", "sourceRunId"],
+        "properties": {
+          "memory": { "type": "string" },
+          "scope": { "type": "string", "enum": ["user", "workspace"] },
+          "sourceRunId": { "type": "string" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["proposalId", "status"],
+        "properties": {
+          "proposalId": { "type": "string" },
+          "status": { "type": "string", "enum": ["pending_policy_or_user_approval"] }
+        }
+      },
+      "requiredScope": "memory:propose_write",
+      "riskLevel": "medium",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["todo_manager", "decision_council", "docs_assistant"],
+      "resourceScopes": ["user", "workspace"],
+      "implementationEndpoint": "beeloop.memory.propose_write",
+      "auditPolicy": "full_input_summary_output_summary",
+      "timeoutMs": 2000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "propose",
+      "directBusinessWrite": false
+    },
+    {
+      "name": "event.emit_card",
+      "version": "0.1.0",
+      "description": "Emit a structured UI card event to the product callback channel.",
+      "inputSchema": {
+        "type": "object",
+        "required": ["cardType", "payload"],
+        "properties": {
+          "cardType": { "type": "string" },
+          "payload": { "type": "object" }
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "required": ["eventId"],
+        "properties": {
+          "eventId": { "type": "string" }
+        }
+      },
+      "requiredScope": "events:emit",
+      "riskLevel": "low",
+      "confirmationRequired": false,
+      "allowedAgents": ["planbee-agent"],
+      "allowedModes": ["todo_manager", "decision_council", "docs_assistant"],
+      "resourceScopes": ["run"],
+      "implementationEndpoint": "beeloop.events.emit_card",
+      "auditPolicy": "summary",
+      "timeoutMs": 1000,
+      "retryPolicy": { "maxAttempts": 1 },
+      "effect": "event",
+      "directBusinessWrite": false
+    }
+  ]
+}

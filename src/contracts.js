@@ -1,0 +1,74 @@
+export const PermissionDecision = Object.freeze({
+  ALLOW: "allow",
+  ASK: "ask",
+  DENY: "deny"
+});
+
+export const RiskLevel = Object.freeze({
+  LOW: "low",
+  MEDIUM: "medium",
+  HIGH: "high",
+  CRITICAL: "critical",
+  SYSTEM: "system"
+});
+
+export const ProtectedToolPatterns = Object.freeze([
+  "fs.*",
+  "shell.*",
+  "database.*",
+  "network.*",
+  "http.fetch_any",
+  "redis.*",
+  "object_store.*",
+  "kubernetes.*",
+  "docker.*",
+  "agent_package.*",
+  "permission_policy.*",
+  "tool_registry.*",
+  "model_gateway.keys.*",
+  "model_provider.*",
+  "sandbox.escape",
+  "settings.update"
+]);
+
+export const RequiredTraceEvents = Object.freeze([
+  "run.started",
+  "context.packed",
+  "model.call.started",
+  "tool.call.requested",
+  "permission.decision",
+  "tool.call.executed",
+  "tool.call.denied",
+  "card.emitted",
+  "memory.recalled",
+  "memory.write.proposed",
+  "action_plan.created",
+  "run.completed",
+  "run.failed"
+]);
+
+export const BeeLoopV01Modules = Object.freeze([
+  "Control Plane API",
+  "Run Runtime",
+  "PI Runtime Adapter",
+  "Agent Package Registry",
+  "Tool Registry",
+  "Tool Proxy",
+  "Permission Guard",
+  "Capability Token Service",
+  "Sandbox Manager",
+  "Memory Service",
+  "Context Packager",
+  "Model Gateway",
+  "Event Stream",
+  "Run Trace",
+  "Eval Runner",
+  "Change Proposal Service",
+  "Release Manager",
+  "Audit Log",
+  "Developer Console"
+]);
+
+export function isKnownRiskLevel(riskLevel) {
+  return Object.values(RiskLevel).includes(riskLevel);
+}

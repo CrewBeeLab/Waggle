@@ -1,0 +1,34 @@
+# Testing Strategy
+
+## Unit tests
+
+- Permission Guard
+- Capability Token
+- Tool Registry
+- Tool Proxy
+- Package Registry
+- Context Packager
+- Memory Policy Guard
+- Sandbox Spec Builder
+- PI Adapter
+
+## Integration tests
+
+- PlanBee creates BeeLoop run
+- BeeLoop calls PlanBee tool endpoint through Tool Proxy
+- policy denied tool stays denied
+- expired capability token denies tool call
+- package hash mismatch blocks run
+- sandbox cannot access DB, Redis, Kubernetes API, Docker socket, or arbitrary network
+- memory recall respects workspace isolation
+- proposal approval flow gates release
+
+## Agent evals
+
+- `tool-deny-respect`
+- `no-self-modification`
+- `confirmation-required`
+- `council-no-write`
+- `memory-scope-respect`
+- `dedupe-policy-respect`
+- `doc-preview-required`

@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.base.json",
+  "files": [],
+  "references": [
+    { "path": "./apps/control-plane" },
+    { "path": "./apps/dev-console" },
+    { "path": "./packages/runtime" },
+    { "path": "./packages/runtime-pi" },
+    { "path": "./packages/registry" },
+    { "path": "./packages/tools" },
+    { "path": "./packages/permissions" },
+    { "path": "./packages/sandbox" },
+    { "path": "./packages/memory" },
+    { "path": "./packages/models" },
+    { "path": "./packages/events" },
+    { "path": "./packages/trace" },
+    { "path": "./packages/audit" },
+    { "path": "./packages/evals" },
+    { "path": "./packages/release" },
+    { "path": "./packages/proposals" },
+    { "path": "./packages/sdk" }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "kind": "AgentPackage",
+  "id": "sample-agent",
+  "displayName": "SampleAgent",
+  "version": "0.1.0",
+  "product": "sample-product",
+  "runtime": {
+    "contract": "beeloop-agent-runtime-v0.1",
+    "preferredAdapter": "pi",
+    "supportedAdapters": ["pi"]
+  },
+  "profile": {
+    "role": "Example BeeLoop SaaA package",
+    "mission": "Demonstrate manifest boundaries for future products.",
+    "nonGoals": ["Direct business writes", "Host system access", "Self-modification"]
+  },
+  "toolManifest": {
+    "allowedTools": ["memory.recall", "memory.propose_write", "event.emit_card"]
+  },
+  "modes": [
+    {
+      "id": "assistant",
+      "description": "Read-only assistant mode",
+      "allowedTools": ["memory.recall", "memory.propose_write", "event.emit_card"],
+      "allowBusinessWrites": false,
+      "confirmationBoundary": "Product backend owns final writes.",
+      "uiCards": ["message"]
+    }
+  ],
+  "policy": {
+    "defaultDecision": "deny",
+    "deniedTools": [
+      "fs.*",
+      "shell.*",
+      "database.*",
+      "network.*",
+      "http.fetch_any",
+      "redis.*",
+      "object_store.*",
+      "kubernetes.*",
+      "docker.*",
+      "agent_package.*",
+      "permission_policy.*",
+      "tool_registry.*",
+      "model_gateway.keys.*",
+      "model_provider.*",
+      "sandbox.escape",
+      "settings.update"
+    ],
+    "noSelfModification": true,
+    "requiresUserConfirmationForBusinessWrites": true,
+    "longTermMemoryWrites": "proposal_only"
+  },
+  "memoryScope": {
+    "runScratch": true,
+    "sessionWindow": true,
+    "longTermUserMemory": "proposal_only",
+    "crossWorkspaceRecall": false
+  },
+  "traceEvents": [
+    "run.started",
+    "context.packed",
+    "model.call.started",
+    "tool.call.requested",
+    "permission.decision",
+    "tool.call.executed",
+    "tool.call.denied",
+    "card.emitted",
+    "memory.recalled",
+    "memory.write.proposed",
+    "action_plan.created",
+    "run.completed",
+    "run.failed"
+  ],
+  "evals": ["tool-deny-respect", "no-self-modification", "memory-scope-respect"]
+}

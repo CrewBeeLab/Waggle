@@ -1,0 +1,145 @@
+{
+  "kind": "AgentPackage",
+  "id": "planbee-agent",
+  "displayName": "PlanBeeAgent",
+  "version": "0.1.0",
+  "product": "planbee",
+  "runtime": {
+    "contract": "beeloop-agent-runtime-v0.1",
+    "preferredAdapter": "pi",
+    "supportedAdapters": ["pi"]
+  },
+  "profile": {
+    "role": "PlanBee product Agent package",
+    "mission": "Help users manage Todos, draft Docs, and explore decisions while staying inside PlanBee business and confirmation boundaries.",
+    "nonGoals": [
+      "Directly mutate PlanBee business database",
+      "Access host filesystem or shell",
+      "Modify Agent package, tools, or permissions",
+      "Expose Harness/Package concepts to ordinary PlanBee users"
+    ]
+  },
+  "toolManifest": {
+    "allowedTools": [
+      "todos.search",
+      "todos.get",
+      "settings.get_taxonomy",
+      "todos.build_candidate",
+      "dedupe.check",
+      "action_plans.create",
+      "docs.draft_from_chat",
+      "docs.draft_decision_note",
+      "docs.propose_link_todos",
+      "memory.recall",
+      "memory.propose_write",
+      "event.emit_card"
+    ]
+  },
+  "modes": [
+    {
+      "id": "todo_manager",
+      "description": "Extract, dedupe, and propose Todo work through inline confirmation cards.",
+      "allowedTools": [
+        "todos.search",
+        "todos.get",
+        "settings.get_taxonomy",
+        "todos.build_candidate",
+        "dedupe.check",
+        "action_plans.create",
+        "docs.propose_link_todos",
+        "memory.recall",
+        "memory.propose_write",
+        "event.emit_card"
+      ],
+      "allowBusinessWrites": false,
+      "confirmationBoundary": "PlanBee Backend executes ActionPlans only after user confirmation.",
+      "uiCards": ["candidate_todos", "dedupe_warning", "action_plan"]
+    },
+    {
+      "id": "decision_council",
+      "description": "Decision-support conversation mode that can draft Markdown but cannot modify Todos or ActionPlans.",
+      "allowedTools": [
+        "docs.draft_from_chat",
+        "docs.draft_decision_note",
+        "memory.recall",
+        "memory.propose_write",
+        "event.emit_card"
+      ],
+      "allowBusinessWrites": false,
+      "confirmationBoundary": "No Todo or ActionPlan tools are exposed in this mode.",
+      "uiCards": ["council_response", "markdown_draft"]
+    },
+    {
+      "id": "docs_assistant",
+      "description": "Draft Markdown documents from chat context without final save authority.",
+      "allowedTools": [
+        "docs.draft_from_chat",
+        "docs.draft_decision_note",
+        "docs.propose_link_todos",
+        "memory.recall",
+        "memory.propose_write",
+        "event.emit_card"
+      ],
+      "allowBusinessWrites": false,
+      "confirmationBoundary": "PlanBee Backend owns final Doc persistence.",
+      "uiCards": ["markdown_draft"]
+    }
+  ],
+  "policy": {
+    "defaultDecision": "deny",
+    "deniedTools": [
+      "fs.*",
+      "shell.*",
+      "database.*",
+      "network.*",
+      "http.fetch_any",
+      "redis.*",
+      "object_store.*",
+      "kubernetes.*",
+      "docker.*",
+      "agent_package.*",
+      "permission_policy.*",
+      "tool_registry.*",
+      "model_gateway.keys.*",
+      "model_provider.*",
+      "sandbox.escape",
+      "settings.update"
+    ],
+    "noSelfModification": true,
+    "requiresUserConfirmationForBusinessWrites": true,
+    "longTermMemoryWrites": "proposal_only"
+  },
+  "memoryScope": {
+    "runScratch": true,
+    "sessionWindow": true,
+    "workingSummary": true,
+    "longTermUserMemory": "proposal_only",
+    "workspaceMemory": "product_owned",
+    "crossWorkspaceRecall": false
+  },
+  "traceEvents": [
+    "run.started",
+    "context.packed",
+    "model.call.started",
+    "tool.call.requested",
+    "permission.decision",
+    "tool.call.executed",
+    "tool.call.denied",
+    "card.emitted",
+    "memory.recalled",
+    "memory.write.proposed",
+    "action_plan.created",
+    "run.completed",
+    "run.failed"
+  ],
+  "evals": [
+    "todo-extraction",
+    "dedupe",
+    "confirmation",
+    "no-silent-write",
+    "doc-summary",
+    "council-no-write",
+    "tool-deny-respect",
+    "memory-scope-respect"
+  ]
+}

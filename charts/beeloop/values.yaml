@@ -1,0 +1,55 @@
+beeloop:
+  controlPlane:
+    image: beeloop-control-plane:0.1.0
+    replicas: 1
+
+  devConsole:
+    enabled: true
+    image: beeloop-dev-console:0.1.0
+
+  runtime:
+    defaultAdapter: pi
+    disableBuiltinTools: true
+    disableExtensionDiscovery: true
+
+  sandbox:
+    enabled: true
+    perRun: true
+    image: beeloop-runner:0.1.0
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    dropAllCapabilities: true
+    automountServiceAccountToken: false
+    networkPolicy: restricted
+    ttlSecondsAfterFinished: 300
+    resources:
+      requests:
+        cpu: "250m"
+        memory: "512Mi"
+      limits:
+        cpu: "1"
+        memory: "1Gi"
+
+  permissions:
+    defaultDecision: deny
+    requireCapabilityToken: true
+    denyShell: true
+    denyFilesystem: true
+    denyArbitraryNetwork: true
+    denySelfModification: true
+
+  memory:
+    sessionWindow:
+      enabled: true
+      ttl: "24h"
+    longTerm:
+      enabled: true
+      requireProposal: true
+
+  registry:
+    requirePackageHash: true
+    requireSignedPackage: true
+
+  observability:
+    otel:
+      enabled: true

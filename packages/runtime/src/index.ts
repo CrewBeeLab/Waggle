@@ -1,0 +1,27 @@
+import type { RunStatus } from "@crewbeelab/beeloop-sdk";
+
+export const runLifecycle: RunStatus[] = [
+  "created",
+  "queued",
+  "sandbox_starting",
+  "context_packing",
+  "running",
+  "waiting_tool",
+  "waiting_permission",
+  "waiting_product_confirmation",
+  "completed"
+];
+
+export const runRuntimeResponsibilities = [
+  "validate product caller",
+  "load package version",
+  "compile permission policy",
+  "issue capability token",
+  "create sandbox",
+  "pack context",
+  "start runtime adapter session",
+  "handle model and tool events",
+  "emit product callbacks",
+  "persist trace",
+  "destroy sandbox"
+] as const;
