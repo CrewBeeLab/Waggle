@@ -15,7 +15,7 @@
 ## Static checks
 
 - TypeScript project references compile with `tsc -b`.
-- TypeScript strict mode passes with `tsc -b --noEmit`.
+- TypeScript strict mode passes with the repository `npm run typecheck` project sweep.
 - Core BeeLoop source remains TypeScript-only; compiled JavaScript lives under `dist/`.
 
 ## Integration tests

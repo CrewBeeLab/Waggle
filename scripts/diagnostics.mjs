@@ -53,9 +53,11 @@ const requiredFiles = [
   "examples/sample-agent-package/agent.package.json",
   "config/security.policy.v0.1.json",
   "config/tools.planbee.v0.1.json",
+  "scripts/typecheck.mjs",
   "packages/planbee-agent/agent.package.json",
   "packages/planbee-agent/package.json",
   "src/contracts.ts",
+  "src/jsonContract.ts",
   "src/toolRegistry.ts",
   "src/packageRegistry.ts",
   "src/capabilityToken.ts",
@@ -76,6 +78,7 @@ for (const filePath of requiredFiles) {
 
 for (const forbiddenJavaScriptSource of [
   "src/contracts.js",
+  "src/jsonContract.js",
   "src/toolRegistry.js",
   "src/packageRegistry.js",
   "src/capabilityToken.js",

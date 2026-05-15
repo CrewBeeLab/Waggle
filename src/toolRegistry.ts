@@ -1,16 +1,9 @@
 import type { ToolDefinition } from "@crewbeelab/beeloop-sdk";
 import { ProtectedToolPatterns, isKnownRiskLevel } from "./contracts.js";
+import { isJsonRecord, readStringArray } from "./jsonContract.js";
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function getStringArray(value: unknown): string[] | undefined {
-  return Array.isArray(value) && value.every((item) => typeof item === "string") ? value : undefined;
 }
 
 export function matchToolPattern(toolName: unknown, pattern: unknown): boolean {
@@ -46,7 +39,7 @@ export function indexTools(toolDefinitions: readonly ToolDefinition[]): Map<stri
 
 export function validateToolDefinition(toolDefinition: unknown): string[] {
   const errors: string[] = [];
-  const record = isRecord(toolDefinition) ? toolDefinition : undefined;
+  const record = isJsonRecord(toolDefinition) ? toolDefinition : undefined;
   const toolName = record?.name;
   const toolNameForMessage = typeof toolName === "string" ? toolName : "<unknown>";
 
@@ -70,12 +63,12 @@ export function validateToolDefinition(toolDefinition: unknown): string[] {
     errors.push(`${toolNameForMessage}: confirmationRequired must be boolean`);
   }
 
-  const allowedAgents = getStringArray(record?.allowedAgents);
+  const allowedAgents = readStringArray(record?.allowedAgents);
   if (!allowedAgents || allowedAgents.length === 0) {
     errors.push(`${toolNameForMessage}: allowedAgents must be a non-empty array`);
   }
 
-  const allowedModes = getStringArray(record?.allowedModes);
+  const allowedModes = readStringArray(record?.allowedModes);
   if (!allowedModes || allowedModes.length === 0) {
     errors.push(`${toolNameForMessage}: allowedModes must be a non-empty array`);
   }
@@ -104,7 +97,7 @@ export function validateToolRegistry(toolDefinitions: unknown): string[] {
   }
 
   for (const toolDefinition of toolDefinitions) {
-    const record = isRecord(toolDefinition) ? toolDefinition : undefined;
+    const record = isJsonRecord(toolDefinition) ? toolDefinition : undefined;
     const toolName = record?.name;
     errors.push(...validateToolDefinition(toolDefinition));
 

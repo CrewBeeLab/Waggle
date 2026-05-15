@@ -23,7 +23,7 @@ The current gate model is:
 1. `build:ts` compiles TypeScript project references.
 2. diagnostics validate repository shape, security invariants, package manifests, tool registry contracts, and TS-only core source.
 3. tests validate the compiled JS contract behavior.
-4. typecheck runs `tsc -b --noEmit` under strict settings.
+4. typecheck runs each TypeScript project with `tsc -p <project>/tsconfig.json --noEmit` under strict settings.
 5. build emits the BeeLoop v0.1 contract manifest.
 
 ## TypeScript strictness

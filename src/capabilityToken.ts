@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { AgentPackageManifest, CapabilityToken } from "@crewbeelab/beeloop-sdk";
 import { allowedToolsForMode } from "./packageRegistry.js";
 
-export interface IssueCapabilityTokenInput {
+export interface CapabilityTokenIssuanceRequest {
   runId: string;
   agentId: string;
   mode: string;
@@ -13,6 +13,8 @@ export interface IssueCapabilityTokenInput {
   issuedAt?: Date | string;
 }
 
+export type IssueCapabilityTokenInput = CapabilityTokenIssuanceRequest;
+
 export function issueCapabilityToken({
   runId,
   agentId,
@@ -22,7 +24,7 @@ export function issueCapabilityToken({
   manifest,
   ttlSeconds = 900,
   issuedAt = new Date()
-}: IssueCapabilityTokenInput): Readonly<CapabilityToken> {
+}: CapabilityTokenIssuanceRequest): Readonly<CapabilityToken> {
   if (manifest.id !== agentId) {
     throw new Error(`Cannot issue capability token for ${agentId}: package manifest mismatch`);
   }

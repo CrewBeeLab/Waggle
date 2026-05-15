@@ -1,17 +1,10 @@
 import type { AgentModeDefinition, ToolDefinition } from "@crewbeelab/beeloop-sdk";
 import { ProtectedToolPatterns, RequiredTraceEvents } from "./contracts.js";
+import { isJsonRecord, readStringArray } from "./jsonContract.js";
 import { isProtectedTool, indexTools } from "./toolRegistry.js";
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
-}
-
-function getStringArray(value: unknown): string[] | undefined {
-  return Array.isArray(value) && value.every((item) => typeof item === "string") ? value : undefined;
-}
-
-function getModes(manifest: unknown): unknown[] {
-  if (!isRecord(manifest) || !Array.isArray(manifest.modes)) {
+function readManifestModes(manifest: unknown): unknown[] {
+  if (!isJsonRecord(manifest) || !Array.isArray(manifest.modes)) {
     return [];
   }
 
@@ -19,22 +12,22 @@ function getModes(manifest: unknown): unknown[] {
 }
 
 function isAgentModeDefinition(value: unknown): value is AgentModeDefinition {
-  if (!isRecord(value)) {
+  if (!isJsonRecord(value)) {
     return false;
   }
 
   return (
     typeof value.id === "string" &&
     typeof value.description === "string" &&
-    getStringArray(value.allowedTools) !== undefined &&
+    readStringArray(value.allowedTools) !== undefined &&
     typeof value.allowBusinessWrites === "boolean" &&
     typeof value.confirmationBoundary === "string" &&
-    getStringArray(value.uiCards) !== undefined
+    readStringArray(value.uiCards) !== undefined
   );
 }
 
 export function getMode(manifest: unknown, modeId: string): AgentModeDefinition | undefined {
-  return getModes(manifest).find((mode): mode is AgentModeDefinition => isAgentModeDefinition(mode) && mode.id === modeId);
+  return readManifestModes(manifest).find((mode): mode is AgentModeDefinition => isAgentModeDefinition(mode) && mode.id === modeId);
 }
 
 export function allowedToolsForMode(manifest: unknown, modeId: string): string[] {
@@ -45,7 +38,7 @@ export function allowedToolsForMode(manifest: unknown, modeId: string): string[]
 export function validateAgentPackageManifest(manifest: unknown, toolDefinitions: readonly ToolDefinition[]): string[] {
   const errors: string[] = [];
   const toolIndex = indexTools(toolDefinitions);
-  const manifestRecord = isRecord(manifest) ? manifest : undefined;
+  const manifestRecord = isJsonRecord(manifest) ? manifest : undefined;
 
   if (manifestRecord?.kind !== "AgentPackage") {
     errors.push("manifest.kind must be AgentPackage");
@@ -59,8 +52,8 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
     errors.push("manifest.version must be a non-empty string");
   }
 
-  const toolManifest = isRecord(manifestRecord?.toolManifest) ? manifestRecord.toolManifest : undefined;
-  const allowedTools = getStringArray(toolManifest?.allowedTools);
+  const toolManifest = isJsonRecord(manifestRecord?.toolManifest) ? manifestRecord.toolManifest : undefined;
+  const allowedTools = readStringArray(toolManifest?.allowedTools);
   if (!allowedTools || allowedTools.length === 0) {
     errors.push("manifest.toolManifest.allowedTools must be a non-empty array");
   }
@@ -75,8 +68,8 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
     }
   }
 
-  const policy = isRecord(manifestRecord?.policy) ? manifestRecord.policy : undefined;
-  const deniedTools = getStringArray(policy?.deniedTools);
+  const policy = isJsonRecord(manifestRecord?.policy) ? manifestRecord.policy : undefined;
+  const deniedTools = readStringArray(policy?.deniedTools);
   if (!deniedTools) {
     errors.push("manifest.policy.deniedTools must be an array");
   } else {
@@ -95,13 +88,13 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
     errors.push("manifest.policy.noSelfModification must be true");
   }
 
-  const modes = getModes(manifest);
+  const modes = readManifestModes(manifest);
   if (modes.length === 0) {
     errors.push("manifest.modes must be a non-empty array");
   }
 
   for (const mode of modes) {
-    if (!isRecord(mode)) {
+    if (!isJsonRecord(mode)) {
       errors.push("mode must be an object");
       continue;
     }
@@ -111,7 +104,7 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
       continue;
     }
 
-    const modeAllowedTools = getStringArray(mode.allowedTools);
+    const modeAllowedTools = readStringArray(mode.allowedTools);
     if (!modeAllowedTools) {
       errors.push(`${mode.id}: allowedTools must be an array`);
       continue;
@@ -145,7 +138,7 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
     }
   }
 
-  const traceEvents = getStringArray(manifestRecord?.traceEvents) ?? [];
+  const traceEvents = readStringArray(manifestRecord?.traceEvents) ?? [];
   for (const eventName of RequiredTraceEvents) {
     if (!traceEvents.includes(eventName)) {
       errors.push(`manifest.traceEvents must include ${eventName}`);

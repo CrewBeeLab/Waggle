@@ -1,10 +1,12 @@
+import type { PermissionDecision as SdkPermissionDecision, RiskLevel as SdkRiskLevel } from "@crewbeelab/beeloop-sdk";
+
 export const PermissionDecision = Object.freeze({
   ALLOW: "allow",
   ASK: "ask",
   DENY: "deny"
-});
+} satisfies Record<string, SdkPermissionDecision>);
 
-export type PermissionDecisionValue = (typeof PermissionDecision)[keyof typeof PermissionDecision];
+export type PermissionDecisionValue = SdkPermissionDecision;
 
 export const RiskLevel = Object.freeze({
   LOW: "low",
@@ -12,9 +14,9 @@ export const RiskLevel = Object.freeze({
   HIGH: "high",
   CRITICAL: "critical",
   SYSTEM: "system"
-});
+} satisfies Record<string, SdkRiskLevel>);
 
-export type RiskLevelValue = (typeof RiskLevel)[keyof typeof RiskLevel];
+export type RiskLevelValue = SdkRiskLevel;
 
 export const ProtectedToolPatterns = Object.freeze([
   "fs.*",
