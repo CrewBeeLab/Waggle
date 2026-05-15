@@ -6,7 +6,9 @@
     "moduleResolution": "NodeNext",
     "baseUrl": ".",
     "paths": {
-      "@crewbeelab/beeloop-sdk": ["packages/sdk/src/index.ts"]
+      "@crewbeelab/beeloop-sdk": ["packages/sdk/src/index.ts"],
+      "@crewbeelab/beeloop-core": ["packages/core/src/index.ts"],
+      "@crewbeelab/beeloop-runtime-pi": ["packages/runtime-pi/src/index.ts"]
     },
     "strict": true,
     "noImplicitAny": true,

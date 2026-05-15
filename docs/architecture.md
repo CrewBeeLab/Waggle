@@ -47,27 +47,22 @@ Agent never owns the system.
 ```text
 apps/
   control-plane/     BeeLoop API boundary
+  runner/            Per-run sandbox runner boundary
   dev-console/       Developer/Admin console boundary
 packages/
-  runtime/           Run lifecycle
+  sdk/               SaaA contracts for external consumers
+  core/              Internal BeeLoop modules: runtime, registry, tools,
+                     permissions, sandbox, memory, models, events, trace,
+                     audit, evals, proposals, release
   runtime-pi/        PI Adapter
-  registry/          Agent Package Registry
-  tools/             Tool Registry + Tool Proxy
-  permissions/       Permission Guard + Capability Token
-  sandbox/           Kubernetes sandbox manager
-  memory/            Memory Service + Context Packager
-  models/            Model Gateway
-  events/            Event Stream + callbacks
-  trace/             Run Trace
-  audit/             Infrastructure audit log
-  evals/             Eval Runner
-  proposals/         Change Proposal Service
-  release/           Release Manager
-  sdk/               SaaA contracts
-  planbee-agent/     PlanBeeAgent package seed
 charts/beeloop/      Helm deployment baseline
-examples/            PlanBee and sample package examples
+examples/
+  planbee-agent/     PlanBeeAgent SaaA package example
+  planbee-agent-loader/
+  sample-agent-package/
 ```
+
+Workspace packages intentionally stay limited to `sdk`, `core`, and runtime adapters. BeeLoop core capabilities are internal modules under `packages/core/src/<module>` until they require independent publication, dependency isolation, external consumption, or deployment.
 
 ## Run lifecycle
 

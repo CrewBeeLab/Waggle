@@ -9,7 +9,7 @@ export const buildContractSourcePaths = Object.freeze({
   workspaceManifest: "workspace.manifest.json",
   securityPolicy: "config/security.policy.v0.1.json",
   toolRegistry: "config/tools.planbee.v0.1.json",
-  planbeePackage: "packages/planbee-agent/agent.package.json"
+  planbeePackage: "examples/planbee-agent/agent.package.json"
 });
 
 export function resolveWorkspaceRoot() {

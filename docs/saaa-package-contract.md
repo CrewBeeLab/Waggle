@@ -20,4 +20,4 @@ Every released package version must have hashes for manifest, prompt, tool schem
 
 ## PlanBeeAgent seed
 
-`packages/planbee-agent/agent.package.json` is the first package. It supports `todo_manager`, `decision_council`, and `docs_assistant` modes. Decision Council intentionally lacks Todo and ActionPlan tools.
+`examples/planbee-agent/agent.package.json` is the first local example package. It supports `todo_manager`, `decision_council`, and `docs_assistant` modes. Decision Council intentionally lacks Todo and ActionPlan tools. Long term, product-specific packages such as PlanBeeAgent can live in the product repository and be loaded by BeeLoop through the package registry contract.

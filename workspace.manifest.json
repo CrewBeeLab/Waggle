@@ -15,28 +15,24 @@
       "purpose": "BeeLoop Control Plane API and run entrypoint"
     },
     {
+      "name": "runner",
+      "path": "apps/runner",
+      "purpose": "Per-run sandbox runner process and container boundary"
+    },
+    {
       "name": "dev-console",
       "path": "apps/dev-console",
       "purpose": "Developer/Admin console information architecture"
     }
   ],
   "packages": [
-    { "name": "runtime", "path": "packages/runtime", "purpose": "run/session lifecycle" },
-    { "name": "runtime-pi", "path": "packages/runtime-pi", "purpose": "PI Runtime Adapter" },
-    { "name": "registry", "path": "packages/registry", "purpose": "Agent Package Registry" },
-    { "name": "tools", "path": "packages/tools", "purpose": "Tool Registry and Tool Proxy" },
-    { "name": "permissions", "path": "packages/permissions", "purpose": "Permission Guard and Capability Token Service" },
-    { "name": "sandbox", "path": "packages/sandbox", "purpose": "Kubernetes sandbox manager" },
-    { "name": "memory", "path": "packages/memory", "purpose": "Memory Service and Context Packager" },
-    { "name": "models", "path": "packages/models", "purpose": "Model Gateway" },
-    { "name": "events", "path": "packages/events", "purpose": "Event Stream and product callbacks" },
-    { "name": "trace", "path": "packages/trace", "purpose": "Run Trace and replay model" },
-    { "name": "audit", "path": "packages/audit", "purpose": "Infrastructure audit log" },
-    { "name": "evals", "path": "packages/evals", "purpose": "Eval Runner" },
-    { "name": "release", "path": "packages/release", "purpose": "Release Manager" },
-    { "name": "proposals", "path": "packages/proposals", "purpose": "Change Proposal Service" },
-    { "name": "sdk", "path": "packages/sdk", "purpose": "SaaA package SDK contracts" },
-    { "name": "planbee-agent", "path": "packages/planbee-agent", "purpose": "PlanBeeAgent SaaA Package seed" }
+    { "name": "sdk", "path": "packages/sdk", "purpose": "SaaA package SDK contracts and external shared types" },
+    { "name": "core", "path": "packages/core", "purpose": "BeeLoop core modules: runtime, registry, tools, permissions, sandbox, memory, models, events, trace, audit, evals, release, proposals" },
+    { "name": "runtime-pi", "path": "packages/runtime-pi", "purpose": "PI Runtime Adapter" }
+  ],
+  "examples": [
+    { "name": "planbee-agent", "path": "examples/planbee-agent", "purpose": "PlanBeeAgent SaaA package example; not a BeeLoop workspace package" },
+    { "name": "sample-agent-package", "path": "examples/sample-agent-package", "purpose": "Future product package example" }
   ],
   "securityInvariants": [
     "default-deny permissions",
@@ -47,6 +43,7 @@
     "no shell/filesystem/database/arbitrary-network tools",
     "business writes owned by PlanBee Backend",
     "long-term memory writes are proposal-only",
-    "Agent evolution is proposal-only"
+    "Agent evolution is proposal-only",
+    "workspace packages stay limited to sdk, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption"
   ]
 }

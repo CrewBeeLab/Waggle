@@ -1,6 +1,6 @@
 # BeeLoop Security Boundaries
 
-BeeLoop is safe only if the Agent cannot cross infrastructure and product boundaries even when it tries. The following constraints are encoded in `config/security.policy.v0.1.json`, `packages/planbee-agent/agent.package.json`, and the Permission Guard tests.
+BeeLoop is safe only if the Agent cannot cross infrastructure and product boundaries even when it tries. The following constraints are encoded in `config/security.policy.v0.1.json`, `examples/planbee-agent/agent.package.json`, `packages/core/src/permissions/permission-guard.ts`, and the Permission Guard tests.
 
 ## Default-deny model
 

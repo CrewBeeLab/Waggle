@@ -1,0 +1,27 @@
+export interface RunnerBootstrapPlan {
+  deploymentArtifact: "sandbox_runner_image";
+  runtimeAdapter: "pi";
+  builtInTools: "disabled";
+  extensionDiscovery: "disabled";
+  toolExecutionBoundary: "beeloop_tool_proxy";
+  modelBoundary: "beeloop_model_gateway";
+}
+
+export const runnerBootstrapPlan: RunnerBootstrapPlan = {
+  deploymentArtifact: "sandbox_runner_image",
+  runtimeAdapter: "pi",
+  builtInTools: "disabled",
+  extensionDiscovery: "disabled",
+  toolExecutionBoundary: "beeloop_tool_proxy",
+  modelBoundary: "beeloop_model_gateway"
+};
+
+export const runnerResponsibilities = [
+  "receive a prepared run context from Control Plane",
+  "execute inside the per-run sandbox",
+  "start the selected runtime adapter session",
+  "route model access through Model Gateway",
+  "route tool calls through Tool Proxy",
+  "stream runtime events back to Control Plane",
+  "exit without persisting long-term state in the sandbox"
+] as const;

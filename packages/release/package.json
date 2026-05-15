@@ -1,8 +1,0 @@
-{
-  "name": "@crewbeelab/beeloop-release",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "main": "src/index.ts",
-  "dependencies": { "@crewbeelab/beeloop-sdk": "workspace:*" }
-}

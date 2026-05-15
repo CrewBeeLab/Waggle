@@ -1,9 +1,9 @@
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ProtectedToolPatterns } from "../dist/src/contracts.js";
-import { validateAgentPackageManifest } from "../dist/src/packageRegistry.js";
-import { isProtectedTool, validateToolRegistry } from "../dist/src/toolRegistry.js";
+import { ProtectedToolPatterns } from "../packages/core/dist/contracts/index.js";
+import { validateAgentPackageManifest } from "../packages/core/dist/registry/package-registry.js";
+import { isProtectedTool, validateToolRegistry } from "../packages/core/dist/registry/tool-registry.js";
 
 const rootDir = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
 
@@ -25,6 +25,9 @@ const requiredFiles = [
   "apps/control-plane/tsconfig.json",
   "apps/control-plane/src/index.ts",
   "apps/control-plane/src/routes.ts",
+  "apps/runner/package.json",
+  "apps/runner/tsconfig.json",
+  "apps/runner/src/index.ts",
   "apps/dev-console/package.json",
   "apps/dev-console/tsconfig.json",
   "apps/dev-console/src/index.ts",
@@ -34,6 +37,7 @@ const requiredFiles = [
   "charts/beeloop/templates/networkpolicy-sandbox.yaml",
   "docs/product-positioning.md",
   "docs/architecture.md",
+  "docs/current-implementation.md",
   "docs/api-contract.md",
   "docs/saaa-package-contract.md",
   "docs/permission-model.md",
@@ -49,6 +53,8 @@ const requiredFiles = [
   "docs/security-boundaries.md",
   "docs/v0.1-scope.md",
   "docs/planbee-integration.md",
+  "examples/planbee-agent/agent.package.json",
+  "examples/planbee-agent/package.json",
   "examples/planbee-agent-loader/run-request.example.json",
   "examples/sample-agent-package/agent.package.json",
   "config/security.policy.v0.1.json",
@@ -57,15 +63,32 @@ const requiredFiles = [
   "scripts/build-manifest-contract.mjs",
   "scripts/typecheck.mjs",
   "scripts/verify-build.mjs",
-  "packages/planbee-agent/agent.package.json",
-  "packages/planbee-agent/package.json",
-  "src/contracts.ts",
-  "src/jsonContract.ts",
-  "src/toolRegistry.ts",
-  "src/packageRegistry.ts",
-  "src/capabilityToken.ts",
-  "src/permissionGuard.ts",
-  "src/index.ts",
+  "packages/sdk/package.json",
+  "packages/sdk/tsconfig.json",
+  "packages/sdk/src/index.ts",
+  "packages/core/package.json",
+  "packages/core/tsconfig.json",
+  "packages/core/src/index.ts",
+  "packages/core/src/contracts/index.ts",
+  "packages/core/src/json/json-contract.ts",
+  "packages/core/src/registry/tool-registry.ts",
+  "packages/core/src/registry/package-registry.ts",
+  "packages/core/src/capability/capability-token.ts",
+  "packages/core/src/permissions/permission-guard.ts",
+  "packages/core/src/runtime/index.ts",
+  "packages/core/src/tools/index.ts",
+  "packages/core/src/sandbox/index.ts",
+  "packages/core/src/memory/index.ts",
+  "packages/core/src/models/index.ts",
+  "packages/core/src/events/index.ts",
+  "packages/core/src/trace/index.ts",
+  "packages/core/src/audit/index.ts",
+  "packages/core/src/evals/index.ts",
+  "packages/core/src/proposals/index.ts",
+  "packages/core/src/release/index.ts",
+  "packages/runtime-pi/package.json",
+  "packages/runtime-pi/tsconfig.json",
+  "packages/runtime-pi/src/index.ts",
   "test/buildManifest.test.mjs",
   "test/permissionGuard.test.mjs",
   "test/framework.test.mjs"
@@ -87,7 +110,13 @@ for (const forbiddenJavaScriptSource of [
   "src/packageRegistry.js",
   "src/capabilityToken.js",
   "src/permissionGuard.js",
-  "src/index.js"
+  "src/index.js",
+  "packages/core/src/contracts/index.js",
+  "packages/core/src/json/json-contract.js",
+  "packages/core/src/registry/tool-registry.js",
+  "packages/core/src/registry/package-registry.js",
+  "packages/core/src/capability/capability-token.js",
+  "packages/core/src/permissions/permission-guard.js"
 ]) {
   if (existsSync(join(rootDir, forbiddenJavaScriptSource))) {
     errors.push(`core source must be TypeScript, not JavaScript: ${forbiddenJavaScriptSource}`);
@@ -121,6 +150,16 @@ if (workspaceManifest.apiFramework !== "Fastify") {
   errors.push("workspace manifest API framework must be Fastify");
 }
 
+const workspacePackageNames = (workspaceManifest.packages ?? []).map((workspacePackage) => workspacePackage.name);
+if (workspacePackageNames.length !== 3 || !workspacePackageNames.includes("sdk") || !workspacePackageNames.includes("core") || !workspacePackageNames.includes("runtime-pi")) {
+  errors.push("workspace packages must stay limited to sdk, core, and runtime-pi at this stage");
+}
+
+const appNames = (workspaceManifest.apps ?? []).map((app) => app.name);
+if (!appNames.includes("runner")) {
+  errors.push("workspace apps must include runner as the sandbox execution boundary");
+}
+
 for (const app of workspaceManifest.apps ?? []) {
   if (!existsSync(join(rootDir, app.path, "package.json"))) {
     errors.push(`workspace app missing package.json: ${app.path}`);
@@ -134,13 +173,17 @@ for (const workspacePackage of workspaceManifest.packages ?? []) {
   if (!existsSync(join(rootDir, workspacePackage.path, "package.json"))) {
     errors.push(`workspace package missing package.json: ${workspacePackage.path}`);
   }
-  if (workspacePackage.name !== "planbee-agent") {
-    if (!existsSync(join(rootDir, workspacePackage.path, "tsconfig.json"))) {
-      errors.push(`workspace package missing tsconfig.json: ${workspacePackage.path}`);
-    }
-    if (!existsSync(join(rootDir, workspacePackage.path, "src", "index.ts"))) {
-      errors.push(`workspace package missing src/index.ts: ${workspacePackage.path}`);
-    }
+  if (!existsSync(join(rootDir, workspacePackage.path, "tsconfig.json"))) {
+    errors.push(`workspace package missing tsconfig.json: ${workspacePackage.path}`);
+  }
+  if (!existsSync(join(rootDir, workspacePackage.path, "src", "index.ts"))) {
+    errors.push(`workspace package missing src/index.ts: ${workspacePackage.path}`);
+  }
+}
+
+for (const retiredPackage of ["runtime", "registry", "tools", "permissions", "sandbox", "memory", "models", "events", "trace", "audit", "evals", "release", "proposals", "planbee-agent"]) {
+  if (existsSync(join(rootDir, "packages", retiredPackage, "package.json"))) {
+    errors.push(`retired workspace package should be merged into core or examples: packages/${retiredPackage}`);
   }
 }
 
@@ -200,6 +243,11 @@ if (!piAdapter.includes('noTools: "all"') || !piAdapter.includes("disableExtensi
   errors.push("PI adapter scaffold must disable built-in tools and extension discovery");
 }
 
+const runnerSource = readText("apps/runner/src/index.ts");
+if (!runnerSource.includes("sandbox_runner_image") || !runnerSource.includes("beeloop_tool_proxy")) {
+  errors.push("runner app must encode sandbox runner and Tool Proxy boundaries");
+}
+
 const toolRegistry = readJson("config/tools.planbee.v0.1.json");
 errors.push(...validateToolRegistry(toolRegistry.tools));
 
@@ -209,7 +257,7 @@ for (const tool of toolRegistry.tools ?? []) {
   }
 }
 
-const manifest = readJson("packages/planbee-agent/agent.package.json");
+const manifest = readJson("examples/planbee-agent/agent.package.json");
 errors.push(...validateAgentPackageManifest(manifest, toolRegistry.tools));
 
 if (errors.length > 0) {

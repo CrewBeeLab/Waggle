@@ -5,9 +5,9 @@ BeeLoop is TypeScript-first, schema-first, contract-first, and policy-first.
 ## Source and runtime boundary
 
 - Core source code is TypeScript.
-- Runtime execution uses compiled JavaScript output under `dist/`.
+- Runtime execution uses compiled JavaScript output under root `dist/` and package-local `dist/` directories.
 - Tests and diagnostics import compiled artifacts to avoid relying on Node.js TypeScript type stripping.
-- JavaScript is allowed for small repository scripts and tests, but not for BeeLoop core modules such as Permission Guard, Capability Token, Tool Registry, Package Registry, Runtime, Memory, Trace, Sandbox, or Product Adapter contracts.
+- JavaScript is allowed for small repository scripts and tests, but not for BeeLoop core modules under `packages/core/src` such as Permission Guard, Capability Token, Tool Registry, Package Registry, Runtime, Memory, Trace, Sandbox, or Product Adapter contracts.
 
 ## Required gates
 

@@ -31,24 +31,11 @@ test("monorepo workspaces contain required apps and packages", () => {
   const appNames = manifest.apps.map((app) => app.name);
   const packageNames = manifest.packages.map((workspacePackage) => workspacePackage.name);
 
-  assert.deepEqual(appNames, ["control-plane", "dev-console"]);
+  assert.deepEqual(appNames, ["control-plane", "runner", "dev-console"]);
   for (const expectedPackage of [
-    "runtime",
-    "runtime-pi",
-    "registry",
-    "tools",
-    "permissions",
-    "sandbox",
-    "memory",
-    "models",
-    "events",
-    "trace",
-    "audit",
-    "evals",
-    "release",
-    "proposals",
     "sdk",
-    "planbee-agent"
+    "core",
+    "runtime-pi"
   ]) {
     assert.ok(packageNames.includes(expectedPackage), expectedPackage);
   }
@@ -56,6 +43,23 @@ test("monorepo workspaces contain required apps and packages", () => {
   for (const workspaceItem of [...manifest.apps, ...manifest.packages]) {
     assert.ok(existsSync(join(rootPath, workspaceItem.path, "package.json")), workspaceItem.path);
   }
+});
+
+test("workspace packages are intentionally consolidated", () => {
+  const manifest = readJson("workspace.manifest.json");
+  const packageNames = manifest.packages.map((workspacePackage) => workspacePackage.name);
+
+  assert.deepEqual(packageNames, ["sdk", "core", "runtime-pi"]);
+});
+
+test("PlanBeeAgent is an example package rather than a workspace package", () => {
+  const manifest = readJson("workspace.manifest.json");
+  const packageNames = manifest.packages.map((workspacePackage) => workspacePackage.name);
+  const exampleNames = manifest.examples.map((example) => example.name);
+
+  assert.ok(!packageNames.includes("planbee-agent"));
+  assert.ok(exampleNames.includes("planbee-agent"));
+  assert.ok(existsSync(join(rootPath, "examples", "planbee-agent", "agent.package.json")));
 });
 
 test("Control Plane exposes architecture API surface", () => {
@@ -81,6 +85,15 @@ test("PI adapter scaffold disables unsafe built-ins and extension discovery", ()
   assert.ok(source.includes("disableBuiltinTools: true"));
   assert.ok(source.includes("disableExtensionDiscovery: true"));
   assert.ok(source.includes("toolProxyOnly: true"));
+});
+
+test("runner app encodes sandbox execution boundary", () => {
+  const source = readText("apps/runner/src/index.ts");
+
+  assert.ok(source.includes("sandbox_runner_image"));
+  assert.ok(source.includes("runtimeAdapter: \"pi\""));
+  assert.ok(source.includes("beeloop_tool_proxy"));
+  assert.ok(source.includes("beeloop_model_gateway"));
 });
 
 test("Helm sandbox baseline encodes required hardening", () => {

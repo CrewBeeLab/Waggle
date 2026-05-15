@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BeeLoopV01Modules } from "../dist/src/contracts.js";
+import { BeeLoopV01Modules } from "../packages/core/dist/contracts/index.js";
 import {
   calculateBuildManifestHashes,
   loadBuildContractSources,

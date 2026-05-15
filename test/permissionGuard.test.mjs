@@ -1,17 +1,17 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { issueCapabilityToken } from "../dist/src/capabilityToken.js";
-import { PermissionDecision, ProtectedToolPatterns } from "../dist/src/contracts.js";
-import { validateAgentPackageManifest } from "../dist/src/packageRegistry.js";
-import { evaluateToolCall } from "../dist/src/permissionGuard.js";
-import { indexTools, validateToolRegistry } from "../dist/src/toolRegistry.js";
+import { issueCapabilityToken } from "../packages/core/dist/capability/capability-token.js";
+import { PermissionDecision, ProtectedToolPatterns } from "../packages/core/dist/contracts/index.js";
+import { validateAgentPackageManifest } from "../packages/core/dist/registry/package-registry.js";
+import { evaluateToolCall } from "../packages/core/dist/permissions/permission-guard.js";
+import { indexTools, validateToolRegistry } from "../packages/core/dist/registry/tool-registry.js";
 
 function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 }
 
-const manifest = readJson("../packages/planbee-agent/agent.package.json");
+const manifest = readJson("../examples/planbee-agent/agent.package.json");
 const toolRegistry = readJson("../config/tools.planbee.v0.1.json");
 const toolIndex = indexTools(toolRegistry.tools);
 

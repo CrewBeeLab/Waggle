@@ -1,6 +1,6 @@
-import { BeeLoopV01Modules } from "../dist/src/contracts.js";
-import { validateAgentPackageManifest } from "../dist/src/packageRegistry.js";
-import { validateToolRegistry } from "../dist/src/toolRegistry.js";
+import { BeeLoopV01Modules } from "../packages/core/dist/contracts/index.js";
+import { validateAgentPackageManifest } from "../packages/core/dist/registry/package-registry.js";
+import { validateToolRegistry } from "../packages/core/dist/registry/tool-registry.js";
 import {
   buildManifestPath,
   calculateBuildManifestHashes,

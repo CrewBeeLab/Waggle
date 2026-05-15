@@ -4,5 +4,8 @@
   "private": true,
   "type": "module",
   "main": "src/index.ts",
-  "dependencies": { "@crewbeelab/beeloop-sdk": "workspace:*" }
+  "dependencies": {
+    "@crewbeelab/beeloop-core": "workspace:*",
+    "@crewbeelab/beeloop-sdk": "workspace:*"
+  }
 }

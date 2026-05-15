@@ -6,24 +6,13 @@
     "outDir": "dist",
     "tsBuildInfoFile": "dist/tsconfig.tsbuildinfo"
   },
-  "include": ["src/**/*.ts"],
+  "files": [],
   "references": [
     { "path": "./apps/control-plane" },
+    { "path": "./apps/runner" },
     { "path": "./apps/dev-console" },
-    { "path": "./packages/runtime" },
-    { "path": "./packages/runtime-pi" },
-    { "path": "./packages/registry" },
-    { "path": "./packages/tools" },
-    { "path": "./packages/permissions" },
-    { "path": "./packages/sandbox" },
-    { "path": "./packages/memory" },
-    { "path": "./packages/models" },
-    { "path": "./packages/events" },
-    { "path": "./packages/trace" },
-    { "path": "./packages/audit" },
-    { "path": "./packages/evals" },
-    { "path": "./packages/release" },
-    { "path": "./packages/proposals" },
-    { "path": "./packages/sdk" }
+    { "path": "./packages/sdk" },
+    { "path": "./packages/core" },
+    { "path": "./packages/runtime-pi" }
   ]
 }

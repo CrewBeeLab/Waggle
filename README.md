@@ -6,10 +6,10 @@ BeeLoop is CrewBeeLab's safety-first Agent Harness and Agent Control Plane for p
 
 ## Current repository baseline
 
-This repository is initialized as a TypeScript-first monorepo framework for BeeLoop v0.1. Core source is TypeScript, production/runtime execution uses compiled JavaScript output, and the first executable scope is intentionally small:
+This repository is initialized as a TypeScript-first monorepo framework for BeeLoop v0.1. The workspace intentionally uses a small number of package boundaries: external contracts in `sdk`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
 
 - product and architecture docs that fix BeeLoop's boundaries;
-- JSON contracts for the PlanBeeAgent package, PlanBee tool registry, and security policy;
+- JSON contracts for the PlanBeeAgent example package, PlanBee tool registry, and security policy;
 - core runtime helpers for capability-token issuance, package validation, tool registry validation, and Permission Guard decisions;
 - strict TypeScript typecheck, diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
 
@@ -22,6 +22,7 @@ BeeLoop v0.1 exists to safely run PlanBeeAgent without letting the Agent reach t
 ```text
 apps/
   control-plane/                  BeeLoop Fastify API boundary skeleton
+  runner/                         Per-run sandbox runner boundary skeleton
   dev-console/                    Developer/Admin console boundary skeleton
 charts/
   beeloop/                        Helm baseline for K3s/Kubernetes deployment
@@ -30,6 +31,7 @@ config/
   tools.planbee.v0.1.json         Governed PlanBee Tool Registry seed
 docs/
   architecture.md                 Runtime/control-plane architecture
+  current-implementation.md       Current code-level implementation baseline
   api-contract.md                 Control Plane API surface
   saaa-package-contract.md        SaaA package bundle contract
   permission-model.md             Permission Guard model
@@ -45,37 +47,19 @@ docs/
   security-boundaries.md          Non-negotiable safety boundaries
   v0.1-scope.md                   MVP scope and roadmap guardrails
 examples/
+  planbee-agent/                  PlanBeeAgent SaaA package example
   planbee-agent-loader/           PlanBee Backend run creation example
   sample-agent-package/           Future product package example
 packages/
-  runtime/                        Run lifecycle package skeleton
-  runtime-pi/                     PI Adapter package skeleton
-  registry/                       Package Registry package skeleton
-  tools/                          Tool Registry + Tool Proxy package skeleton
-  permissions/                    Permission Guard package skeleton
-  sandbox/                        Sandbox Manager package skeleton
-  memory/                         Memory Service package skeleton
-  models/                         Model Gateway package skeleton
-  events/                         Event Stream package skeleton
-  trace/                          Run Trace package skeleton
-  audit/                          Infrastructure Audit Log skeleton
-  evals/                          Eval Runner package skeleton
-  proposals/                      Change Proposal package skeleton
-  release/                        Release Manager package skeleton
   sdk/                            SaaA SDK contract types
-  planbee-agent/                  PlanBeeAgent Package seed
+  core/                           BeeLoop core modules and pure contract logic
+  runtime-pi/                     PI Adapter package skeleton
 scripts/
   build-contract-files.mjs          Build contract workspace file and hash adapter
   build-manifest-contract.mjs       Build manifest construction and verification contract
   build.mjs                       Validates contracts and emits dist manifest
   diagnostics.mjs                 Repository/product-boundary diagnostics
   verify-build.mjs                Verifies emitted build manifest integrity
-src/
-  capabilityToken.ts              Per-run capability-token helper
-  contracts.ts                    Shared constants and trace vocabulary
-  packageRegistry.ts              Agent Package validation helpers
-  permissionGuard.ts              allow / ask / deny decision engine
-  toolRegistry.ts                 Tool Registry validation and pattern matching
 test/
   buildManifest.test.mjs           Build manifest contract regression tests
   permissionGuard.test.mjs        Security and package-contract regression tests
