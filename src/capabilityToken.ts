@@ -1,5 +1,17 @@
 import { randomUUID } from "node:crypto";
+import type { AgentPackageManifest, CapabilityToken } from "@crewbeelab/beeloop-sdk";
 import { allowedToolsForMode } from "./packageRegistry.js";
+
+export interface IssueCapabilityTokenInput {
+  runId: string;
+  agentId: string;
+  mode: string;
+  workspaceId: string;
+  actorUserId: string;
+  manifest: AgentPackageManifest;
+  ttlSeconds?: number;
+  issuedAt?: Date | string;
+}
 
 export function issueCapabilityToken({
   runId,
@@ -10,8 +22,8 @@ export function issueCapabilityToken({
   manifest,
   ttlSeconds = 900,
   issuedAt = new Date()
-}) {
-  if (manifest?.id !== agentId) {
+}: IssueCapabilityTokenInput): Readonly<CapabilityToken> {
+  if (manifest.id !== agentId) {
     throw new Error(`Cannot issue capability token for ${agentId}: package manifest mismatch`);
   }
 
@@ -38,6 +50,6 @@ export function issueCapabilityToken({
   });
 }
 
-export function isCapabilityTokenExpired(capabilityToken, now = new Date()) {
+export function isCapabilityTokenExpired(capabilityToken: Pick<CapabilityToken, "expiresAt">, now: Date | string = new Date()): boolean {
   return new Date(capabilityToken.expiresAt).getTime() <= new Date(now).getTime();
 }

@@ -12,6 +12,12 @@
 - Sandbox Spec Builder
 - PI Adapter
 
+## Static checks
+
+- TypeScript project references compile with `tsc -b`.
+- TypeScript strict mode passes with `tsc -b --noEmit`.
+- Core BeeLoop source remains TypeScript-only; compiled JavaScript lives under `dist/`.
+
 ## Integration tests
 
 - PlanBee creates BeeLoop run

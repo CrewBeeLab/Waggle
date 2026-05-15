@@ -1,19 +1,61 @@
-import { PermissionDecision, RiskLevel } from "./contracts.js";
+import type { CapabilityToken, ToolDefinition } from "@crewbeelab/beeloop-sdk";
 import { isCapabilityTokenExpired } from "./capabilityToken.js";
+import { PermissionDecision, RiskLevel, type PermissionDecisionValue, type RiskLevelValue } from "./contracts.js";
 import { isProtectedTool, matchToolPattern, validateToolDefinition } from "./toolRegistry.js";
 
-function decision(decisionValue, reason, details = {}) {
-  return Object.freeze({ decision: decisionValue, reason, details });
+export interface ToolCallPermissionRequest {
+  toolName?: unknown;
+  agentId?: unknown;
+  mode?: unknown;
+  workspaceId?: unknown;
 }
 
-export function evaluateToolCall({ capabilityToken, toolDefinition, request, now = new Date() }) {
+export interface PermissionGuardDecision {
+  decision: PermissionDecisionValue;
+  reason: string;
+  details: Readonly<Record<string, unknown>>;
+}
+
+export interface EvaluateToolCallInput {
+  capabilityToken?: CapabilityToken | null;
+  toolDefinition?: ToolDefinition;
+  request?: ToolCallPermissionRequest | null;
+  now?: Date | string;
+}
+
+function isCapabilityToken(value: unknown): value is CapabilityToken {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const token = value as Partial<CapabilityToken>;
+  return (
+    token.kind === "CapabilityToken" &&
+    typeof token.agentId === "string" &&
+    typeof token.mode === "string" &&
+    typeof token.workspaceId === "string" &&
+    Array.isArray(token.allowedTools) &&
+    token.allowedTools.every((toolName) => typeof toolName === "string") &&
+    Array.isArray(token.deniedTools) &&
+    token.deniedTools.every((pattern) => typeof pattern === "string") &&
+    typeof token.expiresAt === "string"
+  );
+}
+
+function decision(decisionValue: PermissionDecisionValue, reason: string, details: Record<string, unknown> = {}): PermissionGuardDecision {
+  return Object.freeze({ decision: decisionValue, reason, details: Object.freeze({ ...details }) });
+}
+
+const confirmationRequiredRiskLevels: readonly RiskLevelValue[] = [RiskLevel.HIGH, RiskLevel.CRITICAL, RiskLevel.SYSTEM];
+
+export function evaluateToolCall({ capabilityToken, toolDefinition, request, now = new Date() }: EvaluateToolCallInput): PermissionGuardDecision {
   const toolName = request?.toolName;
 
   if (typeof toolName !== "string" || toolName.length === 0) {
     return decision(PermissionDecision.DENY, "invalid_tool_request");
   }
 
-  if (!capabilityToken || capabilityToken.kind !== "CapabilityToken") {
+  if (!isCapabilityToken(capabilityToken)) {
     return decision(PermissionDecision.DENY, "missing_or_invalid_capability_token", { toolName });
   }
 
@@ -21,15 +63,15 @@ export function evaluateToolCall({ capabilityToken, toolDefinition, request, now
     return decision(PermissionDecision.DENY, "capability_token_expired", { toolName });
   }
 
-  if (request.agentId && request.agentId !== capabilityToken.agentId) {
+  if (typeof request?.agentId === "string" && request.agentId !== capabilityToken.agentId) {
     return decision(PermissionDecision.DENY, "agent_mismatch", { toolName });
   }
 
-  if (request.mode && request.mode !== capabilityToken.mode) {
+  if (typeof request?.mode === "string" && request.mode !== capabilityToken.mode) {
     return decision(PermissionDecision.DENY, "mode_mismatch", { toolName });
   }
 
-  if (request.workspaceId && request.workspaceId !== capabilityToken.workspaceId) {
+  if (typeof request?.workspaceId === "string" && request.workspaceId !== capabilityToken.workspaceId) {
     return decision(PermissionDecision.DENY, "workspace_mismatch", { toolName });
   }
 
@@ -66,7 +108,7 @@ export function evaluateToolCall({ capabilityToken, toolDefinition, request, now
     return decision(PermissionDecision.DENY, "tool_disallows_mode", { toolName, mode: capabilityToken.mode });
   }
 
-  if ([RiskLevel.HIGH, RiskLevel.CRITICAL, RiskLevel.SYSTEM].includes(toolDefinition.riskLevel) && toolDefinition.confirmationRequired !== true) {
+  if (confirmationRequiredRiskLevels.includes(toolDefinition.riskLevel) && toolDefinition.confirmationRequired !== true) {
     return decision(PermissionDecision.DENY, "high_risk_tool_requires_confirmation_policy", { toolName });
   }
 

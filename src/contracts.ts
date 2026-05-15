@@ -4,6 +4,8 @@ export const PermissionDecision = Object.freeze({
   DENY: "deny"
 });
 
+export type PermissionDecisionValue = (typeof PermissionDecision)[keyof typeof PermissionDecision];
+
 export const RiskLevel = Object.freeze({
   LOW: "low",
   MEDIUM: "medium",
@@ -11,6 +13,8 @@ export const RiskLevel = Object.freeze({
   CRITICAL: "critical",
   SYSTEM: "system"
 });
+
+export type RiskLevelValue = (typeof RiskLevel)[keyof typeof RiskLevel];
 
 export const ProtectedToolPatterns = Object.freeze([
   "fs.*",
@@ -29,7 +33,7 @@ export const ProtectedToolPatterns = Object.freeze([
   "model_provider.*",
   "sandbox.escape",
   "settings.update"
-]);
+] as const);
 
 export const RequiredTraceEvents = Object.freeze([
   "run.started",
@@ -45,7 +49,7 @@ export const RequiredTraceEvents = Object.freeze([
   "action_plan.created",
   "run.completed",
   "run.failed"
-]);
+] as const);
 
 export const BeeLoopV01Modules = Object.freeze([
   "Control Plane API",
@@ -67,8 +71,8 @@ export const BeeLoopV01Modules = Object.freeze([
   "Release Manager",
   "Audit Log",
   "Developer Console"
-]);
+] as const);
 
-export function isKnownRiskLevel(riskLevel) {
-  return Object.values(RiskLevel).includes(riskLevel);
+export function isKnownRiskLevel(riskLevel: unknown): riskLevel is RiskLevelValue {
+  return Object.values(RiskLevel).includes(riskLevel as RiskLevelValue);
 }

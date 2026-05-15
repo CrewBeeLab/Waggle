@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { BeeLoopV01Modules } from "../src/contracts.js";
-import { validateAgentPackageManifest } from "../src/packageRegistry.js";
-import { validateToolRegistry } from "../src/toolRegistry.js";
+import { BeeLoopV01Modules } from "../dist/src/contracts.js";
+import { validateAgentPackageManifest } from "../dist/src/packageRegistry.js";
+import { validateToolRegistry } from "../dist/src/toolRegistry.js";
 
 const rootDir = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
 

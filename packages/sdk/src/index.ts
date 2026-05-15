@@ -1,4 +1,9 @@
 export type JsonObject = Record<string, unknown>;
+export type JsonSchema = JsonObject;
+
+export type PermissionDecision = "allow" | "ask" | "deny";
+export type RiskLevel = "low" | "medium" | "high" | "critical" | "system";
+export type RuntimeAdapterId = "pi" | "opencode" | "custom";
 
 export type RunStatus =
   | "created"
@@ -26,6 +31,51 @@ export interface RunRequest {
   callbackUrl: string;
 }
 
+export interface AgentRuntimeContract {
+  contract: string;
+  preferredAdapter: RuntimeAdapterId;
+  supportedAdapters: RuntimeAdapterId[];
+}
+
+export interface AgentModeDefinition {
+  id: string;
+  description: string;
+  allowedTools: string[];
+  allowBusinessWrites: boolean;
+  confirmationBoundary: string;
+  uiCards: string[];
+}
+
+export interface AgentPackagePolicy {
+  defaultDecision: "deny";
+  deniedTools: string[];
+  noSelfModification: boolean;
+  requiresUserConfirmationForBusinessWrites: boolean;
+  longTermMemoryWrites: "proposal_only";
+}
+
+export interface AgentPackageManifest {
+  kind: "AgentPackage";
+  id: string;
+  displayName: string;
+  version: string;
+  product: string;
+  runtime: AgentRuntimeContract;
+  profile: {
+    role: string;
+    mission: string;
+    nonGoals: string[];
+  };
+  toolManifest: {
+    allowedTools: string[];
+  };
+  modes: AgentModeDefinition[];
+  policy: AgentPackagePolicy;
+  memoryScope: JsonObject;
+  traceEvents: string[];
+  evals: string[];
+}
+
 export interface AgentPackageVersion {
   id: string;
   packageId: string;
@@ -43,25 +93,26 @@ export interface AgentPackageVersion {
   releasedAt?: string;
 }
 
-export interface ToolDefinition {
+export interface ToolDefinition<Input = unknown, Output = unknown> {
   name: string;
   version: string;
   description: string;
-  inputSchema: JsonObject;
-  outputSchema: JsonObject;
-  implementationType: "product_api" | "beeloop_builtin" | "external_adapter";
-  endpoint?: string;
-  riskLevel: "low" | "medium" | "high" | "system";
-  requiredScopes: string[];
+  inputSchema: JsonSchema;
+  outputSchema: JsonSchema;
+  requiredScope: string;
+  riskLevel: RiskLevel;
+  confirmationRequired: boolean;
   allowedAgents: string[];
   allowedModes: string[];
-  confirmation: {
-    required: boolean;
-    confirmationType?: "user" | "admin" | "product_backend";
-  };
-  rateLimit: { perRun: number; perMinute: number };
+  resourceScopes: string[];
+  implementationEndpoint: string;
+  auditPolicy: string;
   timeoutMs: number;
-  auditLevel: "summary" | "full" | "redacted";
+  retryPolicy: { maxAttempts: number };
+  effect: "read" | "propose" | "draft" | "event" | "write";
+  directBusinessWrite: boolean;
+  readonly __input?: Input;
+  readonly __output?: Output;
 }
 
 export interface PermissionDecisionInput {
@@ -78,12 +129,26 @@ export interface PermissionDecisionInput {
 }
 
 export interface PermissionDecisionOutput {
-  decision: "allow" | "ask" | "deny";
+  decision: PermissionDecision;
   reason: string;
-  matchedPolicy: string;
+  matchedPolicy?: string;
   requiresConfirmation?: boolean;
   confirmationTarget?: "user" | "admin" | "product_backend";
   redactions?: JsonObject[];
+}
+
+export interface CapabilityToken {
+  kind: "CapabilityToken";
+  tokenId: string;
+  runId: string;
+  agentId: string;
+  mode: string;
+  workspaceId: string;
+  actorUserId: string;
+  allowedTools: string[];
+  deniedTools: string[];
+  issuedAt: string;
+  expiresAt: string;
 }
 
 export interface MemoryRecord {

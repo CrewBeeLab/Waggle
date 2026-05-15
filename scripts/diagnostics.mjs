@@ -1,9 +1,9 @@
 import { readFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { ProtectedToolPatterns } from "../src/contracts.js";
-import { validateAgentPackageManifest } from "../src/packageRegistry.js";
-import { isProtectedTool, validateToolRegistry } from "../src/toolRegistry.js";
+import { ProtectedToolPatterns } from "../dist/src/contracts.js";
+import { validateAgentPackageManifest } from "../dist/src/packageRegistry.js";
+import { isProtectedTool, validateToolRegistry } from "../dist/src/toolRegistry.js";
 
 const rootDir = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
 
@@ -44,6 +44,7 @@ const requiredFiles = [
   "docs/deployment.md",
   "docs/data-model.md",
   "docs/observability.md",
+  "docs/engineering-framework.md",
   "docs/testing-strategy.md",
   "docs/security-boundaries.md",
   "docs/v0.1-scope.md",
@@ -54,16 +55,18 @@ const requiredFiles = [
   "config/tools.planbee.v0.1.json",
   "packages/planbee-agent/agent.package.json",
   "packages/planbee-agent/package.json",
-  "src/contracts.js",
-  "src/toolRegistry.js",
-  "src/packageRegistry.js",
-  "src/capabilityToken.js",
-  "src/permissionGuard.js",
+  "src/contracts.ts",
+  "src/toolRegistry.ts",
+  "src/packageRegistry.ts",
+  "src/capabilityToken.ts",
+  "src/permissionGuard.ts",
+  "src/index.ts",
   "test/permissionGuard.test.mjs",
   "test/framework.test.mjs"
 ];
 
 const errors = [];
+const packageJson = readJson("package.json");
 
 for (const filePath of requiredFiles) {
   if (!existsSync(join(rootDir, filePath))) {
@@ -71,8 +74,20 @@ for (const filePath of requiredFiles) {
   }
 }
 
-const packageJson = readJson("package.json");
-for (const scriptName of ["diagnostics", "test", "build", "check"]) {
+for (const forbiddenJavaScriptSource of [
+  "src/contracts.js",
+  "src/toolRegistry.js",
+  "src/packageRegistry.js",
+  "src/capabilityToken.js",
+  "src/permissionGuard.js",
+  "src/index.js"
+]) {
+  if (existsSync(join(rootDir, forbiddenJavaScriptSource))) {
+    errors.push(`core source must be TypeScript, not JavaScript: ${forbiddenJavaScriptSource}`);
+  }
+}
+
+for (const scriptName of ["diagnostics", "test", "build", "build:ts", "build:contracts", "typecheck", "check"]) {
   if (typeof packageJson.scripts?.[scriptName] !== "string") {
     errors.push(`package.json must define npm script: ${scriptName}`);
   }

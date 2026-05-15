@@ -6,12 +6,12 @@ BeeLoop is CrewBeeLab's safety-first Agent Harness and Agent Control Plane for p
 
 ## Current repository baseline
 
-This repository is initialized as a TypeScript-oriented monorepo framework for BeeLoop v0.1 while keeping zero-install validation scripts for early contract enforcement. The first executable scope is intentionally small:
+This repository is initialized as a TypeScript-first monorepo framework for BeeLoop v0.1. Core source is TypeScript, production/runtime execution uses compiled JavaScript output, and the first executable scope is intentionally small:
 
 - product and architecture docs that fix BeeLoop's boundaries;
 - JSON contracts for the PlanBeeAgent package, PlanBee tool registry, and security policy;
 - core runtime helpers for capability-token issuance, package validation, tool registry validation, and Permission Guard decisions;
-- diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
+- strict TypeScript typecheck, diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
 
 ## v0.1 product stance
 
@@ -39,6 +39,7 @@ docs/
   pi-adapter.md                   PI Adapter boundary
   data-model.md                   BeeLoop-owned infrastructure tables
   observability.md                OpenTelemetry/metrics baseline
+  engineering-framework.md        TypeScript-first engineering framework
   planbee-integration.md          BeeLoop/PlanBee ownership boundary
   product-positioning.md          Engineering version of the product charter
   security-boundaries.md          Non-negotiable safety boundaries
@@ -67,11 +68,11 @@ scripts/
   build.mjs                       Validates contracts and emits dist manifest
   diagnostics.mjs                 Repository/product-boundary diagnostics
 src/
-  capabilityToken.js              Per-run capability-token helper
-  contracts.js                    Shared constants and trace vocabulary
-  packageRegistry.js              Agent Package validation helpers
-  permissionGuard.js              allow / ask / deny decision engine
-  toolRegistry.js                 Tool Registry validation and pattern matching
+  capabilityToken.ts              Per-run capability-token helper
+  contracts.ts                    Shared constants and trace vocabulary
+  packageRegistry.ts              Agent Package validation helpers
+  permissionGuard.ts              allow / ask / deny decision engine
+  toolRegistry.ts                 Tool Registry validation and pattern matching
 test/
   permissionGuard.test.mjs        Security and package-contract regression tests
 ```
@@ -81,11 +82,12 @@ test/
 ```bash
 npm run diagnostics
 npm test
+npm run typecheck
 npm run build
 npm run check
 ```
 
-No dependency install is required for the current validation baseline. The framework declares Node.js 24 LTS, TypeScript, Fastify, and Zod as the production stack, but the diagnostics/tests/build scripts use only Node.js built-ins until package installation is introduced.
+The framework declares Node.js 24 LTS, TypeScript, Fastify, and Zod as the production stack. Core tests and diagnostics run against compiled JavaScript in `dist/`; TypeScript source is the contract source of truth.
 
 ## Non-negotiables encoded in this baseline
 

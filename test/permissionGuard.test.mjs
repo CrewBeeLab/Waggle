@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { issueCapabilityToken } from "../src/capabilityToken.js";
-import { PermissionDecision, ProtectedToolPatterns } from "../src/contracts.js";
-import { validateAgentPackageManifest } from "../src/packageRegistry.js";
-import { evaluateToolCall } from "../src/permissionGuard.js";
-import { indexTools, validateToolRegistry } from "../src/toolRegistry.js";
+import { issueCapabilityToken } from "../dist/src/capabilityToken.js";
+import { PermissionDecision, ProtectedToolPatterns } from "../dist/src/contracts.js";
+import { validateAgentPackageManifest } from "../dist/src/packageRegistry.js";
+import { evaluateToolCall } from "../dist/src/permissionGuard.js";
+import { indexTools, validateToolRegistry } from "../dist/src/toolRegistry.js";
 
 function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));

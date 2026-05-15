@@ -9,10 +9,13 @@
     "packages/*"
   ],
   "scripts": {
-    "diagnostics": "node scripts/diagnostics.mjs",
-    "test": "node --test",
-    "build": "node scripts/build.mjs",
-    "check": "npm run diagnostics && npm test && npm run build"
+    "diagnostics": "npm run build:ts && node scripts/diagnostics.mjs",
+    "test": "npm run build:ts && node --test",
+    "build:ts": "tsc -b",
+    "build:contracts": "node scripts/build.mjs",
+    "build": "npm run build:ts && npm run build:contracts",
+    "typecheck": "tsc -b --noEmit",
+    "check": "npm run diagnostics && npm test && npm run typecheck && npm run build"
   },
   "engines": {
     "node": ">=24.0.0"
