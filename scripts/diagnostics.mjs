@@ -53,7 +53,10 @@ const requiredFiles = [
   "examples/sample-agent-package/agent.package.json",
   "config/security.policy.v0.1.json",
   "config/tools.planbee.v0.1.json",
+  "scripts/build-contract-files.mjs",
+  "scripts/build-manifest-contract.mjs",
   "scripts/typecheck.mjs",
+  "scripts/verify-build.mjs",
   "packages/planbee-agent/agent.package.json",
   "packages/planbee-agent/package.json",
   "src/contracts.ts",
@@ -63,6 +66,7 @@ const requiredFiles = [
   "src/capabilityToken.ts",
   "src/permissionGuard.ts",
   "src/index.ts",
+  "test/buildManifest.test.mjs",
   "test/permissionGuard.test.mjs",
   "test/framework.test.mjs"
 ];
@@ -90,7 +94,7 @@ for (const forbiddenJavaScriptSource of [
   }
 }
 
-for (const scriptName of ["diagnostics", "test", "build", "build:ts", "build:contracts", "typecheck", "check"]) {
+for (const scriptName of ["diagnostics", "test", "build", "build:ts", "build:contracts", "verify:build", "typecheck", "check"]) {
   if (typeof packageJson.scripts?.[scriptName] !== "string") {
     errors.push(`package.json must define npm script: ${scriptName}`);
   }

@@ -65,8 +65,11 @@ packages/
   sdk/                            SaaA SDK contract types
   planbee-agent/                  PlanBeeAgent Package seed
 scripts/
+  build-contract-files.mjs          Build contract workspace file and hash adapter
+  build-manifest-contract.mjs       Build manifest construction and verification contract
   build.mjs                       Validates contracts and emits dist manifest
   diagnostics.mjs                 Repository/product-boundary diagnostics
+  verify-build.mjs                Verifies emitted build manifest integrity
 src/
   capabilityToken.ts              Per-run capability-token helper
   contracts.ts                    Shared constants and trace vocabulary
@@ -74,6 +77,7 @@ src/
   permissionGuard.ts              allow / ask / deny decision engine
   toolRegistry.ts                 Tool Registry validation and pattern matching
 test/
+  buildManifest.test.mjs           Build manifest contract regression tests
   permissionGuard.test.mjs        Security and package-contract regression tests
 ```
 
