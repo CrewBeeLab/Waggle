@@ -12,7 +12,7 @@ function readJson(path) {
 }
 
 const manifest = readJson("../examples/planbee-agent/agent.package.json");
-const toolRegistry = readJson("../config/tools.planbee.v0.1.json");
+const toolRegistry = readJson("../config/tools.planbee.v0.3.json");
 const toolIndex = indexTools(toolRegistry.tools);
 
 function issueToken(mode, issuedAt = new Date("2026-05-15T00:00:00.000Z")) {
@@ -139,7 +139,7 @@ test("high-risk tools require confirmation and return ask when explicitly allowe
     capabilityToken,
     toolDefinition: {
       name: "todos.commit_changes",
-      version: "0.1.0",
+      version: "0.3.0",
       requiredScope: "todos:write",
       riskLevel: "high",
       confirmationRequired: true,
@@ -172,7 +172,7 @@ test("high-risk tools without confirmation policy are denied", () => {
     capabilityToken,
     toolDefinition: {
       name: "todos.unsafe_commit",
-      version: "0.1.0",
+      version: "0.3.0",
       requiredScope: "todos:write",
       riskLevel: "high",
       confirmationRequired: false,

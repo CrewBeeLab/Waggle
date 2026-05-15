@@ -1,6 +1,7 @@
 export * from "./audit/index.js";
 export * from "./capability/index.js";
 export * from "./contracts/index.js";
+export * from "./context/index.js";
 export * from "./evals/index.js";
 export * from "./events/index.js";
 export * from "./json/json-contract.js";
@@ -12,5 +13,6 @@ export * from "./registry/index.js";
 export * from "./release/index.js";
 export * from "./runtime/index.js";
 export * from "./sandbox/index.js";
+export * from "./storage/index.js";
 export * from "./tools/index.js";
 export * from "./trace/index.js";

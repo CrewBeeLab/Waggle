@@ -18,6 +18,7 @@ function readText(path) {
 test("workspace manifest declares the architecture baseline", () => {
   const manifest = readJson("workspace.manifest.json");
 
+  assert.equal(manifest.version, "0.3.0");
   assert.equal(manifest.language, "TypeScript");
   assert.equal(manifest.nodeRuntime, "24 LTS");
   assert.equal(manifest.apiFramework, "Fastify");
@@ -63,7 +64,15 @@ test("PlanBeeAgent is an example package rather than a workspace package", () =>
 });
 
 test("Control Plane exposes architecture API surface", () => {
-  const routes = readText("apps/control-plane/src/routes.ts");
+  const routes = [
+    "apps/control-plane/src/routes/run-routes.ts",
+    "apps/control-plane/src/routes/package-routes.ts",
+    "apps/control-plane/src/routes/tool-routes.ts",
+    "apps/control-plane/src/routes/memory-routes.ts",
+    "apps/control-plane/src/routes/proposal-routes.ts"
+  ].map((path) => readText(path)).join("\n");
+  const server = readText("apps/control-plane/src/server.ts");
+  const plugins = readText("apps/control-plane/src/plugins/index.ts");
 
   for (const expectedRoute of [
     "/beeloop/v1/runs",
@@ -76,10 +85,15 @@ test("Control Plane exposes architecture API surface", () => {
   ]) {
     assert.ok(routes.includes(expectedRoute), expectedRoute);
   }
+
+  assert.ok(server.includes("fastify"));
+  assert.ok(server.includes("contract_skeleton"));
+  assert.ok(plugins.includes("securityPolicyPluginPlan"));
+  assert.ok(plugins.includes("schemaPluginPlan"));
 });
 
 test("PI adapter scaffold disables unsafe built-ins and extension discovery", () => {
-  const source = readText("packages/runtime-pi/src/index.ts");
+  const source = `${readText("packages/runtime-pi/src/pi-adapter.ts")}\n${readText("packages/runtime-pi/src/pi-tool-bridge.ts")}\n${readText("packages/runtime-pi/src/pi-session-manager.ts")}`;
 
   assert.ok(source.includes('noTools: "all"'));
   assert.ok(source.includes("disableBuiltinTools: true"));
@@ -88,12 +102,29 @@ test("PI adapter scaffold disables unsafe built-ins and extension discovery", ()
 });
 
 test("runner app encodes sandbox execution boundary", () => {
-  const source = readText("apps/runner/src/index.ts");
+  const source = `${readText("apps/runner/src/index.ts")}\n${readText("apps/runner/src/runner-config.ts")}\n${readText("apps/runner/src/main.ts")}\n${readText("apps/runner/src/pi-session-runner.ts")}`;
 
   assert.ok(source.includes("sandbox_runner_image"));
   assert.ok(source.includes("runtimeAdapter: \"pi\""));
   assert.ok(source.includes("beeloop_tool_proxy"));
   assert.ok(source.includes("beeloop_model_gateway"));
+});
+
+test("v0.3 SDK and core skeletons expose schemas, client, context, and storage seams", () => {
+  for (const expectedFile of [
+    "packages/sdk/src/schemas/index.ts",
+    "packages/sdk/src/json-schema/index.ts",
+    "packages/sdk/src/client/index.ts",
+    "packages/sdk/src/types/index.ts",
+    "packages/core/src/context/index.ts",
+    "packages/core/src/storage/index.ts"
+  ]) {
+    assert.ok(existsSync(join(rootPath, expectedFile)), expectedFile);
+  }
+
+  assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("sdkSchemaDescriptors"));
+  assert.ok(readText("packages/core/src/context/context-packager.ts").includes("proposal_only"));
+  assert.ok(readText("packages/core/src/storage/index.ts").includes("accessFromSandbox"));
 });
 
 test("Helm sandbox baseline encodes required hardening", () => {

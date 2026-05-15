@@ -53,9 +53,10 @@ export const RequiredTraceEvents = Object.freeze([
   "run.failed"
 ] as const);
 
-export const BeeLoopV01Modules = Object.freeze([
+export const BeeLoopV03Modules = Object.freeze([
   "Control Plane API",
   "Run Runtime",
+  "Sandbox Runner",
   "PI Runtime Adapter",
   "Agent Package Registry",
   "Tool Registry",
@@ -65,6 +66,7 @@ export const BeeLoopV01Modules = Object.freeze([
   "Sandbox Manager",
   "Memory Service",
   "Context Packager",
+  "Storage Repositories",
   "Model Gateway",
   "Event Stream",
   "Run Trace",
@@ -74,6 +76,8 @@ export const BeeLoopV01Modules = Object.freeze([
   "Audit Log",
   "Developer Console"
 ] as const);
+
+export const BeeLoopV01Modules = BeeLoopV03Modules;
 
 export function isKnownRiskLevel(riskLevel: unknown): riskLevel is RiskLevelValue {
   return Object.values(RiskLevel).includes(riskLevel as RiskLevelValue);

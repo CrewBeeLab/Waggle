@@ -1,0 +1,43 @@
+import type { JsonObject, MemoryRecord, RunRequest } from "@crewbeelab/beeloop-sdk";
+
+export const contextPackOrder = [
+  "system_safety_policy",
+  "permission_policy",
+  "agent_package_prompt",
+  "current_user_instruction",
+  "product_business_context",
+  "session_summary",
+  "approved_long_term_memory",
+  "recent_tool_results"
+] as const;
+
+export interface ContextPackInput {
+  readonly runRequest: RunRequest;
+  readonly productContext: JsonObject;
+  readonly memoryRecords: readonly MemoryRecord[];
+  readonly tokenBudget: number;
+}
+
+export interface ContextPackPlan {
+  readonly sessionId: string;
+  readonly mode: string;
+  readonly workspaceId: string;
+  readonly orderedSections: typeof contextPackOrder;
+  readonly memoryRecordIds: readonly string[];
+  readonly tokenBudget: number;
+  readonly longTermMemoryWriteMode: "proposal_only";
+  readonly implementationStatus: "contract_skeleton";
+}
+
+export function createContextPackPlan(input: ContextPackInput): ContextPackPlan {
+  return {
+    sessionId: input.runRequest.sessionId,
+    mode: input.runRequest.mode,
+    workspaceId: input.runRequest.workspaceId,
+    orderedSections: contextPackOrder,
+    memoryRecordIds: input.memoryRecords.map((memoryRecord) => memoryRecord.id),
+    tokenBudget: input.tokenBudget,
+    longTermMemoryWriteMode: "proposal_only",
+    implementationStatus: "contract_skeleton"
+  };
+}

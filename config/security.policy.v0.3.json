@@ -1,0 +1,100 @@
+{
+  "kind": "BeeLoopSecurityPolicy",
+  "version": "0.3.0",
+  "defaultDecision": "deny",
+  "capabilityToken": {
+    "ttlSeconds": 900,
+    "scope": "single_agent_run"
+  },
+  "protectedToolPatterns": [
+    "fs.*",
+    "shell.*",
+    "database.*",
+    "network.*",
+    "http.fetch_any",
+    "redis.*",
+    "object_store.*",
+    "kubernetes.*",
+    "docker.*",
+    "agent_package.*",
+    "permission_policy.*",
+    "tool_registry.*",
+    "model_gateway.keys.*",
+    "model_provider.*",
+    "sandbox.escape",
+    "settings.update"
+  ],
+  "controlPlane": {
+    "framework": "fastify",
+    "ordinaryUserHarnessUi": "deny",
+    "externalJsonValidation": "required"
+  },
+  "runner": {
+    "disposable": true,
+    "artifact": "sandbox_runner_image",
+    "rootFilesystem": "read_only",
+    "serviceAccountToken": "deny",
+    "hostFilesystem": "deny",
+    "database": "deny",
+    "redis": "deny",
+    "dockerSocket": "deny",
+    "kubernetesApi": "deny",
+    "arbitraryNetwork": "deny",
+    "packageMutation": "deny",
+    "permissionMutation": "deny",
+    "allowedChannels": [
+      "run_input_context",
+      "readonly_package_bundle",
+      "ephemeral_scratch",
+      "beeloop_tool_proxy",
+      "beeloop_model_gateway",
+      "control_plane_event_stream"
+    ]
+  },
+  "sandbox": {
+    "disposable": true,
+    "hostFilesystem": "deny",
+    "database": "deny",
+    "redis": "deny",
+    "dockerSocket": "deny",
+    "kubernetesApi": "deny",
+    "arbitraryNetwork": "deny",
+    "packageMutation": "deny",
+    "permissionMutation": "deny",
+    "allowedChannels": [
+      "run_input_context",
+      "readonly_package_bundle",
+      "ephemeral_scratch",
+      "beeloop_tool_proxy",
+      "beeloop_model_gateway",
+      "control_plane_event_stream"
+    ]
+  },
+  "runtimeAdapters": {
+    "pi": {
+      "noTools": "all",
+      "disableBuiltinTools": true,
+      "disableExtensionDiscovery": true,
+      "toolProxyOnly": true,
+      "modelGatewayOnly": true
+    }
+  },
+  "memory": {
+    "sessionWindow": "allow",
+    "workingSummary": "allow_with_audit",
+    "longTermWrite": "proposal_only",
+    "rawLongTermWrite": "deny",
+    "crossWorkspaceRecall": "deny"
+  },
+  "packageEvolution": {
+    "agentSelfModification": "deny",
+    "toolInstallByAgent": "deny",
+    "permissionExpansionByAgent": "deny",
+    "changeMechanism": "proposal_only"
+  },
+  "planbee": {
+    "businessWritesOwnedBy": "planbee_backend",
+    "requiresUserConfirmationForBusinessWrites": true,
+    "ordinaryUserHarnessUi": "deny"
+  }
+}

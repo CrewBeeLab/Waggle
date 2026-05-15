@@ -6,16 +6,18 @@ BeeLoop is CrewBeeLab's safety-first Agent Harness and Agent Control Plane for p
 
 ## Current repository baseline
 
-This repository is initialized as a TypeScript-first monorepo framework for BeeLoop v0.1. The workspace intentionally uses a small number of package boundaries: external contracts in `sdk`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
+This repository is initialized as a TypeScript-first monorepo framework for the BeeLoop v0.3 contract skeleton. The workspace intentionally uses a small number of package boundaries: external contracts in `sdk`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
 
 - product and architecture docs that fix BeeLoop's boundaries;
 - JSON contracts for the PlanBeeAgent example package, PlanBee tool registry, and security policy;
 - core runtime helpers for capability-token issuance, package validation, tool registry validation, and Permission Guard decisions;
 - strict TypeScript typecheck, diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
 
-## v0.1 product stance
+## v0.3 product stance
 
-BeeLoop v0.1 exists to safely run PlanBeeAgent without letting the Agent reach the host, database, shell, package configuration, permission configuration, or arbitrary network. PlanBee keeps business data and business writes; BeeLoop controls Agent execution, tool authorization, traceable decisions, sandbox assumptions, and package/tool contracts.
+BeeLoop v0.3 exists to mature the Agent Harness boundaries around PlanBeeAgent without letting the Agent reach the host, database, shell, package configuration, permission configuration, or arbitrary network. PlanBee keeps business data and business writes; BeeLoop controls Agent execution, tool authorization, traceable decisions, sandbox assumptions, and package/tool contracts.
+
+The v0.3 files added here are still contract skeletons unless a module explicitly exports executable behavior. There is no real HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, Model Gateway, or UI yet.
 
 ## Repository map
 
@@ -27,8 +29,9 @@ apps/
 charts/
   beeloop/                        Helm baseline for K3s/Kubernetes deployment
 config/
-  security.policy.v0.1.json       BeeLoop default-deny security policy
-  tools.planbee.v0.1.json         Governed PlanBee Tool Registry seed
+  security.policy.v0.3.json       BeeLoop default-deny security policy
+  tools.planbee.v0.3.json         Governed PlanBee Tool Registry seed
+  package-registry.local.json     Local package registry seed
 docs/
   architecture.md                 Runtime/control-plane architecture
   current-implementation.md       Current code-level implementation baseline
@@ -51,9 +54,9 @@ examples/
   planbee-agent-loader/           PlanBee Backend run creation example
   sample-agent-package/           Future product package example
 packages/
-  sdk/                            SaaA SDK contract types
-  core/                           BeeLoop core modules and pure contract logic
-  runtime-pi/                     PI Adapter package skeleton
+  sdk/                            SaaA SDK contract types, schema descriptors, JSON Schema registry, client seam
+  core/                           BeeLoop core modules and pure contract logic, including context/storage seams
+  runtime-pi/                     PI Adapter package skeleton split into adapter/tool/event/resource/session seams
 scripts/
   build-contract-files.mjs          Build contract workspace file and hash adapter
   build-manifest-contract.mjs       Build manifest construction and verification contract

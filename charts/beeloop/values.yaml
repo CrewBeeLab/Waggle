@@ -1,11 +1,11 @@
 beeloop:
   controlPlane:
-    image: beeloop-control-plane:0.1.0
+    image: beeloop-control-plane:0.3.0
     replicas: 1
 
   devConsole:
     enabled: true
-    image: beeloop-dev-console:0.1.0
+    image: beeloop-dev-console:0.3.0
 
   runtime:
     defaultAdapter: pi
@@ -15,7 +15,7 @@ beeloop:
   sandbox:
     enabled: true
     perRun: true
-    image: beeloop-runner:0.1.0
+    image: beeloop-runner:0.3.0
     readOnlyRootFilesystem: true
     allowPrivilegeEscalation: false
     dropAllCapabilities: true

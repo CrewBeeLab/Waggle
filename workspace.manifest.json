@@ -1,6 +1,6 @@
 {
   "kind": "BeeLoopWorkspaceManifest",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "language": "TypeScript",
   "nodeRuntime": "24 LTS",
   "apiFramework": "Fastify",
@@ -27,13 +27,18 @@
   ],
   "packages": [
     { "name": "sdk", "path": "packages/sdk", "purpose": "SaaA package SDK contracts and external shared types" },
-    { "name": "core", "path": "packages/core", "purpose": "BeeLoop core modules: runtime, registry, tools, permissions, sandbox, memory, models, events, trace, audit, evals, release, proposals" },
+    { "name": "core", "path": "packages/core", "purpose": "BeeLoop core modules: runtime, registry, tools, permissions, sandbox, context, storage, memory, models, events, trace, audit, evals, release, proposals" },
     { "name": "runtime-pi", "path": "packages/runtime-pi", "purpose": "PI Runtime Adapter" }
   ],
   "examples": [
     { "name": "planbee-agent", "path": "examples/planbee-agent", "purpose": "PlanBeeAgent SaaA package example; not a BeeLoop workspace package" },
     { "name": "sample-agent-package", "path": "examples/sample-agent-package", "purpose": "Future product package example" }
   ],
+  "contractFiles": {
+    "securityPolicy": "config/security.policy.v0.3.json",
+    "toolRegistry": "config/tools.planbee.v0.3.json",
+    "packageRegistry": "config/package-registry.local.json"
+  },
   "securityInvariants": [
     "default-deny permissions",
     "PI built-in tools disabled",
@@ -44,6 +49,7 @@
     "business writes owned by PlanBee Backend",
     "long-term memory writes are proposal-only",
     "Agent evolution is proposal-only",
-    "workspace packages stay limited to sdk, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption"
+    "workspace packages stay limited to sdk, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption",
+    "v0.3 files are contract skeletons unless a module explicitly exports executable runtime behavior"
   ]
 }

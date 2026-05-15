@@ -1,4 +1,4 @@
-# BeeLoop Architecture Baseline v0.1
+# BeeLoop Architecture Baseline v0.3
 
 BeeLoop is an independent, runtime-agnostic Agent Control Plane. PlanBee is the first product integration; PlanBeeAgent is a SaaA Agent Package running on BeeLoop; PI is the first runtime adapter and never owns BeeLoop's permission system.
 
@@ -52,8 +52,8 @@ apps/
 packages/
   sdk/               SaaA contracts for external consumers
   core/              Internal BeeLoop modules: runtime, registry, tools,
-                     permissions, sandbox, memory, models, events, trace,
-                     audit, evals, proposals, release
+                      permissions, sandbox, context, storage, memory, models,
+                      events, trace, audit, evals, proposals, release
   runtime-pi/        PI Adapter
 charts/beeloop/      Helm deployment baseline
 examples/
@@ -63,6 +63,8 @@ examples/
 ```
 
 Workspace packages intentionally stay limited to `sdk`, `core`, and runtime adapters. BeeLoop core capabilities are internal modules under `packages/core/src/<module>` until they require independent publication, dependency isolation, external consumption, or deployment.
+
+The current v0.3 repository state is a contract skeleton. It names the control-plane, runner, SDK schema/client, core context/storage, and PI adapter seams; it does not yet provide a real Fastify server, PI SDK execution, persistence repository, Tool Proxy network service, Model Gateway, or Developer Console UI.
 
 ## Run lifecycle
 

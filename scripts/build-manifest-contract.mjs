@@ -1,4 +1,4 @@
-export function createBuildManifest({ packageJson, workspaceManifest, securityPolicy, toolRegistry, planbeePackage }, { modules, generatedAt = new Date().toISOString() }) {
+export function createBuildManifest({ packageJson, workspaceManifest, securityPolicy, toolRegistry, packageRegistry, planbeePackage }, { modules, generatedAt = new Date().toISOString() }) {
   return {
     kind: "BeeLoopBuildManifest",
     version: packageJson.version,
@@ -22,6 +22,11 @@ export function createBuildManifest({ packageJson, workspaceManifest, securityPo
       id: planbeePackage.id,
       version: planbeePackage.version,
       modes: planbeePackage.modes.map((mode) => mode.id)
+    },
+    packageRegistry: {
+      kind: packageRegistry.kind,
+      version: packageRegistry.version,
+      packages: packageRegistry.packages.map((registeredPackage) => registeredPackage.id)
     },
     tools: {
       product: toolRegistry.product,
@@ -61,7 +66,7 @@ function sameJson(left, right) {
 }
 
 export function verifyBuildManifest(buildManifest, sources, expectedHashes) {
-  const { packageJson, workspaceManifest, securityPolicy, toolRegistry, planbeePackage } = sources;
+  const { packageJson, workspaceManifest, securityPolicy, toolRegistry, packageRegistry, planbeePackage } = sources;
   const errors = [];
 
   assertCondition(buildManifest.kind === "BeeLoopBuildManifest", "manifest.kind must be BeeLoopBuildManifest", errors);
@@ -86,6 +91,14 @@ export function verifyBuildManifest(buildManifest, sources, expectedHashes) {
   assertCondition(
     sameJson(buildManifest.package?.modes, planbeePackage.modes.map((mode) => mode.id)),
     "manifest.package.modes must match PlanBee package modes",
+    errors
+  );
+
+  assertCondition(buildManifest.packageRegistry?.kind === packageRegistry.kind, "manifest.packageRegistry.kind must match package registry", errors);
+  assertCondition(buildManifest.packageRegistry?.version === packageRegistry.version, "manifest.packageRegistry.version must match package registry", errors);
+  assertCondition(
+    sameJson(buildManifest.packageRegistry?.packages, packageRegistry.packages.map((registeredPackage) => registeredPackage.id)),
+    "manifest.packageRegistry.packages must match package registry package ids",
     errors
   );
 

@@ -1,0 +1,34 @@
+export type {
+  BeeLoopClient,
+  BeeLoopClientMethod,
+  BeeLoopClientRequest,
+  BeeLoopClientTransport,
+  CreateRunResponse,
+  MemoryProposalResponse,
+  PackageListResponse,
+  ToolListResponse
+} from "./client-contract.js";
+
+import type { JsonObject } from "../json.js";
+import type { RunRequest } from "../run.js";
+import type { BeeLoopClient, BeeLoopClientTransport, CreateRunResponse, MemoryProposalResponse, PackageListResponse, ToolListResponse } from "./client-contract.js";
+
+export function createBeeLoopClient(transport: BeeLoopClientTransport): BeeLoopClient {
+  return {
+    createRun(request: RunRequest): Promise<CreateRunResponse> {
+      return transport.request<CreateRunResponse>({ method: "POST", path: "/beeloop/v1/runs", body: request });
+    },
+    getRun(runId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: `/beeloop/v1/runs/${runId}` });
+    },
+    listPackages(): Promise<PackageListResponse> {
+      return transport.request<PackageListResponse>({ method: "GET", path: "/beeloop/v1/packages" });
+    },
+    listTools(): Promise<ToolListResponse> {
+      return transport.request<ToolListResponse>({ method: "GET", path: "/beeloop/v1/tools" });
+    },
+    proposeMemoryWrite(input: JsonObject): Promise<MemoryProposalResponse> {
+      return transport.request<MemoryProposalResponse>({ method: "POST", path: "/beeloop/v1/memory/propose-write", body: input });
+    }
+  };
+}

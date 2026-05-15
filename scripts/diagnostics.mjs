@@ -18,16 +18,37 @@ function readText(relativePath) {
 const requiredFiles = [
   "README.md",
   "package.json",
+  "pnpm-workspace.yaml",
   "workspace.manifest.json",
   "tsconfig.base.json",
   "tsconfig.json",
   "apps/control-plane/package.json",
   "apps/control-plane/tsconfig.json",
+  "apps/control-plane/src/config.ts",
   "apps/control-plane/src/index.ts",
+  "apps/control-plane/src/main.ts",
+  "apps/control-plane/src/server.ts",
   "apps/control-plane/src/routes.ts",
+  "apps/control-plane/src/plugins/index.ts",
+  "apps/control-plane/src/plugins/plugin-contract.ts",
+  "apps/control-plane/src/plugins/runtime-adapter-plugin.ts",
+  "apps/control-plane/src/plugins/schema-plugin.ts",
+  "apps/control-plane/src/plugins/security-policy-plugin.ts",
+  "apps/control-plane/src/routes/index.ts",
+  "apps/control-plane/src/routes/route-contract.ts",
+  "apps/control-plane/src/routes/run-routes.ts",
+  "apps/control-plane/src/routes/package-routes.ts",
+  "apps/control-plane/src/routes/tool-routes.ts",
+  "apps/control-plane/src/routes/memory-routes.ts",
+  "apps/control-plane/src/routes/proposal-routes.ts",
   "apps/runner/package.json",
   "apps/runner/tsconfig.json",
   "apps/runner/src/index.ts",
+  "apps/runner/src/main.ts",
+  "apps/runner/src/pi-session-runner.ts",
+  "apps/runner/src/run-payload-loader.ts",
+  "apps/runner/src/runner-config.ts",
+  "apps/runner/src/runner-event-emitter.ts",
   "apps/dev-console/package.json",
   "apps/dev-console/tsconfig.json",
   "apps/dev-console/src/index.ts",
@@ -57,8 +78,11 @@ const requiredFiles = [
   "examples/planbee-agent/package.json",
   "examples/planbee-agent-loader/run-request.example.json",
   "examples/sample-agent-package/agent.package.json",
-  "config/security.policy.v0.1.json",
-  "config/tools.planbee.v0.1.json",
+  "config/security.policy.v0.3.json",
+  "config/tools.planbee.v0.3.json",
+  "config/package-registry.local.json",
+  "scripts/diagnostics.mjs",
+  "scripts/build.mjs",
   "scripts/build-contract-files.mjs",
   "scripts/build-manifest-contract.mjs",
   "scripts/typecheck.mjs",
@@ -66,10 +90,25 @@ const requiredFiles = [
   "packages/sdk/package.json",
   "packages/sdk/tsconfig.json",
   "packages/sdk/src/index.ts",
+  "packages/sdk/src/types/index.ts",
+  "packages/sdk/src/client/client-contract.ts",
+  "packages/sdk/src/client/index.ts",
+  "packages/sdk/src/json-schema/index.ts",
+  "packages/sdk/src/schemas/index.ts",
+  "packages/sdk/src/schemas/schema-descriptor.ts",
+  "packages/sdk/src/schemas/agent-package-schema.ts",
+  "packages/sdk/src/schemas/run-schema.ts",
+  "packages/sdk/src/schemas/tool-schema.ts",
+  "packages/sdk/src/schemas/permission-schema.ts",
+  "packages/sdk/src/schemas/memory-schema.ts",
+  "packages/sdk/src/schemas/trace-schema.ts",
+  "packages/sdk/src/schemas/proposal-schema.ts",
   "packages/core/package.json",
   "packages/core/tsconfig.json",
   "packages/core/src/index.ts",
   "packages/core/src/contracts/index.ts",
+  "packages/core/src/context/index.ts",
+  "packages/core/src/context/context-packager.ts",
   "packages/core/src/json/json-contract.ts",
   "packages/core/src/registry/tool-registry.ts",
   "packages/core/src/registry/package-registry.ts",
@@ -78,6 +117,7 @@ const requiredFiles = [
   "packages/core/src/runtime/index.ts",
   "packages/core/src/tools/index.ts",
   "packages/core/src/sandbox/index.ts",
+  "packages/core/src/storage/index.ts",
   "packages/core/src/memory/index.ts",
   "packages/core/src/models/index.ts",
   "packages/core/src/events/index.ts",
@@ -89,6 +129,11 @@ const requiredFiles = [
   "packages/runtime-pi/package.json",
   "packages/runtime-pi/tsconfig.json",
   "packages/runtime-pi/src/index.ts",
+  "packages/runtime-pi/src/pi-adapter.ts",
+  "packages/runtime-pi/src/pi-tool-bridge.ts",
+  "packages/runtime-pi/src/pi-event-bridge.ts",
+  "packages/runtime-pi/src/pi-resource-loader.ts",
+  "packages/runtime-pi/src/pi-session-manager.ts",
   "test/buildManifest.test.mjs",
   "test/permissionGuard.test.mjs",
   "test/framework.test.mjs"
@@ -146,6 +191,10 @@ if (workspaceManifest.language !== "TypeScript") {
   errors.push("workspace manifest language must be TypeScript");
 }
 
+if (workspaceManifest.version !== "0.3.0") {
+  errors.push("workspace manifest version must be 0.3.0 for the v0.3 skeleton baseline");
+}
+
 if (workspaceManifest.apiFramework !== "Fastify") {
   errors.push("workspace manifest API framework must be Fastify");
 }
@@ -158,6 +207,14 @@ if (workspacePackageNames.length !== 3 || !workspacePackageNames.includes("sdk")
 const appNames = (workspaceManifest.apps ?? []).map((app) => app.name);
 if (!appNames.includes("runner")) {
   errors.push("workspace apps must include runner as the sandbox execution boundary");
+}
+
+if (workspaceManifest.contractFiles?.securityPolicy !== "config/security.policy.v0.3.json") {
+  errors.push("workspace manifest must point at v0.3 security policy");
+}
+
+if (workspaceManifest.contractFiles?.toolRegistry !== "config/tools.planbee.v0.3.json") {
+  errors.push("workspace manifest must point at v0.3 PlanBee tool registry");
 }
 
 for (const app of workspaceManifest.apps ?? []) {
@@ -195,7 +252,7 @@ if (typeof controlPlanePackage.dependencies?.zod !== "string") {
   errors.push("control-plane app must declare Zod dependency");
 }
 
-const securityPolicy = readJson("config/security.policy.v0.1.json");
+const securityPolicy = readJson("config/security.policy.v0.3.json");
 if (securityPolicy.defaultDecision !== "deny") {
   errors.push("security policy defaultDecision must be deny");
 }
@@ -238,17 +295,17 @@ for (const requiredSnippet of [
   }
 }
 
-const piAdapter = readText("packages/runtime-pi/src/index.ts");
+const piAdapter = readText("packages/runtime-pi/src/pi-adapter.ts");
 if (!piAdapter.includes('noTools: "all"') || !piAdapter.includes("disableExtensionDiscovery: true")) {
   errors.push("PI adapter scaffold must disable built-in tools and extension discovery");
 }
 
-const runnerSource = readText("apps/runner/src/index.ts");
-if (!runnerSource.includes("sandbox_runner_image") || !runnerSource.includes("beeloop_tool_proxy")) {
+const runnerSource = `${readText("apps/runner/src/index.ts")}\n${readText("apps/runner/src/runner-config.ts")}\n${readText("apps/runner/src/main.ts")}`;
+if (!runnerSource.includes("sandbox_runner_image") || !runnerSource.includes("beeloop_tool_proxy") || !runnerSource.includes("beeloop_model_gateway")) {
   errors.push("runner app must encode sandbox runner and Tool Proxy boundaries");
 }
 
-const toolRegistry = readJson("config/tools.planbee.v0.1.json");
+const toolRegistry = readJson("config/tools.planbee.v0.3.json");
 errors.push(...validateToolRegistry(toolRegistry.tools));
 
 for (const tool of toolRegistry.tools ?? []) {
@@ -260,6 +317,14 @@ for (const tool of toolRegistry.tools ?? []) {
 const manifest = readJson("examples/planbee-agent/agent.package.json");
 errors.push(...validateAgentPackageManifest(manifest, toolRegistry.tools));
 
+const packageRegistry = readJson("config/package-registry.local.json");
+const registeredPlanBeePackage = (packageRegistry.packages ?? []).find((registeredPackage) => registeredPackage.id === "planbee-agent");
+if (!registeredPlanBeePackage) {
+  errors.push("package registry must include planbee-agent example package");
+} else if (registeredPlanBeePackage.workspacePackage !== false) {
+  errors.push("planbee-agent must remain outside BeeLoop workspace packages");
+}
+
 if (errors.length > 0) {
   console.error("BeeLoop diagnostics failed:");
   for (const error of errors) {
@@ -267,5 +332,5 @@ if (errors.length > 0) {
   }
   process.exitCode = 1;
 } else {
-  console.log(`BeeLoop diagnostics passed: ${requiredFiles.length} files, ${workspaceManifest.apps.length} apps, ${workspaceManifest.packages.length} packages, ${toolRegistry.tools.length} tools, ${manifest.modes.length} modes.`);
+  console.log(`BeeLoop diagnostics passed: ${requiredFiles.length} files, ${workspaceManifest.apps.length} apps, ${workspaceManifest.packages.length} packages, ${toolRegistry.tools.length} tools, ${manifest.modes.length} modes, ${packageRegistry.packages.length} registered packages.`);
 }

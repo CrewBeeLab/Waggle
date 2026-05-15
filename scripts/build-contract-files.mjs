@@ -3,12 +3,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const buildManifestPath = "dist/beeloop-v0.1.manifest.json";
+export const buildManifestPath = "dist/beeloop-v0.3.manifest.json";
 
 export const buildContractSourcePaths = Object.freeze({
   workspaceManifest: "workspace.manifest.json",
-  securityPolicy: "config/security.policy.v0.1.json",
-  toolRegistry: "config/tools.planbee.v0.1.json",
+  securityPolicy: "config/security.policy.v0.3.json",
+  toolRegistry: "config/tools.planbee.v0.3.json",
+  packageRegistry: "config/package-registry.local.json",
   planbeePackage: "examples/planbee-agent/agent.package.json"
 });
 
@@ -31,6 +32,7 @@ export function loadBuildContractSources(rootDir) {
     workspaceManifest: readWorkspaceJson(rootDir, buildContractSourcePaths.workspaceManifest),
     securityPolicy: readWorkspaceJson(rootDir, buildContractSourcePaths.securityPolicy),
     toolRegistry: readWorkspaceJson(rootDir, buildContractSourcePaths.toolRegistry),
+    packageRegistry: readWorkspaceJson(rootDir, buildContractSourcePaths.packageRegistry),
     planbeePackage: readWorkspaceJson(rootDir, buildContractSourcePaths.planbeePackage)
   };
 }

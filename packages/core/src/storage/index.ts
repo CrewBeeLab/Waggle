@@ -1,0 +1,27 @@
+export type StorageBackend = "postgresql" | "redis" | "object_store";
+
+export interface StorageRepositoryContract {
+  readonly id: string;
+  readonly backend: StorageBackend;
+  readonly ownsBusinessData: false;
+  readonly accessFromSandbox: "denied";
+  readonly implementationStatus: "contract_skeleton";
+}
+
+export const storageRepositoryContracts: readonly StorageRepositoryContract[] = [
+  { id: "runs", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "events", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "trace", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "audit", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "memory", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "package_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "run_queue", backend: "redis", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "package_bundles", backend: "object_store", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" }
+];
+
+export const storageBoundaryInvariants = [
+  "BeeLoop storage owns harness metadata, traces, audit records, evals, and package registry state",
+  "PlanBee Backend owns business entities and deterministic writes",
+  "sandbox runner cannot connect directly to PostgreSQL, Redis, or object storage",
+  "memory writes enter storage through proposal and approval paths only"
+] as const;

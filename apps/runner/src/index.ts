@@ -25,3 +25,9 @@ export const runnerResponsibilities = [
   "stream runtime events back to Control Plane",
   "exit without persisting long-term state in the sandbox"
 ] as const;
+
+export * from "./main.js";
+export * from "./pi-session-runner.js";
+export * from "./run-payload-loader.js";
+export * from "./runner-config.js";
+export * from "./runner-event-emitter.js";

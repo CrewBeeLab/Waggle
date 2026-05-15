@@ -14,3 +14,8 @@ export type { CapabilityToken } from "./capability-token.js";
 export type { MemoryRecord } from "./memory.js";
 export type { RunTraceEvent } from "./trace.js";
 export type { ChangeProposal } from "./proposal.js";
+export type { BeeLoopSdkContractGroup } from "./types/index.js";
+
+export * from "./client/index.js";
+export * from "./json-schema/index.js";
+export * from "./schemas/index.js";

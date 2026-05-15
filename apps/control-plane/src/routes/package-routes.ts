@@ -1,0 +1,11 @@
+import type { ControlPlaneRoute } from "./route-contract.js";
+
+export const packageApiRoutes: readonly ControlPlaneRoute[] = [
+  { method: "GET", path: "/beeloop/v1/packages", ownerModule: "registry", description: "List packages", audience: "developer_console", implementationStatus: "contract_skeleton" },
+  { method: "POST", path: "/beeloop/v1/packages", ownerModule: "registry", description: "Register package metadata", audience: "admin", implementationStatus: "contract_skeleton" },
+  { method: "GET", path: "/beeloop/v1/packages/:packageId", ownerModule: "registry", description: "Read package", audience: "developer_console", implementationStatus: "contract_skeleton" },
+  { method: "GET", path: "/beeloop/v1/packages/:packageId/versions", ownerModule: "registry", description: "List package versions", audience: "developer_console", implementationStatus: "contract_skeleton" },
+  { method: "POST", path: "/beeloop/v1/packages/:packageId/versions", ownerModule: "registry", description: "Create package version draft", audience: "admin", implementationStatus: "contract_skeleton" },
+  { method: "POST", path: "/beeloop/v1/packages/:packageId/versions/:version/release", ownerModule: "release", description: "Release approved package version", audience: "admin", implementationStatus: "contract_skeleton" },
+  { method: "POST", path: "/beeloop/v1/packages/:packageId/versions/:version/rollback", ownerModule: "release", description: "Rollback package version", audience: "admin", implementationStatus: "contract_skeleton" }
+];

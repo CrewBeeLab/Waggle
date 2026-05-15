@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { BeeLoopV01Modules } from "../packages/core/dist/contracts/index.js";
+import { BeeLoopV03Modules } from "../packages/core/dist/contracts/index.js";
 import {
   calculateBuildManifestHashes,
   loadBuildContractSources,
@@ -18,7 +18,7 @@ test("build manifest contract verifies generated source inventory", () => {
   const sources = loadBuildContractSources(rootDir);
   const manifest = attachBuildManifestHashes(
     createBuildManifest(sources, {
-      modules: BeeLoopV01Modules,
+      modules: BeeLoopV03Modules,
       generatedAt: "2026-05-16T00:00:00.000Z"
     }),
     calculateBuildManifestHashes(rootDir)
@@ -31,7 +31,7 @@ test("build manifest verification rejects stale source hashes", () => {
   const sources = loadBuildContractSources(rootDir);
   const manifest = attachBuildManifestHashes(
     createBuildManifest(sources, {
-      modules: BeeLoopV01Modules,
+      modules: BeeLoopV03Modules,
       generatedAt: "2026-05-16T00:00:00.000Z"
     }),
     calculateBuildManifestHashes(rootDir)
