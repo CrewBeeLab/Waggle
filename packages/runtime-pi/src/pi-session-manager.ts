@@ -6,8 +6,10 @@ import { piToolBridgePlan } from "./pi-tool-bridge.js";
 export const piSessionLifecycle = [
   "create sandbox-scoped PI session config",
   "load signed read-only package resources",
-  "disable PI built-in tools with noTools: all",
+  "tool-enabled runs use noTools: builtin with exact BeeLoop custom tool names",
+  "no-tool runs use noTools: all",
   "disable untrusted extension discovery",
+  "use SessionManager.inMemory and SettingsManager.inMemory",
   "attach BeeLoop Tool Proxy bridge",
   "attach BeeLoop Model Gateway boundary",
   "stream translated PI events",
@@ -20,6 +22,8 @@ export interface PiSessionManagerPlan {
   readonly resourceLoader: typeof piPackageResourceLoaderPlan.loader;
   readonly toolBridge: typeof piToolBridgePlan.bridge;
   readonly eventBridge: typeof piEventBridgePlan.bridge;
+  readonly sessionManager: "SessionManager.inMemory";
+  readonly settingsManager: "SettingsManager.inMemory";
   readonly implementationStatus: "contract_skeleton";
 }
 
@@ -29,5 +33,7 @@ export const piSessionManagerPlan: PiSessionManagerPlan = {
   resourceLoader: piPackageResourceLoaderPlan.loader,
   toolBridge: piToolBridgePlan.bridge,
   eventBridge: piEventBridgePlan.bridge,
+  sessionManager: "SessionManager.inMemory",
+  settingsManager: "SettingsManager.inMemory",
   implementationStatus: "contract_skeleton"
 };

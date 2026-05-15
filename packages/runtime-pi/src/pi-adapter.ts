@@ -1,26 +1,42 @@
-import type { CapabilityToken, JsonObject, RunRequest } from "@crewbeelab/beeloop-sdk";
+import type { CapabilityToken, JsonObject, RunRequest, ToolDefinition } from "@crewbeelab/beeloop-sdk";
+
+export type PiNoToolsMode = "builtin" | "all";
+
+export const piBuiltInToolNames = ["read", "bash", "edit", "write", "grep", "find", "ls"] as const;
 
 export interface PiAdapterSecurityConfig {
-  readonly noTools: "all";
+  readonly toolEnabledNoTools: "builtin";
+  readonly noToolNoTools: "all";
   readonly disableBuiltinTools: true;
   readonly disableExtensionDiscovery: true;
+  readonly disableSkillDiscovery: true;
+  readonly disablePromptDiscovery: true;
   readonly signedPackageResourceLoader: true;
+  readonly inMemorySessionManager: true;
+  readonly inMemorySettingsManager: true;
   readonly modelGatewayOnly: true;
   readonly toolProxyOnly: true;
 }
 
 export const piAdapterSecurityConfig: PiAdapterSecurityConfig = {
-  noTools: "all",
+  toolEnabledNoTools: "builtin",
+  noToolNoTools: "all",
   disableBuiltinTools: true,
   disableExtensionDiscovery: true,
+  disableSkillDiscovery: true,
+  disablePromptDiscovery: true,
   signedPackageResourceLoader: true,
+  inMemorySessionManager: true,
+  inMemorySettingsManager: true,
   modelGatewayOnly: true,
   toolProxyOnly: true
 };
 
 export const piAdapterResponsibilities = [
   "map BeeLoop RunRequest to PI session",
-  "disable PI built-in tools",
+  "use noTools: builtin for BeeLoop custom-tool runs",
+  "use noTools: all for no-tool runs",
+  "disable PI built-in tools and extension discovery",
   "disable untrusted extension discovery",
   "load signed read-only package resources",
   "inject BeeLoop Tool Proxy only",
@@ -33,6 +49,7 @@ export interface PiSessionPlanInput {
   readonly runRequest: RunRequest;
   readonly capabilityToken: CapabilityToken;
   readonly packageBundle: JsonObject;
+  readonly allowedTools?: readonly ToolDefinition[];
 }
 
 export interface PiSessionPlan {
@@ -40,24 +57,38 @@ export interface PiSessionPlan {
   readonly runId: string;
   readonly agentId: string;
   readonly mode: string;
-  readonly noTools: "all";
+  readonly noTools: PiNoToolsMode;
+  readonly activeToolNames: readonly string[];
+  readonly disabledBuiltInToolNames: typeof piBuiltInToolNames;
   readonly toolBridge: "beeloop_tool_proxy";
   readonly modelBoundary: "beeloop_model_gateway";
-  readonly resourceLoader: "signed_package_resource_loader";
+  readonly resourceLoader: "locked_beeloop_resource_loader";
+  readonly sessionManager: "in_memory";
+  readonly settingsManager: "in_memory";
   readonly eventBridge: "beeloop_event_bridge";
   readonly implementationStatus: "contract_skeleton";
 }
 
-export function createPiSessionPlan({ runRequest, capabilityToken }: PiSessionPlanInput): PiSessionPlan {
+export function selectPiNoToolsMode(activeToolNames: readonly string[]): PiNoToolsMode {
+  return activeToolNames.length > 0 ? piAdapterSecurityConfig.toolEnabledNoTools : piAdapterSecurityConfig.noToolNoTools;
+}
+
+export function createPiSessionPlan({ runRequest, capabilityToken, allowedTools = [] }: PiSessionPlanInput): PiSessionPlan {
+  const activeToolNames = allowedTools.length > 0 ? allowedTools.map((tool) => tool.name) : capabilityToken.allowedTools;
+
   return {
     runtimeAdapter: "pi",
     runId: capabilityToken.runId,
     agentId: runRequest.agentId,
     mode: runRequest.mode,
-    noTools: piAdapterSecurityConfig.noTools,
+    noTools: selectPiNoToolsMode(activeToolNames),
+    activeToolNames,
+    disabledBuiltInToolNames: piBuiltInToolNames,
     toolBridge: "beeloop_tool_proxy",
     modelBoundary: "beeloop_model_gateway",
-    resourceLoader: "signed_package_resource_loader",
+    resourceLoader: "locked_beeloop_resource_loader",
+    sessionManager: "in_memory",
+    settingsManager: "in_memory",
     eventBridge: "beeloop_event_bridge",
     implementationStatus: "contract_skeleton"
   };

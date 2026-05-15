@@ -44,10 +44,13 @@ const requiredFiles = [
   "apps/runner/package.json",
   "apps/runner/tsconfig.json",
   "apps/runner/src/index.ts",
+  "apps/runner/src/load-run-envelope.ts",
   "apps/runner/src/main.ts",
   "apps/runner/src/pi-session-runner.ts",
   "apps/runner/src/run-payload-loader.ts",
+  "apps/runner/src/run-once.ts",
   "apps/runner/src/runner-config.ts",
+  "apps/runner/src/runner-services.ts",
   "apps/runner/src/runner-event-emitter.ts",
   "apps/dev-console/package.json",
   "apps/dev-console/tsconfig.json",
@@ -66,6 +69,7 @@ const requiredFiles = [
   "docs/memory-plane.md",
   "docs/tool-registry.md",
   "docs/pi-adapter.md",
+  "docs/pi-runtime-adapter-integration.md",
   "docs/deployment.md",
   "docs/data-model.md",
   "docs/observability.md",
@@ -90,6 +94,7 @@ const requiredFiles = [
   "packages/sdk/package.json",
   "packages/sdk/tsconfig.json",
   "packages/sdk/src/index.ts",
+  "packages/sdk/src/runtime.ts",
   "packages/sdk/src/types/index.ts",
   "packages/sdk/src/client/client-contract.ts",
   "packages/sdk/src/client/index.ts",
@@ -115,6 +120,10 @@ const requiredFiles = [
   "packages/core/src/capability/capability-token.ts",
   "packages/core/src/permissions/permission-guard.ts",
   "packages/core/src/runtime/index.ts",
+  "packages/core/src/runtime/run-orchestrator.ts",
+  "packages/core/src/runtime/runtime-adapter-registry.ts",
+  "packages/core/src/runtime/runtime-event-sink.ts",
+  "packages/core/src/runtime/runtime-tool-executor.ts",
   "packages/core/src/tools/index.ts",
   "packages/core/src/sandbox/index.ts",
   "packages/core/src/storage/index.ts",
@@ -130,12 +139,19 @@ const requiredFiles = [
   "packages/runtime-pi/tsconfig.json",
   "packages/runtime-pi/src/index.ts",
   "packages/runtime-pi/src/pi-adapter.ts",
+  "packages/runtime-pi/src/pi-error-map.ts",
   "packages/runtime-pi/src/pi-tool-bridge.ts",
   "packages/runtime-pi/src/pi-event-bridge.ts",
+  "packages/runtime-pi/src/pi-model-gateway.ts",
   "packages/runtime-pi/src/pi-resource-loader.ts",
+  "packages/runtime-pi/src/pi-runtime-adapter.ts",
   "packages/runtime-pi/src/pi-session-manager.ts",
+  "packages/runtime-pi/src/pi-session-factory.ts",
+  "packages/runtime-pi/src/pi-settings.ts",
+  "packages/runtime-pi/src/pi-tool-factory.ts",
   "test/buildManifest.test.mjs",
   "test/permissionGuard.test.mjs",
+  "test/piRuntimeAdapter.test.mjs",
   "test/framework.test.mjs"
 ];
 
@@ -296,13 +312,35 @@ for (const requiredSnippet of [
 }
 
 const piAdapter = readText("packages/runtime-pi/src/pi-adapter.ts");
-if (!piAdapter.includes('noTools: "all"') || !piAdapter.includes("disableExtensionDiscovery: true")) {
-  errors.push("PI adapter scaffold must disable built-in tools and extension discovery");
+if (!piAdapter.includes('toolEnabledNoTools: "builtin"') || !piAdapter.includes('noToolNoTools: "all"') || !piAdapter.includes("disableExtensionDiscovery: true")) {
+  errors.push("PI adapter scaffold must encode tool-enabled noTools: builtin, no-tool noTools: all, and disabled extension discovery");
 }
 
-const runnerSource = `${readText("apps/runner/src/index.ts")}\n${readText("apps/runner/src/runner-config.ts")}\n${readText("apps/runner/src/main.ts")}`;
+const piSessionFactory = readText("packages/runtime-pi/src/pi-session-factory.ts");
+if (!piSessionFactory.includes("SessionManager.inMemory") || !piSessionFactory.includes("SettingsManager.inMemory") || !piSessionFactory.includes("customTools")) {
+  errors.push("PI session factory scaffold must use in-memory session/settings managers and BeeLoop custom tools");
+}
+
+const piResourceLoader = readText("packages/runtime-pi/src/pi-resource-loader.ts");
+if (!piResourceLoader.includes("locked_beeloop_resource_loader") || !piResourceLoader.includes("discoversProjectResources: false") || !piResourceLoader.includes("discoversGlobalResources: false")) {
+  errors.push("PI resource loader scaffold must deny default project/global resource discovery");
+}
+
+if (securityPolicy.runtimeAdapters?.pi?.toolEnabledNoTools !== "builtin" || securityPolicy.runtimeAdapters?.pi?.noToolNoTools !== "all") {
+  errors.push("security policy PI adapter config must use noTools builtin for tool-enabled runs and all for no-tool runs");
+}
+
+if (securityPolicy.runtimeAdapters?.pi?.useLockedResourceLoader !== true || securityPolicy.runtimeAdapters?.pi?.useInMemorySessionManager !== true || securityPolicy.runtimeAdapters?.pi?.useInMemorySettingsManager !== true) {
+  errors.push("security policy PI adapter config must require locked resources and in-memory PI managers");
+}
+
+const runnerSource = `${readText("apps/runner/src/index.ts")}\n${readText("apps/runner/src/runner-config.ts")}\n${readText("apps/runner/src/main.ts")}\n${readText("apps/runner/src/load-run-envelope.ts")}\n${readText("apps/runner/src/run-once.ts")}`;
 if (!runnerSource.includes("sandbox_runner_image") || !runnerSource.includes("beeloop_tool_proxy") || !runnerSource.includes("beeloop_model_gateway")) {
   errors.push("runner app must encode sandbox runner and Tool Proxy boundaries");
+}
+
+if (!runnerSource.includes("BEELOOP_RUN_ENVELOPE_PATH") || !runnerSource.includes("PiRuntimeAdapter")) {
+  errors.push("runner app must encode run envelope loading and PI runtime adapter entrypoint seam");
 }
 
 const toolRegistry = readJson("config/tools.planbee.v0.3.json");

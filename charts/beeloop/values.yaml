@@ -11,6 +11,22 @@ beeloop:
     defaultAdapter: pi
     disableBuiltinTools: true
     disableExtensionDiscovery: true
+    pi:
+      sdkPackage: "@earendil-works/pi-coding-agent"
+      toolEnabledNoTools: builtin
+      noToolNoTools: all
+      disableBuiltinTools: true
+      disableExtensionDiscovery: true
+      disableSkillDiscovery: true
+      disablePromptDiscovery: true
+      useLockedResourceLoader: true
+      useInMemorySessionManager: true
+      useInMemorySettingsManager: true
+      allowSignedInternalBridgeExtension: true
+      denyPiExec: true
+      denyPiPackages: true
+      denyHotReload: true
+      denyActiveToolMutation: true
 
   sandbox:
     enabled: true

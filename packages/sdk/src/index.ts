@@ -14,6 +14,21 @@ export type { CapabilityToken } from "./capability-token.js";
 export type { MemoryRecord } from "./memory.js";
 export type { RunTraceEvent } from "./trace.js";
 export type { ChangeProposal } from "./proposal.js";
+export type {
+  RuntimeAdapter,
+  RuntimeEventSink,
+  RuntimeMessage,
+  RuntimeModelSelection,
+  RuntimeRunInput,
+  RuntimeRunResult,
+  RuntimeStatus,
+  RuntimeToolExecutionInput,
+  RuntimeToolExecutionProgress,
+  RuntimeToolExecutionResult,
+  RuntimeToolExecutor,
+  RuntimeUsageSummary,
+  SandboxRuntimeContext
+} from "./runtime.js";
 export type { BeeLoopSdkContractGroup } from "./types/index.js";
 
 export * from "./client/index.js";

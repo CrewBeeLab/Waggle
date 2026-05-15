@@ -93,12 +93,15 @@ test("Control Plane exposes architecture API surface", () => {
 });
 
 test("PI adapter scaffold disables unsafe built-ins and extension discovery", () => {
-  const source = `${readText("packages/runtime-pi/src/pi-adapter.ts")}\n${readText("packages/runtime-pi/src/pi-tool-bridge.ts")}\n${readText("packages/runtime-pi/src/pi-session-manager.ts")}`;
+  const source = `${readText("packages/runtime-pi/src/pi-adapter.ts")}\n${readText("packages/runtime-pi/src/pi-tool-bridge.ts")}\n${readText("packages/runtime-pi/src/pi-session-manager.ts")}\n${readText("packages/runtime-pi/src/pi-session-factory.ts")}`;
 
-  assert.ok(source.includes('noTools: "all"'));
+  assert.ok(source.includes('toolEnabledNoTools: "builtin"'));
+  assert.ok(source.includes('noToolNoTools: "all"'));
   assert.ok(source.includes("disableBuiltinTools: true"));
   assert.ok(source.includes("disableExtensionDiscovery: true"));
   assert.ok(source.includes("toolProxyOnly: true"));
+  assert.ok(source.includes("SessionManager.inMemory"));
+  assert.ok(source.includes("SettingsManager.inMemory"));
 });
 
 test("runner app encodes sandbox execution boundary", () => {
@@ -116,13 +119,17 @@ test("v0.3 SDK and core skeletons expose schemas, client, context, and storage s
     "packages/sdk/src/json-schema/index.ts",
     "packages/sdk/src/client/index.ts",
     "packages/sdk/src/types/index.ts",
+    "packages/sdk/src/runtime.ts",
     "packages/core/src/context/index.ts",
-    "packages/core/src/storage/index.ts"
+    "packages/core/src/storage/index.ts",
+    "packages/core/src/runtime/runtime-adapter-registry.ts",
+    "packages/core/src/runtime/runtime-tool-executor.ts"
   ]) {
     assert.ok(existsSync(join(rootPath, expectedFile)), expectedFile);
   }
 
   assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("sdkSchemaDescriptors"));
+  assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeAdapter"));
   assert.ok(readText("packages/core/src/context/context-packager.ts").includes("proposal_only"));
   assert.ok(readText("packages/core/src/storage/index.ts").includes("accessFromSandbox"));
 });

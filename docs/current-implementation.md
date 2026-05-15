@@ -11,11 +11,11 @@ BeeLoop 当前是一个 **少量 workspace package + core 内部模块化** 的 
 - 根 npm workspace：`apps/*`、`packages/*`，并新增 `pnpm-workspace.yaml` 保持同一边界。
 - 应用边界：`apps/control-plane`、`apps/runner`、`apps/dev-console`。
 - package 边界：`packages/sdk`、`packages/core`、`packages/runtime-pi`。
-- SDK 类型合同：Agent Package、Tool、Run、Permission、Capability Token、Memory、Trace、Proposal。
+- SDK 类型合同：Agent Package、Tool、Run、Runtime、Permission、Capability Token、Memory、Trace、Proposal。
 - SDK v0.3 分层骨架：`schemas/`、`json-schema/`、`client/`、`types/`。
 - Core 纯函数合同：Capability Token 签发/过期判断、Tool Registry 校验、Agent Package Manifest 校验、Permission Guard 决策。
 - Core 内部模块骨架：runtime、registry、tools、permissions、capability、sandbox、context、storage、memory、models、events、trace、audit、evals、proposals、release。
-- Runtime PI v0.3 分层骨架：adapter、tool bridge、event bridge、resource loader、session manager。
+- Runtime PI v0.3 分层骨架：adapter、runtime adapter、session factory、tool factory、event bridge、resource loader、settings、model gateway、session manager。
 - PlanBeeAgent 作为 example package：`examples/planbee-agent`，不是 BeeLoop workspace package。
 - v0.3 合同配置：`config/security.policy.v0.3.json`、`config/tools.planbee.v0.3.json`、`config/package-registry.local.json`。
 - Helm sandbox hardening 模板和受限 egress NetworkPolicy 模板。
@@ -64,8 +64,11 @@ apps/
     main.ts
     runner-config.ts
     run-payload-loader.ts
+    load-run-envelope.ts
     pi-session-runner.ts
+    run-once.ts
     runner-event-emitter.ts
+    runner-services.ts
     index.ts
   dev-console/src/index.ts
 
@@ -74,17 +77,25 @@ packages/
     schemas/*
     json-schema/index.ts
     client/*
+    runtime.ts
     types/index.ts
     *.ts
   core/src/
     context/*
+    runtime/*
     storage/index.ts
     <existing core modules>
   runtime-pi/src/
     pi-adapter.ts
+    pi-runtime-adapter.ts
+    pi-session-factory.ts
+    pi-tool-factory.ts
     pi-tool-bridge.ts
     pi-event-bridge.ts
     pi-resource-loader.ts
+    pi-settings.ts
+    pi-model-gateway.ts
+    pi-error-map.ts
     pi-session-manager.ts
     index.ts
 
@@ -101,10 +112,10 @@ config/
 | Control Plane | `config.ts`, `server.ts`, `main.ts` | 声明 Fastify/Zod/JSON Schema/config/entrypoint 合同；不启动 HTTP。 |
 | Control Plane plugins | `plugins/*` | 声明 security policy、schema registry、runtime adapter plugin seam。 |
 | Control Plane routes | `routes/*` | 拆分 runs/packages/tools/memory/proposals API route metadata。 |
-| Runner | `runner-config.ts`, `run-payload-loader.ts`, `pi-session-runner.ts`, `runner-event-emitter.ts`, `main.ts` | 声明 sandbox runner payload、PI session plan、event stream 和 entrypoint seam。 |
-| Runtime PI | `pi-*.ts` | 声明 PI 安全配置、Tool Proxy bridge、event bridge、resource loader、session lifecycle。 |
-| SDK | `schemas/`, `json-schema/`, `client/`, `types/` | 声明 SDK schema descriptors、JSON Schema registry、transport-based client seam 和 type barrel。 |
-| Core | `context/`, `storage/` | 声明 context packager plan 和 BeeLoop-owned storage boundaries。 |
+| Runner | `runner-config.ts`, `run-payload-loader.ts`, `pi-session-runner.ts`, `runner-event-emitter.ts`, `load-run-envelope.ts`, `runner-services.ts`, `run-once.ts`, `main.ts` | 声明 sandbox runner payload、PI session plan、event stream、run envelope、runner services 和 run-once entrypoint seam。 |
+| Runtime PI | `pi-*.ts` | 声明 PI noTools 修正、session factory、Tool Proxy bridge、event bridge、locked resource loader、settings/model gateway、session lifecycle。 |
+| SDK | `runtime.ts`, `schemas/`, `json-schema/`, `client/`, `types/` | 声明 SDK runtime adapter contracts、schema descriptors、JSON Schema registry、transport-based client seam 和 type barrel。 |
+| Core | `runtime/`, `context/`, `storage/` | 声明 runtime orchestrator / adapter registry / tool executor / event sink、context packager plan 和 BeeLoop-owned storage boundaries。 |
 | Config | `config/*.v0.3.json`, `package-registry.local.json` | v0.3 default-deny policy、PlanBee tool registry seed、本地 package registry seed。 |
 
 ## 5. 当前仍可执行的核心逻辑
@@ -115,6 +126,7 @@ config/
 - `evaluateToolCall(input)`：对 tool call 返回 allow / ask / deny。
 - `createBeeLoopClient(transport)`：只提供 transport-based client seam，不内置 HTTP fetch。
 - `createContextPackPlan(input)`、`createPiSessionPlan(input)`、runner/PI plan helpers：只返回计划/合同对象，不执行外部副作用。
+- `createPiSessionPlan(input)` 已表达 tool-enabled run 使用 `noTools: "builtin"`、no-tool run 使用 `noTools: "all"`；仍不调用 PI SDK。
 
 ## 6. Build manifest
 
@@ -133,6 +145,7 @@ Build manifest 产物路径已更新为：`dist/beeloop-v0.3.manifest.json`。
 | 测试文件 | 覆盖点 |
 | --- | --- |
 | `test/framework.test.mjs` | workspace 技术栈、apps/packages 收敛、v0.3 Control Plane/Runner/SDK/Core/PI 骨架、Helm hardening、PlanBee run example。 |
+| `test/piRuntimeAdapter.test.mjs` | PI noTools 修正、locked resource loader、RuntimeToolExecutor bridge、runner run envelope seams。 |
 | `test/permissionGuard.test.mjs` | v0.3 PlanBee tool registry/package manifest 有效性、whitelisted tool allow、protected tools deny、Decision Council no-write、expired token deny、高风险确认 ask/deny。 |
 | `test/buildManifest.test.mjs` | v0.3 build manifest 可验证当前源 inventory；tampered hash 会被拒绝。 |
 

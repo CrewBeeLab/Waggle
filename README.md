@@ -42,6 +42,7 @@ docs/
   memory-plane.md                 Managed memory model
   tool-registry.md                Tool Registry and Tool Proxy model
   pi-adapter.md                   PI Adapter boundary
+  pi-runtime-adapter-integration.md PI SDK integration contract and milestones
   data-model.md                   BeeLoop-owned infrastructure tables
   observability.md                OpenTelemetry/metrics baseline
   engineering-framework.md        TypeScript-first engineering framework
@@ -66,6 +67,7 @@ scripts/
 test/
   buildManifest.test.mjs           Build manifest contract regression tests
   permissionGuard.test.mjs        Security and package-contract regression tests
+  piRuntimeAdapter.test.mjs        PI adapter framework and safety invariant tests
 ```
 
 ## Scripts

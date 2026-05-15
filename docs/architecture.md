@@ -83,7 +83,7 @@ create sandbox
   ↓
 pack context
   ↓
-start PI session with built-in tools disabled
+start PI session with noTools: "builtin" for custom-tool runs or noTools: "all" for no-tool runs
   ↓
 intercept every tool call through Tool Proxy
   ↓
@@ -101,6 +101,7 @@ complete / fail / cancel run
 - Default deny.
 - Capability token required for every run-scoped tool call.
 - PI built-in tools and untrusted extension discovery disabled in production.
+- PI custom-tool runs use exact BeeLoop tool names and always execute through RuntimeToolExecutor / Tool Proxy.
 - Sandbox has read-only root filesystem, no privilege escalation, no service account token, no host mount, no Docker socket, no Kubernetes API token, no DB/Redis/MinIO access, and no arbitrary internet egress.
 - Business writes go through PlanBee Backend ActionPlan confirmation and deterministic executor.
 - Memory writes are proposal-only unless policy and user/admin approval allow persistence.

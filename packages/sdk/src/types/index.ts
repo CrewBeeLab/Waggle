@@ -5,12 +5,14 @@ export type * from "../memory.js";
 export type * from "../permission.js";
 export type * from "../proposal.js";
 export type * from "../run.js";
+export type * from "../runtime.js";
 export type * from "../tool.js";
 export type * from "../trace.js";
 
 export interface BeeLoopSdkContractGroup {
   readonly package: "AgentPackageManifest";
   readonly run: "RunRequest";
+  readonly runtime: "RuntimeRunInput";
   readonly tool: "ToolDefinition";
   readonly permission: "PermissionDecisionInput";
   readonly capability: "CapabilityToken";
@@ -22,6 +24,7 @@ export interface BeeLoopSdkContractGroup {
 export const beeLoopSdkContractGroup: BeeLoopSdkContractGroup = {
   package: "AgentPackageManifest",
   run: "RunRequest",
+  runtime: "RuntimeRunInput",
   tool: "ToolDefinition",
   permission: "PermissionDecisionInput",
   capability: "CapabilityToken",

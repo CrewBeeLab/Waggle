@@ -72,11 +72,23 @@
   },
   "runtimeAdapters": {
     "pi": {
-      "noTools": "all",
+      "toolEnabledNoTools": "builtin",
+      "noToolNoTools": "all",
+      "activeToolsSource": "capability_token_allowed_tools",
+      "disabledBuiltInToolNames": ["read", "bash", "edit", "write", "grep", "find", "ls"],
       "disableBuiltinTools": true,
       "disableExtensionDiscovery": true,
+      "disableSkillDiscovery": true,
+      "disablePromptDiscovery": true,
+      "useLockedResourceLoader": true,
+      "useInMemorySessionManager": true,
+      "useInMemorySettingsManager": true,
       "toolProxyOnly": true,
-      "modelGatewayOnly": true
+      "modelGatewayOnly": true,
+      "denyPiExec": true,
+      "denyPiPackages": true,
+      "denyHotReload": true,
+      "denyActiveToolMutation": true
     }
   },
   "memory": {
