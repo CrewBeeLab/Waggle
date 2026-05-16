@@ -5,6 +5,7 @@ BeeLoop exposes product-facing and admin-facing APIs under `/beeloop/v1`. Produc
 ## Run API
 
 ```http
+GET    /beeloop/v1/health
 POST   /beeloop/v1/runs
 GET    /beeloop/v1/runs/{runId}
 POST   /beeloop/v1/runs/{runId}/cancel
@@ -20,6 +21,7 @@ POST   /beeloop/v1/packages
 GET    /beeloop/v1/packages/{packageId}
 GET    /beeloop/v1/packages/{packageId}/versions
 POST   /beeloop/v1/packages/{packageId}/versions
+POST   /beeloop/v1/packages/{packageId}/versions/{version}/validate
 POST   /beeloop/v1/packages/{packageId}/versions/{version}/release
 POST   /beeloop/v1/packages/{packageId}/versions/{version}/rollback
 
@@ -28,6 +30,7 @@ POST   /beeloop/v1/tools
 GET    /beeloop/v1/tools/{toolName}
 PATCH  /beeloop/v1/tools/{toolName}
 POST   /beeloop/v1/tools/{toolName}/disable
+GET    /beeloop/v1/tools/{toolName}/calls
 ```
 
 ## Memory and proposal APIs
@@ -45,6 +48,21 @@ GET    /beeloop/v1/proposals/{proposalId}
 POST   /beeloop/v1/proposals/{proposalId}/approve
 POST   /beeloop/v1/proposals/{proposalId}/reject
 POST   /beeloop/v1/proposals/{proposalId}/run-evals
+
+GET    /beeloop/v1/releases
+GET    /beeloop/v1/releases/{releaseId}
+POST   /beeloop/v1/releases/{releaseId}/rollback
+```
+
+## Trace and developer APIs
+
+```http
+GET    /beeloop/v1/runs/{runId}/tool-calls
+GET    /beeloop/v1/runs/{runId}/permission-decisions
+GET    /beeloop/v1/runs/{runId}/memory-events
+
+GET    /beeloop/v1/dev/runtime-adapters
+GET    /beeloop/v1/dev/schema-contracts
 ```
 
 ## Product boundary

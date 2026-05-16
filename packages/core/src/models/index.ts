@@ -1,3 +1,5 @@
+import type { JsonObject } from "@crewbeelab/beeloop-sdk";
+
 export const modelGatewayResponsibilities = [
   "provider configuration",
   "API key isolation",
@@ -16,3 +18,31 @@ export const modelGatewayBoundary = {
   agentCallsProviderDirectly: false,
   piAdapterUsesGateway: true
 } as const;
+
+export interface ModelCompletionRequest {
+  readonly runId: string;
+  readonly model: string;
+  readonly messages: readonly JsonObject[];
+  readonly tokenBudget?: number;
+  readonly metadata?: JsonObject;
+}
+
+export interface ModelCompletionResult {
+  readonly text: string;
+  readonly usage?: JsonObject;
+  readonly redactedProviderMetadata: JsonObject;
+}
+
+export interface ModelStreamRequest extends ModelCompletionRequest {}
+
+export interface ModelStreamEvent {
+  readonly type: "delta" | "completed" | "failed";
+  readonly textDelta?: string;
+  readonly error?: string;
+  readonly metadata?: JsonObject;
+}
+
+export interface ModelGateway {
+  complete(input: ModelCompletionRequest): Promise<ModelCompletionResult>;
+  stream(input: ModelStreamRequest): AsyncIterable<ModelStreamEvent>;
+}

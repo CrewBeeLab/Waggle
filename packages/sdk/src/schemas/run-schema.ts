@@ -10,7 +10,9 @@ export const runRequestJsonSchema = {
   properties: {
     agentId: { type: "string" },
     mode: { type: "string" },
+    productId: { type: "string" },
     sessionId: { type: "string" },
+    productSessionId: { type: "string" },
     workspaceId: { type: "string" },
     actorUserId: { type: "string" },
     input: { type: "object" },
@@ -23,6 +25,14 @@ export const runRequestJsonSchema = {
         version: { type: "string" }
       }
     },
-    callbackUrl: { type: "string" }
+    callbackUrl: { type: "string" },
+    callback: {
+      type: "object",
+      required: ["url", "auth"],
+      properties: {
+        url: { type: "string" },
+        auth: { enum: ["hmac", "none"] }
+      }
+    }
   }
 } satisfies JsonSchema;

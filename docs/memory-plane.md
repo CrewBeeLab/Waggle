@@ -12,3 +12,5 @@ BeeLoop memory is managed by the control plane, not by sandbox files.
 | Package Evolution | long-term | Package Registry | release/audit owned |
 
 Allowed tools are `memory.recall`, `memory.propose_write`, and `memory.propose_forget`. Raw write/delete/export/cross-workspace read tools are denied.
+
+The SDK `MemoryRecord` contract currently includes optional `embeddingId`, optional raw `embedding`, and optional `deletedAt` to align with the mature memory model while preserving the current contract-skeleton boundary. Long-term memory writes remain proposal-only; adding the fields does not imply pgvector persistence is implemented yet.

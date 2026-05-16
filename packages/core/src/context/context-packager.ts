@@ -11,6 +11,17 @@ export const contextPackOrder = [
   "recent_tool_results"
 ] as const;
 
+export const forbiddenContextInputs = [
+  "service token",
+  "raw tool credentials",
+  "database connection",
+  "PlanBee source code",
+  "BeeLoop source code",
+  "package writable path",
+  "model provider raw key",
+  "permission policy secret"
+] as const;
+
 export interface ContextPackInput {
   readonly runRequest: RunRequest;
   readonly productContext: JsonObject;
@@ -27,6 +38,16 @@ export interface ContextPackPlan {
   readonly tokenBudget: number;
   readonly longTermMemoryWriteMode: "proposal_only";
   readonly implementationStatus: "contract_skeleton";
+}
+
+export interface PackedContext {
+  readonly sections: readonly JsonObject[];
+  readonly summary: JsonObject;
+  readonly tokenEstimate: number;
+}
+
+export interface ContextPackager {
+  pack(input: ContextPackInput): Promise<PackedContext>;
 }
 
 export function createContextPackPlan(input: ContextPackInput): ContextPackPlan {

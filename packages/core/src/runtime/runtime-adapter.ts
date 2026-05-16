@@ -1,4 +1,5 @@
 import type {
+  JsonObject,
   RuntimeAdapter as SdkRuntimeAdapter,
   RuntimeAdapterKind,
   RuntimeExecutionInput,
@@ -13,6 +14,35 @@ export interface RuntimeAdapter extends SdkRuntimeAdapter {
   readonly kind: RuntimeAdapterKind;
   execute(input: RuntimeExecutionInput): Promise<RuntimeExecutionResult>;
   abort?(runId: string, reason: string): Promise<void>;
+}
+
+export interface RuntimeStartInput {
+  readonly runId: string;
+  readonly runtimeInput: RuntimeExecutionInput;
+}
+
+export interface RuntimeStartResult {
+  readonly runId: string;
+  readonly accepted: true;
+  readonly metadata: JsonObject;
+}
+
+export interface RuntimeCancelInput {
+  readonly runId: string;
+  readonly reason: string;
+}
+
+export interface RuntimeAdapterHealth {
+  readonly id: string;
+  readonly healthy: boolean;
+  readonly metadata: JsonObject;
+}
+
+export interface RuntimeAdapterLifecycleContract {
+  readonly id: string;
+  start(input: RuntimeStartInput): Promise<RuntimeStartResult>;
+  cancel(input: RuntimeCancelInput): Promise<void>;
+  health(): Promise<RuntimeAdapterHealth>;
 }
 
 export interface RuntimeAdapterContractPlan {

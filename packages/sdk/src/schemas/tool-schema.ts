@@ -13,6 +13,8 @@ export const toolDefinitionJsonSchema = {
     description: { type: "string" },
     inputSchema: { type: "object" },
     outputSchema: { type: "object" },
+    implementationType: { enum: ["product_api", "beeloop_builtin", "external_adapter"] },
+    endpoint: { type: "string" },
     requiredScope: { type: "string" },
     riskLevel: { enum: ["low", "medium", "high", "critical", "system"] },
     confirmationRequired: { type: "boolean" },
@@ -23,7 +25,10 @@ export const toolDefinitionJsonSchema = {
     auditPolicy: { type: "string" },
     timeoutMs: { type: "number" },
     retryPolicy: { type: "object", required: ["maxAttempts"], properties: { maxAttempts: { type: "integer" } } },
-    effect: { enum: ["read", "propose", "draft", "event", "write"] },
+    idempotency: { type: "object", required: ["required", "keyFields"], properties: { required: { type: "boolean" }, keyFields: { type: "array", items: { type: "string" } } } },
+    rateLimit: { type: "object", required: ["perRun", "perMinute"], properties: { perRun: { type: "integer" }, perMinute: { type: "integer" } } },
+    audit: { type: "object", required: ["level", "redactFields"], properties: { level: { enum: ["summary", "full", "redacted"] }, redactFields: { type: "array", items: { type: "string" } } } },
+    effect: { enum: ["read", "propose", "draft", "event", "write", "destructive"] },
     directBusinessWrite: { type: "boolean" }
   }
 } satisfies JsonSchema;

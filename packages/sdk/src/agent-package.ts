@@ -52,12 +52,14 @@ export interface AgentPackageVersion {
   packageId: string;
   agentId: string;
   version: string;
+  productId: string;
   manifestHash: string;
   promptHash: string;
   toolSchemaHash: string;
   policyHash: string;
   cardSchemaHash: string;
   memoryScopeHash: string;
+  evalHash: string;
   status: "draft" | "reviewing" | "approved" | "released" | "deprecated" | "rolled_back";
   createdBy: "human" | "agent_proposal" | "system";
   createdAt: string;

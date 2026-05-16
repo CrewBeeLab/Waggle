@@ -9,13 +9,21 @@ export * from "./runtime-tool-executor.js";
 export const runLifecycle: RunStatus[] = [
   "created",
   "queued",
+  "validating",
+  "package_loading",
+  "policy_compiling",
+  "capability_issued",
   "sandbox_starting",
   "context_packing",
   "running",
   "waiting_tool",
   "waiting_permission",
   "waiting_product_confirmation",
-  "completed"
+  "streaming",
+  "completed",
+  "failed",
+  "cancelled",
+  "expired"
 ];
 
 export const runRuntimeResponsibilities = [

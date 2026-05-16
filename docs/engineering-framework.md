@@ -68,4 +68,4 @@ BeeLoop engineering changes must improve clarity without turning the repository 
 
 ## Runtime validation stance
 
-TypeScript protects development-time contracts; it does not replace runtime validation. BeeLoop still validates external JSON contracts for Agent Package manifests, Tool Registry entries, security policy, capability tokens, and Permission Guard requests. Zod / JSON Schema integration should become the runtime schema layer as package installation and API implementation mature.
+TypeScript protects development-time contracts; it does not replace runtime validation. BeeLoop still validates external JSON contracts for Agent Package manifests, Tool Registry entries, security policy, capability tokens, and Permission Guard requests. `packages/sdk` now declares both JSON Schema contracts and an initial Zod runtime schema seam for RunRequest, CapabilityToken, and ReleaseRequest; full OpenAPI/Product SDK generation remains a future milestone.

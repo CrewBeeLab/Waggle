@@ -12,7 +12,7 @@ BeeLoop 当前是一个 **少量 workspace package + core 内部模块化** 的 
 - 应用边界：`apps/control-plane`、`apps/runner`、`apps/dev-console`。
 - package 边界：`packages/sdk`、`packages/core`、`packages/runtime-pi`。
 - SDK 类型合同：Agent Package、Tool、Run、Runtime、Permission、Capability Token、Memory、Trace、Proposal。
-- SDK v0.3 分层骨架：`schemas/`、`json-schema/`、`client/`、`types/`。
+- SDK v0.3 分层骨架：`schemas/`、`json-schema/`、`client/`、`types/`，并开始声明 Zod runtime schema seam（当前覆盖 RunRequest、CapabilityToken、ReleaseRequest）。
 - Core 纯函数合同：Capability Token 签发/过期判断、Tool Registry 校验、Agent Package Manifest 校验、Permission Guard 决策。
 - Core 内部模块骨架：runtime、registry、tools、permissions、capability、sandbox、context、storage、memory、models、events、trace、audit、evals、proposals、release。
 - Runtime PI v0.3 / PI 集成 v0.2 双层骨架：production `PiCoreAdapter`、debug `PiCodingSdkAdapter`、adapter selector、message/tool/event/model bridges、session factory、tool factory、resource loader、settings、model gateway、session manager、error taxonomy。
@@ -23,7 +23,7 @@ BeeLoop 当前是一个 **少量 workspace package + core 内部模块化** 的 
 
 尚未真实实现的能力：
 
-- `apps/control-plane` 只有 config/server/plugins/routes 的合同骨架，没有真实 Fastify server 实例和 handler。
+- `apps/control-plane` 只有 config/server/plugins/routes 的合同骨架，没有真实 Fastify server 实例和 handler；当前 route metadata 已覆盖 health、runs、packages、tools、memory、trace、proposals、releases、dev seams。
 - `apps/runner` 只有 payload/session/event/config/core-vs-coding-sdk 的合同骨架，没有真实 PI SDK/core 执行。
 - `packages/core` 没有数据库 repository、Tool Proxy HTTP 调用、Kubernetes Job 创建器、trace/audit/memory 持久化。
 - `packages/runtime-pi` 已声明并导入真实 PI packages 作为 API 锚点，但没有真实 PI SDK/core loop/session 执行。
@@ -81,6 +81,7 @@ apps/
 packages/
   sdk/src/
     schemas/*
+    release.ts
     json-schema/index.ts
     client/*
     runtime.ts
@@ -122,11 +123,11 @@ config/
 | 区域 | 文件 | 当前真实职责 |
 | --- | --- | --- |
 | Control Plane | `config.ts`, `server.ts`, `main.ts` | 声明 Fastify/Zod/JSON Schema/config/entrypoint 合同；不启动 HTTP。 |
-| Control Plane plugins | `plugins/*` | 声明 security policy、schema registry、runtime adapter plugin seam。 |
-| Control Plane routes | `routes/*` | 拆分 runs/packages/tools/memory/proposals API route metadata。 |
+| Control Plane plugins | `plugins/*` | 声明 auth、db、redis、openapi、otel、error、security policy、schema registry、runtime adapter plugin seam；均为 contract skeleton，不装配真实服务。 |
+| Control Plane routes | `routes/*` | 拆分 health/runs/packages/tools/memory/trace/proposals/releases/dev API route metadata。 |
 | Runner | `runner-config.ts`, `run-payload-loader.ts`, `pi-session-runner.ts`, `run-pi-core.ts`, `run-pi-coding-sdk.ts`, `emit-run-event.ts`, `shutdown.ts`, `runner-event-emitter.ts`, `load-run-envelope.ts`, `runner-services.ts`, `run-once.ts`, `main.ts` | 声明 sandbox runner payload、PI core production path、PI coding SDK debug path、event stream、shutdown/timeouts、run envelope、runner services 和 run-once entrypoint seam。 |
 | Runtime PI | `pi-core-adapter.ts`, `pi-coding-sdk-adapter.ts`, `pi-runtime-adapter.ts`, `pi-message-bridge.ts`, `pi-tool-bridge.ts`, `pi-event-bridge.ts`, `pi-model-bridge.ts`, `pi-errors.ts`, `pi-*.ts` | 声明 production `pi-core` 默认路径、debug/prototype `pi-coding-sdk` 辅助路径、coding SDK noTools 修正、Tool Proxy bridge、event bridge、message bridge、locked resource loader、settings/model bridge、error taxonomy、session lifecycle。 |
-| SDK | `runtime.ts`, `schemas/`, `json-schema/`, `client/`, `types/` | 声明 SDK runtime adapter contracts、schema descriptors、JSON Schema registry、transport-based client seam 和 type barrel。 |
+| SDK | `runtime.ts`, `schemas/`, `json-schema/`, `client/`, `types/`, `release.ts` | 声明 SDK runtime adapter contracts、schema descriptors、Zod runtime schema seam、JSON Schema registry、transport-based client seam、release contract 和 type barrel。 |
 | Core | `runtime/`, `context/`, `storage/` | 声明 runtime orchestrator / adapter registry / tool executor / event sink、context packager plan 和 BeeLoop-owned storage boundaries。 |
 | Config | `config/*.v0.3.json`, `package-registry.local.json` | v0.3 default-deny policy、PlanBee tool registry seed、本地 package registry seed。 |
 
@@ -137,6 +138,7 @@ config/
 - `issueCapabilityToken(request)` / `isCapabilityTokenExpired(token)`：签发和检查 run-scoped capability token。
 - `evaluateToolCall(input)`：对 tool call 返回 allow / ask / deny。
 - `createBeeLoopClient(transport)`：只提供 transport-based client seam，不内置 HTTP fetch。
+- `runRequestZodSchema` / `capabilityTokenZodSchema` / `releaseRequestZodSchema`：表达外部输入 runtime validation seam；当前仍是 contract skeleton 范围内的 schema 起点，不代表 OpenAPI 生成链已完成。
 - `createContextPackPlan(input)`、`createPiSessionPlan(input)`、runner/PI plan helpers：只返回计划/合同对象，不执行外部副作用。
 - `PiCoreAdapter.createExecutionPlan(input)` 已表达 BeeLoop-owned AgentContext / AgentTool[] / AgentEvent / message bridge / durable retry 合同；仍不调用 PI core。
 - `packages/runtime-pi` 已声明并导入真实 `@earendil-works/pi-agent-core`、`@earendil-works/pi-coding-agent`、`@earendil-works/pi-ai` 作为 API 锚点；`toPiMessages` / `fromPiMessages`、`toPiAgentTool` / `toPiCodingTool`、`mapPiEventToBeeLoop` 仍只返回或映射 contract skeleton 结构，不执行真实 PI loop/session。
@@ -163,7 +165,20 @@ Build manifest 产物路径已更新为：`dist/beeloop-v0.3.manifest.json`。
 | `test/permissionGuard.test.mjs` | v0.3 PlanBee tool registry/package manifest 有效性、whitelisted tool allow、protected tools deny、Decision Council no-write、expired token deny、高风险确认 ask/deny。 |
 | `test/buildManifest.test.mjs` | v0.3 build manifest 可验证当前源 inventory；tampered hash 会被拒绝。 |
 
-## 8. 验证命令
+## 8. v0.3 目标合同与当前落点
+
+当前实现已对齐的 v0.3 合同点：
+
+- 少量 workspace package：`packages/sdk`、`packages/core`、`packages/runtime-pi`。
+- Core 内部模块化：runtime、registry、tools、permissions、capability、sandbox、memory、context、models、events、trace、audit、evals、proposals、release、storage。
+- Control Plane API route metadata 覆盖 Run / Package / Tool / Memory / Trace / Proposal / Release / Dev / Health。
+- SDK 类型合同补齐 ReleaseRequest / ReleaseRecord、CapabilityToken 的 `packageVersion` / `nonce`、ToolDefinition 的 implementation/idempotency/rateLimit/audit 扩展字段、RunStatus 的完整 v0.3 状态。
+- Tool Proxy、Model Gateway、Context Packager、EventEnvelope、EvalRun、Repository interfaces 已作为 core contract seam 声明。
+- SandboxSpecBuilder 与 NetworkPolicyBuilder 已作为 core contract seam 声明，并与 Helm hardening 默认值保持同向。
+
+仍未实现的成熟 Harness 能力：真实 server handler、repository implementation、Tool Proxy 网络调用、PI loop、K8s Job builder、Model Gateway、Memory persistence、Trace/Audit persistence、Developer Console UI。
+
+## 9. 验证命令
 
 ```bash
 npm run diagnostics

@@ -4,6 +4,8 @@ BeeLoop decisions are `allow`, `ask`, or `deny`. The default is always `deny`.
 
 ## Decision flow
 
+The mature v0.3 target decision order is:
+
 ```text
 validate run exists and is not expired
   ↓
@@ -25,6 +27,8 @@ return allow / ask / deny
   ↓
 write permission audit
 ```
+
+The current executable `evaluateToolCall` implementation covers the core fail-closed subset: tool name validation, capability token presence/expiry, agent/mode/workspace match, protected family denial, token denied/allowed tools, tool definition presence/validation, allowed agent/mode, high-risk confirmation requirement, and final allow/ask/deny. PackageVersion/user/resource/input schema/rate-limit/idempotency checks are reserved in contracts and Tool Proxy plans but are not yet executable persistence-backed checks.
 
 ## Red lines
 

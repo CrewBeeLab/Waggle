@@ -64,6 +64,8 @@ examples/
 
 Workspace packages intentionally stay limited to `sdk`, `core`, and runtime adapters. BeeLoop core capabilities are internal modules under `packages/core/src/<module>` until they require independent publication, dependency isolation, external consumption, or deployment.
 
+Current v0.3 contract alignment keeps dependency direction as `sdk ← core ← runtime-pi ← apps`; `sdk` declares external type/schema/client contracts, `core` declares runtime-agnostic harness contracts, `runtime-pi` is the only PI import boundary, and apps wire plans without owning core policy.
+
 The current v0.3 repository state is a contract skeleton. It names the control-plane, runner, SDK schema/client, core context/storage, and PI Runtime v0.2 adapter seams. `packages/runtime-pi` now declares/imports real PI packages as API anchors, but the repository does not yet provide a real Fastify server, PI SDK/core execution, persistence repository, Tool Proxy network service, Model Gateway, or Developer Console UI.
 
 ## Run lifecycle
@@ -71,19 +73,31 @@ The current v0.3 repository state is a contract skeleton. It names the control-p
 ```text
 create run
   ↓
+queued
+  ↓
+validating
+  ↓
 validate product caller
   ↓
 load package version
   ↓
+package_loading
+  ↓
 compile permission policy
   ↓
+policy_compiling
+  ↓
 issue capability token
+  ↓
+capability_issued
   ↓
 create sandbox
   ↓
 pack context
   ↓
 start production PiCoreAdapter loop with BeeLoop-owned AgentContext / AgentTool[]
+  ↓
+streaming / waiting_tool / waiting_permission / waiting_product_confirmation
   ↓
 intercept every tool call through Tool Proxy
   ↓
@@ -95,6 +109,8 @@ destroy sandbox
   ↓
 complete / fail / cancel run
 ```
+
+The source-level `RunStatus` also includes `expired`; current code declares these lifecycle states and orchestration stages but does not yet execute a persisted state machine.
 
 ## Non-negotiable security posture
 

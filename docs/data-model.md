@@ -28,3 +28,7 @@ model_provider_configs
 ## Ownership rule
 
 BeeLoop may store IDs, summaries, traces, tool call logs, and memory records under explicit scopes. It must not become the source of truth for PlanBee business entities.
+
+## Current repository boundary
+
+`packages/core/src/storage` currently exposes repository contracts and storage boundary invariants only. PostgreSQL migrations, Redis stores, concrete repositories, and dependency-injected Control Plane wiring remain future implementation work. This keeps the current implementation honest while reserving the mature v0.3 table set listed above.

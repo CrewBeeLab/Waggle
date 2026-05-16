@@ -9,6 +9,7 @@ export interface CapabilityTokenIssuanceRequest {
   workspaceId: string;
   actorUserId: string;
   manifest: AgentPackageManifest;
+  packageVersion?: string;
   ttlSeconds?: number;
   issuedAt?: Date | string;
 }
@@ -22,6 +23,7 @@ export function issueCapabilityToken({
   workspaceId,
   actorUserId,
   manifest,
+  packageVersion = manifest.version,
   ttlSeconds = 900,
   issuedAt = new Date()
 }: CapabilityTokenIssuanceRequest): Readonly<CapabilityToken> {
@@ -45,10 +47,12 @@ export function issueCapabilityToken({
     mode,
     workspaceId,
     actorUserId,
+    packageVersion,
     allowedTools,
     deniedTools: [...manifest.policy.deniedTools],
     issuedAt: issuedAtDate.toISOString(),
-    expiresAt: expiresAt.toISOString()
+    expiresAt: expiresAt.toISOString(),
+    nonce: `nonce_${randomUUID()}`
   });
 }
 

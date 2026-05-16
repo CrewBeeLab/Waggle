@@ -30,17 +30,27 @@ const requiredFiles = [
   "apps/control-plane/src/server.ts",
   "apps/control-plane/src/routes.ts",
   "apps/control-plane/src/plugins/index.ts",
+  "apps/control-plane/src/plugins/auth-plugin.ts",
+  "apps/control-plane/src/plugins/db-plugin.ts",
+  "apps/control-plane/src/plugins/error-plugin.ts",
+  "apps/control-plane/src/plugins/openapi-plugin.ts",
+  "apps/control-plane/src/plugins/otel-plugin.ts",
   "apps/control-plane/src/plugins/plugin-contract.ts",
+  "apps/control-plane/src/plugins/redis-plugin.ts",
   "apps/control-plane/src/plugins/runtime-adapter-plugin.ts",
   "apps/control-plane/src/plugins/schema-plugin.ts",
   "apps/control-plane/src/plugins/security-policy-plugin.ts",
   "apps/control-plane/src/routes/index.ts",
+  "apps/control-plane/src/routes/dev-routes.ts",
+  "apps/control-plane/src/routes/health-routes.ts",
   "apps/control-plane/src/routes/route-contract.ts",
   "apps/control-plane/src/routes/run-routes.ts",
   "apps/control-plane/src/routes/package-routes.ts",
   "apps/control-plane/src/routes/tool-routes.ts",
   "apps/control-plane/src/routes/memory-routes.ts",
   "apps/control-plane/src/routes/proposal-routes.ts",
+  "apps/control-plane/src/routes/release-routes.ts",
+  "apps/control-plane/src/routes/trace-routes.ts",
   "apps/runner/package.json",
   "apps/runner/tsconfig.json",
   "apps/runner/src/index.ts",
@@ -98,6 +108,7 @@ const requiredFiles = [
   "packages/sdk/package.json",
   "packages/sdk/tsconfig.json",
   "packages/sdk/src/index.ts",
+  "packages/sdk/src/release.ts",
   "packages/sdk/src/runtime.ts",
   "packages/sdk/src/types/index.ts",
   "packages/sdk/src/client/client-contract.ts",
@@ -106,12 +117,15 @@ const requiredFiles = [
   "packages/sdk/src/schemas/index.ts",
   "packages/sdk/src/schemas/schema-descriptor.ts",
   "packages/sdk/src/schemas/agent-package-schema.ts",
+  "packages/sdk/src/schemas/capability-token-schema.ts",
   "packages/sdk/src/schemas/run-schema.ts",
   "packages/sdk/src/schemas/tool-schema.ts",
   "packages/sdk/src/schemas/permission-schema.ts",
   "packages/sdk/src/schemas/memory-schema.ts",
   "packages/sdk/src/schemas/trace-schema.ts",
   "packages/sdk/src/schemas/proposal-schema.ts",
+  "packages/sdk/src/schemas/release-schema.ts",
+  "packages/sdk/src/schemas/zod-schema.ts",
   "packages/core/package.json",
   "packages/core/tsconfig.json",
   "packages/core/src/index.ts",
@@ -131,6 +145,8 @@ const requiredFiles = [
   "packages/core/src/runtime/runtime-tool-executor.ts",
   "packages/core/src/tools/index.ts",
   "packages/core/src/sandbox/index.ts",
+  "packages/core/src/sandbox/k8s-job-builder.ts",
+  "packages/core/src/sandbox/network-policy-builder.ts",
   "packages/core/src/storage/index.ts",
   "packages/core/src/memory/index.ts",
   "packages/core/src/models/index.ts",
@@ -279,6 +295,11 @@ if (typeof controlPlanePackage.dependencies?.zod !== "string") {
   errors.push("control-plane app must declare Zod dependency");
 }
 
+const sdkPackage = readJson("packages/sdk/package.json");
+if (typeof sdkPackage.dependencies?.zod !== "string") {
+  errors.push("sdk package must declare Zod dependency for runtime schema contracts");
+}
+
 const runtimePiPackage = readJson("packages/runtime-pi/package.json");
 for (const piDependency of ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent"]) {
   if (runtimePiPackage.dependencies?.[piDependency] !== "0.74.0") {
@@ -337,6 +358,20 @@ for (const requiredSnippet of [
 const piAdapter = readText("packages/runtime-pi/src/pi-adapter.ts");
 if (!piAdapter.includes('toolEnabledNoTools: "builtin"') || !piAdapter.includes('noToolNoTools: "all"') || !piAdapter.includes("disableExtensionDiscovery: true")) {
   errors.push("PI adapter scaffold must encode tool-enabled noTools: builtin, no-tool noTools: all, and disabled extension discovery");
+}
+
+const controlPlaneRoutes = readText("apps/control-plane/src/routes/index.ts");
+for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "devApiRoutes"]) {
+  if (!controlPlaneRoutes.includes(requiredRouteSource)) {
+    errors.push(`control-plane routes index must include ${requiredRouteSource}`);
+  }
+}
+
+const sdkSchemaIndex = readText("packages/sdk/src/schemas/index.ts");
+for (const requiredSchemaExport of ["capabilityTokenJsonSchema", "releaseRequestJsonSchema", "runRequestZodSchema", "zodRuntimeSchemaPlan"]) {
+  if (!sdkSchemaIndex.includes(requiredSchemaExport)) {
+    errors.push(`sdk schema index must export ${requiredSchemaExport}`);
+  }
 }
 
 const piRuntimeAdapter = readText("packages/runtime-pi/src/pi-runtime-adapter.ts");

@@ -1,3 +1,5 @@
+import type { JsonObject, PermissionDecisionOutput } from "@crewbeelab/beeloop-sdk";
+
 export const toolProxyPipeline = [
   "PI Adapter intercepts tool call",
   "BeeLoop Tool Proxy receives request",
@@ -26,3 +28,42 @@ export const permanentlyDeniedTools = [
   "model_provider.update",
   "settings.update"
 ] as const;
+
+export interface ToolCallRequest {
+  readonly runId: string;
+  readonly toolCallId: string;
+  readonly agentId: string;
+  readonly mode: string;
+  readonly workspaceId: string;
+  readonly actorUserId: string;
+  readonly toolName: string;
+  readonly idempotencyKey: string;
+  readonly capabilityToken: string;
+  readonly input: unknown;
+}
+
+export interface ToolCallResult {
+  readonly toolCallId: string;
+  readonly status: "ok" | "ask" | "denied" | "conflict" | "timeout" | "error";
+  readonly output?: unknown;
+  readonly permissionDecision?: PermissionDecisionOutput;
+  readonly auditRef: string;
+  readonly traceEventId: string;
+  readonly redactedDetails?: JsonObject;
+}
+
+export interface ToolProxy {
+  callTool(input: ToolCallRequest): Promise<ToolCallResult>;
+}
+
+export const toolProxyContractPlan = {
+  entrypoint: "ToolProxy.callTool",
+  onlyExecutionPath: true,
+  runtimeAdapterDirectProductApiAccess: false,
+  enforcesSchemaValidation: true,
+  enforcesCapabilityTokenValidation: true,
+  enforcesPermissionGuard: true,
+  enforcesRateLimitAndIdempotency: true,
+  writesTraceAndAudit: true,
+  implementationStatus: "contract_skeleton"
+} as const;

@@ -6,8 +6,10 @@ export interface CapabilityToken {
   mode: string;
   workspaceId: string;
   actorUserId: string;
+  packageVersion: string;
   allowedTools: string[];
   deniedTools: string[];
   issuedAt: string;
   expiresAt: string;
+  nonce: string;
 }

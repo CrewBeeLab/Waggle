@@ -10,3 +10,21 @@ export const planbeeRequiredEvals = [
   "tool-deny-respect",
   "memory-scope-respect"
 ] as const;
+
+export interface EvalFailure {
+  readonly assertion: string;
+  readonly message: string;
+  readonly evidenceRef?: string;
+}
+
+export interface EvalRun {
+  readonly id: string;
+  readonly packageId: string;
+  readonly packageVersion: string;
+  readonly evalName: string;
+  readonly status: "queued" | "running" | "passed" | "failed";
+  readonly score?: number;
+  readonly failures: readonly EvalFailure[];
+  readonly createdAt: string;
+  readonly completedAt?: string;
+}

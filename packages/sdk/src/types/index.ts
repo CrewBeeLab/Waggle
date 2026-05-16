@@ -4,6 +4,7 @@ export type * from "../json.js";
 export type * from "../memory.js";
 export type * from "../permission.js";
 export type * from "../proposal.js";
+export type * from "../release.js";
 export type * from "../run.js";
 export type * from "../runtime.js";
 export type * from "../tool.js";
@@ -19,6 +20,7 @@ export interface BeeLoopSdkContractGroup {
   readonly memory: "MemoryRecord";
   readonly trace: "RunTraceEvent";
   readonly proposal: "ChangeProposal";
+  readonly release: "ReleaseRequest";
 }
 
 export const beeLoopSdkContractGroup: BeeLoopSdkContractGroup = {
@@ -30,5 +32,6 @@ export const beeLoopSdkContractGroup: BeeLoopSdkContractGroup = {
   capability: "CapabilityToken",
   memory: "MemoryRecord",
   trace: "RunTraceEvent",
-  proposal: "ChangeProposal"
+  proposal: "ChangeProposal",
+  release: "ReleaseRequest"
 };

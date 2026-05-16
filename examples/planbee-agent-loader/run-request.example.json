@@ -1,7 +1,9 @@
 {
   "agentId": "planbee-agent",
   "mode": "todo_manager",
+  "productId": "planbee",
   "sessionId": "session_123",
+  "productSessionId": "session_123",
   "workspaceId": "ws_1",
   "actorUserId": "user_1",
   "input": {
@@ -15,5 +17,9 @@
     "id": "planbee-agent",
     "version": "0.1.0"
   },
-  "callbackUrl": "http://planbee-api/internal/harness-callbacks/v1/runs/run_123/events"
+  "callbackUrl": "http://planbee-api/internal/harness-callbacks/v1/runs/run_123/events",
+  "callback": {
+    "url": "http://planbee-api/internal/harness-callbacks/v1/runs/run_123/events",
+    "auth": "hmac"
+  }
 }

@@ -12,8 +12,10 @@ export interface MemoryRecord {
   confidence: number;
   sensitivity: "normal" | "sensitive" | "secret";
   embeddingId?: string;
+  embedding?: number[];
   createdAt: string;
   updatedAt: string;
   expiresAt?: string;
+  deletedAt?: string;
   accessPolicy: JsonObject;
 }

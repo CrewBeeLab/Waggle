@@ -25,3 +25,22 @@ export const storageBoundaryInvariants = [
   "sandbox runner cannot connect directly to PostgreSQL, Redis, or object storage",
   "memory writes enter storage through proposal and approval paths only"
 ] as const;
+
+export interface RepositoryOperationResult {
+  readonly id: string;
+  readonly status: "created" | "updated" | "deleted" | "found" | "not_found";
+}
+
+export interface RepositoryContract<TEntity = unknown> {
+  readonly id: string;
+  create(input: TEntity): Promise<RepositoryOperationResult>;
+  get(id: string): Promise<TEntity | undefined>;
+}
+
+export const repositoryImplementationPlan = {
+  coreDependsOnRepositoryInterfaces: true,
+  repositoryImplementationOwnsPostgresRedisClients: true,
+  testsUseInMemoryRepositories: true,
+  controlPlaneWiresRepositoriesByDependencyInjection: true,
+  implementationStatus: "contract_skeleton"
+} as const;

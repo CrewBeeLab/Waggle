@@ -14,8 +14,12 @@ export const memoryRecordJsonSchema = {
     sourceType: { enum: ["chat_summary", "user_confirmed", "tool_result", "manual"] },
     confidence: { type: "number" },
     sensitivity: { enum: ["normal", "sensitive", "secret"] },
+    embeddingId: { type: "string" },
+    embedding: { type: "array", items: { type: "number" } },
     createdAt: { type: "string" },
     updatedAt: { type: "string" },
+    expiresAt: { type: "string" },
+    deletedAt: { type: "string" },
     accessPolicy: { type: "object" }
   }
 } satisfies JsonSchema;
