@@ -46,12 +46,16 @@ const requiredFiles = [
   "apps/runner/src/index.ts",
   "apps/runner/src/load-run-envelope.ts",
   "apps/runner/src/main.ts",
+  "apps/runner/src/emit-run-event.ts",
   "apps/runner/src/pi-session-runner.ts",
+  "apps/runner/src/run-pi-core.ts",
+  "apps/runner/src/run-pi-coding-sdk.ts",
   "apps/runner/src/run-payload-loader.ts",
   "apps/runner/src/run-once.ts",
   "apps/runner/src/runner-config.ts",
   "apps/runner/src/runner-services.ts",
   "apps/runner/src/runner-event-emitter.ts",
+  "apps/runner/src/shutdown.ts",
   "apps/dev-console/package.json",
   "apps/dev-console/tsconfig.json",
   "apps/dev-console/src/index.ts",
@@ -121,6 +125,7 @@ const requiredFiles = [
   "packages/core/src/permissions/permission-guard.ts",
   "packages/core/src/runtime/index.ts",
   "packages/core/src/runtime/run-orchestrator.ts",
+  "packages/core/src/runtime/runtime-adapter.ts",
   "packages/core/src/runtime/runtime-adapter-registry.ts",
   "packages/core/src/runtime/runtime-event-sink.ts",
   "packages/core/src/runtime/runtime-tool-executor.ts",
@@ -139,9 +144,14 @@ const requiredFiles = [
   "packages/runtime-pi/tsconfig.json",
   "packages/runtime-pi/src/index.ts",
   "packages/runtime-pi/src/pi-adapter.ts",
+  "packages/runtime-pi/src/pi-coding-sdk-adapter.ts",
+  "packages/runtime-pi/src/pi-core-adapter.ts",
+  "packages/runtime-pi/src/pi-errors.ts",
   "packages/runtime-pi/src/pi-error-map.ts",
   "packages/runtime-pi/src/pi-tool-bridge.ts",
   "packages/runtime-pi/src/pi-event-bridge.ts",
+  "packages/runtime-pi/src/pi-message-bridge.ts",
+  "packages/runtime-pi/src/pi-model-bridge.ts",
   "packages/runtime-pi/src/pi-model-gateway.ts",
   "packages/runtime-pi/src/pi-resource-loader.ts",
   "packages/runtime-pi/src/pi-runtime-adapter.ts",
@@ -149,6 +159,7 @@ const requiredFiles = [
   "packages/runtime-pi/src/pi-session-factory.ts",
   "packages/runtime-pi/src/pi-settings.ts",
   "packages/runtime-pi/src/pi-tool-factory.ts",
+  "packages/runtime-pi/src/types.ts",
   "test/buildManifest.test.mjs",
   "test/permissionGuard.test.mjs",
   "test/piRuntimeAdapter.test.mjs",
@@ -268,6 +279,13 @@ if (typeof controlPlanePackage.dependencies?.zod !== "string") {
   errors.push("control-plane app must declare Zod dependency");
 }
 
+const runtimePiPackage = readJson("packages/runtime-pi/package.json");
+for (const piDependency of ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent"]) {
+  if (runtimePiPackage.dependencies?.[piDependency] !== "0.74.0") {
+    errors.push(`runtime-pi package must pin PI dependency ${piDependency}@0.74.0`);
+  }
+}
+
 const securityPolicy = readJson("config/security.policy.v0.3.json");
 if (securityPolicy.defaultDecision !== "deny") {
   errors.push("security policy defaultDecision must be deny");
@@ -302,6 +320,11 @@ for (const requiredSnippet of [
   "defaultAdapter: pi",
   "disableBuiltinTools: true",
   "disableExtensionDiscovery: true",
+  "projectSettingsEnabled: false",
+  "sessionFilePersistenceEnabled: false",
+  "authFileEnabled: false",
+  "customToolsSource: beeloop-tool-registry",
+  "modelSource: beeloop-model-gateway",
   "defaultDecision: deny",
   "requireCapabilityToken: true",
   "requireProposal: true"
@@ -314,6 +337,40 @@ for (const requiredSnippet of [
 const piAdapter = readText("packages/runtime-pi/src/pi-adapter.ts");
 if (!piAdapter.includes('toolEnabledNoTools: "builtin"') || !piAdapter.includes('noToolNoTools: "all"') || !piAdapter.includes("disableExtensionDiscovery: true")) {
   errors.push("PI adapter scaffold must encode tool-enabled noTools: builtin, no-tool noTools: all, and disabled extension discovery");
+}
+
+const piRuntimeAdapter = readText("packages/runtime-pi/src/pi-runtime-adapter.ts");
+const piCoreAdapter = readText("packages/runtime-pi/src/pi-core-adapter.ts");
+const piCodingSdkAdapter = readText("packages/runtime-pi/src/pi-coding-sdk-adapter.ts");
+const piToolBridge = readText("packages/runtime-pi/src/pi-tool-bridge.ts");
+const piEventBridge = readText("packages/runtime-pi/src/pi-event-bridge.ts");
+const piMessageBridge = readText("packages/runtime-pi/src/pi-message-bridge.ts");
+const piErrors = readText("packages/runtime-pi/src/pi-errors.ts");
+if (!piRuntimeAdapter.includes('productionAdapter: "pi-core"') || !piRuntimeAdapter.includes('debugAdapter: "pi-coding-sdk"') || !piRuntimeAdapter.includes('defaultLayer: "core"') || !piRuntimeAdapter.includes("defaultPiRuntimeAdapter") || !piRuntimeAdapter.includes("devPiRuntimeAdapter")) {
+  errors.push("PI runtime adapter selector must default production runs to pi-core and reserve pi-coding-sdk for debug paths");
+}
+if (!piCoreAdapter.includes("@earendil-works/pi-agent-core") || !piCoreAdapter.includes("agentLoopContinue") || !piCoreAdapter.includes("beeLoopOwnsMessages: true") || !piCoreAdapter.includes("piSessionJsonlIsDurabilitySource: false")) {
+  errors.push("PI core adapter scaffold must encode pi-agent-core agentLoopContinue, BeeLoop-owned messages, and BeeLoop durable logs");
+}
+if (!piCodingSdkAdapter.includes("@earendil-works/pi-coding-agent") || !piCodingSdkAdapter.includes("productionDefault: false")) {
+  errors.push("PI coding SDK adapter scaffold must be non-production and tied to pi-coding-agent");
+}
+if (!piToolBridge.includes("toPiAgentTool") || !piToolBridge.includes("toPiCodingTool") || !piToolBridge.includes("RuntimeToolExecutor.execute") || !piToolBridge.includes("authoritativePermissionBoundary")) {
+  errors.push("PI tool bridge scaffold must expose core/coding tool conversion plans and keep RuntimeToolExecutor authoritative");
+}
+if (!piEventBridge.includes("mapPiEventToBeeLoop") || !piEventBridge.includes("message_end") || !piEventBridge.includes("tool_execution_end") || !piEventBridge.includes("monotonic_sequence_per_run")) {
+  errors.push("PI event bridge scaffold must map PI core events to BeeLoop trace events with ordering invariants");
+}
+if (!piMessageBridge.includes("toPiMessages") || !piMessageBridge.includes("fromPiMessages") || !piMessageBridge.includes("AgentContext.systemPrompt_not_regular_message") || !piMessageBridge.includes("Permission Policy")) {
+  errors.push("PI message bridge scaffold must encode context priority and system prompt placement");
+}
+if (!piErrors.includes("trace_persist_failed") || !piErrors.includes("failClosedOnPermissionUnknown") || !piErrors.includes("sanitizedErrorForModel")) {
+  errors.push("PI error scaffold must encode v0.2 fail-closed error taxonomy");
+}
+
+const coreRuntimeAdapter = readText("packages/core/src/runtime/runtime-adapter.ts");
+if (!coreRuntimeAdapter.includes('"pi-core"') || !coreRuntimeAdapter.includes('"pi-coding-sdk"') || !coreRuntimeAdapter.includes("runtimePiDependencyAllowedInCore: false")) {
+  errors.push("core runtime adapter contract must be runtime-agnostic and know pi-core/pi-coding-sdk kinds without importing PI");
 }
 
 const piSessionFactory = readText("packages/runtime-pi/src/pi-session-factory.ts");
@@ -330,17 +387,49 @@ if (securityPolicy.runtimeAdapters?.pi?.toolEnabledNoTools !== "builtin" || secu
   errors.push("security policy PI adapter config must use noTools builtin for tool-enabled runs and all for no-tool runs");
 }
 
+if (securityPolicy.runtimeAdapters?.pi?.defaultAdapterLayer !== "core" || securityPolicy.runtimeAdapters?.pi?.productionAdapter !== "pi-core" || securityPolicy.runtimeAdapters?.pi?.debugAdapter !== "pi-coding-sdk") {
+  errors.push("security policy PI adapter config must default production to pi-core and reserve pi-coding-sdk as debug adapter");
+}
+
 if (securityPolicy.runtimeAdapters?.pi?.useLockedResourceLoader !== true || securityPolicy.runtimeAdapters?.pi?.useInMemorySessionManager !== true || securityPolicy.runtimeAdapters?.pi?.useInMemorySettingsManager !== true) {
   errors.push("security policy PI adapter config must require locked resources and in-memory PI managers");
 }
 
-const runnerSource = `${readText("apps/runner/src/index.ts")}\n${readText("apps/runner/src/runner-config.ts")}\n${readText("apps/runner/src/main.ts")}\n${readText("apps/runner/src/load-run-envelope.ts")}\n${readText("apps/runner/src/run-once.ts")}`;
+if (securityPolicy.runtimeAdapters?.pi?.projectSettingsEnabled !== false || securityPolicy.runtimeAdapters?.pi?.sessionFilePersistenceEnabled !== false || securityPolicy.runtimeAdapters?.pi?.authFileEnabled !== false) {
+  errors.push("security policy PI adapter config must disable project settings, PI session files, and auth files");
+}
+
+if (securityPolicy.runtimeAdapters?.pi?.customToolsSource !== "beeloop-tool-registry" || securityPolicy.runtimeAdapters?.pi?.modelSource !== "beeloop-model-gateway" || securityPolicy.runtimeAdapters?.pi?.piSessionJsonlDurabilitySource !== false) {
+  errors.push("security policy PI adapter config must route tools/models through BeeLoop and use BeeLoop durable logs");
+}
+
+const runnerSource = `${readText("apps/runner/src/index.ts")}\n${readText("apps/runner/src/runner-config.ts")}\n${readText("apps/runner/src/main.ts")}\n${readText("apps/runner/src/load-run-envelope.ts")}\n${readText("apps/runner/src/run-once.ts")}\n${readText("apps/runner/src/run-pi-core.ts")}\n${readText("apps/runner/src/run-pi-coding-sdk.ts")}\n${readText("apps/runner/src/emit-run-event.ts")}\n${readText("apps/runner/src/shutdown.ts")}`;
 if (!runnerSource.includes("sandbox_runner_image") || !runnerSource.includes("beeloop_tool_proxy") || !runnerSource.includes("beeloop_model_gateway")) {
   errors.push("runner app must encode sandbox runner and Tool Proxy boundaries");
 }
 
-if (!runnerSource.includes("BEELOOP_RUN_ENVELOPE_PATH") || !runnerSource.includes("PiRuntimeAdapter")) {
-  errors.push("runner app must encode run envelope loading and PI runtime adapter entrypoint seam");
+if (!runnerSource.includes("BEELOOP_RUN_ENVELOPE_PATH") || !runnerSource.includes("PiCoreAdapter") || !runnerSource.includes("PiCodingSdkAdapter") || !runnerSource.includes("activeDeadlineSeconds")) {
+  errors.push("runner app must encode run envelope loading, production PI core, debug PI coding SDK, and shutdown/timeout seams");
+}
+
+const sdkAndCoreSource = `${readText("packages/sdk/src/index.ts")}\n${readText("packages/sdk/src/runtime.ts")}\n${readText("packages/core/src/index.ts")}\n${readText("packages/core/src/runtime/runtime-adapter.ts")}`;
+if (sdkAndCoreSource.includes("@earendil-works/")) {
+  errors.push("sdk/core packages must not import or reference PI packages");
+}
+
+const runtimePiSource = `${readText("packages/runtime-pi/src/index.ts")}\n${piCoreAdapter}\n${piCodingSdkAdapter}\n${piToolBridge}\n${piEventBridge}\n${piMessageBridge}\n${readText("packages/runtime-pi/src/pi-model-bridge.ts")}`;
+for (const requiredPiImport of [
+  'from "@earendil-works/pi-agent-core"',
+  'from "@earendil-works/pi-coding-agent"',
+  'from "@earendil-works/pi-ai"'
+]) {
+  if (!runtimePiSource.includes(requiredPiImport)) {
+    errors.push(`runtime-pi must import real PI API anchor: ${requiredPiImport}`);
+  }
+}
+
+if (!runtimePiSource.includes("executesPiCore: false") || !runtimePiSource.includes("executesPiSdk: false")) {
+  errors.push("runtime-pi may import PI packages now, but this milestone must still not execute PI core or coding SDK sessions");
 }
 
 const toolRegistry = readJson("config/tools.planbee.v0.3.json");

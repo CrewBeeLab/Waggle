@@ -6,6 +6,9 @@
   "main": "src/index.ts",
   "dependencies": {
     "@crewbeelab/beeloop-core": "workspace:*",
-    "@crewbeelab/beeloop-sdk": "workspace:*"
+    "@crewbeelab/beeloop-sdk": "workspace:*",
+    "@earendil-works/pi-agent-core": "0.74.0",
+    "@earendil-works/pi-ai": "0.74.0",
+    "@earendil-works/pi-coding-agent": "0.74.0"
   }
 }

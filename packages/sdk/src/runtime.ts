@@ -5,6 +5,8 @@ import type { ToolDefinition } from "./tool.js";
 
 export type RuntimeStatus = "completed" | "failed" | "cancelled";
 
+export type RuntimeAdapterKind = "pi-core" | "pi-coding-sdk" | "mock" | "custom";
+
 export interface RuntimeMessage {
   readonly role: "system" | "user" | "assistant" | "tool";
   readonly content: string;
@@ -45,7 +47,7 @@ export interface RuntimeToolExecutionProgress {
   readonly details?: JsonObject;
 }
 
-export interface RuntimeToolExecutionInput {
+export interface RuntimeToolCallInput {
   readonly runId: string;
   readonly agentId: string;
   readonly mode: string;
@@ -53,6 +55,7 @@ export interface RuntimeToolExecutionInput {
   readonly actorUserId: string;
   readonly toolName: string;
   readonly toolVersion: string;
+  readonly toolCallId?: string;
   readonly runtimeToolCallId?: string;
   readonly input: unknown;
   readonly capabilityToken: CapabilityToken;
@@ -60,16 +63,23 @@ export interface RuntimeToolExecutionInput {
   readonly onProgress?: (progress: RuntimeToolExecutionProgress) => void;
 }
 
-export interface RuntimeToolExecutionResult {
-  readonly status: "allowed" | "denied" | "failed";
+export interface RuntimeToolCallResult {
+  readonly status: "ok" | "ask" | "deny" | "error";
   readonly reason?: string;
+  readonly output?: unknown;
+  readonly userVisibleText?: string;
+  readonly auditRef: string;
+  readonly traceRef: string;
   readonly llmSummary: string;
   readonly redactedDetails: JsonObject;
   readonly terminateTurn?: boolean;
 }
 
+export type RuntimeToolExecutionInput = RuntimeToolCallInput;
+export type RuntimeToolExecutionResult = RuntimeToolCallResult;
+
 export interface RuntimeToolExecutor {
-  execute(input: RuntimeToolExecutionInput): Promise<RuntimeToolExecutionResult>;
+  execute(input: RuntimeToolCallInput): Promise<RuntimeToolCallResult>;
 }
 
 export interface RuntimeRunInput {
@@ -100,7 +110,12 @@ export interface RuntimeRunResult {
   readonly usage?: RuntimeUsageSummary;
 }
 
+export type RuntimeExecutionInput = RuntimeRunInput;
+export type RuntimeExecutionResult = RuntimeRunResult;
+
 export interface RuntimeAdapter {
   readonly id: string;
-  execute(input: RuntimeRunInput): Promise<RuntimeRunResult>;
+  readonly kind: RuntimeAdapterKind;
+  execute(input: RuntimeExecutionInput): Promise<RuntimeExecutionResult>;
+  abort?(runId: string, reason: string): Promise<void>;
 }

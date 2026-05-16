@@ -1,6 +1,11 @@
 export * from "./pi-adapter.js";
+export * from "./pi-coding-sdk-adapter.js";
+export * from "./pi-core-adapter.js";
+export * from "./pi-errors.js";
 export * from "./pi-error-map.js";
 export * from "./pi-event-bridge.js";
+export * from "./pi-message-bridge.js";
+export * from "./pi-model-bridge.js";
 export * from "./pi-model-gateway.js";
 export * from "./pi-resource-loader.js";
 export * from "./pi-runtime-adapter.js";
@@ -9,3 +14,4 @@ export * from "./pi-session-factory.js";
 export * from "./pi-settings.js";
 export * from "./pi-tool-bridge.js";
 export * from "./pi-tool-factory.js";
+export * from "./types.js";

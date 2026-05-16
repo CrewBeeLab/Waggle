@@ -1,3 +1,12 @@
+import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
+import type { CapabilityToken, JsonObject, RuntimeToolCallResult, ToolDefinition } from "@crewbeelab/beeloop-sdk";
+import { createPiCustomToolPlan, type PiCustomToolPlan, type PiToolFactoryContext } from "./pi-tool-factory.js";
+
+export interface PiToolBridgeImportedTypes {
+  readonly agentTool: AgentTool;
+  readonly agentToolResult: AgentToolResult<unknown>;
+}
+
 export interface PiToolBridgePlan {
   readonly bridge: "beeloop_tool_proxy";
   readonly intercepts: "all_pi_tool_calls";
@@ -19,7 +28,72 @@ export const piToolBridgePlan: PiToolBridgePlan = {
 export const piToolBridgeDecisionPoints = [
   "normalize PI tool call",
   "attach run-scoped capability token",
+  "run beforeToolCall early reject and trace preflight",
   "send request to BeeLoop Tool Proxy",
-  "wait for Permission Guard allow/ask/deny",
+  "wait for authoritative RuntimeToolExecutor allow/ask/deny/error result",
   "return redacted result or denial event to PI"
 ] as const;
+
+export interface PiAgentToolPlan {
+  readonly toolType: "AgentTool";
+  readonly name: string;
+  readonly description: string;
+  readonly parametersSource: "beeloop_tool_definition_input_schema";
+  readonly executionMode: "sequential" | "parallel";
+  readonly preflightHook: "beforeToolCall";
+  readonly postprocessHook: "afterToolCall";
+  readonly executePath: "RuntimeToolExecutor.execute";
+  readonly authoritativePermissionBoundary: "RuntimeToolExecutor";
+  readonly forwardsCapabilityToken: true;
+  readonly runId: string;
+  readonly implementationStatus: "contract_skeleton";
+}
+
+export interface PiToolResultShapePlan {
+  readonly content: readonly { readonly type: "text"; readonly text: string }[];
+  readonly details: JsonObject;
+  readonly isError: boolean;
+  readonly terminate?: boolean;
+}
+
+export function toPiAgentTool(definition: ToolDefinition, capabilityToken: CapabilityToken): PiAgentToolPlan {
+  return {
+    toolType: "AgentTool",
+    name: definition.name,
+    description: definition.description,
+    parametersSource: "beeloop_tool_definition_input_schema",
+    executionMode: definition.riskLevel === "low" ? "parallel" : "sequential",
+    preflightHook: "beforeToolCall",
+    postprocessHook: "afterToolCall",
+    executePath: "RuntimeToolExecutor.execute",
+    authoritativePermissionBoundary: "RuntimeToolExecutor",
+    forwardsCapabilityToken: true,
+    runId: capabilityToken.runId,
+    implementationStatus: "contract_skeleton"
+  };
+}
+
+export function toPiCodingTool(definition: ToolDefinition, context: PiToolFactoryContext): PiCustomToolPlan {
+  return createPiCustomToolPlan(definition, context);
+}
+
+export function toPiCoreToolResult(result: RuntimeToolCallResult): PiToolResultShapePlan {
+  const isError = result.status === "deny" || result.status === "error";
+  const plan: PiToolResultShapePlan = {
+    content: [
+      {
+        type: "text",
+        text: result.userVisibleText ?? result.llmSummary
+      }
+    ],
+    details: {
+      status: result.status,
+      auditRef: result.auditRef,
+      traceRef: result.traceRef,
+      redactedDetails: result.redactedDetails
+    },
+    isError
+  };
+
+  return result.terminateTurn === undefined ? plan : { ...plan, terminate: result.terminateTurn };
+}

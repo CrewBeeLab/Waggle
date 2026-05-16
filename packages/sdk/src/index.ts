@@ -16,12 +16,17 @@ export type { RunTraceEvent } from "./trace.js";
 export type { ChangeProposal } from "./proposal.js";
 export type {
   RuntimeAdapter,
+  RuntimeAdapterKind,
   RuntimeEventSink,
+  RuntimeExecutionInput,
+  RuntimeExecutionResult,
   RuntimeMessage,
   RuntimeModelSelection,
   RuntimeRunInput,
   RuntimeRunResult,
   RuntimeStatus,
+  RuntimeToolCallInput,
+  RuntimeToolCallResult,
   RuntimeToolExecutionInput,
   RuntimeToolExecutionProgress,
   RuntimeToolExecutionResult,

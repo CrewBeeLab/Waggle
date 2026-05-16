@@ -1,11 +1,13 @@
-import { PiRuntimeAdapter, type PiRuntimeAdapterDepsPlan } from "@crewbeelab/beeloop-runtime-pi";
+import { PiCoreAdapter, type PiCoreAdapterDepsPlan } from "@crewbeelab/beeloop-runtime-pi";
 import type { RunnerRunEnvelope } from "./load-run-envelope.js";
 import { runnerServicesPlan } from "./runner-services.js";
 
 export interface RunOncePlan {
   readonly entrypoint: "run_once";
   readonly loadsEnvelope: "BEELOOP_RUN_ENVELOPE_PATH";
-  readonly createsRuntimeAdapter: "PiRuntimeAdapter";
+  readonly createsRuntimeAdapter: "PiCoreAdapter";
+  readonly productionAdapterLayer: "pi-core";
+  readonly debugAdapterLayer: "pi-coding-sdk";
   readonly flushesEventSink: true;
   readonly exitsNonZeroOnFailure: true;
   readonly implementationStatus: "contract_skeleton";
@@ -14,19 +16,21 @@ export interface RunOncePlan {
 export const runOncePlan: RunOncePlan = {
   entrypoint: "run_once",
   loadsEnvelope: "BEELOOP_RUN_ENVELOPE_PATH",
-  createsRuntimeAdapter: "PiRuntimeAdapter",
+  createsRuntimeAdapter: "PiCoreAdapter",
+  productionAdapterLayer: "pi-core",
+  debugAdapterLayer: "pi-coding-sdk",
   flushesEventSink: true,
   exitsNonZeroOnFailure: true,
   implementationStatus: "contract_skeleton"
 };
 
-export function createRunnerPiAdapterPlan(_envelope: RunnerRunEnvelope): PiRuntimeAdapter {
-  const deps: PiRuntimeAdapterDepsPlan = {
+export function createRunnerPiAdapterPlan(_envelope: RunnerRunEnvelope): PiCoreAdapter {
+  const deps: PiCoreAdapterDepsPlan = {
     toolExecutor: "RuntimeToolExecutor",
     eventSink: "RuntimeEventSink",
-    packageLoader: "BeeLoop Package Registry compiled bundle",
+    contextPackager: "BeeLoop Context Packager",
     modelGateway: "BeeLoop Model Gateway"
   };
 
-  return new PiRuntimeAdapter(deps);
+  return new PiCoreAdapter(deps);
 }

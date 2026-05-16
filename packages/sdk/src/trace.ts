@@ -6,7 +6,7 @@ export interface RunTraceEvent {
   type: string;
   sequence: number;
   timestamp: string;
-  actor: "system" | "agent" | "tool" | "permission_guard" | "model" | "product";
+  actor: "system" | "runtime" | "agent" | "tool" | "permission_guard" | "model" | "product";
   payload: JsonObject;
   redactionLevel: "none" | "partial" | "full";
 }

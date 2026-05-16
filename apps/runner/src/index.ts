@@ -27,10 +27,14 @@ export const runnerResponsibilities = [
 ] as const;
 
 export * from "./main.js";
+export * from "./emit-run-event.js";
 export * from "./load-run-envelope.js";
 export * from "./pi-session-runner.js";
+export * from "./run-pi-coding-sdk.js";
+export * from "./run-pi-core.js";
 export * from "./run-once.js";
 export * from "./run-payload-loader.js";
 export * from "./runner-config.js";
 export * from "./runner-services.js";
 export * from "./runner-event-emitter.js";
+export * from "./shutdown.js";

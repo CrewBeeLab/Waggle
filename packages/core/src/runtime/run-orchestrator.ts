@@ -15,20 +15,24 @@ export const runtimeOrchestrationStages = [
 
 export interface RuntimeOrchestrationPlan {
   readonly runId: string;
-  readonly runtimeAdapter: "pi" | "custom" | "opencode";
+  readonly runtimeAdapter: "pi-core" | "pi-coding-sdk" | "custom" | "mock";
   readonly stageCount: number;
   readonly permissionOwner: "beeloop_core";
   readonly persistenceOwner: "beeloop_core";
+  readonly productionDefaultAdapter: "pi-core";
+  readonly debugAdapter: "pi-coding-sdk";
   readonly implementationStatus: "contract_skeleton";
 }
 
 export function createRuntimeOrchestrationPlan(input: Pick<RuntimeRunInput, "runId"> & { readonly runtimeAdapter?: RuntimeOrchestrationPlan["runtimeAdapter"] }): RuntimeOrchestrationPlan {
   return {
     runId: input.runId,
-    runtimeAdapter: input.runtimeAdapter ?? "pi",
+    runtimeAdapter: input.runtimeAdapter ?? "pi-core",
     stageCount: runtimeOrchestrationStages.length,
     permissionOwner: "beeloop_core",
     persistenceOwner: "beeloop_core",
+    productionDefaultAdapter: "pi-core",
+    debugAdapter: "pi-coding-sdk",
     implementationStatus: "contract_skeleton"
   };
 }

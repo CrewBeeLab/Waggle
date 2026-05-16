@@ -34,7 +34,7 @@ Agent never owns the system.
 | Runtime | Node.js 24 LTS |
 | API framework | Fastify |
 | Schema | Zod + JSON Schema |
-| Runtime adapter | PI Adapter with built-in tools disabled |
+| Runtime adapter | PI Adapter v0.2: production `PiCoreAdapter` / `pi-agent-core`, debug `PiCodingSdkAdapter` / `pi-coding-agent` |
 | Registry/trace DB | PostgreSQL 18 |
 | Vector memory | pgvector 0.8.2+ |
 | Cache/queue | Redis 8 |
@@ -54,7 +54,7 @@ packages/
   core/              Internal BeeLoop modules: runtime, registry, tools,
                       permissions, sandbox, context, storage, memory, models,
                       events, trace, audit, evals, proposals, release
-  runtime-pi/        PI Adapter
+  runtime-pi/        PI Adapter v0.2: only PI import boundary, core/coding-sdk adapters plus tool/event/message/model bridges
 charts/beeloop/      Helm deployment baseline
 examples/
   planbee-agent/     PlanBeeAgent SaaA package example
@@ -64,7 +64,7 @@ examples/
 
 Workspace packages intentionally stay limited to `sdk`, `core`, and runtime adapters. BeeLoop core capabilities are internal modules under `packages/core/src/<module>` until they require independent publication, dependency isolation, external consumption, or deployment.
 
-The current v0.3 repository state is a contract skeleton. It names the control-plane, runner, SDK schema/client, core context/storage, and PI adapter seams; it does not yet provide a real Fastify server, PI SDK execution, persistence repository, Tool Proxy network service, Model Gateway, or Developer Console UI.
+The current v0.3 repository state is a contract skeleton. It names the control-plane, runner, SDK schema/client, core context/storage, and PI Runtime v0.2 adapter seams. `packages/runtime-pi` now declares/imports real PI packages as API anchors, but the repository does not yet provide a real Fastify server, PI SDK/core execution, persistence repository, Tool Proxy network service, Model Gateway, or Developer Console UI.
 
 ## Run lifecycle
 
@@ -83,7 +83,7 @@ create sandbox
   ↓
 pack context
   ↓
-start PI session with noTools: "builtin" for custom-tool runs or noTools: "all" for no-tool runs
+start production PiCoreAdapter loop with BeeLoop-owned AgentContext / AgentTool[]
   ↓
 intercept every tool call through Tool Proxy
   ↓
@@ -101,6 +101,10 @@ complete / fail / cancel run
 - Default deny.
 - Capability token required for every run-scoped tool call.
 - PI built-in tools and untrusted extension discovery disabled in production.
+- Production PI runs use `PiCoreAdapter` / `pi-agent-core`; `PiCodingSdkAdapter` is reserved for dev, debug, prototype, and playground paths.
+- Only `packages/runtime-pi` can import `@earendil-works/pi-*`; `sdk` and `core` stay runtime-agnostic.
+- BeeLoop owns AgentContext/messages/tools/events/memory/trace/retry/resume/sandbox; PI owns runtime mechanics only.
+- BeeLoop durable logs, not PI session JSONL, are the resume/retry source.
 - PI custom-tool runs use exact BeeLoop tool names and always execute through RuntimeToolExecutor / Tool Proxy.
 - Sandbox has read-only root filesystem, no privilege escalation, no service account token, no host mount, no Docker socket, no Kubernetes API token, no DB/Redis/MinIO access, and no arbitrary internet egress.
 - Business writes go through PlanBee Backend ActionPlan confirmation and deterministic executor.

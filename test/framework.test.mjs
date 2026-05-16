@@ -102,15 +102,20 @@ test("PI adapter scaffold disables unsafe built-ins and extension discovery", ()
   assert.ok(source.includes("toolProxyOnly: true"));
   assert.ok(source.includes("SessionManager.inMemory"));
   assert.ok(source.includes("SettingsManager.inMemory"));
+  assert.ok(readText("packages/runtime-pi/src/pi-core-adapter.ts").includes("agentLoopContinue"));
+  assert.ok(readText("packages/runtime-pi/src/pi-coding-sdk-adapter.ts").includes("@earendil-works/pi-coding-agent"));
 });
 
 test("runner app encodes sandbox execution boundary", () => {
-  const source = `${readText("apps/runner/src/index.ts")}\n${readText("apps/runner/src/runner-config.ts")}\n${readText("apps/runner/src/main.ts")}\n${readText("apps/runner/src/pi-session-runner.ts")}`;
+  const source = `${readText("apps/runner/src/index.ts")}\n${readText("apps/runner/src/runner-config.ts")}\n${readText("apps/runner/src/main.ts")}\n${readText("apps/runner/src/pi-session-runner.ts")}\n${readText("apps/runner/src/run-pi-core.ts")}\n${readText("apps/runner/src/run-pi-coding-sdk.ts")}\n${readText("apps/runner/src/emit-run-event.ts")}\n${readText("apps/runner/src/shutdown.ts")}`;
 
   assert.ok(source.includes("sandbox_runner_image"));
   assert.ok(source.includes("runtimeAdapter: \"pi\""));
   assert.ok(source.includes("beeloop_tool_proxy"));
   assert.ok(source.includes("beeloop_model_gateway"));
+  assert.ok(source.includes("PiCoreAdapter"));
+  assert.ok(source.includes("PiCodingSdkAdapter"));
+  assert.ok(source.includes("activeDeadlineSeconds"));
 });
 
 test("v0.3 SDK and core skeletons expose schemas, client, context, and storage seams", () => {
@@ -122,6 +127,7 @@ test("v0.3 SDK and core skeletons expose schemas, client, context, and storage s
     "packages/sdk/src/runtime.ts",
     "packages/core/src/context/index.ts",
     "packages/core/src/storage/index.ts",
+    "packages/core/src/runtime/runtime-adapter.ts",
     "packages/core/src/runtime/runtime-adapter-registry.ts",
     "packages/core/src/runtime/runtime-tool-executor.ts"
   ]) {
@@ -130,6 +136,8 @@ test("v0.3 SDK and core skeletons expose schemas, client, context, and storage s
 
   assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("sdkSchemaDescriptors"));
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeAdapter"));
+  assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeExecutionInput"));
+  assert.ok(readText("packages/core/src/runtime/runtime-adapter.ts").includes("runtimePiDependencyAllowedInCore: false"));
   assert.ok(readText("packages/core/src/context/context-packager.ts").includes("proposal_only"));
   assert.ok(readText("packages/core/src/storage/index.ts").includes("accessFromSandbox"));
 });

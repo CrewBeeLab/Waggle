@@ -1,6 +1,7 @@
 import type { RunStatus } from "@crewbeelab/beeloop-sdk";
 
 export * from "./run-orchestrator.js";
+export * from "./runtime-adapter.js";
 export * from "./runtime-adapter-registry.js";
 export * from "./runtime-event-sink.js";
 export * from "./runtime-tool-executor.js";

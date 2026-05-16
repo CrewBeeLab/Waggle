@@ -72,6 +72,16 @@
   },
   "runtimeAdapters": {
     "pi": {
+      "defaultAdapterLayer": "core",
+      "productionAdapter": "pi-core",
+      "debugAdapter": "pi-coding-sdk",
+      "corePackage": "@earendil-works/pi-agent-core",
+      "aiPackage": "@earendil-works/pi-ai",
+      "codingSdkPackage": "@earendil-works/pi-coding-agent",
+      "codingSdkAllowedUseCases": ["local_dev", "debug", "developer_console_playground", "prototype"],
+      "beeLoopOwnsMessages": true,
+      "beeLoopOwnsRetryAndResume": true,
+      "beeLoopOwnsContextPacking": true,
       "toolEnabledNoTools": "builtin",
       "noToolNoTools": "all",
       "activeToolsSource": "capability_token_allowed_tools",
@@ -88,7 +98,30 @@
       "denyPiExec": true,
       "denyPiPackages": true,
       "denyHotReload": true,
-      "denyActiveToolMutation": true
+      "denyActiveToolMutation": true,
+      "projectSettingsEnabled": false,
+      "sessionFilePersistenceEnabled": false,
+      "authFileEnabled": false,
+      "customToolsSource": "beeloop-tool-registry",
+      "modelSource": "beeloop-model-gateway",
+      "cwdPolicy": "/scratch or /run/beeloop/workdir",
+      "agentDirPolicy": "/run/beeloop/agent-readonly",
+      "durabilitySource": "beeloop_run_trace_events_and_agent_messages",
+      "piSessionJsonlDurabilitySource": false,
+      "timeouts": {
+        "runTimeout": "required",
+        "toolCallTimeout": "required",
+        "modelStreamTimeout": "required",
+        "idleTimeout": "required",
+        "sandboxActiveDeadlineSeconds": "required"
+      },
+      "failClosed": {
+        "permissionUnknown": true,
+        "packagePolicyReadFailure": true,
+        "tracePersistFailure": true,
+        "capabilityTokenInvalid": true,
+        "productToolUnsafe": true
+      }
     }
   },
   "memory": {

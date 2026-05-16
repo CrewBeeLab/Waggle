@@ -42,7 +42,7 @@ docs/
   memory-plane.md                 Managed memory model
   tool-registry.md                Tool Registry and Tool Proxy model
   pi-adapter.md                   PI Adapter boundary
-  pi-runtime-adapter-integration.md PI SDK integration contract and milestones
+  pi-runtime-adapter-integration.md PI Runtime v0.2 dual-layer integration contract and milestones
   data-model.md                   BeeLoop-owned infrastructure tables
   observability.md                OpenTelemetry/metrics baseline
   engineering-framework.md        TypeScript-first engineering framework
@@ -57,7 +57,7 @@ examples/
 packages/
   sdk/                            SaaA SDK contract types, schema descriptors, JSON Schema registry, client seam
   core/                           BeeLoop core modules and pure contract logic, including context/storage seams
-  runtime-pi/                     PI Adapter package skeleton split into adapter/tool/event/resource/session seams
+  runtime-pi/                     PI Adapter package with real PI import boundary, production pi-core and debug pi-coding-sdk layers, message/tool/event/model bridge seams
 scripts/
   build-contract-files.mjs          Build contract workspace file and hash adapter
   build-manifest-contract.mjs       Build manifest construction and verification contract
@@ -91,3 +91,5 @@ The framework declares Node.js 24 LTS, TypeScript, Fastify, and Zod as the produ
 - Business writes remain owned by PlanBee Backend and require product-side confirmation.
 - Long-term memory writes are proposal-only.
 - Package/tool/policy evolution is proposal-based; Agents cannot self-authorize.
+- PI is execution substrate only: production uses `PiCoreAdapter` / `pi-agent-core`; debug/prototype may use `PiCodingSdkAdapter` / `pi-coding-agent`; all tools still go through BeeLoop `RuntimeToolExecutor`.
+- Only `packages/runtime-pi` may declare/import `@earendil-works/*` PI packages; `sdk` and `core` remain PI-free.
