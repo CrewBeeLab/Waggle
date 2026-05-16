@@ -1,6 +1,7 @@
 node_modules/
 dist/
 coverage/
+docs/project-view/
 .env
 .env.*
 !.env.example
