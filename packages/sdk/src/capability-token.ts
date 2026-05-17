@@ -2,8 +2,8 @@ export interface CapabilityToken {
   kind: "CapabilityToken";
   tokenId: string;
   runId: string;
-  agentId: string;
-  mode: string;
+  sessionId?: string;
+  packageId: string;
   productId: string;
   workspaceId: string;
   actorUserId: string;

@@ -18,7 +18,7 @@ function readText(path) {
 test("workspace manifest declares the architecture baseline", () => {
   const manifest = readJson("workspace.manifest.json");
 
-  assert.equal(manifest.version, "0.4.0");
+  assert.equal(manifest.version, "0.5.0");
   assert.equal(manifest.language, "TypeScript");
   assert.equal(manifest.nodeRuntime, "24 LTS");
   assert.equal(manifest.apiFramework, "Fastify");
@@ -69,8 +69,11 @@ test("Control Plane exposes architecture API surface", () => {
   const routes = [
     "apps/control-plane/src/routes/run-routes.ts",
     "apps/control-plane/src/routes/package-routes.ts",
+    "apps/control-plane/src/routes/product-integration-routes.ts",
     "apps/control-plane/src/routes/product-boundary-routes.ts",
+    "apps/control-plane/src/routes/session-routes.ts",
     "apps/control-plane/src/routes/tool-routes.ts",
+    "apps/control-plane/src/routes/worker-routes.ts",
     "apps/control-plane/src/routes/memory-routes.ts",
     "apps/control-plane/src/routes/proposal-routes.ts"
   ].map((path) => readText(path)).join("\n");
@@ -81,9 +84,14 @@ test("Control Plane exposes architecture API surface", () => {
     "/beeloop/v1/runs",
     "/beeloop/v1/runs/:runId/events",
     "/beeloop/v1/runs/:runId/trace",
+    "/beeloop/v1/runs/:runId/permission-boundary",
+    "/beeloop/v1/sessions/:sessionId/runs",
     "/beeloop/v1/packages",
     "/beeloop/v1/tools",
+    "/beeloop/v1/product-integrations/:productId/verify",
     "/beeloop/v1/product-boundaries/:productId/validate",
+    "/beeloop/v1/worker-pools",
+    "/beeloop/v1/sandbox-profiles",
     "/beeloop/v1/memory/propose-write",
     "/beeloop/v1/proposals/:proposalId/run-evals"
   ]) {
@@ -122,17 +130,27 @@ test("runner app encodes sandbox execution boundary", () => {
   assert.ok(source.includes("activeDeadlineSeconds"));
 });
 
-test("v0.4 SDK and core skeletons expose schemas, product boundary, client, context, and storage seams", () => {
+test("v0.5 SDK and core skeletons expose schemas, product integration, sessions, workers, run permissions, context, and storage seams", () => {
   for (const expectedFile of [
     "packages/sdk/src/schemas/index.ts",
     "packages/sdk/src/json-schema/index.ts",
     "packages/sdk/src/client/index.ts",
     "packages/sdk/src/types/index.ts",
     "packages/sdk/src/runtime.ts",
+    "packages/sdk/src/session.ts",
+    "packages/sdk/src/run-permission.ts",
+    "packages/sdk/src/sandbox-profile.ts",
+    "packages/sdk/src/product-integration.ts",
+    "packages/sdk/src/worker.ts",
     "packages/sdk/src/product-boundary.ts",
     "packages/core/src/context/index.ts",
     "packages/core/src/storage/index.ts",
     "packages/core/src/product-boundary/index.ts",
+    "packages/core/src/product-integration/index.ts",
+    "packages/core/src/sessions/index.ts",
+    "packages/core/src/workers/index.ts",
+    "packages/core/src/environments/index.ts",
+    "packages/core/src/permissions/run-permission-boundary.ts",
     "packages/core/src/runtime/runtime-adapter.ts",
     "packages/core/src/runtime/runtime-adapter-registry.ts",
     "packages/core/src/runtime/runtime-tool-executor.ts"
@@ -142,8 +160,14 @@ test("v0.4 SDK and core skeletons expose schemas, product boundary, client, cont
 
   assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("sdkSchemaDescriptors"));
   assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("productBoundaryManifestJsonSchema"));
+  assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("productIntegrationManifestJsonSchema"));
+  assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("runnerWorkerPoolManifestJsonSchema"));
+  assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("sandboxProfileJsonSchema"));
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeAdapter"));
+  assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeTurnInput"));
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeExecutionInput"));
+  assert.ok(readText("packages/sdk/src/run-permission.ts").includes("RunPermissionBoundary"));
+  assert.ok(readText("packages/core/src/workers/index.ts").includes("long_running_worker"));
   assert.ok(readText("packages/core/src/runtime/runtime-adapter.ts").includes("runtimePiDependencyAllowedInCore: false"));
   assert.ok(readText("packages/core/src/context/context-packager.ts").includes("proposal_only"));
   assert.ok(readText("packages/core/src/storage/index.ts").includes("accessFromSandbox"));
@@ -165,12 +189,18 @@ test("Helm sandbox baseline encodes required hardening", () => {
   assert.ok(networkPolicy.includes("product-tool-provider"));
 });
 
-test("sample package and Product Boundary preserve product/backend ownership boundary", () => {
+test("sample package and Product Integration preserve product/backend ownership boundary", () => {
   const agentPackage = readJson("examples/sample-agent-package/agent.package.json");
-  const productBoundary = readJson("config/product-boundary.sample.v0.4.json");
+  const productIntegration = readJson("config/product-integration.sample.v0.5.json");
+  const workerPools = readJson("config/worker-pools.sample.v0.5.json");
+  const sandboxProfiles = readJson("config/sandbox-profiles.sample.v0.5.json");
 
-  assert.equal(agentPackage.id, "sample-agent");
-  assert.equal(agentPackage.productId, productBoundary.productId);
-  assert.equal(productBoundary.businessEffects.owner, "product_backend");
-  assert.equal(productBoundary.businessEffects.directWriteByAgentAllowed, false);
+  assert.equal(agentPackage.schemaVersion, "beeloop.agent-package.v0.5");
+  assert.equal(agentPackage.packageId, "sample.assistant");
+  assert.equal(agentPackage.id, "sample.assistant");
+  assert.equal(agentPackage.productId, productIntegration.productId);
+  assert.equal(productIntegration.confirmationBridge.type, "product_owned");
+  assert.equal(productIntegration.dataBoundary.beeLoopMayStoreBusinessObjects, false);
+  assert.ok(workerPools.pools.some((pool) => pool.poolId === "runner-product-api"));
+  assert.ok(sandboxProfiles.profiles.some((profile) => profile.id === "product-api-no-sandbox"));
 });

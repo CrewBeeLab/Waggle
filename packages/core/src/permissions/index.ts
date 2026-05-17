@@ -1,9 +1,10 @@
 export * from "./permission-guard.js";
+export * from "./run-permission-boundary.js";
 
 export const permissionDecisionFlow = [
   "validate run exists and is not expired",
   "validate capability token",
-  "validate agentId, mode, and packageVersion",
+  "validate packageId, sessionId, and packageVersion",
   "validate tool registration",
   "validate package manifest allows tool",
   "validate workspace policy",

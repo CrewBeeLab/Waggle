@@ -1,4 +1,4 @@
-export function createBuildManifest({ packageJson, workspaceManifest, securityPolicy, toolRegistry, packageRegistry, productBoundary, samplePackage }, { modules, generatedAt = new Date().toISOString() }) {
+export function createBuildManifest({ packageJson, workspaceManifest, securityPolicy, toolRegistry, packageRegistry, productIntegration, productBoundary, workerPools, sandboxProfiles, samplePackage }, { modules, generatedAt = new Date().toISOString() }) {
   return {
     kind: "BeeLoopBuildManifest",
     version: packageJson.version,
@@ -19,9 +19,18 @@ export function createBuildManifest({ packageJson, workspaceManifest, securityPo
     },
     modules,
     package: {
-      id: samplePackage.id,
+      id: samplePackage.packageId,
       version: samplePackage.version,
-      modes: samplePackage.modes.map((mode) => mode.id)
+      productIntegrationId: samplePackage.productIntegrationId,
+      packageKind: samplePackage.packageKind,
+      allowedTools: samplePackage.toolManifest.allowedTools
+    },
+    productIntegration: {
+      productId: productIntegration.productId,
+      version: productIntegration.version,
+      allowedToolNamespaces: productIntegration.toolProvider.allowedToolNamespaces,
+      directBusinessWriteByAgentAllowed: false,
+      beeLoopMayStoreBusinessObjects: productIntegration.dataBoundary.beeLoopMayStoreBusinessObjects
     },
     productBoundary: {
       productId: productBoundary.productId,
@@ -39,10 +48,21 @@ export function createBuildManifest({ packageJson, workspaceManifest, securityPo
       count: toolRegistry.tools.length,
       names: toolRegistry.tools.map((tool) => tool.name)
     },
+    workers: {
+      version: workerPools.version,
+      poolIds: workerPools.pools.map((pool) => pool.poolId),
+      defaultLifecycle: securityPolicy.runnerWorker.defaultLifecycle
+    },
+    sandboxProfiles: {
+      version: sandboxProfiles.version,
+      profileIds: sandboxProfiles.profiles.map((profile) => profile.id)
+    },
     policy: {
       defaultDecision: securityPolicy.defaultDecision,
       protectedToolPatterns: securityPolicy.protectedToolPatterns,
-      capabilityTokenTtlSeconds: securityPolicy.capabilityToken.ttlSeconds
+      capabilityTokenTtlSeconds: securityPolicy.capabilityToken.ttlSeconds,
+      capabilityTokenOptional: securityPolicy.capabilityToken.optional === true,
+      runPermissionBoundaryRequired: securityPolicy.runPermissionBoundary.required === true
     }
   };
 }
@@ -72,7 +92,7 @@ function sameJson(left, right) {
 }
 
 export function verifyBuildManifest(buildManifest, sources, expectedHashes) {
-  const { packageJson, workspaceManifest, securityPolicy, toolRegistry, packageRegistry, productBoundary, samplePackage } = sources;
+  const { packageJson, workspaceManifest, securityPolicy, toolRegistry, packageRegistry, productIntegration, productBoundary, workerPools, sandboxProfiles, samplePackage } = sources;
   const errors = [];
 
   assertCondition(buildManifest.kind === "BeeLoopBuildManifest", "manifest.kind must be BeeLoopBuildManifest", errors);
@@ -92,13 +112,16 @@ export function verifyBuildManifest(buildManifest, sources, expectedHashes) {
     errors
   );
 
-  assertCondition(buildManifest.package?.id === samplePackage.id, "manifest.package.id must match sample package id", errors);
+  assertCondition(buildManifest.package?.id === samplePackage.packageId, "manifest.package.id must match sample package packageId", errors);
   assertCondition(buildManifest.package?.version === samplePackage.version, "manifest.package.version must match sample package version", errors);
   assertCondition(
-    sameJson(buildManifest.package?.modes, samplePackage.modes.map((mode) => mode.id)),
-    "manifest.package.modes must match sample package modes",
+    sameJson(buildManifest.package?.allowedTools, samplePackage.toolManifest.allowedTools),
+    "manifest.package.allowedTools must match sample package allowed tools",
     errors
   );
+
+  assertCondition(buildManifest.productIntegration?.productId === productIntegration.productId, "manifest.productIntegration.productId must match Product Integration", errors);
+  assertCondition(buildManifest.productIntegration?.directBusinessWriteByAgentAllowed === false, "manifest.productIntegration must deny direct business writes by Agent", errors);
 
   assertCondition(buildManifest.productBoundary?.productId === productBoundary.productId, "manifest.productBoundary.productId must match Product Boundary", errors);
   assertCondition(buildManifest.productBoundary?.directWriteByAgentAllowed === false, "manifest.productBoundary.directWriteByAgentAllowed must remain false", errors);
@@ -116,6 +139,17 @@ export function verifyBuildManifest(buildManifest, sources, expectedHashes) {
   assertCondition(
     sameJson(buildManifest.tools?.names, toolRegistry.tools.map((tool) => tool.name)),
     "manifest.tools.names must match tool registry names",
+    errors
+  );
+
+  assertCondition(
+    sameJson(buildManifest.workers?.poolIds, workerPools.pools.map((pool) => pool.poolId)),
+    "manifest.workers.poolIds must match worker pool ids",
+    errors
+  );
+  assertCondition(
+    sameJson(buildManifest.sandboxProfiles?.profileIds, sandboxProfiles.profiles.map((profile) => profile.id)),
+    "manifest.sandboxProfiles.profileIds must match sandbox profile ids",
     errors
   );
 

@@ -1,38 +1,12 @@
-import type { AgentModeDefinition, ToolDefinition } from "@crewbeelab/beeloop-sdk";
+import type { ToolDefinition } from "@crewbeelab/beeloop-sdk";
 import { ProtectedToolPatterns, RequiredTraceEvents } from "../contracts/index.js";
 import { isJsonRecord, readStringArray } from "../json/json-contract.js";
 import { isProtectedTool, indexTools } from "./tool-registry.js";
 
-function readManifestModes(manifest: unknown): unknown[] {
-  if (!isJsonRecord(manifest) || !Array.isArray(manifest.modes)) {
-    return [];
-  }
-
-  return manifest.modes;
-}
-
-function isAgentModeDefinition(value: unknown): value is AgentModeDefinition {
-  if (!isJsonRecord(value)) {
-    return false;
-  }
-
-  return (
-    typeof value.id === "string" &&
-    typeof value.description === "string" &&
-    readStringArray(value.allowedTools) !== undefined &&
-    typeof value.allowBusinessWrites === "boolean" &&
-    typeof value.confirmationBoundary === "string" &&
-    readStringArray(value.uiCards) !== undefined
-  );
-}
-
-export function getMode(manifest: unknown, modeId: string): AgentModeDefinition | undefined {
-  return readManifestModes(manifest).find((mode): mode is AgentModeDefinition => isAgentModeDefinition(mode) && mode.id === modeId);
-}
-
-export function allowedToolsForMode(manifest: unknown, modeId: string): string[] {
-  const mode = getMode(manifest, modeId);
-  return mode ? [...mode.allowedTools] : [];
+export function allowedToolsForPackage(manifest: unknown): string[] {
+  const manifestRecord = isJsonRecord(manifest) ? manifest : undefined;
+  const toolManifest = isJsonRecord(manifestRecord?.toolManifest) ? manifestRecord.toolManifest : undefined;
+  return readStringArray(toolManifest?.allowedTools) ?? [];
 }
 
 export function validateAgentPackageManifest(manifest: unknown, toolDefinitions: readonly ToolDefinition[]): string[] {
@@ -44,8 +18,20 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
     errors.push("manifest.kind must be AgentPackage");
   }
 
+  if (manifestRecord?.schemaVersion !== "beeloop.agent-package.v0.5") {
+    errors.push("manifest.schemaVersion must be beeloop.agent-package.v0.5");
+  }
+
+  if (typeof manifestRecord?.packageId !== "string" || manifestRecord.packageId.length === 0) {
+    errors.push("manifest.packageId must be a non-empty string");
+  }
+
   if (typeof manifestRecord?.id !== "string" || manifestRecord.id.length === 0) {
     errors.push("manifest.id must be a non-empty string");
+  }
+
+  if (typeof manifestRecord?.packageId === "string" && typeof manifestRecord?.id === "string" && manifestRecord.packageId !== manifestRecord.id) {
+    errors.push("manifest.packageId must match manifest.id compatibility alias");
   }
 
   if (typeof manifestRecord?.version !== "string" || manifestRecord.version.length === 0) {
@@ -88,46 +74,14 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
     errors.push("manifest.policy.noSelfModification must be true");
   }
 
-  const modes = readManifestModes(manifest);
-  if (modes.length === 0) {
-    errors.push("manifest.modes must be a non-empty array");
-  }
-
-  for (const mode of modes) {
-    if (!isJsonRecord(mode)) {
-      errors.push("mode must be an object");
+  for (const toolName of allowedTools ?? []) {
+    const toolDefinition = toolIndex.get(toolName);
+    if (!toolDefinition) {
       continue;
     }
 
-    if (typeof mode.id !== "string" || mode.id.length === 0) {
-      errors.push("mode.id must be a non-empty string");
-      continue;
-    }
-
-    const modeAllowedTools = readStringArray(mode.allowedTools);
-    if (!modeAllowedTools) {
-      errors.push(`${mode.id}: allowedTools must be an array`);
-      continue;
-    }
-
-    for (const toolName of modeAllowedTools) {
-      if (!allowedTools?.includes(toolName)) {
-        errors.push(`${mode.id}: tool is not listed in package allowedTools: ${toolName}`);
-      }
-
-      const toolDefinition = toolIndex.get(toolName);
-      if (!toolDefinition) {
-        errors.push(`${mode.id}: unknown tool: ${toolName}`);
-        continue;
-      }
-
-      if (!toolDefinition.allowedModes.includes(mode.id)) {
-        errors.push(`${mode.id}: tool definition does not allow this mode: ${toolName}`);
-      }
-
-      if (mode.allowBusinessWrites === false && toolDefinition.directBusinessWrite === true) {
-        errors.push(`${mode.id}: direct business write tool is forbidden: ${toolName}`);
-      }
+    if (toolDefinition.directBusinessWrite === true) {
+      errors.push(`manifest allows direct business write tool: ${toolName}`);
     }
   }
 

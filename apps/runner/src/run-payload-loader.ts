@@ -2,7 +2,8 @@ import type { CapabilityToken, JsonObject, RunRequest } from "@crewbeelab/beeloo
 
 export interface RunnerPayload {
   readonly runRequest: RunRequest;
-  readonly capabilityToken: CapabilityToken;
+  readonly permissionBoundaryRef: string;
+  readonly capabilityToken?: CapabilityToken;
   readonly packageBundle: JsonObject;
   readonly contextBundle: JsonObject;
 }
@@ -11,13 +12,14 @@ export interface RunnerPayloadLoadPlan {
   readonly source: "control_plane_prepared_payload";
   readonly requiredFields: readonly string[];
   readonly packageBundleMode: "read_only";
-  readonly validatesCapabilityToken: true;
+  readonly validatesRunPermissionBoundary: true;
+  readonly capabilityTokenIsOptionalBoundaryCarrier: true;
   readonly implementationStatus: "contract_skeleton";
 }
 
 export const runnerPayloadRequiredFields = [
   "runRequest",
-  "capabilityToken",
+  "permissionBoundaryRef",
   "packageBundle",
   "contextBundle"
 ] as const;
@@ -26,15 +28,17 @@ export const runnerPayloadLoadPlan: RunnerPayloadLoadPlan = {
   source: "control_plane_prepared_payload",
   requiredFields: runnerPayloadRequiredFields,
   packageBundleMode: "read_only",
-  validatesCapabilityToken: true,
+  validatesRunPermissionBoundary: true,
+  capabilityTokenIsOptionalBoundaryCarrier: true,
   implementationStatus: "contract_skeleton"
 };
 
-export function describeRunnerPayload(payload: RunnerPayload): Pick<RunRequest, "agentId" | "mode" | "workspaceId"> & { readonly runId: string } {
+export function describeRunnerPayload(payload: RunnerPayload): Pick<RunRequest, "sessionId" | "workspaceId"> & { readonly runId?: string; readonly packageId: string; readonly permissionBoundaryRef: string } {
   return {
-    runId: payload.capabilityToken.runId,
-    agentId: payload.runRequest.agentId,
-    mode: payload.runRequest.mode,
-    workspaceId: payload.runRequest.workspaceId
+    runId: payload.capabilityToken?.runId,
+    sessionId: payload.runRequest.sessionId,
+    packageId: payload.runRequest.packageRef.id,
+    workspaceId: payload.runRequest.workspaceId,
+    permissionBoundaryRef: payload.permissionBoundaryRef
   };
 }

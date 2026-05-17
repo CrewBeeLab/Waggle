@@ -1,0 +1,46 @@
+{
+  "kind": "BeeLoopRunnerWorkerPools",
+  "version": "0.5.0",
+  "pools": [
+    {
+      "poolId": "runner-product-api",
+      "workerProfile": "product_api",
+      "runtimeAdapters": ["pi-core"],
+      "isolationProfiles": ["product_api"],
+      "maxConcurrentRuns": 32,
+      "sessionAffinity": "soft",
+      "environmentAffinity": "none",
+      "resourceClass": "small"
+    },
+    {
+      "poolId": "runner-coding-workspace",
+      "workerProfile": "coding_workspace",
+      "runtimeAdapters": ["opencode", "codex", "pi-core"],
+      "isolationProfiles": ["workspace", "native_harness"],
+      "maxConcurrentRuns": 8,
+      "sessionAffinity": "required",
+      "environmentAffinity": "workspace",
+      "resourceClass": "medium"
+    },
+    {
+      "poolId": "runner-native-harness",
+      "workerProfile": "native_harness",
+      "runtimeAdapters": ["opencode", "openclaw", "codex"],
+      "isolationProfiles": ["native_harness", "sandboxed"],
+      "maxConcurrentRuns": 4,
+      "sessionAffinity": "required",
+      "environmentAffinity": "native_session",
+      "resourceClass": "medium"
+    },
+    {
+      "poolId": "runner-sandbox-job",
+      "workerProfile": "sandbox_job",
+      "runtimeAdapters": ["pi-core", "mock", "custom"],
+      "isolationProfiles": ["sandboxed", "eval"],
+      "maxConcurrentRuns": 1,
+      "sessionAffinity": "none",
+      "environmentAffinity": "none",
+      "resourceClass": "small"
+    }
+  ]
+}

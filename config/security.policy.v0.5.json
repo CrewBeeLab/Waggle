@@ -1,0 +1,63 @@
+{
+  "kind": "BeeLoopSecurityPolicy",
+  "version": "0.5.0",
+  "defaultDecision": "deny",
+  "runPermissionBoundary": {
+    "required": true,
+    "capabilityToken": "optional_boundary_carrier",
+    "productCredentialsVisibleToRunner": false
+  },
+  "capabilityToken": {
+    "ttlSeconds": 900,
+    "scope": "single_agent_run",
+    "optional": true
+  },
+  "protectedToolPatterns": [
+    "fs.*",
+    "shell.*",
+    "database.*",
+    "network.*",
+    "http.fetch_any",
+    "redis.*",
+    "object_store.*",
+    "kubernetes.*",
+    "docker.*",
+    "agent_package.*",
+    "permission_policy.*",
+    "tool_registry.*",
+    "model_gateway.keys.*",
+    "model_provider.*",
+    "sandbox.escape",
+    "settings.update"
+  ],
+  "runnerWorker": {
+    "defaultLifecycle": "long_running_worker",
+    "perRunProcessDefault": false,
+    "profiles": ["product_api", "coding_workspace", "native_harness", "sandbox_job"]
+  },
+  "runtimeAdapters": {
+    "pi": {
+      "defaultAdapterLayer": "core",
+      "productionAdapter": "pi-core",
+      "debugAdapter": "pi-coding-sdk",
+      "toolEnabledNoTools": "builtin",
+      "noToolNoTools": "all",
+      "disableBuiltinTools": true,
+      "disableExtensionDiscovery": true,
+      "useLockedResourceLoader": true,
+      "useInMemorySessionManager": true,
+      "useInMemorySettingsManager": true,
+      "projectSettingsEnabled": false,
+      "sessionFilePersistenceEnabled": false,
+      "authFileEnabled": false,
+      "customToolsSource": "beeloop-tool-registry",
+      "modelSource": "beeloop-model-gateway",
+      "piSessionJsonlDurabilitySource": false
+    }
+  },
+  "productIntegration": {
+    "businessEffectsOwnedBy": "product_backend",
+    "requiresUserConfirmationForBusinessWrites": true,
+    "directBusinessWriteByAgentAllowed": false
+  }
+}

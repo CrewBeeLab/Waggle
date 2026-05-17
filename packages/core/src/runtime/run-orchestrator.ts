@@ -3,16 +3,16 @@ import type { JsonObject, RunRequest, RunStatus, RuntimeRunInput } from "@crewbe
 export const runtimeOrchestrationStages = [
   "validate product caller outside runtime adapter",
   "load package version from Package Registry",
-  "load ProductBoundaryManifest",
-  "load tool registry for package and Product Boundary",
-  "compile mode prompt and permission policy",
-  "issue run-scoped capability token",
-  "create disposable sandbox job",
+  "load ProductIntegration and ProductBoundary contracts",
+  "load tool registry for package and product boundary",
+  "compile package prompt and run permission boundary",
+  "issue optional run-scoped capability token carrier when needed",
+  "assign RunnerWorker and apply SandboxProfile policy",
   "pack BeeLoop-managed context",
   "invoke selected RuntimeAdapter inside runner",
   "route all runtime tool calls through RuntimeToolExecutor",
   "record trace and audit through RuntimeEventSink",
-  "dispose runtime session and destroy sandbox"
+  "complete AgentRun and retain or dispose worker by lifecycle policy"
 ] as const;
 
 export interface RuntimeOrchestrationPlan {
@@ -28,8 +28,8 @@ export interface RuntimeOrchestrationPlan {
 
 export interface AgentRun {
   readonly id: string;
-  readonly agentId: string;
-  readonly mode: string;
+  readonly sessionId: string;
+  readonly packageId: string;
   readonly workspaceId: string;
   readonly actorUserId: string;
   readonly status: RunStatus;

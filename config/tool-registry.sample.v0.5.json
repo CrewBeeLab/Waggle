@@ -1,12 +1,13 @@
 {
   "kind": "BeeLoopToolRegistry",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "productId": "sample-product",
   "tools": [
     {
       "name": "sample.read",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "description": "Read a redacted sample resource through a Product Tool Provider.",
+      "namespace": "sample",
       "inputSchema": { "type": "object", "required": ["query"], "properties": { "query": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 20 } } },
       "outputSchema": { "type": "object", "required": ["matches"], "properties": { "matches": { "type": "array" } } },
       "implementationType": "product_api",
@@ -14,8 +15,6 @@
       "requiredScope": "sample:read",
       "riskLevel": "low",
       "confirmationRequired": false,
-      "allowedAgents": ["sample-agent"],
-      "allowedModes": ["assistant"],
       "resourceScopes": ["workspace"],
       "implementationEndpoint": "product-tool-provider.sample.read",
       "auditPolicy": "summary",
@@ -23,12 +22,15 @@
       "timeoutMs": 3000,
       "retryPolicy": { "maxAttempts": 1 },
       "effect": "read",
-      "directBusinessWrite": false
+      "directBusinessWrite": false,
+      "idempotencyRequired": false,
+      "sandboxRequirement": "none"
     },
     {
       "name": "sample.propose",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "description": "Create a product-owned business effect proposal without committing a business write.",
+      "namespace": "sample",
       "inputSchema": { "type": "object", "required": ["summary"], "properties": { "summary": { "type": "string" }, "artifact": { "type": "object" } } },
       "outputSchema": { "type": "object", "required": ["proposalId", "status"], "properties": { "proposalId": { "type": "string" }, "status": { "type": "string", "enum": ["requires_confirmation"] } } },
       "implementationType": "product_api",
@@ -36,8 +38,6 @@
       "requiredScope": "sample:propose",
       "riskLevel": "medium",
       "confirmationRequired": false,
-      "allowedAgents": ["sample-agent"],
-      "allowedModes": ["assistant"],
       "resourceScopes": ["workspace"],
       "implementationEndpoint": "product-tool-provider.sample.propose",
       "auditPolicy": "full_input_summary_output_summary",
@@ -45,12 +45,15 @@
       "timeoutMs": 5000,
       "retryPolicy": { "maxAttempts": 1 },
       "effect": "propose",
-      "directBusinessWrite": false
+      "directBusinessWrite": false,
+      "idempotencyRequired": true,
+      "sandboxRequirement": "none"
     },
     {
       "name": "beeloop.memory.recall",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "description": "Recall scoped session or approved long-term memory through BeeLoop Memory Service.",
+      "namespace": "beeloop",
       "inputSchema": { "type": "object", "required": ["query", "scope"], "properties": { "query": { "type": "string" }, "scope": { "type": "string", "enum": ["session", "user", "workspace"] } } },
       "outputSchema": { "type": "object", "required": ["memories"], "properties": { "memories": { "type": "array" } } },
       "implementationType": "beeloop_builtin",
@@ -58,8 +61,6 @@
       "requiredScope": "memory:recall",
       "riskLevel": "low",
       "confirmationRequired": false,
-      "allowedAgents": ["sample-agent"],
-      "allowedModes": ["assistant"],
       "resourceScopes": ["session", "user", "workspace"],
       "implementationEndpoint": "beeloop.memory.recall",
       "auditPolicy": "summary",
@@ -67,34 +68,15 @@
       "timeoutMs": 2000,
       "retryPolicy": { "maxAttempts": 1 },
       "effect": "read",
-      "directBusinessWrite": false
-    },
-    {
-      "name": "beeloop.memory.propose_write",
-      "version": "0.4.0",
-      "description": "Create a governed memory write proposal instead of writing long-term memory directly.",
-      "inputSchema": { "type": "object", "required": ["memory", "scope", "sourceRunId"], "properties": { "memory": { "type": "string" }, "scope": { "type": "string", "enum": ["user", "workspace"] }, "sourceRunId": { "type": "string" } } },
-      "outputSchema": { "type": "object", "required": ["proposalId", "status"], "properties": { "proposalId": { "type": "string" }, "status": { "type": "string", "enum": ["pending_policy_or_user_approval"] } } },
-      "implementationType": "beeloop_builtin",
-      "endpoint": "beeloop.memory.propose_write",
-      "requiredScope": "memory:propose_write",
-      "riskLevel": "medium",
-      "confirmationRequired": false,
-      "allowedAgents": ["sample-agent"],
-      "allowedModes": ["assistant"],
-      "resourceScopes": ["user", "workspace"],
-      "implementationEndpoint": "beeloop.memory.propose_write",
-      "auditPolicy": "full_input_summary_output_summary",
-      "audit": { "level": "redacted", "redactFields": ["memory"] },
-      "timeoutMs": 2000,
-      "retryPolicy": { "maxAttempts": 1 },
-      "effect": "propose",
-      "directBusinessWrite": false
+      "directBusinessWrite": false,
+      "idempotencyRequired": false,
+      "sandboxRequirement": "none"
     },
     {
       "name": "beeloop.event.emit",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "description": "Emit a structured event to the product callback channel.",
+      "namespace": "beeloop",
       "inputSchema": { "type": "object", "required": ["eventType", "payload"], "properties": { "eventType": { "type": "string" }, "payload": { "type": "object" } } },
       "outputSchema": { "type": "object", "required": ["eventId"], "properties": { "eventId": { "type": "string" } } },
       "implementationType": "beeloop_builtin",
@@ -102,8 +84,6 @@
       "requiredScope": "events:emit",
       "riskLevel": "low",
       "confirmationRequired": false,
-      "allowedAgents": ["sample-agent"],
-      "allowedModes": ["assistant"],
       "resourceScopes": ["run"],
       "implementationEndpoint": "beeloop.event.emit",
       "auditPolicy": "summary",
@@ -111,7 +91,9 @@
       "timeoutMs": 1000,
       "retryPolicy": { "maxAttempts": 1 },
       "effect": "event",
-      "directBusinessWrite": false
+      "directBusinessWrite": false,
+      "idempotencyRequired": false,
+      "sandboxRequirement": "none"
     }
   ]
 }

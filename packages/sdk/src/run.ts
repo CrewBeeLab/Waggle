@@ -20,16 +20,16 @@ export type RunStatus =
   | "expired";
 
 export interface RunRequest {
-  agentId: string;
-  mode: string;
   productId: string;
   sessionId: string;
   productSessionId?: string;
   workspaceId: string;
   actorUserId: string;
   input: JsonObject;
-  context: JsonObject;
+  context?: JsonObject;
+  contextPatch?: JsonObject;
   packageRef: { id: string; version: string };
-  callbackUrl: string;
+  callbackUrl?: string;
   callback?: { url: string; auth: "hmac" | "none" };
+  idempotencyKey?: string;
 }

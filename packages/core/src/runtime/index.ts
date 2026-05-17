@@ -28,14 +28,14 @@ export const runLifecycle: RunStatus[] = [
 
 export const runRuntimeResponsibilities = [
   "validate product caller",
-  "load package version",
-  "compile permission policy",
-  "issue capability token",
-  "create sandbox",
+  "load package version and product integration",
+  "compile run permission boundary",
+  "issue optional capability token carrier",
+  "assign runner worker and sandbox policy",
   "pack context",
   "start runtime adapter session",
   "handle model and tool events",
   "emit product callbacks",
   "persist trace",
-  "destroy sandbox"
+  "complete run and apply worker lifecycle policy"
 ] as const;

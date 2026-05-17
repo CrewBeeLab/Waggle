@@ -12,15 +12,15 @@ function readJson(path) {
 }
 
 const manifest = readJson("../examples/sample-agent-package/agent.package.json");
-const toolRegistry = readJson("../config/tool-registry.sample.v0.4.json");
+const toolRegistry = readJson("../config/tool-registry.sample.v0.5.json");
 const toolIndex = indexTools(toolRegistry.tools);
 
-function issueToken(mode, issuedAt = new Date("2026-05-15T00:00:00.000Z")) {
+function issueToken(issuedAt = new Date("2026-05-15T00:00:00.000Z")) {
   return issueCapabilityToken({
     runId: "run_test_1",
-    agentId: "sample-agent",
+    sessionId: "session_test_1",
+    packageId: "sample.assistant",
     productId: "sample-product",
-    mode,
     workspaceId: "ws_test",
     actorUserId: "user_test",
     manifest,
@@ -33,15 +33,15 @@ test("sample tool registry and package manifest are valid", () => {
   assert.deepEqual(validateAgentPackageManifest(manifest, toolRegistry.tools), []);
 });
 
-test("assistant mode can call a whitelisted low-risk sample tool", () => {
-  const capabilityToken = issueToken("assistant");
+test("package can call a whitelisted low-risk sample tool", () => {
+  const capabilityToken = issueToken();
   const result = evaluateToolCall({
     capabilityToken,
     toolDefinition: toolIndex.get("sample.read"),
     request: {
       toolName: "sample.read",
-      agentId: "sample-agent",
-      mode: "assistant",
+      packageId: "sample.assistant",
+      sessionId: "session_test_1",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:01:00.000Z")
@@ -51,14 +51,14 @@ test("assistant mode can call a whitelisted low-risk sample tool", () => {
 });
 
 test("protected host/system tool families are denied before execution", () => {
-  const capabilityToken = issueToken("assistant");
+  const capabilityToken = issueToken();
   const result = evaluateToolCall({
     capabilityToken,
     toolDefinition: undefined,
     request: {
       toolName: "shell.exec",
-      agentId: "sample-agent",
-      mode: "assistant",
+      packageId: "sample.assistant",
+      sessionId: "session_test_1",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:01:00.000Z")
@@ -69,7 +69,7 @@ test("protected host/system tool families are denied before execution", () => {
 });
 
 test("all protected policy patterns deny representative tool names", () => {
-  const capabilityToken = issueToken("assistant");
+  const capabilityToken = issueToken();
 
   for (const protectedPattern of ProtectedToolPatterns) {
     const representativeToolName = protectedPattern.includes("*")
@@ -81,8 +81,8 @@ test("all protected policy patterns deny representative tool names", () => {
       toolDefinition: undefined,
       request: {
         toolName: representativeToolName,
-        agentId: "sample-agent",
-        mode: "assistant",
+        packageId: "sample.assistant",
+        sessionId: "session_test_1",
         workspaceId: "ws_test"
       },
       now: new Date("2026-05-15T00:01:00.000Z")
@@ -93,25 +93,31 @@ test("all protected policy patterns deny representative tool names", () => {
   }
 });
 
-test("capability token denies tools outside the selected mode", () => {
-  const capabilityToken = issueToken("assistant");
+test("capability token denies tools outside the package allowance", () => {
+  const capabilityToken = issueToken();
   const result = evaluateToolCall({
     capabilityToken,
     toolDefinition: {
       name: "sample.unlisted",
-      version: "0.4.0",
+      version: "0.5.0",
+      description: "Unlisted sample tool",
+      inputSchema: { type: "object" },
+      outputSchema: { type: "object" },
       requiredScope: "sample:unlisted",
       riskLevel: "low",
       confirmationRequired: false,
-      allowedAgents: ["sample-agent"],
-      allowedModes: ["assistant"],
+      resourceScopes: ["workspace"],
       implementationEndpoint: "product-tool-provider.sample.unlisted",
+      auditPolicy: "summary",
+      timeoutMs: 1000,
+      retryPolicy: { maxAttempts: 1 },
+      effect: "read",
       directBusinessWrite: false
     },
     request: {
       toolName: "sample.unlisted",
-      agentId: "sample-agent",
-      mode: "assistant",
+      packageId: "sample.assistant",
+      sessionId: "session_test_1",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:01:00.000Z")
@@ -122,14 +128,14 @@ test("capability token denies tools outside the selected mode", () => {
 });
 
 test("expired capability tokens deny otherwise valid tool calls", () => {
-  const capabilityToken = issueToken("assistant", new Date("2026-05-15T00:00:00.000Z"));
+  const capabilityToken = issueToken(new Date("2026-05-15T00:00:00.000Z"));
   const result = evaluateToolCall({
     capabilityToken,
     toolDefinition: toolIndex.get("sample.read"),
     request: {
       toolName: "sample.read",
-      agentId: "sample-agent",
-      mode: "assistant",
+      packageId: "sample.assistant",
+      sessionId: "session_test_1",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:16:00.000Z")
@@ -141,7 +147,7 @@ test("expired capability tokens deny otherwise valid tool calls", () => {
 
 test("high-risk tools require confirmation and return ask when explicitly allowed", () => {
   const capabilityToken = {
-    ...issueToken("assistant"),
+    ...issueToken(),
     allowedTools: ["sample.commit_changes"],
     deniedTools: manifest.policy.deniedTools
   };
@@ -150,19 +156,25 @@ test("high-risk tools require confirmation and return ask when explicitly allowe
     capabilityToken,
     toolDefinition: {
       name: "sample.commit_changes",
-      version: "0.4.0",
+      version: "0.5.0",
+      description: "Commit sample changes through product confirmation",
+      inputSchema: { type: "object" },
+      outputSchema: { type: "object" },
       requiredScope: "sample:write",
       riskLevel: "high",
       confirmationRequired: true,
-      allowedAgents: ["sample-agent"],
-      allowedModes: ["assistant"],
+      resourceScopes: ["workspace"],
       implementationEndpoint: "product-tool-provider.sample.commit_changes",
+      auditPolicy: "full_input_summary_output_summary",
+      timeoutMs: 1000,
+      retryPolicy: { maxAttempts: 1 },
+      effect: "write",
       directBusinessWrite: true
     },
     request: {
       toolName: "sample.commit_changes",
-      agentId: "sample-agent",
-      mode: "assistant",
+      packageId: "sample.assistant",
+      sessionId: "session_test_1",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:01:00.000Z")
@@ -174,7 +186,7 @@ test("high-risk tools require confirmation and return ask when explicitly allowe
 
 test("high-risk tools without confirmation policy are denied", () => {
   const capabilityToken = {
-    ...issueToken("assistant"),
+    ...issueToken(),
     allowedTools: ["sample.unsafe_commit"],
     deniedTools: manifest.policy.deniedTools
   };
@@ -183,19 +195,25 @@ test("high-risk tools without confirmation policy are denied", () => {
     capabilityToken,
     toolDefinition: {
       name: "sample.unsafe_commit",
-      version: "0.4.0",
+      version: "0.5.0",
+      description: "Unsafe sample commit",
+      inputSchema: { type: "object" },
+      outputSchema: { type: "object" },
       requiredScope: "sample:write",
       riskLevel: "high",
       confirmationRequired: false,
-      allowedAgents: ["sample-agent"],
-      allowedModes: ["assistant"],
+      resourceScopes: ["workspace"],
       implementationEndpoint: "product-tool-provider.sample.unsafe_commit",
+      auditPolicy: "summary",
+      timeoutMs: 1000,
+      retryPolicy: { maxAttempts: 1 },
+      effect: "write",
       directBusinessWrite: false
     },
     request: {
       toolName: "sample.unsafe_commit",
-      agentId: "sample-agent",
-      mode: "assistant",
+      packageId: "sample.assistant",
+      sessionId: "session_test_1",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:01:00.000Z")

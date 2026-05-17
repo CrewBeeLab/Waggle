@@ -1,11 +1,14 @@
 export type { JsonObject, JsonSchema } from "./json.js";
 export type { RunRequest, RunStatus } from "./run.js";
 export type {
-  AgentModeDefinition,
   AgentPackageManifest,
   AgentPackagePolicy,
+  AgentPackageToolRef,
   AgentPackageVersion,
   AgentRuntimeContract,
+  ExecutionEnvironmentType,
+  IsolationProfile,
+  PermissionRule,
   RuntimeAdapterId
 } from "./agent-package.js";
 export type { RiskLevel, ToolDefinition } from "./tool.js";
@@ -15,6 +18,11 @@ export type { MemoryRecord } from "./memory.js";
 export type { RunTraceEvent } from "./trace.js";
 export type { ChangeProposal } from "./proposal.js";
 export type { ReleaseRecord, ReleaseRequest } from "./release.js";
+export type { ProductIntegrationManifest } from "./product-integration.js";
+export type { ConfirmationRule, RunPermissionBoundary, RunPermissionSnapshot, SessionPermissionState } from "./run-permission.js";
+export type { MountPolicy, SandboxProfile, SandboxRule, SandboxScope } from "./sandbox-profile.js";
+export type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef, NativeRuntimeSessionRef, PackageRef, SessionContext } from "./session.js";
+export type { RunnerSchedulingInput, RunnerWorkerPoolManifest, RunnerWorkerRecord } from "./worker.js";
 export type { BusinessEffect, DomainArtifactRef, ProductBoundaryManifest } from "./product-boundary.js";
 export type {
   RuntimeAdapter,
@@ -22,8 +30,15 @@ export type {
   RuntimeEventSink,
   RuntimeExecutionInput,
   RuntimeExecutionResult,
+  RuntimeAdapterHealth,
   RuntimeMessage,
   RuntimeModelSelection,
+  RuntimeTurnInput,
+  RuntimeTurnResult,
+  LoadedAgentPackageBundle,
+  PackedRunContext,
+  ResolvedModelConfig,
+  ResolvedToolDefinition,
   RuntimeRunInput,
   RuntimeRunResult,
   RuntimeStatus,

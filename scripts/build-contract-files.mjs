@@ -3,14 +3,17 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const buildManifestPath = "dist/beeloop-v0.4.manifest.json";
+export const buildManifestPath = "dist/beeloop-v0.5.manifest.json";
 
 export const buildContractSourcePaths = Object.freeze({
   workspaceManifest: "workspace.manifest.json",
-  securityPolicy: "config/security.policy.v0.4.json",
-  toolRegistry: "config/tool-registry.sample.v0.4.json",
-  packageRegistry: "config/package-registry.sample.v0.4.json",
-  productBoundary: "config/product-boundary.sample.v0.4.json",
+  securityPolicy: "config/security.policy.v0.5.json",
+  toolRegistry: "config/tool-registry.sample.v0.5.json",
+  packageRegistry: "config/package-registry.sample.v0.5.json",
+  productIntegration: "config/product-integration.sample.v0.5.json",
+  productBoundary: "config/product-boundary.sample.v0.5.json",
+  workerPools: "config/worker-pools.sample.v0.5.json",
+  sandboxProfiles: "config/sandbox-profiles.sample.v0.5.json",
   samplePackage: "examples/sample-agent-package/agent.package.json"
 });
 
@@ -34,7 +37,10 @@ export function loadBuildContractSources(rootDir) {
     securityPolicy: readWorkspaceJson(rootDir, buildContractSourcePaths.securityPolicy),
     toolRegistry: readWorkspaceJson(rootDir, buildContractSourcePaths.toolRegistry),
     packageRegistry: readWorkspaceJson(rootDir, buildContractSourcePaths.packageRegistry),
+    productIntegration: readWorkspaceJson(rootDir, buildContractSourcePaths.productIntegration),
     productBoundary: readWorkspaceJson(rootDir, buildContractSourcePaths.productBoundary),
+    workerPools: readWorkspaceJson(rootDir, buildContractSourcePaths.workerPools),
+    sandboxProfiles: readWorkspaceJson(rootDir, buildContractSourcePaths.sandboxProfiles),
     samplePackage: readWorkspaceJson(rootDir, buildContractSourcePaths.samplePackage)
   };
 }

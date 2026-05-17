@@ -1,6 +1,6 @@
 {
   "kind": "BeeLoopWorkspaceManifest",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "language": "TypeScript",
   "nodeRuntime": "24 LTS",
   "apiFramework": "Fastify",
@@ -17,7 +17,7 @@
     {
       "name": "runner",
       "path": "apps/runner",
-      "purpose": "Per-run sandbox runner process and container boundary"
+      "purpose": "Runner worker boundary for governed AgentRuns; sandbox is policy, not necessarily one process per run"
     },
     {
       "name": "dev-console",
@@ -26,26 +26,31 @@
     }
   ],
   "packages": [
-    { "name": "sdk", "path": "packages/sdk", "purpose": "Agent Package SDK contracts, Product Boundary contracts, and external shared types" },
-    { "name": "core", "path": "packages/core", "purpose": "BeeLoop core modules: runtime, registry, tools, permissions, sandbox, context, storage, memory, models, events, trace, audit, evals, release, proposals" },
+    { "name": "sdk", "path": "packages/sdk", "purpose": "Agent Package SDK contracts, Product Integration/Product Boundary contracts, Run Permission Boundary contracts, session/run/environment contracts, and external shared types" },
+    { "name": "core", "path": "packages/core", "purpose": "BeeLoop core modules: runtime, registry, sessions, workers, environments, product integration, tools, permissions, sandbox, context, storage, memory, models, events, trace, audit, evals, release, proposals" },
     { "name": "runtime-pi", "path": "packages/runtime-pi", "purpose": "PI Runtime Adapter" }
   ],
   "examples": [
     { "name": "sample-agent-package", "path": "examples/sample-agent-package", "purpose": "Generic external Agent Package example; not a BeeLoop workspace package" },
+    { "name": "sample-product-integration", "path": "examples/sample-product-integration", "purpose": "Generic ProductIntegration example; not a BeeLoop workspace package" },
     { "name": "product-tool-provider-template", "path": "examples/product-tool-provider-template", "purpose": "Generic Product Tool Provider template" },
     { "name": "mock-product-callback", "path": "examples/mock-product-callback", "purpose": "Generic Product Callback template" },
     { "name": "mock-runtime-agent", "path": "examples/mock-runtime-agent", "purpose": "Generic mock runtime package fixture" }
   ],
   "contractFiles": {
-    "securityPolicy": "config/security.policy.v0.4.json",
-    "toolRegistry": "config/tool-registry.sample.v0.4.json",
-    "packageRegistry": "config/package-registry.sample.v0.4.json",
-    "productBoundary": "config/product-boundary.sample.v0.4.json"
+    "securityPolicy": "config/security.policy.v0.5.json",
+    "toolRegistry": "config/tool-registry.sample.v0.5.json",
+    "packageRegistry": "config/package-registry.sample.v0.5.json",
+    "productIntegration": "config/product-integration.sample.v0.5.json",
+    "productBoundary": "config/product-boundary.sample.v0.5.json",
+    "workerPools": "config/worker-pools.sample.v0.5.json",
+    "sandboxProfiles": "config/sandbox-profiles.sample.v0.5.json"
   },
   "securityInvariants": [
     "default-deny permissions",
     "PI built-in tools disabled",
-    "per-run disposable sandbox",
+    "RunnerWorker defaults to long-running worker lifecycle while RunPermissionBoundary is per-run",
+    "sandbox is an isolation policy and can be scoped to tool/run/session/workspace/environment",
     "read-only root filesystem",
     "no service account token in runner pods",
     "no shell/filesystem/database/arbitrary-network tools",
@@ -53,7 +58,7 @@
     "long-term memory writes are proposal-only",
     "Agent evolution is proposal-only",
     "workspace packages stay limited to sdk, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption",
-    "v0.4 files are contract skeletons unless a module explicitly exports executable runtime behavior",
+    "v0.5 files are contract skeletons unless a module explicitly exports executable runtime behavior",
     "BeeLoop core, config, tests, charts, and scripts remain product-agnostic"
   ]
 }

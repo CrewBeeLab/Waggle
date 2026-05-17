@@ -1,7 +1,9 @@
 # Current Implementation
 
-BeeLoop v0.4 is a TypeScript-first Agent Harness contract skeleton. The current executable pieces are pure/metadata-oriented contracts for SDK types, capability token issuance, tool registry validation, Agent Package validation, Permission Guard decisions, Product Boundary validation, sandbox/network plans, PI adapter seams, diagnostics, tests, typecheck, and build verification.
+BeeLoop v0.5 is a TypeScript-first Agent Harness contract skeleton. The current executable pieces are pure/metadata-oriented contracts for SDK types, optional capability-token issuance, tool registry validation, single-entry AgentPackage validation, Permission Guard decisions, Product Integration/Product Boundary validation, AgentSession/RunnerWorker/ExecutionEnvironment seams, sandbox/network plans, PI adapter seams, diagnostics, tests, typecheck, and build verification.
+
+The v0.5 skeleton now also includes RunnerWorkerPool and SandboxProfile config fixtures, session/run route seams, ProductIntegration route seams, Dev Explain route seams, and SDK schema descriptors for ProductIntegration, AgentSession, RunPermissionSnapshot, RunnerWorkerPoolManifest, and SandboxProfile.
 
 The repository does not yet claim a production HTTP server, database repositories, real runtime loop, Kubernetes Job lifecycle, Tool Proxy network caller, Model Gateway provider integration, memory persistence, trace/audit persistence, or Developer Console UI.
 
-Local contract fixtures are product-agnostic: `examples/sample-agent-package/agent.package.json`, `config/tool-registry.sample.v0.4.json`, `config/package-registry.sample.v0.4.json`, and `config/product-boundary.sample.v0.4.json`.
+Local contract fixtures are product-agnostic: `examples/sample-agent-package/agent.package.json`, `config/product-integration.sample.v0.5.json`, `config/tool-registry.sample.v0.5.json`, `config/package-registry.sample.v0.5.json`, `config/product-boundary.sample.v0.5.json`, `config/worker-pools.sample.v0.5.json`, and `config/sandbox-profiles.sample.v0.5.json`.

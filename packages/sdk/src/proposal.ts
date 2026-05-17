@@ -2,10 +2,10 @@ import type { JsonObject } from "./json.js";
 
 export interface ChangeProposal {
   id: string;
-  proposalType: "skill" | "tool" | "prompt" | "policy" | "card_schema" | "eval";
-  proposedBy: "agent" | "developer" | "admin";
-  agentId: string;
+  proposalType: "package" | "tool" | "prompt" | "policy" | "card_schema" | "eval";
+  proposedBy: "agent_package" | "developer" | "admin" | "product_backend";
   packageId: string;
+  sessionId?: string;
   summary: string;
   rationale: string;
   diff: JsonObject;

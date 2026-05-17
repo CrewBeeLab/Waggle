@@ -1,12 +1,12 @@
 {
   "kind": "BeeLoopPackageRegistry",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "storage": "local_development_only",
   "packages": [
     {
-      "id": "sample-agent",
-      "displayName": "SampleAgent",
-      "currentVersion": "0.4.0",
+      "id": "sample.assistant",
+      "displayName": "Sample Assistant",
+      "currentVersion": "0.5.0",
       "manifestPath": "examples/sample-agent-package/agent.package.json",
       "runtimeAdapter": "pi",
       "releaseStatus": "draft",
@@ -14,9 +14,9 @@
     }
   ],
   "invariants": [
-    "Agent packages are product behavior bundles, not BeeLoop core workspace packages",
+    "AgentPackage is a single-entry capability package",
+    "AgentSession owns context and references packageRef",
     "Package release is proposal/eval/approval based",
-    "Runtime receives read-only package bundles",
-    "Product-specific packages live outside BeeLoop core workspaces"
+    "Runtime receives read-only package bundles"
   ]
 }

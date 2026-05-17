@@ -1,15 +1,13 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const runRequestSchemaDescriptor = createSdkSchemaDescriptor("RunRequest", "beeloop.sdk.RunRequest.v0.4");
+export const runRequestSchemaDescriptor = createSdkSchemaDescriptor("RunRequest", "beeloop.sdk.RunRequest.v0.5");
 
 export const runRequestJsonSchema = {
   $id: runRequestSchemaDescriptor.id,
   type: "object",
-  required: ["agentId", "mode", "productId", "sessionId", "workspaceId", "actorUserId", "input", "context", "packageRef", "callbackUrl"],
+  required: ["productId", "sessionId", "workspaceId", "actorUserId", "input", "packageRef"],
   properties: {
-    agentId: { type: "string" },
-    mode: { type: "string" },
     productId: { type: "string" },
     sessionId: { type: "string" },
     productSessionId: { type: "string" },
@@ -17,6 +15,7 @@ export const runRequestJsonSchema = {
     actorUserId: { type: "string" },
     input: { type: "object" },
     context: { type: "object" },
+    contextPatch: { type: "object" },
     packageRef: {
       type: "object",
       required: ["id", "version"],
@@ -26,6 +25,7 @@ export const runRequestJsonSchema = {
       }
     },
     callbackUrl: { type: "string" },
+    idempotencyKey: { type: "string" },
     callback: {
       type: "object",
       required: ["url", "auth"],

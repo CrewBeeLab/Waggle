@@ -4,15 +4,16 @@ export type PermissionDecision = "allow" | "ask" | "deny";
 
 export interface PermissionDecisionInput {
   runId: string;
-  agentId: string;
-  mode: string;
+  sessionId: string;
+  packageId: string;
   packageVersion: string;
   workspaceId: string;
   actorUserId: string;
   toolName: string;
   toolInput: unknown;
   resourceRefs: JsonObject[];
-  capabilityToken: string;
+  permissionBoundaryRef: string;
+  capabilityToken?: string;
 }
 
 export interface PermissionDecisionOutput {

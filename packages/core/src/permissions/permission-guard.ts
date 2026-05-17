@@ -6,8 +6,8 @@ import { isProtectedTool, matchToolPattern, validateToolDefinition } from "../re
 
 export interface ToolCallPermissionRequest {
   toolName?: unknown;
-  agentId?: unknown;
-  mode?: unknown;
+  packageId?: unknown;
+  sessionId?: unknown;
   workspaceId?: unknown;
 }
 
@@ -53,12 +53,8 @@ export function evaluateToolCall({ capabilityToken, toolDefinition, request, now
     return createPermissionGuardDecision(PermissionDecision.DENY, "capability_token_expired", { toolName });
   }
 
-  if (typeof request?.agentId === "string" && request.agentId !== capabilityToken.agentId) {
-    return createPermissionGuardDecision(PermissionDecision.DENY, "agent_mismatch", { toolName });
-  }
-
-  if (typeof request?.mode === "string" && request.mode !== capabilityToken.mode) {
-    return createPermissionGuardDecision(PermissionDecision.DENY, "mode_mismatch", { toolName });
+  if (typeof request?.packageId === "string" && request.packageId !== capabilityToken.packageId) {
+    return createPermissionGuardDecision(PermissionDecision.DENY, "package_mismatch", { toolName });
   }
 
   if (typeof request?.workspaceId === "string" && request.workspaceId !== capabilityToken.workspaceId) {
@@ -88,14 +84,6 @@ export function evaluateToolCall({ capabilityToken, toolDefinition, request, now
 
   if (toolDefinition.name !== toolName) {
     return createPermissionGuardDecision(PermissionDecision.DENY, "tool_definition_name_mismatch", { toolName, definitionName: toolDefinition.name });
-  }
-
-  if (!toolDefinition.allowedAgents.includes(capabilityToken.agentId)) {
-    return createPermissionGuardDecision(PermissionDecision.DENY, "tool_disallows_agent", { toolName, agentId: capabilityToken.agentId });
-  }
-
-  if (!toolDefinition.allowedModes.includes(capabilityToken.mode)) {
-    return createPermissionGuardDecision(PermissionDecision.DENY, "tool_disallows_mode", { toolName, mode: capabilityToken.mode });
   }
 
   if (confirmationRequiredRiskLevels.includes(toolDefinition.riskLevel) && toolDefinition.confirmationRequired !== true) {

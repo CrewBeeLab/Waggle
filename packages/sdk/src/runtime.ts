@@ -1,11 +1,13 @@
 import type { CapabilityToken } from "./capability-token.js";
 import type { JsonObject } from "./json.js";
+import type { RunPermissionBoundary } from "./run-permission.js";
+import type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef } from "./session.js";
 import type { RunTraceEvent } from "./trace.js";
 import type { ToolDefinition } from "./tool.js";
 
 export type RuntimeStatus = "completed" | "failed" | "cancelled";
 
-export type RuntimeAdapterKind = "pi-core" | "pi-coding-sdk" | "mock" | "custom";
+export type RuntimeAdapterKind = "pi-core" | "pi-coding-sdk" | "opencode" | "openclaw" | "codex" | "mock" | "custom";
 
 export interface RuntimeMessage {
   readonly role: "system" | "user" | "assistant" | "tool";
@@ -49,8 +51,8 @@ export interface RuntimeToolExecutionProgress {
 
 export interface RuntimeToolCallInput {
   readonly runId: string;
-  readonly agentId: string;
-  readonly mode: string;
+  readonly sessionId: string;
+  readonly packageId: string;
   readonly workspaceId: string;
   readonly actorUserId: string;
   readonly toolName: string;
@@ -58,7 +60,7 @@ export interface RuntimeToolCallInput {
   readonly toolCallId?: string;
   readonly runtimeToolCallId?: string;
   readonly input: unknown;
-  readonly capabilityToken: CapabilityToken;
+  readonly capabilityToken?: CapabilityToken;
   readonly signal?: AbortSignal;
   readonly onProgress?: (progress: RuntimeToolExecutionProgress) => void;
 }
@@ -85,9 +87,10 @@ export interface RuntimeToolExecutor {
 
 export interface RuntimeRunInput {
   readonly runId: string;
-  readonly agentId: string;
-  readonly mode: string;
+  readonly sessionId: string;
+  readonly packageId: string;
   readonly packageVersion: string;
+  readonly productId: string;
   readonly workspaceId: string;
   readonly actorUserId: string;
   readonly prompt: string;
@@ -95,7 +98,7 @@ export interface RuntimeRunInput {
   readonly contextMessages: readonly RuntimeMessage[];
   readonly packageBundle: JsonObject;
   readonly allowedTools: readonly ToolDefinition[];
-  readonly capabilityToken: CapabilityToken;
+  readonly capabilityToken?: CapabilityToken;
   readonly sandbox: SandboxRuntimeContext;
   readonly model: RuntimeModelSelection;
   readonly eventSink: RuntimeEventSink;
@@ -111,6 +114,53 @@ export interface RuntimeRunResult {
   readonly usage?: RuntimeUsageSummary;
 }
 
+export interface LoadedAgentPackageBundle {
+  readonly packageId: string;
+  readonly version: string;
+  readonly manifest: JsonObject;
+  readonly systemPrompt?: string;
+  readonly resources?: JsonObject;
+}
+
+export interface PackedRunContext {
+  readonly runId: string;
+  readonly messages: readonly RuntimeMessage[];
+  readonly context: JsonObject;
+  readonly tokenBudget?: number;
+}
+
+export type ResolvedToolDefinition = ToolDefinition;
+export type ResolvedModelConfig = RuntimeModelSelection;
+
+export interface RuntimeAdapterHealth {
+  readonly id: string;
+  readonly healthy: boolean;
+  readonly metadata: JsonObject;
+}
+
+export interface RuntimeTurnInput {
+  readonly run: AgentRunRecord;
+  readonly session: AgentSessionRecord;
+  readonly sessionWorld: AgentSessionWorld;
+  readonly packageBundle: LoadedAgentPackageBundle;
+  readonly runPermissionBoundary: RunPermissionBoundary;
+  readonly packedContext: PackedRunContext;
+  readonly tools: readonly ResolvedToolDefinition[];
+  readonly model: ResolvedModelConfig;
+  readonly environment: ExecutionEnvironmentRef;
+  readonly eventSink: RuntimeEventSink;
+  readonly toolExecutor: RuntimeToolExecutor;
+  readonly abortSignal?: AbortSignal;
+}
+
+export interface RuntimeTurnResult {
+  readonly runId: string;
+  readonly status: RuntimeStatus;
+  readonly finalText?: string;
+  readonly error?: string;
+  readonly usage?: RuntimeUsageSummary;
+}
+
 /** Semantic aliases kept for runtime adapters; the run-shaped payload remains unchanged. */
 export type RuntimeExecutionInput = RuntimeRunInput;
 export type RuntimeExecutionResult = RuntimeRunResult;
@@ -118,6 +168,8 @@ export type RuntimeExecutionResult = RuntimeRunResult;
 export interface RuntimeAdapter {
   readonly id: string;
   readonly kind: RuntimeAdapterKind;
+  executeTurn?(input: RuntimeTurnInput): Promise<RuntimeTurnResult>;
   execute(input: RuntimeExecutionInput): Promise<RuntimeExecutionResult>;
   abort?(runId: string, reason: string): Promise<void>;
+  health?(): Promise<RuntimeAdapterHealth>;
 }

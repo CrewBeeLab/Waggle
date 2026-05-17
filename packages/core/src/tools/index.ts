@@ -5,7 +5,7 @@ export const toolProxyPipeline = [
   "BeeLoop Tool Proxy receives request",
   "Permission Guard evaluates request",
   "Schema Validator validates input",
-  "Capability Token Validator checks run scope",
+  "RunPermissionBoundary Validator checks run scope",
   "Rate Limiter checks budgets",
   "Product API or BeeLoop internal tool executes",
   "Result Redactor filters output",
@@ -32,13 +32,14 @@ export const permanentlyDeniedTools = [
 export interface ToolCallRequest {
   readonly runId: string;
   readonly toolCallId: string;
-  readonly agentId: string;
-  readonly mode: string;
+  readonly sessionId: string;
+  readonly packageId: string;
   readonly workspaceId: string;
   readonly actorUserId: string;
   readonly toolName: string;
   readonly idempotencyKey: string;
-  readonly capabilityToken: string;
+  readonly permissionBoundaryRef: string;
+  readonly capabilityToken?: string;
   readonly input: unknown;
 }
 
@@ -61,7 +62,8 @@ export const toolProxyContractPlan = {
   onlyExecutionPath: true,
   runtimeAdapterDirectProductApiAccess: false,
   enforcesSchemaValidation: true,
-  enforcesCapabilityTokenValidation: true,
+  enforcesRunPermissionBoundaryValidation: true,
+  capabilityTokenIsOptionalBoundaryCarrier: true,
   enforcesPermissionGuard: true,
   enforcesRateLimitAndIdempotency: true,
   writesTraceAndAudit: true,

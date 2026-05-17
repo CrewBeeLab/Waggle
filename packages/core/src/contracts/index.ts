@@ -53,17 +53,20 @@ export const RequiredTraceEvents = Object.freeze([
   "run.failed"
 ] as const);
 
-export const BeeLoopV04Modules = Object.freeze([
+export const BeeLoopV05Modules = Object.freeze([
   "Control Plane API",
   "Run Runtime",
-  "Sandbox Runner",
+  "Runner Worker Pool",
   "PI Runtime Adapter",
+  "Product Integration Registry",
   "Agent Package Registry",
+  "Agent Session Registry",
   "Tool Registry",
   "Tool Proxy",
-  "Permission Guard",
-  "Capability Token Service",
-  "Sandbox Manager",
+  "Run Permission Boundary Compiler",
+  "Capability Token Service (optional boundary carrier)",
+  "Execution Environment Manager",
+  "Sandbox Profile Manager",
   "Memory Service",
   "Context Packager",
   "Storage Repositories",
@@ -77,10 +80,12 @@ export const BeeLoopV04Modules = Object.freeze([
   "Developer Console"
 ] as const);
 
-/** @deprecated Use BeeLoopV04Modules. Kept as a compatibility alias for historical contract readers. */
-export const BeeLoopV03Modules = BeeLoopV04Modules;
-/** @deprecated Use BeeLoopV04Modules. Kept as a compatibility alias for historical contract readers. */
-export const BeeLoopV01Modules = BeeLoopV04Modules;
+/** @deprecated Use BeeLoopV05Modules. Kept as a compatibility alias for historical contract readers. */
+export const BeeLoopV04Modules = BeeLoopV05Modules;
+/** @deprecated Use BeeLoopV05Modules. Kept as a compatibility alias for historical contract readers. */
+export const BeeLoopV03Modules = BeeLoopV05Modules;
+/** @deprecated Use BeeLoopV05Modules. Kept as a compatibility alias for historical contract readers. */
+export const BeeLoopV01Modules = BeeLoopV05Modules;
 
 export function isKnownRiskLevel(riskLevel: unknown): riskLevel is RiskLevelValue {
   return Object.values(RiskLevel).includes(riskLevel as RiskLevelValue);

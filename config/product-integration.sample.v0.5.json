@@ -1,0 +1,32 @@
+{
+  "schemaVersion": "beeloop.product-integration.v0.5",
+  "productId": "sample-product",
+  "displayName": "Sample Product Integration",
+  "version": "0.5.0",
+  "toolProvider": {
+    "baseUrl": "https://sample-product.local/internal/agent-tools",
+    "auth": "service_token",
+    "allowedToolNamespaces": ["sample.", "beeloop."],
+    "timeoutMs": 5000,
+    "retryPolicy": { "maxAttempts": 1, "backoffMs": 250 }
+  },
+  "callback": {
+    "protocol": "webhook",
+    "url": "https://sample-product.local/internal/beeloop-callback",
+    "auth": "hmac"
+  },
+  "contextProvider": {
+    "acceptedContextKeys": ["productView", "resourceRefs"],
+    "maxContextBytes": 65536,
+    "redactionPolicy": "redacted_summary"
+  },
+  "confirmationBridge": {
+    "type": "product_owned",
+    "requiredForEffects": ["write", "destructive"]
+  },
+  "dataBoundary": {
+    "beeLoopMayStoreBusinessObjects": false,
+    "beeLoopMayStoreSummaries": true,
+    "beeLoopMayStoreTracePayloads": "redacted"
+  }
+}

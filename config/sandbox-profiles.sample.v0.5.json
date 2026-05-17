@@ -1,0 +1,39 @@
+{
+  "kind": "BeeLoopSandboxProfiles",
+  "version": "0.5.0",
+  "profiles": [
+    {
+      "id": "product-api-no-sandbox",
+      "scope": "none",
+      "backend": "none",
+      "filesystem": "none",
+      "network": "product_only",
+      "shell": "deny",
+      "mounts": [],
+      "secrets": "proxy_only",
+      "lifecycle": "session"
+    },
+    {
+      "id": "workspace-native-harness",
+      "scope": "workspace",
+      "backend": "native_harness",
+      "filesystem": "workspace_rw",
+      "network": "allowlist",
+      "shell": "ask",
+      "mounts": [],
+      "secrets": "proxy_only",
+      "lifecycle": "workspace"
+    },
+    {
+      "id": "high-risk-run-sandbox",
+      "scope": "run",
+      "backend": "kubernetes",
+      "filesystem": "rw",
+      "network": "allowlist",
+      "shell": "deny",
+      "mounts": [],
+      "secrets": "none",
+      "lifecycle": "ephemeral"
+    }
+  ]
+}

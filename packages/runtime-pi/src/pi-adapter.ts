@@ -46,8 +46,9 @@ export const piAdapterResponsibilities = [
 ] as const;
 
 export interface PiSessionPlanInput {
+  readonly runId: string;
   readonly runRequest: RunRequest;
-  readonly capabilityToken: CapabilityToken;
+  readonly capabilityToken?: CapabilityToken;
   readonly packageBundle: JsonObject;
   readonly allowedTools?: readonly ToolDefinition[];
 }
@@ -55,8 +56,8 @@ export interface PiSessionPlanInput {
 export interface PiSessionPlan {
   readonly runtimeAdapter: "pi";
   readonly runId: string;
-  readonly agentId: string;
-  readonly mode: string;
+  readonly sessionId: string;
+  readonly packageId: string;
   readonly noTools: PiNoToolsMode;
   readonly activeToolNames: readonly string[];
   readonly disabledBuiltInToolNames: typeof piBuiltInToolNames;
@@ -73,14 +74,14 @@ export function selectPiNoToolsMode(activeToolNames: readonly string[]): PiNoToo
   return activeToolNames.length > 0 ? piAdapterSecurityConfig.toolEnabledNoTools : piAdapterSecurityConfig.noToolNoTools;
 }
 
-export function createPiSessionPlan({ runRequest, capabilityToken, allowedTools = [] }: PiSessionPlanInput): PiSessionPlan {
-  const activeToolNames = allowedTools.length > 0 ? allowedTools.map((tool) => tool.name) : capabilityToken.allowedTools;
+export function createPiSessionPlan({ runId, runRequest, capabilityToken, allowedTools = [] }: PiSessionPlanInput): PiSessionPlan {
+  const activeToolNames = allowedTools.length > 0 ? allowedTools.map((tool) => tool.name) : capabilityToken?.allowedTools ?? [];
 
   return {
     runtimeAdapter: "pi",
-    runId: capabilityToken.runId,
-    agentId: runRequest.agentId,
-    mode: runRequest.mode,
+    runId,
+    sessionId: runRequest.sessionId,
+    packageId: runRequest.packageRef.id,
     noTools: selectPiNoToolsMode(activeToolNames),
     activeToolNames,
     disabledBuiltInToolNames: piBuiltInToolNames,

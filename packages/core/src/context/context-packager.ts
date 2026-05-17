@@ -33,7 +33,7 @@ export interface ContextPackInput {
 
 export interface ContextPackPlan {
   readonly sessionId: string;
-  readonly mode: string;
+  readonly packageId: string;
   readonly workspaceId: string;
   readonly orderedSections: typeof contextPackOrder;
   readonly memoryRecordIds: readonly string[];
@@ -55,7 +55,7 @@ export interface ContextPackager {
 export function createContextPackPlan(input: ContextPackInput): ContextPackPlan {
   return {
     sessionId: input.runRequest.sessionId,
-    mode: input.runRequest.mode,
+    packageId: input.runRequest.packageRef.id,
     workspaceId: input.runRequest.workspaceId,
     orderedSections: contextPackOrder,
     memoryRecordIds: input.memoryRecords.map((memoryRecord) => memoryRecord.id),

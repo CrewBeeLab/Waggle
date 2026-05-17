@@ -1,7 +1,7 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const productBoundaryManifestSchemaDescriptor = createSdkSchemaDescriptor("ProductBoundaryManifest", "beeloop.sdk.ProductBoundaryManifest.v0.4");
+export const productBoundaryManifestSchemaDescriptor = createSdkSchemaDescriptor("ProductBoundaryManifest", "beeloop.sdk.ProductBoundaryManifest.v0.5");
 
 export const productBoundaryManifestJsonSchema = {
   $id: productBoundaryManifestSchemaDescriptor.id,

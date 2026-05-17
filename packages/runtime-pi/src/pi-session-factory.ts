@@ -25,15 +25,15 @@ export interface PiSessionFactoryPlan {
 
 export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFactoryPlan {
   const session = createPiSessionPlan({
+    runId: input.runId,
     runRequest: {
-      agentId: input.agentId,
-      mode: input.mode,
-      sessionId: input.runId,
+      productId: input.productId,
+      sessionId: input.sessionId,
       workspaceId: input.workspaceId,
       actorUserId: input.actorUserId,
       input: { prompt: input.prompt },
       context: input.packageBundle,
-      packageRef: { id: input.agentId, version: input.packageVersion },
+      packageRef: { id: input.packageId, version: input.packageVersion },
       callbackUrl: "beeloop-runtime-event-sink"
     },
     capabilityToken: input.capabilityToken,
@@ -42,8 +42,8 @@ export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFac
   });
   const customTools = createPiCustomToolPlans(input.allowedTools, {
     runId: input.runId,
-    agentId: input.agentId,
-    mode: input.mode,
+    packageId: input.packageId,
+    sessionId: input.sessionId,
     workspaceId: input.workspaceId,
     actorUserId: input.actorUserId,
     capabilityToken: input.capabilityToken

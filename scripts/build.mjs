@@ -1,4 +1,4 @@
-import { BeeLoopV04Modules } from "../packages/core/dist/contracts/index.js";
+import { BeeLoopV05Modules } from "../packages/core/dist/contracts/index.js";
 import { validateAgentPackageManifest } from "../packages/core/dist/registry/package-registry.js";
 import { validateToolRegistry } from "../packages/core/dist/registry/tool-registry.js";
 import {
@@ -26,7 +26,7 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-const manifest = attachBuildManifestHashes(createBuildManifest(sources, { modules: BeeLoopV04Modules }), calculateBuildManifestHashes(rootDir));
+const manifest = attachBuildManifestHashes(createBuildManifest(sources, { modules: BeeLoopV05Modules }), calculateBuildManifestHashes(rootDir));
 writeBuildManifest(rootDir, manifest);
 
 console.log(`BeeLoop build passed: ${buildManifestPath}`);

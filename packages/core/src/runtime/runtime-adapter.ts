@@ -5,13 +5,16 @@ import type {
   RuntimeExecutionInput,
   RuntimeExecutionResult,
   RuntimeEventSink,
+  RuntimeTurnInput,
+  RuntimeTurnResult,
   RuntimeToolExecutor
 } from "@crewbeelab/beeloop-sdk";
 
-export type { RuntimeAdapterKind, RuntimeExecutionInput, RuntimeExecutionResult, RuntimeEventSink, RuntimeToolExecutor };
+export type { RuntimeAdapterKind, RuntimeExecutionInput, RuntimeExecutionResult, RuntimeEventSink, RuntimeTurnInput, RuntimeTurnResult, RuntimeToolExecutor };
 
 export interface RuntimeAdapter extends SdkRuntimeAdapter {
   readonly kind: RuntimeAdapterKind;
+  executeTurn?(input: RuntimeTurnInput): Promise<RuntimeTurnResult>;
   execute(input: RuntimeExecutionInput): Promise<RuntimeExecutionResult>;
   abort?(runId: string, reason: string): Promise<void>;
 }
@@ -56,7 +59,7 @@ export interface RuntimeAdapterContractPlan {
 
 export const runtimeAdapterContractPlan: RuntimeAdapterContractPlan = {
   owner: "beeloop_core",
-  adapterKinds: ["pi-core", "pi-coding-sdk", "mock", "custom"],
+  adapterKinds: ["pi-core", "pi-coding-sdk", "opencode", "openclaw", "codex", "mock", "custom"],
   toolExecutorBoundary: "RuntimeToolExecutor",
   eventSinkBoundary: "RuntimeEventSink",
   runtimePiDependencyAllowedInCore: false,

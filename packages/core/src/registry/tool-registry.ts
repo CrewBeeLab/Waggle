@@ -63,16 +63,6 @@ export function validateToolDefinition(toolDefinition: unknown): string[] {
     errors.push(`${toolNameForMessage}: confirmationRequired must be boolean`);
   }
 
-  const allowedAgents = readStringArray(record?.allowedAgents);
-  if (!allowedAgents || allowedAgents.length === 0) {
-    errors.push(`${toolNameForMessage}: allowedAgents must be a non-empty array`);
-  }
-
-  const allowedModes = readStringArray(record?.allowedModes);
-  if (!allowedModes || allowedModes.length === 0) {
-    errors.push(`${toolNameForMessage}: allowedModes must be a non-empty array`);
-  }
-
   if (typeof record?.requiredScope !== "string" || record.requiredScope.length === 0) {
     errors.push(`${toolNameForMessage}: requiredScope must be a non-empty string`);
   }

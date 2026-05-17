@@ -6,18 +6,18 @@ BeeLoop is CrewBeeLab's safety-first Agent Harness and Agent Control Plane for p
 
 ## Current repository baseline
 
-This repository is initialized as a TypeScript-first monorepo framework for the BeeLoop v0.4 contract skeleton. The workspace intentionally uses a small number of package boundaries: external contracts in `sdk`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
+This repository is initialized as a TypeScript-first monorepo framework for the BeeLoop v0.5 contract skeleton. The workspace intentionally uses a small number of package boundaries: external contracts in `sdk`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
 
 - product and architecture docs that fix BeeLoop's boundaries;
-- JSON contracts for a sample Agent Package, sample Tool Registry, sample Product Boundary, and security policy;
-- core runtime helpers for capability-token issuance, package validation, tool registry validation, and Permission Guard decisions;
+- JSON contracts for a sample Agent Package, sample Product Integration, sample Tool Registry, sample Product Boundary, and security policy;
+- core runtime helpers for optional capability-token issuance, package validation, tool registry validation, and Run Permission Boundary / Permission Guard decisions;
 - strict TypeScript typecheck, diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
 
-## v0.4 product-agnostic stance
+## v0.5 product-agnostic stance
 
-BeeLoop v0.4 exists to mature the Agent Harness boundary for any external Agent Package without letting the Agent reach the host, database, shell, package configuration, permission configuration, Product Boundary, or arbitrary network. Product Backends keep business data, business confirmation, and deterministic writes; BeeLoop controls Agent execution, tool authorization, traceable decisions, sandbox assumptions, and package/tool/product-boundary contracts.
+BeeLoop v0.5 exists to mature the Agent Harness boundary for any external single-entry AgentPackage without letting the Agent reach the host, database, shell, package configuration, permission configuration, Product Integration, Product Boundary, or arbitrary network. Product Backends keep business data, business confirmation, and deterministic writes; BeeLoop controls Agent execution, tool authorization, traceable decisions, session/run permission boundaries, sandbox policy, and package/tool/product-integration contracts.
 
-The v0.4 files added here are still contract skeletons unless a module explicitly exports executable behavior. There is no real HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, Model Gateway, or UI yet.
+The v0.5 files added here are still contract skeletons unless a module explicitly exports executable behavior. There is no real HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, Model Gateway, or UI yet.
 
 ## Repository map
 
@@ -29,10 +29,13 @@ apps/
 charts/
   beeloop/                        Helm baseline for K3s/Kubernetes deployment
 config/
-   security.policy.v0.4.json       BeeLoop default-deny security policy
-   tool-registry.sample.v0.4.json  Generic sample Tool Registry seed
-   package-registry.sample.v0.4.json Generic sample package registry seed
-   product-boundary.sample.v0.4.json Generic Product Boundary seed
+   security.policy.v0.5.json       BeeLoop default-deny security policy
+   product-integration.sample.v0.5.json Generic Product Integration seed
+   tool-registry.sample.v0.5.json  Generic sample Tool Registry seed
+   package-registry.sample.v0.5.json Generic sample package registry seed
+   product-boundary.sample.v0.5.json Generic Product Boundary seed
+   worker-pools.sample.v0.5.json RunnerWorker pool scheduling seed
+   sandbox-profiles.sample.v0.5.json SandboxProfile policy seed
 docs/
   architecture.md                 Runtime/control-plane architecture
   current-implementation.md       Current code-level implementation baseline
@@ -56,8 +59,8 @@ examples/
    mock-product-callback/          Generic Product Callback template
    mock-runtime-agent/             Generic mock runtime package fixture
 packages/
-  sdk/                            Agent Package SDK contract types, Product Boundary contract, schema descriptors, JSON Schema registry, client seam
-  core/                           BeeLoop core modules and pure contract logic, including context/storage seams
+  sdk/                            Agent Package SDK contract types, Product Integration/Product Boundary contracts, Run Permission Boundary contract, schema descriptors, JSON Schema registry, client seam
+  core/                           BeeLoop core modules and pure contract logic, including session/worker/environment/sandbox/context/storage seams
   runtime-pi/                     PI Adapter package with real PI import boundary, production pi-core and debug pi-coding-sdk layers, message/tool/event/model bridge seams
 scripts/
   build-contract-files.mjs          Build contract workspace file and hash adapter
@@ -86,9 +89,9 @@ The framework declares Node.js 24 LTS, TypeScript, Fastify, and Zod as the produ
 ## Non-negotiables encoded in this baseline
 
 - Default-deny permission decisions.
-- Capability tokens are per-run, short-lived, and narrower than user/service tokens.
+- RunPermissionBoundary is required per run; CapabilityToken is an optional short-lived carrier for part of that boundary and is narrower than user/service tokens.
 - Agent Packages cannot call `fs.*`, `shell.*`, `database.*`, `network.*`, `http.fetch_any`, `redis.*`, `object_store.*`, `kubernetes.*`, `docker.*`, `agent_package.*`, `permission_policy.*`, `tool_registry.*`, `model_gateway.keys.*`, `model_provider.*`, `sandbox.escape`, or `settings.update`.
-- Product namespace restrictions are enforced by Product Boundary and Tool Registry contracts.
+- Product namespace restrictions are enforced by Product Integration, Product Boundary, and Tool Registry contracts.
 - Business writes remain owned by Product Backend and require product-side confirmation.
 - Long-term memory writes are proposal-only.
 - Package/tool/policy evolution is proposal-based; Agents cannot self-authorize.

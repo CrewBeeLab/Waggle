@@ -5,12 +5,17 @@ import {
   memoryRecordJsonSchema,
   permissionDecisionInputJsonSchema,
   permissionDecisionOutputJsonSchema,
+  productIntegrationManifestJsonSchema,
   productBoundaryManifestJsonSchema,
+  runPermissionSnapshotJsonSchema,
   releaseRequestJsonSchema,
   runRequestJsonSchema,
+  agentSessionRecordJsonSchema,
+  sandboxProfileJsonSchema,
   runTraceEventJsonSchema,
   sdkJsonSchemaContracts,
-  toolDefinitionJsonSchema
+  toolDefinitionJsonSchema,
+  runnerWorkerPoolManifestJsonSchema
 } from "../schemas/index.js";
 
 export {
@@ -20,12 +25,17 @@ export {
   memoryRecordJsonSchema,
   permissionDecisionInputJsonSchema,
   permissionDecisionOutputJsonSchema,
+  productIntegrationManifestJsonSchema,
   productBoundaryManifestJsonSchema,
+  runPermissionSnapshotJsonSchema,
   releaseRequestJsonSchema,
   runRequestJsonSchema,
+  agentSessionRecordJsonSchema,
+  sandboxProfileJsonSchema,
   runTraceEventJsonSchema,
   sdkJsonSchemaContracts,
-  toolDefinitionJsonSchema
+  toolDefinitionJsonSchema,
+  runnerWorkerPoolManifestJsonSchema
 };
 
 export const beeLoopJsonSchemaRegistry = Object.freeze({
@@ -33,6 +43,11 @@ export const beeLoopJsonSchemaRegistry = Object.freeze({
   [runRequestJsonSchema.$id]: runRequestJsonSchema,
   [toolDefinitionJsonSchema.$id]: toolDefinitionJsonSchema,
   [productBoundaryManifestJsonSchema.$id]: productBoundaryManifestJsonSchema,
+  [productIntegrationManifestJsonSchema.$id]: productIntegrationManifestJsonSchema,
+  [agentSessionRecordJsonSchema.$id]: agentSessionRecordJsonSchema,
+  [runPermissionSnapshotJsonSchema.$id]: runPermissionSnapshotJsonSchema,
+  [runnerWorkerPoolManifestJsonSchema.$id]: runnerWorkerPoolManifestJsonSchema,
+  [sandboxProfileJsonSchema.$id]: sandboxProfileJsonSchema,
   [capabilityTokenJsonSchema.$id]: capabilityTokenJsonSchema,
   [permissionDecisionInputJsonSchema.$id]: permissionDecisionInputJsonSchema,
   [permissionDecisionOutputJsonSchema.$id]: permissionDecisionOutputJsonSchema,

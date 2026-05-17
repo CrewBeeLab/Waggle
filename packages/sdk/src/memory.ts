@@ -2,10 +2,10 @@ import type { JsonObject } from "./json.js";
 
 export interface MemoryRecord {
   id: string;
-  scope: "run" | "session" | "user" | "workspace" | "agent" | "package";
+  scope: "run" | "session" | "user" | "workspace" | "package";
   ownerUserId?: string;
   workspaceId?: string;
-  agentId?: string;
+  packageId?: string;
   content: string;
   sourceType: "chat_summary" | "user_confirmed" | "tool_result" | "manual";
   sourceRef?: string;
