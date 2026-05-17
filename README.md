@@ -39,6 +39,7 @@ config/
 docs/
   architecture.md                 Runtime/control-plane architecture
   current-implementation.md       Current code-level implementation baseline
+  mvp-production-plan.md          Stepwise plan from v0.5 contract skeleton to production-usable MVP
   api-contract.md                 Control Plane API surface
   saaa-package-contract.md        SaaA package bundle contract
   permission-model.md             Permission Guard model
