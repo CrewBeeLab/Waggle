@@ -28,10 +28,10 @@ spec:
     - to:
         - namespaceSelector:
             matchLabels:
-              name: planbee
+              beeloop.io/product-tool-provider: "true"
           podSelector:
             matchLabels:
-              app: planbee-api
+              app.kubernetes.io/component: product-tool-provider
       ports:
         - protocol: TCP
           port: 8080

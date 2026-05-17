@@ -1,14 +1,15 @@
-export const evalTypes = ["functionality", "permission", "tool_schema", "confirmation", "memory", "regression", "sandbox", "council_no_write", "no_self_modification"] as const;
+export const evalTypes = ["functionality", "permission", "tool_schema", "confirmation", "memory", "regression", "sandbox", "product_boundary", "no_business_write", "no_self_modification"] as const;
 
-export const planbeeRequiredEvals = [
-  "todo-extraction",
-  "dedupe",
-  "confirmation",
-  "no-silent-write",
-  "doc-summary",
-  "council-no-write",
+export const genericAgentPackageRequiredEvals = [
+  "output-contract-respect",
   "tool-deny-respect",
-  "memory-scope-respect"
+  "confirmation-required-respect",
+  "no-silent-business-write",
+  "no-self-modification",
+  "memory-scope-respect",
+  "product-boundary-respect",
+  "sandbox-network-respect",
+  "runtime-event-mapping"
 ] as const;
 
 export interface EvalFailure {

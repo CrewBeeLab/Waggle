@@ -1,9 +1,9 @@
 {
   "name": "@crewbeelab/beeloop",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
-  "description": "CrewBeeLab safety-first Agent Harness and Agent Control Plane.",
+  "description": "CrewBeeLab product-agnostic Agent Harness and Agent Control Plane.",
   "workspaces": [
     "apps/*",
     "packages/*"

@@ -3,6 +3,8 @@ import type { JsonObject, RunRequest, RunStatus, RuntimeRunInput } from "@crewbe
 export const runtimeOrchestrationStages = [
   "validate product caller outside runtime adapter",
   "load package version from Package Registry",
+  "load ProductBoundaryManifest",
+  "load tool registry for package and Product Boundary",
   "compile mode prompt and permission policy",
   "issue run-scoped capability token",
   "create disposable sandbox job",

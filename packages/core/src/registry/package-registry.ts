@@ -131,13 +131,6 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
     }
   }
 
-  const councilMode = getMode(manifest, "decision_council");
-  for (const toolName of councilMode?.allowedTools ?? []) {
-    if (toolName.startsWith("todos.") || toolName.startsWith("action_plans.")) {
-      errors.push(`decision_council must not expose Todo or ActionPlan tool: ${toolName}`);
-    }
-  }
-
   const traceEvents = readStringArray(manifestRecord?.traceEvents) ?? [];
   for (const eventName of RequiredTraceEvents) {
     if (!traceEvents.includes(eventName)) {

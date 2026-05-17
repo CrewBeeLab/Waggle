@@ -6,16 +6,16 @@ BeeLoop is CrewBeeLab's safety-first Agent Harness and Agent Control Plane for p
 
 ## Current repository baseline
 
-This repository is initialized as a TypeScript-first monorepo framework for the BeeLoop v0.3 contract skeleton. The workspace intentionally uses a small number of package boundaries: external contracts in `sdk`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
+This repository is initialized as a TypeScript-first monorepo framework for the BeeLoop v0.4 contract skeleton. The workspace intentionally uses a small number of package boundaries: external contracts in `sdk`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
 
 - product and architecture docs that fix BeeLoop's boundaries;
-- JSON contracts for the PlanBeeAgent example package, PlanBee tool registry, and security policy;
+- JSON contracts for a sample Agent Package, sample Tool Registry, sample Product Boundary, and security policy;
 - core runtime helpers for capability-token issuance, package validation, tool registry validation, and Permission Guard decisions;
 - strict TypeScript typecheck, diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
 
-## v0.3 product stance
+## v0.4 product-agnostic stance
 
-BeeLoop v0.3 exists to mature the Agent Harness boundaries around PlanBeeAgent without letting the Agent reach the host, database, shell, package configuration, permission configuration, or arbitrary network. PlanBee keeps business data and business writes; BeeLoop controls Agent execution, tool authorization, traceable decisions, sandbox assumptions, and package/tool contracts.
+BeeLoop v0.4 exists to mature the Agent Harness boundary for any external Agent Package without letting the Agent reach the host, database, shell, package configuration, permission configuration, Product Boundary, or arbitrary network. Product Backends keep business data, business confirmation, and deterministic writes; BeeLoop controls Agent execution, tool authorization, traceable decisions, sandbox assumptions, and package/tool/product-boundary contracts.
 
 The v0.3 files added here are still contract skeletons unless a module explicitly exports executable behavior. There is no real HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, Model Gateway, or UI yet.
 
@@ -29,9 +29,10 @@ apps/
 charts/
   beeloop/                        Helm baseline for K3s/Kubernetes deployment
 config/
-  security.policy.v0.3.json       BeeLoop default-deny security policy
-  tools.planbee.v0.3.json         Governed PlanBee Tool Registry seed
-  package-registry.local.json     Local package registry seed
+   security.policy.v0.4.json       BeeLoop default-deny security policy
+   tool-registry.sample.v0.4.json  Generic sample Tool Registry seed
+   package-registry.sample.v0.4.json Generic sample package registry seed
+   product-boundary.sample.v0.4.json Generic Product Boundary seed
 docs/
   architecture.md                 Runtime/control-plane architecture
   current-implementation.md       Current code-level implementation baseline
@@ -46,16 +47,16 @@ docs/
   data-model.md                   BeeLoop-owned infrastructure tables
   observability.md                OpenTelemetry/metrics baseline
   engineering-framework.md        TypeScript-first engineering framework
-  planbee-integration.md          BeeLoop/PlanBee ownership boundary
   product-positioning.md          Engineering version of the product charter
   security-boundaries.md          Non-negotiable safety boundaries
   v0.1-scope.md                   MVP scope and roadmap guardrails
 examples/
-  planbee-agent/                  PlanBeeAgent SaaA package example
-  planbee-agent-loader/           PlanBee Backend run creation example
-  sample-agent-package/           Future product package example
+   sample-agent-package/           Generic external Agent Package example
+   product-tool-provider-template/ Generic Product Tool Provider template
+   mock-product-callback/          Generic Product Callback template
+   mock-runtime-agent/             Generic mock runtime package fixture
 packages/
-  sdk/                            SaaA SDK contract types, schema descriptors, JSON Schema registry, client seam
+  sdk/                            Agent Package SDK contract types, Product Boundary contract, schema descriptors, JSON Schema registry, client seam
   core/                           BeeLoop core modules and pure contract logic, including context/storage seams
   runtime-pi/                     PI Adapter package with real PI import boundary, production pi-core and debug pi-coding-sdk layers, message/tool/event/model bridge seams
 scripts/
@@ -86,9 +87,9 @@ The framework declares Node.js 24 LTS, TypeScript, Fastify, and Zod as the produ
 
 - Default-deny permission decisions.
 - Capability tokens are per-run, short-lived, and narrower than user/service tokens.
-- PlanBeeAgent cannot call `fs.*`, `shell.*`, `database.*`, `network.*`, `http.fetch_any`, `redis.*`, `object_store.*`, `kubernetes.*`, `docker.*`, `agent_package.*`, `permission_policy.*`, `tool_registry.*`, `model_gateway.keys.*`, `model_provider.*`, `sandbox.escape`, or `settings.update`.
-- Decision Council mode cannot call Todo or ActionPlan tools.
-- Business writes remain owned by PlanBee Backend and require product-side confirmation.
+- Agent Packages cannot call `fs.*`, `shell.*`, `database.*`, `network.*`, `http.fetch_any`, `redis.*`, `object_store.*`, `kubernetes.*`, `docker.*`, `agent_package.*`, `permission_policy.*`, `tool_registry.*`, `model_gateway.keys.*`, `model_provider.*`, `sandbox.escape`, or `settings.update`.
+- Product namespace restrictions are enforced by Product Boundary and Tool Registry contracts.
+- Business writes remain owned by Product Backend and require product-side confirmation.
 - Long-term memory writes are proposal-only.
 - Package/tool/policy evolution is proposal-based; Agents cannot self-authorize.
 - PI is execution substrate only: production uses `PiCoreAdapter` / `pi-agent-core`; debug/prototype may use `PiCodingSdkAdapter` / `pi-coding-agent`; all tools still go through BeeLoop `RuntimeToolExecutor`.

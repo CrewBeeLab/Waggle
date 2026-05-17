@@ -12,7 +12,7 @@ export const runtimeToolExecutorPipeline = [
 
 export const runtimeToolExecutorBoundaries = {
   finalPermissionDecisionOwner: "beeloop_permission_guard",
-  directPlanBeeApiFromRuntimeAdapter: false,
+  directProductApiFromRuntimeAdapter: false,
   directDatabaseAccessFromRuntimeAdapter: false,
   returnsRawToolOutputToModel: false
 } as const;

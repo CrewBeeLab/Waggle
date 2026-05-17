@@ -1,6 +1,6 @@
 {
   "kind": "BeeLoopSecurityPolicy",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "defaultDecision": "deny",
   "capabilityToken": {
     "ttlSeconds": 900,
@@ -42,6 +42,7 @@
     "arbitraryNetwork": "deny",
     "packageMutation": "deny",
     "permissionMutation": "deny",
+    "productBoundaryMutation": "deny",
     "allowedChannels": [
       "run_input_context",
       "readonly_package_bundle",
@@ -61,6 +62,7 @@
     "arbitraryNetwork": "deny",
     "packageMutation": "deny",
     "permissionMutation": "deny",
+    "productBoundaryMutation": "deny",
     "allowedChannels": [
       "run_input_context",
       "readonly_package_bundle",
@@ -129,17 +131,20 @@
     "workingSummary": "allow_with_audit",
     "longTermWrite": "proposal_only",
     "rawLongTermWrite": "deny",
-    "crossWorkspaceRecall": "deny"
+    "crossWorkspaceRecall": "deny",
+    "crossProductRecall": "deny"
   },
   "packageEvolution": {
     "agentSelfModification": "deny",
     "toolInstallByAgent": "deny",
     "permissionExpansionByAgent": "deny",
+    "productBoundaryMutationByAgent": "deny",
     "changeMechanism": "proposal_only"
   },
-  "planbee": {
-    "businessWritesOwnedBy": "planbee_backend",
+  "productBoundary": {
+    "businessEffectsOwnedBy": "product_backend",
     "requiresUserConfirmationForBusinessWrites": true,
+    "directBusinessWriteByAgentAllowed": false,
     "ordinaryUserHarnessUi": "deny"
   }
 }

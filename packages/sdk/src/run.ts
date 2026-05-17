@@ -22,7 +22,7 @@ export type RunStatus =
 export interface RunRequest {
   agentId: string;
   mode: string;
-  productId?: string;
+  productId: string;
   sessionId: string;
   productSessionId?: string;
   workspaceId: string;

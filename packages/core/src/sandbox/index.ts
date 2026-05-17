@@ -15,4 +15,4 @@ export const sandboxSecurityDefaults = {
   destroyAfterRun: true
 } as const;
 
-export const sandboxAllowedEgress = ["beeloop-control-plane", "beeloop-model-gateway", "planbee-api-internal-tools"] as const;
+export const sandboxAllowedEgress = ["beeloop-control-plane", "beeloop-model-gateway", "configured-product-tool-provider"] as const;

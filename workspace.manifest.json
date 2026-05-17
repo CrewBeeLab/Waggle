@@ -1,6 +1,6 @@
 {
   "kind": "BeeLoopWorkspaceManifest",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "language": "TypeScript",
   "nodeRuntime": "24 LTS",
   "apiFramework": "Fastify",
@@ -26,18 +26,21 @@
     }
   ],
   "packages": [
-    { "name": "sdk", "path": "packages/sdk", "purpose": "SaaA package SDK contracts and external shared types" },
+    { "name": "sdk", "path": "packages/sdk", "purpose": "Agent Package SDK contracts, Product Boundary contracts, and external shared types" },
     { "name": "core", "path": "packages/core", "purpose": "BeeLoop core modules: runtime, registry, tools, permissions, sandbox, context, storage, memory, models, events, trace, audit, evals, release, proposals" },
     { "name": "runtime-pi", "path": "packages/runtime-pi", "purpose": "PI Runtime Adapter" }
   ],
   "examples": [
-    { "name": "planbee-agent", "path": "examples/planbee-agent", "purpose": "PlanBeeAgent SaaA package example; not a BeeLoop workspace package" },
-    { "name": "sample-agent-package", "path": "examples/sample-agent-package", "purpose": "Future product package example" }
+    { "name": "sample-agent-package", "path": "examples/sample-agent-package", "purpose": "Generic external Agent Package example; not a BeeLoop workspace package" },
+    { "name": "product-tool-provider-template", "path": "examples/product-tool-provider-template", "purpose": "Generic Product Tool Provider template" },
+    { "name": "mock-product-callback", "path": "examples/mock-product-callback", "purpose": "Generic Product Callback template" },
+    { "name": "mock-runtime-agent", "path": "examples/mock-runtime-agent", "purpose": "Generic mock runtime package fixture" }
   ],
   "contractFiles": {
-    "securityPolicy": "config/security.policy.v0.3.json",
-    "toolRegistry": "config/tools.planbee.v0.3.json",
-    "packageRegistry": "config/package-registry.local.json"
+    "securityPolicy": "config/security.policy.v0.4.json",
+    "toolRegistry": "config/tool-registry.sample.v0.4.json",
+    "packageRegistry": "config/package-registry.sample.v0.4.json",
+    "productBoundary": "config/product-boundary.sample.v0.4.json"
   },
   "securityInvariants": [
     "default-deny permissions",
@@ -46,10 +49,11 @@
     "read-only root filesystem",
     "no service account token in runner pods",
     "no shell/filesystem/database/arbitrary-network tools",
-    "business writes owned by PlanBee Backend",
+    "business writes owned by Product Backend",
     "long-term memory writes are proposal-only",
     "Agent evolution is proposal-only",
     "workspace packages stay limited to sdk, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption",
-    "v0.3 files are contract skeletons unless a module explicitly exports executable runtime behavior"
+    "v0.4 files are contract skeletons unless a module explicitly exports executable runtime behavior",
+    "BeeLoop core, config, tests, charts, and scripts remain product-agnostic"
   ]
 }

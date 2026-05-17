@@ -1,13 +1,13 @@
 {
   "kind": "BeeLoopPackageRegistry",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "storage": "local_development_only",
   "packages": [
     {
-      "id": "planbee-agent",
-      "displayName": "PlanBeeAgent",
-      "currentVersion": "0.1.0",
-      "manifestPath": "examples/planbee-agent/agent.package.json",
+      "id": "sample-agent",
+      "displayName": "SampleAgent",
+      "currentVersion": "0.4.0",
+      "manifestPath": "examples/sample-agent-package/agent.package.json",
       "runtimeAdapter": "pi",
       "releaseStatus": "draft",
       "workspacePackage": false
@@ -16,6 +16,7 @@
   "invariants": [
     "Agent packages are product behavior bundles, not BeeLoop core workspace packages",
     "Package release is proposal/eval/approval based",
-    "Runtime receives read-only package bundles"
+    "Runtime receives read-only package bundles",
+    "Product-specific packages live outside BeeLoop core workspaces"
   ]
 }

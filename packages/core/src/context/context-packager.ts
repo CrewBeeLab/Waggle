@@ -3,6 +3,7 @@ import type { JsonObject, MemoryRecord, RunRequest } from "@crewbeelab/beeloop-s
 export const contextPackOrder = [
   "system_safety_policy",
   "permission_policy",
+  "product_boundary_policy",
   "agent_package_prompt",
   "current_user_instruction",
   "product_business_context",
@@ -15,11 +16,12 @@ export const forbiddenContextInputs = [
   "service token",
   "raw tool credentials",
   "database connection",
-  "PlanBee source code",
+  "product source code",
   "BeeLoop source code",
   "package writable path",
   "model provider raw key",
-  "permission policy secret"
+  "permission policy secret",
+  "cross-product private context"
 ] as const;
 
 export interface ContextPackInput {

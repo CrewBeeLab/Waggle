@@ -48,12 +48,12 @@ export const RequiredTraceEvents = Object.freeze([
   "card.emitted",
   "memory.recalled",
   "memory.write.proposed",
-  "action_plan.created",
+  "artifact.proposed",
   "run.completed",
   "run.failed"
 ] as const);
 
-export const BeeLoopV03Modules = Object.freeze([
+export const BeeLoopV04Modules = Object.freeze([
   "Control Plane API",
   "Run Runtime",
   "Sandbox Runner",
@@ -77,7 +77,8 @@ export const BeeLoopV03Modules = Object.freeze([
   "Developer Console"
 ] as const);
 
-export const BeeLoopV01Modules = BeeLoopV03Modules;
+export const BeeLoopV03Modules = BeeLoopV04Modules;
+export const BeeLoopV01Modules = BeeLoopV04Modules;
 
 export function isKnownRiskLevel(riskLevel: unknown): riskLevel is RiskLevelValue {
   return Object.values(RiskLevel).includes(riskLevel as RiskLevelValue);

@@ -1,6 +1,6 @@
 export interface ControlPlaneConfig {
   readonly appName: "beeloop-control-plane";
-  readonly version: "0.3.0";
+  readonly version: "0.4.0";
   readonly framework: "fastify";
   readonly schemaStack: readonly ["zod", "json_schema"];
   readonly http: {
@@ -8,9 +8,10 @@ export interface ControlPlaneConfig {
     readonly port: 8080;
   };
   readonly contractFiles: {
-    readonly securityPolicy: "config/security.policy.v0.3.json";
-    readonly toolRegistry: "config/tools.planbee.v0.3.json";
-    readonly packageRegistry: "config/package-registry.local.json";
+    readonly securityPolicy: "config/security.policy.v0.4.json";
+    readonly toolRegistry: "config/tool-registry.sample.v0.4.json";
+    readonly packageRegistry: "config/package-registry.sample.v0.4.json";
+    readonly productBoundary: "config/product-boundary.sample.v0.4.json";
   };
   readonly runtime: {
     readonly defaultAdapter: "pi";
@@ -23,7 +24,7 @@ export interface ControlPlaneConfig {
 
 export const defaultControlPlaneConfig: ControlPlaneConfig = {
   appName: "beeloop-control-plane",
-  version: "0.3.0",
+  version: "0.4.0",
   framework: "fastify",
   schemaStack: ["zod", "json_schema"],
   http: {
@@ -31,9 +32,10 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
     port: 8080
   },
   contractFiles: {
-    securityPolicy: "config/security.policy.v0.3.json",
-    toolRegistry: "config/tools.planbee.v0.3.json",
-    packageRegistry: "config/package-registry.local.json"
+    securityPolicy: "config/security.policy.v0.4.json",
+    toolRegistry: "config/tool-registry.sample.v0.4.json",
+    packageRegistry: "config/package-registry.sample.v0.4.json",
+    productBoundary: "config/product-boundary.sample.v0.4.json"
   },
   runtime: {
     defaultAdapter: "pi",

@@ -52,7 +52,7 @@ export function validateToolDefinition(toolDefinition: unknown): string[] {
   }
 
   if (isProtectedTool(toolName)) {
-    errors.push(`${toolNameForMessage}: protected tool families cannot be registered for PlanBeeAgent`);
+    errors.push(`${toolNameForMessage}: protected tool families cannot be registered for Agent Packages`);
   }
 
   if (!isKnownRiskLevel(record?.riskLevel)) {

@@ -30,7 +30,7 @@ export interface AgentPackageManifest {
   id: string;
   displayName: string;
   version: string;
-  product: string;
+  productId: string;
   runtime: AgentRuntimeContract;
   profile: {
     role: string;
@@ -52,7 +52,7 @@ export interface AgentPackageVersion {
   packageId: string;
   agentId: string;
   version: string;
-  productId: string;
+  productId?: string;
   manifestHash: string;
   promptHash: string;
   toolSchemaHash: string;

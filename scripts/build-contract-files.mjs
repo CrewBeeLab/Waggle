@@ -3,14 +3,15 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const buildManifestPath = "dist/beeloop-v0.3.manifest.json";
+export const buildManifestPath = "dist/beeloop-v0.4.manifest.json";
 
 export const buildContractSourcePaths = Object.freeze({
   workspaceManifest: "workspace.manifest.json",
-  securityPolicy: "config/security.policy.v0.3.json",
-  toolRegistry: "config/tools.planbee.v0.3.json",
-  packageRegistry: "config/package-registry.local.json",
-  planbeePackage: "examples/planbee-agent/agent.package.json"
+  securityPolicy: "config/security.policy.v0.4.json",
+  toolRegistry: "config/tool-registry.sample.v0.4.json",
+  packageRegistry: "config/package-registry.sample.v0.4.json",
+  productBoundary: "config/product-boundary.sample.v0.4.json",
+  samplePackage: "examples/sample-agent-package/agent.package.json"
 });
 
 export function resolveWorkspaceRoot() {
@@ -33,7 +34,8 @@ export function loadBuildContractSources(rootDir) {
     securityPolicy: readWorkspaceJson(rootDir, buildContractSourcePaths.securityPolicy),
     toolRegistry: readWorkspaceJson(rootDir, buildContractSourcePaths.toolRegistry),
     packageRegistry: readWorkspaceJson(rootDir, buildContractSourcePaths.packageRegistry),
-    planbeePackage: readWorkspaceJson(rootDir, buildContractSourcePaths.planbeePackage)
+    productBoundary: readWorkspaceJson(rootDir, buildContractSourcePaths.productBoundary),
+    samplePackage: readWorkspaceJson(rootDir, buildContractSourcePaths.samplePackage)
   };
 }
 

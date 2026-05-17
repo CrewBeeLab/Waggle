@@ -1,4 +1,4 @@
-export function createBuildManifest({ packageJson, workspaceManifest, securityPolicy, toolRegistry, packageRegistry, planbeePackage }, { modules, generatedAt = new Date().toISOString() }) {
+export function createBuildManifest({ packageJson, workspaceManifest, securityPolicy, toolRegistry, packageRegistry, productBoundary, samplePackage }, { modules, generatedAt = new Date().toISOString() }) {
   return {
     kind: "BeeLoopBuildManifest",
     version: packageJson.version,
@@ -19,9 +19,15 @@ export function createBuildManifest({ packageJson, workspaceManifest, securityPo
     },
     modules,
     package: {
-      id: planbeePackage.id,
-      version: planbeePackage.version,
-      modes: planbeePackage.modes.map((mode) => mode.id)
+      id: samplePackage.id,
+      version: samplePackage.version,
+      modes: samplePackage.modes.map((mode) => mode.id)
+    },
+    productBoundary: {
+      productId: productBoundary.productId,
+      version: productBoundary.version,
+      allowedToolNamespaces: productBoundary.toolProvider.allowedToolNamespaces,
+      directWriteByAgentAllowed: productBoundary.businessEffects.directWriteByAgentAllowed
     },
     packageRegistry: {
       kind: packageRegistry.kind,
@@ -29,7 +35,7 @@ export function createBuildManifest({ packageJson, workspaceManifest, securityPo
       packages: packageRegistry.packages.map((registeredPackage) => registeredPackage.id)
     },
     tools: {
-      product: toolRegistry.product,
+      productId: toolRegistry.productId,
       count: toolRegistry.tools.length,
       names: toolRegistry.tools.map((tool) => tool.name)
     },
@@ -48,10 +54,10 @@ export function attachBuildManifestHashes(buildManifest, hashes) {
   };
 }
 
-export function validateBuildContractSources({ toolRegistry, planbeePackage }, { validateToolRegistry, validateAgentPackageManifest }) {
+export function validateBuildContractSources({ toolRegistry, samplePackage }, { validateToolRegistry, validateAgentPackageManifest }) {
   return [
     ...validateToolRegistry(toolRegistry.tools),
-    ...validateAgentPackageManifest(planbeePackage, toolRegistry.tools)
+    ...validateAgentPackageManifest(samplePackage, toolRegistry.tools)
   ];
 }
 
@@ -66,7 +72,7 @@ function sameJson(left, right) {
 }
 
 export function verifyBuildManifest(buildManifest, sources, expectedHashes) {
-  const { packageJson, workspaceManifest, securityPolicy, toolRegistry, packageRegistry, planbeePackage } = sources;
+  const { packageJson, workspaceManifest, securityPolicy, toolRegistry, packageRegistry, productBoundary, samplePackage } = sources;
   const errors = [];
 
   assertCondition(buildManifest.kind === "BeeLoopBuildManifest", "manifest.kind must be BeeLoopBuildManifest", errors);
@@ -86,13 +92,16 @@ export function verifyBuildManifest(buildManifest, sources, expectedHashes) {
     errors
   );
 
-  assertCondition(buildManifest.package?.id === planbeePackage.id, "manifest.package.id must match PlanBee package id", errors);
-  assertCondition(buildManifest.package?.version === planbeePackage.version, "manifest.package.version must match PlanBee package version", errors);
+  assertCondition(buildManifest.package?.id === samplePackage.id, "manifest.package.id must match sample package id", errors);
+  assertCondition(buildManifest.package?.version === samplePackage.version, "manifest.package.version must match sample package version", errors);
   assertCondition(
-    sameJson(buildManifest.package?.modes, planbeePackage.modes.map((mode) => mode.id)),
-    "manifest.package.modes must match PlanBee package modes",
+    sameJson(buildManifest.package?.modes, samplePackage.modes.map((mode) => mode.id)),
+    "manifest.package.modes must match sample package modes",
     errors
   );
+
+  assertCondition(buildManifest.productBoundary?.productId === productBoundary.productId, "manifest.productBoundary.productId must match Product Boundary", errors);
+  assertCondition(buildManifest.productBoundary?.directWriteByAgentAllowed === false, "manifest.productBoundary.directWriteByAgentAllowed must remain false", errors);
 
   assertCondition(buildManifest.packageRegistry?.kind === packageRegistry.kind, "manifest.packageRegistry.kind must match package registry", errors);
   assertCondition(buildManifest.packageRegistry?.version === packageRegistry.version, "manifest.packageRegistry.version must match package registry", errors);
@@ -102,7 +111,7 @@ export function verifyBuildManifest(buildManifest, sources, expectedHashes) {
     errors
   );
 
-  assertCondition(buildManifest.tools?.product === toolRegistry.product, "manifest.tools.product must match tool registry product", errors);
+  assertCondition(buildManifest.tools?.productId === toolRegistry.productId, "manifest.tools.productId must match tool registry productId", errors);
   assertCondition(buildManifest.tools?.count === toolRegistry.tools.length, "manifest.tools.count must match tool registry size", errors);
   assertCondition(
     sameJson(buildManifest.tools?.names, toolRegistry.tools.map((tool) => tool.name)),

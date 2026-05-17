@@ -1,16 +1,5 @@
-# Deployment Baseline
+# Deployment
 
-BeeLoop deploys with PlanBee in K3s/Kubernetes using Helm.
+BeeLoop uses K3s/Kubernetes and Helm as its private deployment baseline. Workloads include Control Plane, runner Job template, Developer Console, Postgres, Redis, and observability components.
 
-```text
-namespace: beeloop
-  beeloop-control-plane
-  beeloop-dev-console
-  beeloop-model-gateway
-  beeloop-runner-job-template
-  beeloop-postgres
-  beeloop-redis
-  otel-collector
-```
-
-The Helm chart baseline lives in `charts/beeloop`. It encodes the sandbox defaults from the architecture: per-run job, read-only root filesystem, privilege escalation disabled, service account token disabled, restricted egress, and TTL cleanup.
+Runtime defaults are security-first: per-run sandbox, read-only root filesystem, no service account token, all Linux capabilities dropped, restricted network policy, default-deny permissions, required capability token, signed package requirement, and required Product Boundary.

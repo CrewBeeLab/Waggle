@@ -4,6 +4,7 @@ export interface CapabilityToken {
   runId: string;
   agentId: string;
   mode: string;
+  productId: string;
   workspaceId: string;
   actorUserId: string;
   packageVersion: string;

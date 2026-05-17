@@ -11,14 +11,15 @@ function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 }
 
-const manifest = readJson("../examples/planbee-agent/agent.package.json");
-const toolRegistry = readJson("../config/tools.planbee.v0.3.json");
+const manifest = readJson("../examples/sample-agent-package/agent.package.json");
+const toolRegistry = readJson("../config/tool-registry.sample.v0.4.json");
 const toolIndex = indexTools(toolRegistry.tools);
 
 function issueToken(mode, issuedAt = new Date("2026-05-15T00:00:00.000Z")) {
   return issueCapabilityToken({
     runId: "run_test_1",
-    agentId: "planbee-agent",
+    agentId: "sample-agent",
+    productId: "sample-product",
     mode,
     workspaceId: "ws_test",
     actorUserId: "user_test",
@@ -27,20 +28,20 @@ function issueToken(mode, issuedAt = new Date("2026-05-15T00:00:00.000Z")) {
   });
 }
 
-test("PlanBee tool registry and package manifest are valid", () => {
+test("sample tool registry and package manifest are valid", () => {
   assert.deepEqual(validateToolRegistry(toolRegistry.tools), []);
   assert.deepEqual(validateAgentPackageManifest(manifest, toolRegistry.tools), []);
 });
 
-test("todo_manager can call a whitelisted low-risk PlanBee tool", () => {
-  const capabilityToken = issueToken("todo_manager");
+test("assistant mode can call a whitelisted low-risk sample tool", () => {
+  const capabilityToken = issueToken("assistant");
   const result = evaluateToolCall({
     capabilityToken,
-    toolDefinition: toolIndex.get("todos.search"),
+    toolDefinition: toolIndex.get("sample.read"),
     request: {
-      toolName: "todos.search",
-      agentId: "planbee-agent",
-      mode: "todo_manager",
+      toolName: "sample.read",
+      agentId: "sample-agent",
+      mode: "assistant",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:01:00.000Z")
@@ -50,14 +51,14 @@ test("todo_manager can call a whitelisted low-risk PlanBee tool", () => {
 });
 
 test("protected host/system tool families are denied before execution", () => {
-  const capabilityToken = issueToken("todo_manager");
+  const capabilityToken = issueToken("assistant");
   const result = evaluateToolCall({
     capabilityToken,
     toolDefinition: undefined,
     request: {
       toolName: "shell.exec",
-      agentId: "planbee-agent",
-      mode: "todo_manager",
+      agentId: "sample-agent",
+      mode: "assistant",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:01:00.000Z")
@@ -68,7 +69,7 @@ test("protected host/system tool families are denied before execution", () => {
 });
 
 test("all protected policy patterns deny representative tool names", () => {
-  const capabilityToken = issueToken("todo_manager");
+  const capabilityToken = issueToken("assistant");
 
   for (const protectedPattern of ProtectedToolPatterns) {
     const representativeToolName = protectedPattern.includes("*")
@@ -80,8 +81,8 @@ test("all protected policy patterns deny representative tool names", () => {
       toolDefinition: undefined,
       request: {
         toolName: representativeToolName,
-        agentId: "planbee-agent",
-        mode: "todo_manager",
+        agentId: "sample-agent",
+        mode: "assistant",
         workspaceId: "ws_test"
       },
       now: new Date("2026-05-15T00:01:00.000Z")
@@ -92,15 +93,25 @@ test("all protected policy patterns deny representative tool names", () => {
   }
 });
 
-test("decision_council cannot call Todo or ActionPlan tools", () => {
-  const capabilityToken = issueToken("decision_council");
+test("capability token denies tools outside the selected mode", () => {
+  const capabilityToken = issueToken("assistant");
   const result = evaluateToolCall({
     capabilityToken,
-    toolDefinition: toolIndex.get("action_plans.create"),
+    toolDefinition: {
+      name: "sample.unlisted",
+      version: "0.4.0",
+      requiredScope: "sample:unlisted",
+      riskLevel: "low",
+      confirmationRequired: false,
+      allowedAgents: ["sample-agent"],
+      allowedModes: ["assistant"],
+      implementationEndpoint: "product-tool-provider.sample.unlisted",
+      directBusinessWrite: false
+    },
     request: {
-      toolName: "action_plans.create",
-      agentId: "planbee-agent",
-      mode: "decision_council",
+      toolName: "sample.unlisted",
+      agentId: "sample-agent",
+      mode: "assistant",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:01:00.000Z")
@@ -111,14 +122,14 @@ test("decision_council cannot call Todo or ActionPlan tools", () => {
 });
 
 test("expired capability tokens deny otherwise valid tool calls", () => {
-  const capabilityToken = issueToken("todo_manager", new Date("2026-05-15T00:00:00.000Z"));
+  const capabilityToken = issueToken("assistant", new Date("2026-05-15T00:00:00.000Z"));
   const result = evaluateToolCall({
     capabilityToken,
-    toolDefinition: toolIndex.get("todos.search"),
+    toolDefinition: toolIndex.get("sample.read"),
     request: {
-      toolName: "todos.search",
-      agentId: "planbee-agent",
-      mode: "todo_manager",
+      toolName: "sample.read",
+      agentId: "sample-agent",
+      mode: "assistant",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:16:00.000Z")
@@ -130,28 +141,28 @@ test("expired capability tokens deny otherwise valid tool calls", () => {
 
 test("high-risk tools require confirmation and return ask when explicitly allowed", () => {
   const capabilityToken = {
-    ...issueToken("todo_manager"),
-    allowedTools: ["todos.commit_changes"],
+    ...issueToken("assistant"),
+    allowedTools: ["sample.commit_changes"],
     deniedTools: manifest.policy.deniedTools
   };
 
   const result = evaluateToolCall({
     capabilityToken,
     toolDefinition: {
-      name: "todos.commit_changes",
-      version: "0.3.0",
-      requiredScope: "todos:write",
+      name: "sample.commit_changes",
+      version: "0.4.0",
+      requiredScope: "sample:write",
       riskLevel: "high",
       confirmationRequired: true,
-      allowedAgents: ["planbee-agent"],
-      allowedModes: ["todo_manager"],
-      implementationEndpoint: "planbee.internal.tools.todos.commit_changes",
+      allowedAgents: ["sample-agent"],
+      allowedModes: ["assistant"],
+      implementationEndpoint: "product-tool-provider.sample.commit_changes",
       directBusinessWrite: true
     },
     request: {
-      toolName: "todos.commit_changes",
-      agentId: "planbee-agent",
-      mode: "todo_manager",
+      toolName: "sample.commit_changes",
+      agentId: "sample-agent",
+      mode: "assistant",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:01:00.000Z")
@@ -163,28 +174,28 @@ test("high-risk tools require confirmation and return ask when explicitly allowe
 
 test("high-risk tools without confirmation policy are denied", () => {
   const capabilityToken = {
-    ...issueToken("todo_manager"),
-    allowedTools: ["todos.unsafe_commit"],
+    ...issueToken("assistant"),
+    allowedTools: ["sample.unsafe_commit"],
     deniedTools: manifest.policy.deniedTools
   };
 
   const result = evaluateToolCall({
     capabilityToken,
     toolDefinition: {
-      name: "todos.unsafe_commit",
-      version: "0.3.0",
-      requiredScope: "todos:write",
+      name: "sample.unsafe_commit",
+      version: "0.4.0",
+      requiredScope: "sample:write",
       riskLevel: "high",
       confirmationRequired: false,
-      allowedAgents: ["planbee-agent"],
-      allowedModes: ["todo_manager"],
-      implementationEndpoint: "planbee.internal.tools.todos.unsafe_commit",
+      allowedAgents: ["sample-agent"],
+      allowedModes: ["assistant"],
+      implementationEndpoint: "product-tool-provider.sample.unsafe_commit",
       directBusinessWrite: false
     },
     request: {
-      toolName: "todos.unsafe_commit",
-      agentId: "planbee-agent",
-      mode: "todo_manager",
+      toolName: "sample.unsafe_commit",
+      agentId: "sample-agent",
+      mode: "assistant",
       workspaceId: "ws_test"
     },
     now: new Date("2026-05-15T00:01:00.000Z")

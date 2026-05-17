@@ -3,7 +3,7 @@ export interface RunnerServicesPlan {
   readonly eventSink: "RuntimeEventSink to Control Plane";
   readonly packageLoader: "read_only_package_bundle";
   readonly modelGateway: "beeloop_model_gateway";
-  readonly directPlanBeeApiAccess: false;
+  readonly directProductApiAccess: false;
   readonly directDatabaseAccess: false;
   readonly implementationStatus: "contract_skeleton";
 }
@@ -13,7 +13,7 @@ export const runnerServicesPlan: RunnerServicesPlan = {
   eventSink: "RuntimeEventSink to Control Plane",
   packageLoader: "read_only_package_bundle",
   modelGateway: "beeloop_model_gateway",
-  directPlanBeeApiAccess: false,
+  directProductApiAccess: false,
   directDatabaseAccess: false,
   implementationStatus: "contract_skeleton"
 };

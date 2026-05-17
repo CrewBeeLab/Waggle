@@ -1,0 +1,28 @@
+{
+  "productId": "sample-product",
+  "displayName": "Sample Product",
+  "version": "0.4.0",
+  "callback": {
+    "url": "https://product-backend.internal/beeloop/runs/events",
+    "auth": "hmac",
+    "retryPolicy": {
+      "maxAttempts": 3,
+      "backoffMs": 500
+    }
+  },
+  "toolProvider": {
+    "baseUrl": "https://product-tool-provider.internal",
+    "auth": "hmac",
+    "allowedToolNamespaces": ["sample."]
+  },
+  "businessEffects": {
+    "owner": "product_backend",
+    "directWriteByAgentAllowed": false,
+    "confirmationBridgeRequiredFor": ["write", "destructive", "directBusinessWrite"]
+  },
+  "dataBoundary": {
+    "beeLoopMayStoreBusinessObjects": false,
+    "beeLoopMayStoreSummaries": true,
+    "beeLoopMayStoreTracePayloads": "redacted"
+  }
+}

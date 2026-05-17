@@ -18,7 +18,7 @@ function readText(path) {
 test("workspace manifest declares the architecture baseline", () => {
   const manifest = readJson("workspace.manifest.json");
 
-  assert.equal(manifest.version, "0.3.0");
+  assert.equal(manifest.version, "0.4.0");
   assert.equal(manifest.language, "TypeScript");
   assert.equal(manifest.nodeRuntime, "24 LTS");
   assert.equal(manifest.apiFramework, "Fastify");
@@ -53,20 +53,23 @@ test("workspace packages are intentionally consolidated", () => {
   assert.deepEqual(packageNames, ["sdk", "core", "runtime-pi"]);
 });
 
-test("PlanBeeAgent is an example package rather than a workspace package", () => {
+test("sample Agent Package is an example rather than a workspace package", () => {
   const manifest = readJson("workspace.manifest.json");
   const packageNames = manifest.packages.map((workspacePackage) => workspacePackage.name);
   const exampleNames = manifest.examples.map((example) => example.name);
 
-  assert.ok(!packageNames.includes("planbee-agent"));
-  assert.ok(exampleNames.includes("planbee-agent"));
-  assert.ok(existsSync(join(rootPath, "examples", "planbee-agent", "agent.package.json")));
+  assert.ok(!packageNames.includes("sample-agent"));
+  assert.ok(exampleNames.includes("sample-agent-package"));
+  assert.ok(exampleNames.includes("product-tool-provider-template"));
+  assert.ok(exampleNames.includes("mock-product-callback"));
+  assert.ok(existsSync(join(rootPath, "examples", "sample-agent-package", "agent.package.json")));
 });
 
 test("Control Plane exposes architecture API surface", () => {
   const routes = [
     "apps/control-plane/src/routes/run-routes.ts",
     "apps/control-plane/src/routes/package-routes.ts",
+    "apps/control-plane/src/routes/product-boundary-routes.ts",
     "apps/control-plane/src/routes/tool-routes.ts",
     "apps/control-plane/src/routes/memory-routes.ts",
     "apps/control-plane/src/routes/proposal-routes.ts"
@@ -80,6 +83,7 @@ test("Control Plane exposes architecture API surface", () => {
     "/beeloop/v1/runs/:runId/trace",
     "/beeloop/v1/packages",
     "/beeloop/v1/tools",
+    "/beeloop/v1/product-boundaries/:productId/validate",
     "/beeloop/v1/memory/propose-write",
     "/beeloop/v1/proposals/:proposalId/run-evals"
   ]) {
@@ -118,15 +122,17 @@ test("runner app encodes sandbox execution boundary", () => {
   assert.ok(source.includes("activeDeadlineSeconds"));
 });
 
-test("v0.3 SDK and core skeletons expose schemas, client, context, and storage seams", () => {
+test("v0.4 SDK and core skeletons expose schemas, product boundary, client, context, and storage seams", () => {
   for (const expectedFile of [
     "packages/sdk/src/schemas/index.ts",
     "packages/sdk/src/json-schema/index.ts",
     "packages/sdk/src/client/index.ts",
     "packages/sdk/src/types/index.ts",
     "packages/sdk/src/runtime.ts",
+    "packages/sdk/src/product-boundary.ts",
     "packages/core/src/context/index.ts",
     "packages/core/src/storage/index.ts",
+    "packages/core/src/product-boundary/index.ts",
     "packages/core/src/runtime/runtime-adapter.ts",
     "packages/core/src/runtime/runtime-adapter-registry.ts",
     "packages/core/src/runtime/runtime-tool-executor.ts"
@@ -135,6 +141,7 @@ test("v0.3 SDK and core skeletons expose schemas, client, context, and storage s
   }
 
   assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("sdkSchemaDescriptors"));
+  assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("productBoundaryManifestJsonSchema"));
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeAdapter"));
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeExecutionInput"));
   assert.ok(readText("packages/core/src/runtime/runtime-adapter.ts").includes("runtimePiDependencyAllowedInCore: false"));
@@ -155,14 +162,15 @@ test("Helm sandbox baseline encodes required hardening", () => {
   assert.ok(runnerJob.includes('drop: ["ALL"]'));
   assert.ok(networkPolicy.includes("policyTypes:"));
   assert.ok(networkPolicy.includes("Egress"));
-  assert.ok(networkPolicy.includes("planbee-api"));
+  assert.ok(networkPolicy.includes("product-tool-provider"));
 });
 
-test("PlanBee run example preserves product/backend ownership boundary", () => {
-  const runRequest = readJson("examples/planbee-agent-loader/run-request.example.json");
+test("sample package and Product Boundary preserve product/backend ownership boundary", () => {
+  const agentPackage = readJson("examples/sample-agent-package/agent.package.json");
+  const productBoundary = readJson("config/product-boundary.sample.v0.4.json");
 
-  assert.equal(runRequest.agentId, "planbee-agent");
-  assert.equal(runRequest.mode, "todo_manager");
-  assert.equal(runRequest.packageRef.id, "planbee-agent");
-  assert.ok(runRequest.callbackUrl.includes("planbee-api/internal"));
+  assert.equal(agentPackage.id, "sample-agent");
+  assert.equal(agentPackage.productId, productBoundary.productId);
+  assert.equal(productBoundary.businessEffects.owner, "product_backend");
+  assert.equal(productBoundary.businessEffects.directWriteByAgentAllowed, false);
 });

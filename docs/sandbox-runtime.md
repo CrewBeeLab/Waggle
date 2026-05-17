@@ -1,21 +1,5 @@
 # Sandbox Runtime
 
-BeeLoop creates disposable per-run sandboxes. The production target is a Kubernetes Job managed by the Sandbox Manager.
+BeeLoop runners execute in per-run disposable sandboxes. The default security posture is read-only root filesystem, no privilege escalation, no service account token, no host mounts, no Docker socket, no direct database/Redis/object-store access, and no arbitrary internet egress.
 
-## Required container security
-
-- `automountServiceAccountToken: false`
-- `runAsNonRoot: true`
-- `readOnlyRootFilesystem: true`
-- `allowPrivilegeEscalation: false`
-- `capabilities.drop: ["ALL"]`
-- `seccompProfile.type: RuntimeDefault`
-- scratch is an `emptyDir` volume and is destroyed with the run
-
-## Network policy
-
-Allow only BeeLoop control plane, BeeLoop model gateway, and PlanBee internal tool endpoint. Deny PostgreSQL, Redis, MinIO admin, Kubernetes API, Docker socket, arbitrary internet egress, host LAN, and cloud metadata endpoints.
-
-## Current source seam
-
-`packages/core/src/sandbox/k8s-job-builder.ts` and `packages/core/src/sandbox/network-policy-builder.ts` now encode the SandboxSpecBuilder and NetworkPolicyBuilder contract plans. They mirror the Helm hardening invariants but do not yet create Kubernetes Jobs or NetworkPolicy resources at runtime.
+Allowed egress is limited to BeeLoop Control Plane, BeeLoop Model Gateway, and the configured Product Tool Provider endpoint from Product Boundary. All tool calls still pass through Tool Proxy and Permission Guard.

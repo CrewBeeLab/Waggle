@@ -1,11 +1,11 @@
 beeloop:
   controlPlane:
-    image: beeloop-control-plane:0.3.0
+    image: beeloop-control-plane:0.4.0
     replicas: 1
 
   devConsole:
     enabled: true
-    image: beeloop-dev-console:0.3.0
+    image: beeloop-dev-console:0.4.0
 
   runtime:
     defaultAdapter: pi
@@ -65,7 +65,7 @@ beeloop:
   sandbox:
     enabled: true
     perRun: true
-    image: beeloop-runner:0.3.0
+    image: beeloop-runner:0.4.0
     readOnlyRootFilesystem: true
     allowPrivilegeEscalation: false
     dropAllCapabilities: true
@@ -87,6 +87,7 @@ beeloop:
     denyFilesystem: true
     denyArbitraryNetwork: true
     denySelfModification: true
+    denyCrossProductMemory: true
 
   memory:
     sessionWindow:
@@ -99,6 +100,7 @@ beeloop:
   registry:
     requirePackageHash: true
     requireSignedPackage: true
+    requireProductBoundary: true
 
   observability:
     otel:

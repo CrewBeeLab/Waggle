@@ -15,6 +15,7 @@ export type { MemoryRecord } from "./memory.js";
 export type { RunTraceEvent } from "./trace.js";
 export type { ChangeProposal } from "./proposal.js";
 export type { ReleaseRecord, ReleaseRequest } from "./release.js";
+export type { BusinessEffect, DomainArtifactRef, ProductBoundaryManifest } from "./product-boundary.js";
 export type {
   RuntimeAdapter,
   RuntimeAdapterKind,

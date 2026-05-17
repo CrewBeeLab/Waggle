@@ -1,8 +1,9 @@
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ProtectedToolPatterns } from "../packages/core/dist/contracts/index.js";
 import { validateAgentPackageManifest } from "../packages/core/dist/registry/package-registry.js";
+import { validateProductBoundaryManifest, validateToolRegistryAgainstProductBoundary } from "../packages/core/dist/product-boundary/index.js";
 import { isProtectedTool, validateToolRegistry } from "../packages/core/dist/registry/tool-registry.js";
 
 const rootDir = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
@@ -46,6 +47,7 @@ const requiredFiles = [
   "apps/control-plane/src/routes/route-contract.ts",
   "apps/control-plane/src/routes/run-routes.ts",
   "apps/control-plane/src/routes/package-routes.ts",
+  "apps/control-plane/src/routes/product-boundary-routes.ts",
   "apps/control-plane/src/routes/tool-routes.ts",
   "apps/control-plane/src/routes/memory-routes.ts",
   "apps/control-plane/src/routes/proposal-routes.ts",
@@ -91,14 +93,15 @@ const requiredFiles = [
   "docs/testing-strategy.md",
   "docs/security-boundaries.md",
   "docs/v0.1-scope.md",
-  "docs/planbee-integration.md",
-  "examples/planbee-agent/agent.package.json",
-  "examples/planbee-agent/package.json",
-  "examples/planbee-agent-loader/run-request.example.json",
   "examples/sample-agent-package/agent.package.json",
-  "config/security.policy.v0.3.json",
-  "config/tools.planbee.v0.3.json",
-  "config/package-registry.local.json",
+  "examples/product-tool-provider-template/README.md",
+  "examples/mock-product-callback/README.md",
+  "examples/mock-runtime-agent/README.md",
+  "examples/sample-agent-package/agent.package.json",
+  "config/security.policy.v0.4.json",
+  "config/tool-registry.sample.v0.4.json",
+  "config/package-registry.sample.v0.4.json",
+  "config/product-boundary.sample.v0.4.json",
   "scripts/diagnostics.mjs",
   "scripts/build.mjs",
   "scripts/build-contract-files.mjs",
@@ -125,6 +128,7 @@ const requiredFiles = [
   "packages/sdk/src/schemas/trace-schema.ts",
   "packages/sdk/src/schemas/proposal-schema.ts",
   "packages/sdk/src/schemas/release-schema.ts",
+  "packages/sdk/src/schemas/product-boundary-schema.ts",
   "packages/sdk/src/schemas/zod-schema.ts",
   "packages/core/package.json",
   "packages/core/tsconfig.json",
@@ -143,6 +147,7 @@ const requiredFiles = [
   "packages/core/src/runtime/runtime-adapter-registry.ts",
   "packages/core/src/runtime/runtime-event-sink.ts",
   "packages/core/src/runtime/runtime-tool-executor.ts",
+  "packages/core/src/product-boundary/index.ts",
   "packages/core/src/tools/index.ts",
   "packages/core/src/sandbox/index.ts",
   "packages/core/src/sandbox/k8s-job-builder.ts",
@@ -234,8 +239,8 @@ if (workspaceManifest.language !== "TypeScript") {
   errors.push("workspace manifest language must be TypeScript");
 }
 
-if (workspaceManifest.version !== "0.3.0") {
-  errors.push("workspace manifest version must be 0.3.0 for the v0.3 skeleton baseline");
+if (workspaceManifest.version !== "0.4.0") {
+  errors.push("workspace manifest version must be 0.4.0 for the v0.4 skeleton baseline");
 }
 
 if (workspaceManifest.apiFramework !== "Fastify") {
@@ -252,12 +257,20 @@ if (!appNames.includes("runner")) {
   errors.push("workspace apps must include runner as the sandbox execution boundary");
 }
 
-if (workspaceManifest.contractFiles?.securityPolicy !== "config/security.policy.v0.3.json") {
-  errors.push("workspace manifest must point at v0.3 security policy");
+if (workspaceManifest.contractFiles?.securityPolicy !== "config/security.policy.v0.4.json") {
+  errors.push("workspace manifest must point at v0.4 security policy");
 }
 
-if (workspaceManifest.contractFiles?.toolRegistry !== "config/tools.planbee.v0.3.json") {
-  errors.push("workspace manifest must point at v0.3 PlanBee tool registry");
+if (workspaceManifest.contractFiles?.toolRegistry !== "config/tool-registry.sample.v0.4.json") {
+  errors.push("workspace manifest must point at v0.4 sample tool registry");
+}
+
+if (workspaceManifest.contractFiles?.packageRegistry !== "config/package-registry.sample.v0.4.json") {
+  errors.push("workspace manifest must point at v0.4 sample package registry");
+}
+
+if (workspaceManifest.contractFiles?.productBoundary !== "config/product-boundary.sample.v0.4.json") {
+  errors.push("workspace manifest must point at v0.4 sample Product Boundary");
 }
 
 for (const app of workspaceManifest.apps ?? []) {
@@ -281,7 +294,7 @@ for (const workspacePackage of workspaceManifest.packages ?? []) {
   }
 }
 
-for (const retiredPackage of ["runtime", "registry", "tools", "permissions", "sandbox", "memory", "models", "events", "trace", "audit", "evals", "release", "proposals", "planbee-agent"]) {
+for (const retiredPackage of ["runtime", "registry", "tools", "permissions", "sandbox", "memory", "models", "events", "trace", "audit", "evals", "release", "proposals"]) {
   if (existsSync(join(rootDir, "packages", retiredPackage, "package.json"))) {
     errors.push(`retired workspace package should be merged into core or examples: packages/${retiredPackage}`);
   }
@@ -307,7 +320,7 @@ for (const piDependency of ["@earendil-works/pi-agent-core", "@earendil-works/pi
   }
 }
 
-const securityPolicy = readJson("config/security.policy.v0.3.json");
+const securityPolicy = readJson("config/security.policy.v0.4.json");
 if (securityPolicy.defaultDecision !== "deny") {
   errors.push("security policy defaultDecision must be deny");
 }
@@ -318,8 +331,16 @@ for (const pattern of ProtectedToolPatterns) {
   }
 }
 
-if (securityPolicy.planbee?.requiresUserConfirmationForBusinessWrites !== true) {
-  errors.push("PlanBee business writes must require user confirmation");
+if (securityPolicy.productBoundary?.businessEffectsOwnedBy !== "product_backend") {
+  errors.push("Product Boundary policy must keep business effects owned by Product Backend");
+}
+
+if (securityPolicy.productBoundary?.requiresUserConfirmationForBusinessWrites !== true) {
+  errors.push("Product Boundary business writes must require user confirmation");
+}
+
+if (securityPolicy.productBoundary?.directBusinessWriteByAgentAllowed !== false) {
+  errors.push("Product Boundary must deny direct business writes by Agent");
 }
 
 const runnerJobTemplate = readText("charts/beeloop/templates/runner-job.yaml");
@@ -361,14 +382,14 @@ if (!piAdapter.includes('toolEnabledNoTools: "builtin"') || !piAdapter.includes(
 }
 
 const controlPlaneRoutes = readText("apps/control-plane/src/routes/index.ts");
-for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "devApiRoutes"]) {
+  for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "productBoundaryApiRoutes", "devApiRoutes"]) {
   if (!controlPlaneRoutes.includes(requiredRouteSource)) {
     errors.push(`control-plane routes index must include ${requiredRouteSource}`);
   }
 }
 
 const sdkSchemaIndex = readText("packages/sdk/src/schemas/index.ts");
-for (const requiredSchemaExport of ["capabilityTokenJsonSchema", "releaseRequestJsonSchema", "runRequestZodSchema", "zodRuntimeSchemaPlan"]) {
+for (const requiredSchemaExport of ["capabilityTokenJsonSchema", "productBoundaryManifestJsonSchema", "releaseRequestJsonSchema", "runRequestZodSchema", "productBoundaryManifestZodSchema", "zodRuntimeSchemaPlan"]) {
   if (!sdkSchemaIndex.includes(requiredSchemaExport)) {
     errors.push(`sdk schema index must export ${requiredSchemaExport}`);
   }
@@ -467,7 +488,7 @@ if (!runtimePiSource.includes("executesPiCore: false") || !runtimePiSource.inclu
   errors.push("runtime-pi may import PI packages now, but this milestone must still not execute PI core or coding SDK sessions");
 }
 
-const toolRegistry = readJson("config/tools.planbee.v0.3.json");
+const toolRegistry = readJson("config/tool-registry.sample.v0.4.json");
 errors.push(...validateToolRegistry(toolRegistry.tools));
 
 for (const tool of toolRegistry.tools ?? []) {
@@ -476,15 +497,74 @@ for (const tool of toolRegistry.tools ?? []) {
   }
 }
 
-const manifest = readJson("examples/planbee-agent/agent.package.json");
+const manifest = readJson("examples/sample-agent-package/agent.package.json");
 errors.push(...validateAgentPackageManifest(manifest, toolRegistry.tools));
 
-const packageRegistry = readJson("config/package-registry.local.json");
-const registeredPlanBeePackage = (packageRegistry.packages ?? []).find((registeredPackage) => registeredPackage.id === "planbee-agent");
-if (!registeredPlanBeePackage) {
-  errors.push("package registry must include planbee-agent example package");
-} else if (registeredPlanBeePackage.workspacePackage !== false) {
-  errors.push("planbee-agent must remain outside BeeLoop workspace packages");
+const packageRegistry = readJson("config/package-registry.sample.v0.4.json");
+const registeredSamplePackage = (packageRegistry.packages ?? []).find((registeredPackage) => registeredPackage.id === "sample-agent");
+if (!registeredSamplePackage) {
+  errors.push("package registry must include sample-agent example package");
+} else if (registeredSamplePackage.workspacePackage !== false) {
+  errors.push("sample-agent must remain outside BeeLoop workspace packages");
+}
+
+const productBoundary = readJson("config/product-boundary.sample.v0.4.json");
+errors.push(...validateProductBoundaryManifest(productBoundary));
+errors.push(...validateToolRegistryAgainstProductBoundary(toolRegistry.tools, productBoundary));
+
+function listFiles(relativePath) {
+  const absolutePath = join(rootDir, relativePath);
+  if (!existsSync(absolutePath)) {
+    return [];
+  }
+
+  const entry = statSync(absolutePath);
+  if (entry.isFile()) {
+    return [relativePath];
+  }
+  if (!entry.isDirectory()) {
+    return [];
+  }
+
+  return readdirSync(absolutePath).flatMap((child) => listFiles(`${relativePath}/${child}`));
+}
+
+const restrictedProductTerms = [
+  ["Plan", "Bee"].join(""),
+  ["plan", "bee"].join(""),
+  ["Plan", "Bee", "Agent"].join(""),
+  ["Action", "Plan"].join(""),
+  ["To", "do"].join(""),
+  ["to", "dos", "."].join(""),
+  ["decision", "_", "council"].join(""),
+  ["docs", "_", "assistant"].join("")
+];
+const productAgnosticScanRoots = [
+  "apps",
+  "packages",
+  "config",
+  "charts",
+  "scripts",
+  "test",
+  "README.md",
+  "workspace.manifest.json"
+];
+
+for (const filePath of productAgnosticScanRoots.flatMap(listFiles)) {
+  if (/\.(png|jpg|jpeg|gif|webp|ico|lock|tsbuildinfo)$/i.test(filePath)) {
+    continue;
+  }
+  const content = readText(filePath);
+  const matchedTerm = restrictedProductTerms.find((term) => content.includes(term));
+  if (matchedTerm) {
+    errors.push(`product-specific naming is forbidden in ${filePath}: ${matchedTerm}`);
+  }
+}
+
+for (const example of workspaceManifest.examples ?? []) {
+  if (!/^(sample-agent-package|product-tool-provider-template|mock-product-callback|mock-runtime-agent)$/.test(example.name)) {
+    errors.push(`examples must be sample/template/mock only: ${example.name}`);
+  }
 }
 
 if (errors.length > 0) {
@@ -494,5 +574,5 @@ if (errors.length > 0) {
   }
   process.exitCode = 1;
 } else {
-  console.log(`BeeLoop diagnostics passed: ${requiredFiles.length} files, ${workspaceManifest.apps.length} apps, ${workspaceManifest.packages.length} packages, ${toolRegistry.tools.length} tools, ${manifest.modes.length} modes, ${packageRegistry.packages.length} registered packages.`);
+  console.log(`BeeLoop diagnostics passed: ${requiredFiles.length} files, ${workspaceManifest.apps.length} apps, ${workspaceManifest.packages.length} packages, ${toolRegistry.tools.length} tools, ${manifest.modes.length} modes, ${packageRegistry.packages.length} registered packages, Product Boundary ${productBoundary.productId}.`);
 }

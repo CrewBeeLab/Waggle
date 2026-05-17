@@ -9,6 +9,7 @@ export * from "./memory/index.js";
 export * from "./models/index.js";
 export * from "./permissions/index.js";
 export * from "./proposals/index.js";
+export * from "./product-boundary/index.js";
 export * from "./registry/index.js";
 export * from "./release/index.js";
 export * from "./runtime/index.js";

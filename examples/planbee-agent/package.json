@@ -1,7 +1,0 @@
-{
-  "name": "@crewbeelab/planbee-agent-example",
-  "version": "0.1.0",
-  "private": true,
-  "type": "module",
-  "description": "PlanBeeAgent SaaA package example for BeeLoop."
-}

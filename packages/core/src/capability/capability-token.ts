@@ -6,6 +6,7 @@ export interface CapabilityTokenIssuanceRequest {
   runId: string;
   agentId: string;
   mode: string;
+  productId?: string;
   workspaceId: string;
   actorUserId: string;
   manifest: AgentPackageManifest;
@@ -20,6 +21,7 @@ export function issueCapabilityToken({
   runId,
   agentId,
   mode,
+  productId = manifest.productId,
   workspaceId,
   actorUserId,
   manifest,
@@ -45,6 +47,7 @@ export function issueCapabilityToken({
     runId,
     agentId,
     mode,
+    productId,
     workspaceId,
     actorUserId,
     packageVersion,

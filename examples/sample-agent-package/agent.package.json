@@ -2,26 +2,26 @@
   "kind": "AgentPackage",
   "id": "sample-agent",
   "displayName": "SampleAgent",
-  "version": "0.1.0",
-  "product": "sample-product",
+  "version": "0.4.0",
+  "productId": "sample-product",
   "runtime": {
-    "contract": "beeloop-agent-runtime-v0.1",
+    "contract": "beeloop-agent-runtime-v0.4",
     "preferredAdapter": "pi",
     "supportedAdapters": ["pi"]
   },
   "profile": {
-    "role": "Example BeeLoop SaaA package",
-    "mission": "Demonstrate manifest boundaries for future products.",
+    "role": "Example external Agent Package",
+    "mission": "Demonstrate product-agnostic manifest boundaries for external products.",
     "nonGoals": ["Direct business writes", "Host system access", "Self-modification"]
   },
   "toolManifest": {
-    "allowedTools": ["memory.recall", "memory.propose_write", "event.emit_card"]
+    "allowedTools": ["sample.read", "sample.propose", "beeloop.memory.recall", "beeloop.memory.propose_write", "beeloop.event.emit"]
   },
   "modes": [
     {
       "id": "assistant",
       "description": "Read-only assistant mode",
-      "allowedTools": ["memory.recall", "memory.propose_write", "event.emit_card"],
+      "allowedTools": ["sample.read", "sample.propose", "beeloop.memory.recall", "beeloop.memory.propose_write", "beeloop.event.emit"],
       "allowBusinessWrites": false,
       "confirmationBoundary": "Product backend owns final writes.",
       "uiCards": ["message"]
@@ -68,7 +68,7 @@
     "card.emitted",
     "memory.recalled",
     "memory.write.proposed",
-    "action_plan.created",
+    "artifact.proposed",
     "run.completed",
     "run.failed"
   ],
