@@ -75,6 +75,7 @@ export interface RuntimeToolCallResult {
   readonly terminateTurn?: boolean;
 }
 
+/** Semantic aliases kept for adapter-facing APIs that describe execution rather than raw tool-call transport. */
 export type RuntimeToolExecutionInput = RuntimeToolCallInput;
 export type RuntimeToolExecutionResult = RuntimeToolCallResult;
 
@@ -110,6 +111,7 @@ export interface RuntimeRunResult {
   readonly usage?: RuntimeUsageSummary;
 }
 
+/** Semantic aliases kept for runtime adapters; the run-shaped payload remains unchanged. */
 export type RuntimeExecutionInput = RuntimeRunInput;
 export type RuntimeExecutionResult = RuntimeRunResult;
 

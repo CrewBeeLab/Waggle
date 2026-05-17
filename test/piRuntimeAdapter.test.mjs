@@ -11,7 +11,7 @@ function readText(path) {
 test("PI runtime adapter encodes tool-enabled and no-tool noTools modes", () => {
   const adapter = readText("packages/runtime-pi/src/pi-adapter.ts");
   const sessionFactory = readText("packages/runtime-pi/src/pi-session-factory.ts");
-  const securityPolicy = readText("config/security.policy.v0.3.json");
+  const securityPolicy = readText("config/security.policy.v0.4.json");
 
   assert.ok(adapter.includes('toolEnabledNoTools: "builtin"'));
   assert.ok(adapter.includes('noToolNoTools: "all"'));
@@ -30,7 +30,7 @@ test("PI runtime adapter uses core layer as production default", () => {
   const coreAdapter = readText("packages/runtime-pi/src/pi-core-adapter.ts");
   const codingSdkAdapter = readText("packages/runtime-pi/src/pi-coding-sdk-adapter.ts");
   const runtimePiPackage = readText("packages/runtime-pi/package.json");
-  const securityPolicy = readText("config/security.policy.v0.3.json");
+  const securityPolicy = readText("config/security.policy.v0.4.json");
   const runner = readText("apps/runner/src/run-once.ts");
 
   assert.ok(runtimeAdapter.includes('productionAdapter: "pi-core"'));

@@ -3,7 +3,7 @@ import { createControlPlaneServerPlan } from "./server.js";
 
 export interface ControlPlaneMainEntrypoint {
   readonly command: "beeloop-control-plane";
-  readonly loadsConfig: "config/security.policy.v0.3.json";
+  readonly loadsConfig: "config/security.policy.v0.4.json";
   readonly startsFramework: "fastify";
   readonly exposesOrdinaryUserUi: false;
   readonly implementationStatus: "contract_skeleton";

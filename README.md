@@ -17,7 +17,7 @@ This repository is initialized as a TypeScript-first monorepo framework for the 
 
 BeeLoop v0.4 exists to mature the Agent Harness boundary for any external Agent Package without letting the Agent reach the host, database, shell, package configuration, permission configuration, Product Boundary, or arbitrary network. Product Backends keep business data, business confirmation, and deterministic writes; BeeLoop controls Agent execution, tool authorization, traceable decisions, sandbox assumptions, and package/tool/product-boundary contracts.
 
-The v0.3 files added here are still contract skeletons unless a module explicitly exports executable behavior. There is no real HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, Model Gateway, or UI yet.
+The v0.4 files added here are still contract skeletons unless a module explicitly exports executable behavior. There is no real HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, Model Gateway, or UI yet.
 
 ## Repository map
 

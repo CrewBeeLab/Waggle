@@ -77,7 +77,9 @@ export const BeeLoopV04Modules = Object.freeze([
   "Developer Console"
 ] as const);
 
+/** @deprecated Use BeeLoopV04Modules. Kept as a compatibility alias for historical contract readers. */
 export const BeeLoopV03Modules = BeeLoopV04Modules;
+/** @deprecated Use BeeLoopV04Modules. Kept as a compatibility alias for historical contract readers. */
 export const BeeLoopV01Modules = BeeLoopV04Modules;
 
 export function isKnownRiskLevel(riskLevel: unknown): riskLevel is RiskLevelValue {
