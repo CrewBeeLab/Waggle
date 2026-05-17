@@ -1,3 +1,7 @@
+export * from "./migration.js";
+export * from "./repositories.js";
+export * from "./schema.js";
+
 export type StorageBackend = "postgresql" | "redis" | "object_store";
 
 export interface StorageRepositoryContract {
@@ -15,6 +19,9 @@ export const storageRepositoryContracts: readonly StorageRepositoryContract[] = 
   { id: "audit", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
   { id: "memory", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
   { id: "package_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "product_integration_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "tool_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "permission_snapshots", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
   { id: "run_queue", backend: "redis", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
   { id: "package_bundles", backend: "object_store", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" }
 ];

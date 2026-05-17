@@ -1,8 +1,8 @@
-import type { Message, Model } from "@earendil-works/pi-ai";
+import type { Api, Message, Model } from "@earendil-works/pi-ai";
 import type { RuntimeModelSelection } from "@crewbeelab/beeloop-sdk";
 
 export interface PiAiImportedTypes {
-  readonly model: Model<unknown>;
+  readonly model: Model<Api>;
   readonly message: Message;
 }
 

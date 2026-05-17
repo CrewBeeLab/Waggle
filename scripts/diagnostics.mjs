@@ -19,6 +19,7 @@ function readText(relativePath) {
 
 const requiredFiles = [
   "README.md",
+  ".env.example",
   "package.json",
   "pnpm-workspace.yaml",
   "workspace.manifest.json",
@@ -179,6 +180,10 @@ const requiredFiles = [
   "packages/core/src/sandbox/k8s-job-builder.ts",
   "packages/core/src/sandbox/network-policy-builder.ts",
   "packages/core/src/storage/index.ts",
+  "packages/core/src/storage/schema.ts",
+  "packages/core/src/storage/migration.ts",
+  "packages/core/src/storage/repositories.ts",
+  "packages/core/src/storage/migrations/001_beeloop_v0_5_mvp.sql",
   "packages/core/src/memory/index.ts",
   "packages/core/src/models/index.ts",
   "packages/core/src/events/index.ts",
@@ -208,6 +213,7 @@ const requiredFiles = [
   "packages/runtime-pi/src/pi-tool-factory.ts",
   "packages/runtime-pi/src/types.ts",
   "test/buildManifest.test.mjs",
+  "test/mvpStorage.test.mjs",
   "test/permissionGuard.test.mjs",
   "test/piRuntimeAdapter.test.mjs",
   "test/framework.test.mjs"
@@ -572,6 +578,10 @@ for (const requiredProfileId of ["product-api-no-sandbox", "workspace-native-har
 }
 
 function listFiles(relativePath) {
+  if (relativePath.split("/").some((part) => part === "node_modules" || part === "dist")) {
+    return [];
+  }
+
   const absolutePath = join(rootDir, relativePath);
   if (!existsSync(absolutePath)) {
     return [];

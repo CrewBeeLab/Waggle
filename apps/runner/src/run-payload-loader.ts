@@ -1,6 +1,7 @@
 import type { CapabilityToken, JsonObject, RunRequest } from "@crewbeelab/beeloop-sdk";
 
 export interface RunnerPayload {
+  readonly runId: string;
   readonly runRequest: RunRequest;
   readonly permissionBoundaryRef: string;
   readonly capabilityToken?: CapabilityToken;
@@ -19,6 +20,7 @@ export interface RunnerPayloadLoadPlan {
 
 export const runnerPayloadRequiredFields = [
   "runRequest",
+  "runId",
   "permissionBoundaryRef",
   "packageBundle",
   "contextBundle"
@@ -33,9 +35,9 @@ export const runnerPayloadLoadPlan: RunnerPayloadLoadPlan = {
   implementationStatus: "contract_skeleton"
 };
 
-export function describeRunnerPayload(payload: RunnerPayload): Pick<RunRequest, "sessionId" | "workspaceId"> & { readonly runId?: string; readonly packageId: string; readonly permissionBoundaryRef: string } {
+export function describeRunnerPayload(payload: RunnerPayload): Pick<RunRequest, "sessionId" | "workspaceId"> & { readonly runId: string; readonly packageId: string; readonly permissionBoundaryRef: string } {
   return {
-    runId: payload.capabilityToken?.runId,
+    runId: payload.runId,
     sessionId: payload.runRequest.sessionId,
     packageId: payload.runRequest.packageRef.id,
     workspaceId: payload.runRequest.workspaceId,

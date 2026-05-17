@@ -24,6 +24,7 @@ export interface PiSessionFactoryPlan {
 }
 
 export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFactoryPlan {
+  const optionalCapabilityToken = input.capabilityToken === undefined ? {} : { capabilityToken: input.capabilityToken };
   const session = createPiSessionPlan({
     runId: input.runId,
     runRequest: {
@@ -36,7 +37,7 @@ export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFac
       packageRef: { id: input.packageId, version: input.packageVersion },
       callbackUrl: "beeloop-runtime-event-sink"
     },
-    capabilityToken: input.capabilityToken,
+    ...optionalCapabilityToken,
     packageBundle: input.packageBundle,
     allowedTools: input.allowedTools
   });
@@ -46,7 +47,7 @@ export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFac
     sessionId: input.sessionId,
     workspaceId: input.workspaceId,
     actorUserId: input.actorUserId,
-    capabilityToken: input.capabilityToken
+    ...optionalCapabilityToken
   });
 
   return {
