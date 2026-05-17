@@ -4,6 +4,7 @@ export type {
   BeeLoopClientRequest,
   BeeLoopClientTransport,
   CreateRunResponse,
+  AgentPackageListResponse,
   MemoryProposalResponse,
   PackageListResponse,
   ToolListResponse
@@ -11,7 +12,7 @@ export type {
 
 import type { JsonObject } from "../json.js";
 import type { RunRequest } from "../run.js";
-import type { BeeLoopClient, BeeLoopClientTransport, CreateRunResponse, MemoryProposalResponse, PackageListResponse, ToolListResponse } from "./client-contract.js";
+import type { AgentPackageListResponse, BeeLoopClient, BeeLoopClientTransport, CreateRunResponse, MemoryProposalResponse, ToolListResponse } from "./client-contract.js";
 
 export function createBeeLoopClient(transport: BeeLoopClientTransport): BeeLoopClient {
   return {
@@ -21,8 +22,11 @@ export function createBeeLoopClient(transport: BeeLoopClientTransport): BeeLoopC
     getRun(runId: string): Promise<JsonObject> {
       return transport.request<JsonObject>({ method: "GET", path: `/beeloop/v1/runs/${runId}` });
     },
-    listPackages(): Promise<PackageListResponse> {
-      return transport.request<PackageListResponse>({ method: "GET", path: "/beeloop/v1/packages" });
+    listAgentPackages(): Promise<AgentPackageListResponse> {
+      return transport.request<AgentPackageListResponse>({ method: "GET", path: "/beeloop/v1/agent-packages" });
+    },
+    listPackages(): Promise<AgentPackageListResponse> {
+      return this.listAgentPackages();
     },
     listTools(): Promise<ToolListResponse> {
       return transport.request<ToolListResponse>({ method: "GET", path: "/beeloop/v1/tools" });

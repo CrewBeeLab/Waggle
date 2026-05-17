@@ -96,10 +96,10 @@ POST   /beeloop/v1/product-integrations
 GET    /beeloop/v1/product-integrations/:productId
 POST   /beeloop/v1/product-integrations/:productId/verify
 
-POST   /beeloop/v1/packages
-GET    /beeloop/v1/packages/:packageId
-POST   /beeloop/v1/packages/:packageId/versions/:version/validate
-POST   /beeloop/v1/packages/:packageId/versions/:version/release
+POST   /beeloop/v1/agent-packages
+GET    /beeloop/v1/agent-packages/:packageId
+POST   /beeloop/v1/agent-packages/:packageId/versions/:version/validate
+POST   /beeloop/v1/agent-packages/:packageId/versions/:version/release
 
 POST   /beeloop/v1/sessions
 GET    /beeloop/v1/sessions/:sessionId
@@ -107,7 +107,10 @@ POST   /beeloop/v1/sessions/:sessionId/runs
 GET    /beeloop/v1/runs/:runId
 GET    /beeloop/v1/runs/:runId/events
 GET    /beeloop/v1/runs/:runId/trace
+GET    /beeloop/v1/runs/:runId/audit
+GET    /beeloop/v1/runs/:runId/permissions
 GET    /beeloop/v1/runs/:runId/permission-boundary
+POST   /beeloop/v1/runs/:runId/confirmations
 ```
 
 Tasks:
@@ -269,7 +272,7 @@ Trace records denial reason.
 
 ```text
 Tool riskLevel is high and confirmationRequired is true.
-Run enters waiting_for_confirmation.
+Run enters waiting_product_confirmation.
 Product Backend owns confirmation.
 Confirmed run continues; unconfirmed run expires or cancels.
 ```

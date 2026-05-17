@@ -20,9 +20,12 @@ export interface CreateRunResponse {
   readonly status: RunStatus;
 }
 
-export interface PackageListResponse {
-  readonly packages: readonly JsonObject[];
+export interface AgentPackageListResponse {
+  readonly agentPackages: readonly JsonObject[];
 }
+
+/** @deprecated Use AgentPackageListResponse. */
+export type PackageListResponse = AgentPackageListResponse;
 
 export interface ToolListResponse {
   readonly tools: readonly ToolDefinition[];
@@ -36,7 +39,9 @@ export interface MemoryProposalResponse {
 export interface BeeLoopClient {
   createRun(request: RunRequest): Promise<CreateRunResponse>;
   getRun(runId: string): Promise<JsonObject>;
-  listPackages(): Promise<PackageListResponse>;
+  listAgentPackages(): Promise<AgentPackageListResponse>;
+  /** @deprecated Use listAgentPackages. */
+  listPackages(): Promise<AgentPackageListResponse>;
   listTools(): Promise<ToolListResponse>;
   proposeMemoryWrite(input: JsonObject): Promise<MemoryProposalResponse>;
 }
