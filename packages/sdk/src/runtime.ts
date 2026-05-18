@@ -7,7 +7,7 @@ import type { ToolDefinition } from "./tool.js";
 
 export type RuntimeStatus = "completed" | "failed" | "cancelled";
 
-export type RuntimeAdapterKind = "pi-core" | "pi-coding-sdk" | "opencode" | "openclaw" | "codex" | "mock" | "custom";
+export type RuntimeAdapterKind = "pi-core" | "pi-coding-sdk" | "openai-agents" | "opencode" | "openclaw" | "codex" | "mock" | "custom";
 
 export interface RuntimeMessage {
   readonly role: "system" | "user" | "assistant" | "tool";

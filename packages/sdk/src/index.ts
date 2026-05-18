@@ -11,6 +11,7 @@ export type {
   PermissionRule,
   RuntimeAdapterId
 } from "./agent-package.js";
+export type * from "./agent-package-author-source.js";
 export type { RiskLevel, ToolDefinition } from "./tool.js";
 export type { PermissionDecision, PermissionDecisionInput, PermissionDecisionOutput } from "./permission.js";
 export type { CapabilityToken } from "./capability-token.js";

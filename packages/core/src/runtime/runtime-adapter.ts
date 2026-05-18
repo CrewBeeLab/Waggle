@@ -59,7 +59,7 @@ export interface RuntimeAdapterContractPlan {
 
 export const runtimeAdapterContractPlan: RuntimeAdapterContractPlan = {
   owner: "beeloop_core",
-  adapterKinds: ["pi-core", "pi-coding-sdk", "opencode", "openclaw", "codex", "mock", "custom"],
+    adapterKinds: ["pi-core", "pi-coding-sdk", "openai-agents", "opencode", "openclaw", "codex", "mock", "custom"],
   toolExecutorBoundary: "RuntimeToolExecutor",
   eventSinkBoundary: "RuntimeEventSink",
   runtimePiDependencyAllowedInCore: false,

@@ -1,3 +1,4 @@
+export * from "./agent-package-author-source.js";
 export * from "./package-registry.js";
 export * from "./tool-registry.js";
 

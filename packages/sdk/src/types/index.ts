@@ -1,4 +1,5 @@
 export type * from "../agent-package.js";
+export type * from "../agent-package-author-source.js";
 export type * from "../capability-token.js";
 export type * from "../json.js";
 export type * from "../memory.js";
@@ -18,6 +19,7 @@ export type * from "../worker.js";
 
 export interface BeeLoopSdkContractGroup {
   readonly package: "AgentPackageManifest";
+  readonly packageAuthorSource: "AgentPackageAuthorSourceBundle";
   readonly run: "RunRequest";
   readonly runtime: "RuntimeRunInput";
   readonly tool: "ToolDefinition";
@@ -37,6 +39,7 @@ export interface BeeLoopSdkContractGroup {
 
 export const beeLoopSdkContractGroup: BeeLoopSdkContractGroup = {
   package: "AgentPackageManifest",
+  packageAuthorSource: "AgentPackageAuthorSourceBundle",
   run: "RunRequest",
   runtime: "RuntimeRunInput",
   tool: "ToolDefinition",
