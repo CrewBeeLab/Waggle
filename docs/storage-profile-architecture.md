@@ -195,8 +195,8 @@ RunnerWorker, RuntimeAdapter, model, and AgentPackage must not hold product serv
 
 ```text
 Phase 0: StorageAdapter, StorageCapabilities, Repository Contract, Transaction Contract, schema intent.
-Phase 1: SQLite adapter, migrations, LocalStorageService single writer, artifact_refs, local artifact store.
-Phase 2: PostgreSQL adapter, migrations, run_queue, worker_leases, outbox_events, webhook_deliveries.
+Phase 1: SQLite adapter using Node `node:sqlite`, migrations, LocalStorageService single writer, artifact_refs, local artifact store.
+Phase 2: PostgreSQL adapter using `pg`, migrations, run_queue, worker_leases, outbox_events, webhook_deliveries.
 Phase 3: cross-storage semantic tests and capability matrix API.
 Phase 4: export/import and diagnostics bundles.
 Phase 5: backup/restore, retention, queue/outbox reapers, optional Redis, optional S3/MinIO artifact backend.

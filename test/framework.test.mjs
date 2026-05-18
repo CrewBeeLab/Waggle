@@ -151,6 +151,9 @@ test("v0.5 SDK and core skeletons expose schemas, product integration, sessions,
     "packages/sdk/src/product-boundary.ts",
     "packages/core/src/context/index.ts",
     "packages/core/src/storage/index.ts",
+    "packages/core/src/storage/adapters/local-write-queue.ts",
+    "packages/core/src/storage/adapters/postgres/postgres-storage-adapter.ts",
+    "packages/core/src/storage/adapters/sqlite/sqlite-storage-adapter.ts",
     "packages/core/src/product-boundary/index.ts",
     "packages/core/src/product-integration/index.ts",
     "packages/core/src/sessions/index.ts",
@@ -179,6 +182,8 @@ test("v0.5 SDK and core skeletons expose schemas, product integration, sessions,
   assert.ok(readText("packages/core/src/storage/index.ts").includes("accessFromSandbox"));
   assert.ok(readText("packages/core/src/storage/index.ts").includes("storageProfileArchitecture"));
   assert.ok(readText("packages/core/src/storage/config.ts").includes("BEELOOP_DATABASE_URL"));
+  assert.ok(readText("packages/core/src/storage/adapters/sqlite/sqlite-storage-adapter.ts").includes("node:sqlite"));
+  assert.ok(readText("packages/core/src/storage/adapters/postgres/postgres-storage-adapter.ts").includes("from \"pg\""));
   assert.ok(readText("docs/storage-profile-architecture.md").includes("BeeLoop Storage Profile Architecture"));
 });
 

@@ -45,8 +45,12 @@ export const storageAdapterContractPlan = {
     sqlite: "local_control_plane_single_writer",
     postgres: "server_control_plane_distributed_workers"
   },
-  coreMustNotImport: ["better-sqlite3", "sqlite3", "pg", "postgres"],
+  coreBusinessModulesMustNotImport: ["better-sqlite3", "sqlite3", "pg", "postgres", "node:sqlite"],
+  adapterDriverImports: {
+    sqlite: "node:sqlite",
+    postgres: "pg"
+  },
   runnerWorkerDefaultDbAccess: "denied_use_control_plane_internal_api",
   repositoryContractTests: "same_semantic_suite_runs_against_memory_sqlite_postgres",
-  implementationStatus: "contract_skeleton"
+  implementationStatus: "driver_scaffold"
 } as const;

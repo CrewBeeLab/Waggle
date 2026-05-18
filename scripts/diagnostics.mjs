@@ -185,6 +185,10 @@ const requiredFiles = [
   "packages/core/src/sandbox/k8s-job-builder.ts",
   "packages/core/src/sandbox/network-policy-builder.ts",
   "packages/core/src/storage/index.ts",
+  "packages/core/src/storage/adapters/local-write-queue.ts",
+  "packages/core/src/storage/adapters/mvp-repository-keys.ts",
+  "packages/core/src/storage/adapters/postgres/postgres-storage-adapter.ts",
+  "packages/core/src/storage/adapters/sqlite/sqlite-storage-adapter.ts",
   "packages/core/src/storage/adapter.ts",
   "packages/core/src/storage/config.ts",
   "packages/core/src/storage/schema.ts",
@@ -366,6 +370,14 @@ if (typeof sdkPackage.dependencies?.zod !== "string") {
   errors.push("sdk package must declare Zod dependency for runtime schema contracts");
 }
 
+const corePackage = readJson("packages/core/package.json");
+if (typeof corePackage.dependencies?.pg !== "string") {
+  errors.push("core package must declare pg dependency for PostgreSQL storage adapter");
+}
+if (typeof corePackage.devDependencies?.["@types/pg"] !== "string") {
+  errors.push("core package must declare @types/pg dev dependency for PostgreSQL adapter typing");
+}
+
 const runtimePiPackage = readJson("packages/runtime-pi/package.json");
 for (const piDependency of ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent"]) {
   if (runtimePiPackage.dependencies?.[piDependency] !== "0.74.0") {
@@ -481,6 +493,15 @@ if (!piErrors.includes("trace_persist_failed") || !piErrors.includes("failClosed
 const coreRuntimeAdapter = readText("packages/core/src/runtime/runtime-adapter.ts");
 if (!coreRuntimeAdapter.includes('"pi-core"') || !coreRuntimeAdapter.includes('"pi-coding-sdk"') || !coreRuntimeAdapter.includes("runtimePiDependencyAllowedInCore: false")) {
   errors.push("core runtime adapter contract must be runtime-agnostic and know pi-core/pi-coding-sdk kinds without importing PI");
+}
+
+const sqliteStorageAdapter = readText("packages/core/src/storage/adapters/sqlite/sqlite-storage-adapter.ts");
+const postgresStorageAdapter = readText("packages/core/src/storage/adapters/postgres/postgres-storage-adapter.ts");
+if (!sqliteStorageAdapter.includes('from "node:sqlite"') || !sqliteStorageAdapter.includes("LocalWriteQueue") || !sqliteStorageAdapter.includes("singleWriter")) {
+  errors.push("SQLite storage adapter must use node:sqlite and preserve the LocalStorageService single-writer boundary");
+}
+if (!postgresStorageAdapter.includes('from "pg"') || !postgresStorageAdapter.includes("BEELOOP_DATABASE_URL") || !postgresStorageAdapter.includes("Pool")) {
+  errors.push("PostgreSQL storage adapter must use pg Pool and BEELOOP_DATABASE_URL boundary");
 }
 
 const piSessionFactory = readText("packages/runtime-pi/src/pi-session-factory.ts");

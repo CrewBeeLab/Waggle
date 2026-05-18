@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   beeloopMvpInitialMigration,
@@ -11,8 +13,12 @@ import {
   defaultDesktopLocalStorageConfig,
   defaultServerStorageConfig,
   defaultStorageDriverForProfile,
+  createPostgresStorageAdapter,
+  createSqliteStorageAdapter,
   postgresServerExtensionTables,
+  postgresStorageDriverPlan,
   sqliteLocalExtensionTables,
+  sqliteStorageDriverPlan,
   storageAdapterContractPlan,
   storageEnvironmentVariables,
   storageMigrationPlan,
@@ -142,8 +148,10 @@ test("storage profile contracts keep one core model with profile-specific capabi
   assert.equal(storageProfileSchemaIntentPlan.idempotencyRequiredForExternalCreateRun, true);
 
   assert.deepEqual(storageAdapterContractPlan.supportedDrivers, ["memory", "sqlite", "postgres"]);
-  assert.ok(storageAdapterContractPlan.coreMustNotImport.includes("pg"));
-  assert.ok(storageAdapterContractPlan.coreMustNotImport.includes("better-sqlite3"));
+  assert.equal(storageAdapterContractPlan.adapterDriverImports.sqlite, "node:sqlite");
+  assert.equal(storageAdapterContractPlan.adapterDriverImports.postgres, "pg");
+  assert.ok(storageAdapterContractPlan.coreBusinessModulesMustNotImport.includes("pg"));
+  assert.ok(storageAdapterContractPlan.coreBusinessModulesMustNotImport.includes("better-sqlite3"));
 });
 
 test("storage runtime config validates profile driver and secret-safe environment contract", () => {
@@ -167,4 +175,50 @@ test("storage runtime config validates profile driver and secret-safe environmen
   const invalidServer = validateStorageRuntimeConfig({ profile: "server", driver: "sqlite", explicitOverride: false, sqlite: defaultDesktopLocalStorageConfig.sqlite });
   assert.equal(invalidServer.valid, false);
   assert.ok(invalidServer.errors.includes("server profile requires PostgreSQL storage"));
+});
+
+test("SQLite storage adapter uses real node:sqlite driver and persists repository records", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "beeloop-sqlite-"));
+  const dbPath = join(tempDir, "beeloop.local.db");
+  const adapter = createSqliteStorageAdapter({
+    file: dbPath,
+    wal: true,
+    busyTimeoutMs: 5000,
+    checkpoint: { mode: "passive", intervalMs: 30000 },
+    singleWriter: true
+  });
+
+  try {
+    assert.equal(sqliteStorageDriverPlan.driver, "node:sqlite");
+    await adapter.connect();
+    assert.equal((await adapter.health()).status, "healthy");
+    assert.equal((await adapter.migrate()).status, "applied");
+
+    const productIntegration = readJson("../config/product-integration.sample.v0.5.json");
+    await adapter.repositories.productIntegrations.create(productIntegration);
+    assert.equal((await adapter.repositories.productIntegrations.get(productIntegration.productId))?.productId, productIntegration.productId);
+    assert.equal(await adapter.transaction(async (tx) => tx.driver), "sqlite");
+    assert.equal(await adapter.transaction(async () => {
+      await adapter.repositories.agentPackages.create(readJson("../examples/sample-agent-package/agent.package.json"));
+      return (await adapter.repositories.agentPackages.get("sample.assistant"))?.packageId;
+    }), "sample.assistant");
+
+    await adapter.close();
+    await adapter.connect();
+    await adapter.migrate();
+    assert.equal((await adapter.repositories.productIntegrations.get(productIntegration.productId))?.productId, productIntegration.productId);
+  } finally {
+    await adapter.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("PostgreSQL storage adapter uses pg driver and fails closed without database URL", async () => {
+  assert.equal(postgresStorageDriverPlan.driver, "pg");
+  const postgresConfig = defaultServerStorageConfig.postgres;
+  assert.ok(postgresConfig);
+  const adapter = createPostgresStorageAdapter(postgresConfig, { env: {} });
+
+  assert.equal((await adapter.health()).status, "unavailable");
+  await assert.rejects(() => adapter.connect(), /BEELOOP_DATABASE_URL/);
 });
