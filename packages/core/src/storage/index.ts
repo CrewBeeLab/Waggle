@@ -1,8 +1,11 @@
+export * from "./adapter.js";
+export * from "./config.js";
 export * from "./migration.js";
+export * from "./profile.js";
 export * from "./repositories.js";
 export * from "./schema.js";
 
-export type StorageBackend = "postgresql" | "redis" | "object_store";
+export type StorageBackend = "sqlite" | "postgresql" | "redis" | "object_store";
 
 export interface StorageRepositoryContract {
   readonly id: string;
@@ -30,6 +33,8 @@ export const storageBoundaryInvariants = [
   "BeeLoop storage owns harness metadata, traces, audit records, evals, and package registry state",
   "Product Backend owns business entities and deterministic writes",
   "sandbox runner cannot connect directly to PostgreSQL, Redis, or object storage",
+  "desktop-local and developer-lite use SQLite as Local Control Plane storage through a single-writer boundary",
+  "server and developer-server use PostgreSQL as Server Control Plane storage for distributed worker coordination",
   "memory writes enter storage through proposal and approval paths only"
 ] as const;
 
@@ -46,8 +51,9 @@ export interface RepositoryContract<TEntity = unknown> {
 
 export const repositoryImplementationPlan = {
   coreDependsOnRepositoryInterfaces: true,
-  repositoryImplementationOwnsPostgresRedisClients: true,
+  repositoryImplementationOwnsSqlitePostgresRedisClients: true,
   testsUseInMemoryRepositories: true,
   controlPlaneWiresRepositoriesByDependencyInjection: true,
+  storageProfileArchitecture: "sqlite_local_postgres_server",
   implementationStatus: "contract_skeleton"
 } as const;

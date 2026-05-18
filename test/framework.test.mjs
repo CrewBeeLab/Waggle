@@ -72,6 +72,7 @@ test("Control Plane exposes architecture API surface", () => {
     "apps/control-plane/src/routes/product-integration-routes.ts",
     "apps/control-plane/src/routes/product-boundary-routes.ts",
     "apps/control-plane/src/routes/session-routes.ts",
+    "apps/control-plane/src/routes/system-routes.ts",
     "apps/control-plane/src/routes/tool-routes.ts",
     "apps/control-plane/src/routes/trace-routes.ts",
     "apps/control-plane/src/routes/worker-routes.ts",
@@ -104,6 +105,7 @@ test("Control Plane exposes architecture API surface", () => {
 
   assert.ok(server.includes("fastify"));
   assert.ok(server.includes("contract_skeleton"));
+  assert.ok(routes.includes("/beeloop/v1/system/storage"));
   assert.ok(plugins.includes("securityPolicyPluginPlan"));
   assert.ok(plugins.includes("schemaPluginPlan"));
 });
@@ -175,6 +177,9 @@ test("v0.5 SDK and core skeletons expose schemas, product integration, sessions,
   assert.ok(readText("packages/core/src/runtime/runtime-adapter.ts").includes("runtimePiDependencyAllowedInCore: false"));
   assert.ok(readText("packages/core/src/context/context-packager.ts").includes("proposal_only"));
   assert.ok(readText("packages/core/src/storage/index.ts").includes("accessFromSandbox"));
+  assert.ok(readText("packages/core/src/storage/index.ts").includes("storageProfileArchitecture"));
+  assert.ok(readText("packages/core/src/storage/config.ts").includes("BEELOOP_DATABASE_URL"));
+  assert.ok(readText("docs/storage-profile-architecture.md").includes("BeeLoop Storage Profile Architecture"));
 });
 
 test("Helm sandbox baseline encodes required hardening", () => {

@@ -13,6 +13,7 @@ export type * from "../run-permission.js";
 export type * from "../runtime.js";
 export type * from "../sandbox-profile.js";
 export type * from "../session.js";
+export type * from "../storage.js";
 export type * from "../tool.js";
 export type * from "../trace.js";
 export type * from "../worker.js";
@@ -35,6 +36,7 @@ export interface BeeLoopSdkContractGroup {
   readonly trace: "RunTraceEvent";
   readonly proposal: "ChangeProposal";
   readonly release: "ReleaseRequest";
+  readonly storage: "StorageProfileInfo";
 }
 
 export const beeLoopSdkContractGroup: BeeLoopSdkContractGroup = {
@@ -54,5 +56,6 @@ export const beeLoopSdkContractGroup: BeeLoopSdkContractGroup = {
   memory: "MemoryRecord",
   trace: "RunTraceEvent",
   proposal: "ChangeProposal",
-  release: "ReleaseRequest"
+  release: "ReleaseRequest",
+  storage: "StorageProfileInfo"
 };

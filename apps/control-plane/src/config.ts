@@ -1,3 +1,6 @@
+import type { BeeLoopStorageRuntimeConfig } from "@crewbeelab/beeloop-core";
+import { defaultServerStorageConfig } from "@crewbeelab/beeloop-core";
+
 export interface ControlPlaneConfig {
   readonly appName: "beeloop-control-plane";
   readonly version: "0.5.0";
@@ -21,6 +24,7 @@ export interface ControlPlaneConfig {
     readonly sandboxRunnerImage: "sandbox_runner_image";
     readonly runnerApp: "apps/runner";
   };
+  readonly storage: BeeLoopStorageRuntimeConfig;
   readonly ordinaryUserHarnessUi: "not_exposed";
   readonly implementationStatus: "contract_skeleton";
 }
@@ -48,6 +52,7 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
     sandboxRunnerImage: "sandbox_runner_image",
     runnerApp: "apps/runner"
   },
+  storage: defaultServerStorageConfig,
   ordinaryUserHarnessUi: "not_exposed",
   implementationStatus: "contract_skeleton"
 };

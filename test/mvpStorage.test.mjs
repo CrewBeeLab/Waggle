@@ -4,9 +4,23 @@ import { test } from "node:test";
 import {
   beeloopMvpInitialMigration,
   beeloopMvpPostgresTables,
+  beeloopStorageProfileCoreTables,
+  beeLoopStorageProfiles,
+  capabilitiesForStorageDriver,
   createInMemoryMvpRepositories,
-  storageMigrationPlan
+  defaultDesktopLocalStorageConfig,
+  defaultServerStorageConfig,
+  defaultStorageDriverForProfile,
+  postgresServerExtensionTables,
+  sqliteLocalExtensionTables,
+  storageAdapterContractPlan,
+  storageEnvironmentVariables,
+  storageMigrationPlan,
+  storageProfileSchemaIntentPlan,
+  storageStartupValidationPlan,
+  validateStorageRuntimeConfig
 } from "../packages/core/dist/storage/index.js";
+import { postgresServerStorageCapabilities, sqliteLocalStorageCapabilities } from "../packages/sdk/dist/index.js";
 
 function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -75,4 +89,82 @@ test("in-memory MVP repositories store registry and run records by stable keys",
   });
 
   assert.equal((await repositories.agentRuns.get("run_test_1"))?.sessionId, "session_test_1");
+});
+
+test("storage profiles separate local SQLite and server PostgreSQL capabilities", () => {
+  assert.equal(defaultStorageDriverForProfile("desktop-local"), "sqlite");
+  assert.equal(defaultStorageDriverForProfile("developer-lite"), "sqlite");
+  assert.equal(defaultStorageDriverForProfile("developer-server"), "postgres");
+  assert.equal(defaultStorageDriverForProfile("server"), "postgres");
+
+  assert.equal(sqliteLocalStorageCapabilities.level, 1);
+  assert.equal(sqliteLocalStorageCapabilities.supportsSingleWriterQueue, true);
+  assert.equal(sqliteLocalStorageCapabilities.supportsRunQueue, "local");
+  assert.equal(sqliteLocalStorageCapabilities.supportsMultiControlPlaneInstances, false);
+
+  assert.equal(postgresServerStorageCapabilities.level, 2);
+  assert.equal(postgresServerStorageCapabilities.supportsRunQueue, "distributed");
+  assert.equal(postgresServerStorageCapabilities.supportsWorkerLeases, "distributed");
+  assert.equal(postgresServerStorageCapabilities.supportsMultiControlPlaneInstances, true);
+  assert.deepEqual(capabilitiesForStorageDriver("sqlite"), sqliteLocalStorageCapabilities);
+  assert.deepEqual(capabilitiesForStorageDriver("postgres"), postgresServerStorageCapabilities);
+});
+
+test("storage profile contracts keep one core model with profile-specific capabilities", () => {
+  const profiles = beeLoopStorageProfiles.map((profile) => profile.profile);
+  assert.deepEqual(profiles, ["desktop-local", "developer-lite", "developer-server", "server"]);
+
+  for (const requiredCoreTable of [
+    "product_integrations",
+    "agent_packages",
+    "agent_sessions",
+    "agent_session_messages",
+    "agent_runs",
+    "run_permission_snapshots",
+    "tool_calls",
+    "permission_decisions",
+    "trace_events",
+    "audit_records",
+    "artifact_refs"
+  ]) {
+    assert.ok(beeloopStorageProfileCoreTables.includes(requiredCoreTable), requiredCoreTable);
+  }
+
+  assert.ok(sqliteLocalExtensionTables.includes("local_worker_processes"));
+  assert.ok(sqliteLocalExtensionTables.includes("secure_key_refs"));
+  assert.ok(postgresServerExtensionTables.includes("worker_leases"));
+  assert.ok(postgresServerExtensionTables.includes("run_queue"));
+  assert.ok(postgresServerExtensionTables.includes("outbox_events"));
+  assert.ok(postgresServerExtensionTables.includes("idempotency_keys"));
+  assert.ok(postgresServerExtensionTables.includes("tenant_settings"));
+  assert.equal(storageProfileSchemaIntentPlan.sqliteJsonStrategy, "text_column_json_string");
+  assert.equal(storageProfileSchemaIntentPlan.postgresJsonStrategy, "jsonb");
+  assert.equal(storageProfileSchemaIntentPlan.idempotencyRequiredForExternalCreateRun, true);
+
+  assert.deepEqual(storageAdapterContractPlan.supportedDrivers, ["memory", "sqlite", "postgres"]);
+  assert.ok(storageAdapterContractPlan.coreMustNotImport.includes("pg"));
+  assert.ok(storageAdapterContractPlan.coreMustNotImport.includes("better-sqlite3"));
+});
+
+test("storage runtime config validates profile driver and secret-safe environment contract", () => {
+  assert.equal(defaultDesktopLocalStorageConfig.profile, "desktop-local");
+  assert.equal(defaultDesktopLocalStorageConfig.driver, "sqlite");
+  assert.equal(defaultDesktopLocalStorageConfig.sqlite?.singleWriter, true);
+  assert.equal(defaultServerStorageConfig.profile, "server");
+  assert.equal(defaultServerStorageConfig.driver, "postgres");
+  assert.equal(defaultServerStorageConfig.postgres?.urlEnv, "BEELOOP_DATABASE_URL");
+
+  assert.equal(storageEnvironmentVariables.profile, "BEELOOP_PROFILE");
+  assert.equal(storageEnvironmentVariables.driver, "BEELOOP_STORAGE_DRIVER");
+  assert.equal(storageEnvironmentVariables.sqliteFile, "BEELOOP_SQLITE_FILE");
+  assert.equal(storageEnvironmentVariables.postgresUrl, "BEELOOP_DATABASE_URL");
+
+  assert.equal(validateStorageRuntimeConfig(defaultDesktopLocalStorageConfig).valid, true);
+  assert.equal(validateStorageRuntimeConfig(defaultServerStorageConfig).valid, true);
+  assert.equal(storageStartupValidationPlan.serverProfileRequiresPostgres, true);
+  assert.equal(storageStartupValidationPlan.sqliteRequiresSingleWriter, true);
+
+  const invalidServer = validateStorageRuntimeConfig({ profile: "server", driver: "sqlite", explicitOverride: false, sqlite: defaultDesktopLocalStorageConfig.sqlite });
+  assert.equal(invalidServer.valid, false);
+  assert.ok(invalidServer.errors.includes("server profile requires PostgreSQL storage"));
 });

@@ -19,6 +19,8 @@ export type { MemoryRecord } from "./memory.js";
 export type { RunTraceEvent } from "./trace.js";
 export type { ChangeProposal } from "./proposal.js";
 export type { ReleaseRecord, ReleaseRequest } from "./release.js";
+export type { BeeLoopProfile, StorageCapabilities, StorageCapabilityLevel, StorageCoordinationMode, StorageDriver, StorageHealth, StorageMigrationInput, StorageMigrationResult, StorageProfileInfo } from "./storage.js";
+export { memoryStorageCapabilities, postgresServerStorageCapabilities, sqliteLocalStorageCapabilities } from "./storage.js";
 export type { ProductIntegrationManifest } from "./product-integration.js";
 export type { ConfirmationRule, RunPermissionBoundary, RunPermissionSnapshot, SessionPermissionState } from "./run-permission.js";
 export type { MountPolicy, SandboxProfile, SandboxRule, SandboxScope } from "./sandbox-profile.js";

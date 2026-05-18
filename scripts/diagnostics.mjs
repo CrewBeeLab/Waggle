@@ -52,6 +52,7 @@ const requiredFiles = [
   "apps/control-plane/src/routes/product-boundary-routes.ts",
   "apps/control-plane/src/routes/product-integration-routes.ts",
   "apps/control-plane/src/routes/session-routes.ts",
+  "apps/control-plane/src/routes/system-routes.ts",
   "apps/control-plane/src/routes/tool-routes.ts",
   "apps/control-plane/src/routes/worker-routes.ts",
   "apps/control-plane/src/routes/memory-routes.ts",
@@ -93,6 +94,7 @@ const requiredFiles = [
   "docs/pi-runtime-adapter-integration.md",
   "docs/deployment.md",
   "docs/data-model.md",
+  "docs/storage-profile-architecture.md",
   "docs/observability.md",
   "docs/engineering-framework.md",
   "docs/testing-strategy.md",
@@ -122,6 +124,7 @@ const requiredFiles = [
   "packages/sdk/src/index.ts",
   "packages/sdk/src/release.ts",
   "packages/sdk/src/runtime.ts",
+  "packages/sdk/src/storage.ts",
   "packages/sdk/src/session.ts",
   "packages/sdk/src/run-permission.ts",
   "packages/sdk/src/sandbox-profile.ts",
@@ -182,8 +185,11 @@ const requiredFiles = [
   "packages/core/src/sandbox/k8s-job-builder.ts",
   "packages/core/src/sandbox/network-policy-builder.ts",
   "packages/core/src/storage/index.ts",
+  "packages/core/src/storage/adapter.ts",
+  "packages/core/src/storage/config.ts",
   "packages/core/src/storage/schema.ts",
   "packages/core/src/storage/migration.ts",
+  "packages/core/src/storage/profile.ts",
   "packages/core/src/storage/repositories.ts",
   "packages/core/src/storage/migrations/001_beeloop_v0_5_mvp.sql",
   "packages/core/src/memory/index.ts",
@@ -430,7 +436,7 @@ if (!piAdapter.includes('toolEnabledNoTools: "builtin"') || !piAdapter.includes(
 }
 
 const controlPlaneRoutes = readText("apps/control-plane/src/routes/index.ts");
-  for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "productBoundaryApiRoutes", "productIntegrationApiRoutes", "sessionApiRoutes", "workerApiRoutes", "devApiRoutes"]) {
+  for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "productBoundaryApiRoutes", "productIntegrationApiRoutes", "sessionApiRoutes", "systemApiRoutes", "workerApiRoutes", "devApiRoutes"]) {
   if (!controlPlaneRoutes.includes(requiredRouteSource)) {
     errors.push(`control-plane routes index must include ${requiredRouteSource}`);
   }

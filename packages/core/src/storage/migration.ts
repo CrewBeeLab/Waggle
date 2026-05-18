@@ -3,7 +3,7 @@ import { beeloopMvpPostgresTables } from "./schema.js";
 export interface StorageMigrationContract {
   readonly id: string;
   readonly description: string;
-  readonly dialect: "postgresql";
+  readonly dialect: "sqlite" | "postgresql";
   readonly sourcePath: string;
   readonly tables: readonly string[];
   readonly implementationStatus: "contract_skeleton";
@@ -19,8 +19,11 @@ export const beeloopMvpInitialMigration: StorageMigrationContract = {
 } as const;
 
 export const storageMigrationPlan = {
-  migrationTool: "raw_sql_initially",
+  migrationTool: "adapter_owned_raw_sql_initially",
   laterOptions: ["drizzle", "prisma", "node-pg-migrate"],
+  storageProfiles: ["desktop-local", "developer-lite", "developer-server", "server"],
+  sqliteMigrationOwner: "sqlite_storage_adapter_single_writer",
+  postgresMigrationOwner: "postgres_storage_adapter_advisory_lock",
   requiresRollbackPlanBeforeProduction: true,
   seedSource: "config/*.sample.v0.5.json",
   implementationStatus: "contract_skeleton"
