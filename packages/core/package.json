@@ -3,7 +3,7 @@
   "version": "0.3.0",
   "private": true,
   "type": "module",
-  "main": "src/index.ts",
+  "main": "dist/index.js",
   "dependencies": {
     "@crewbeelab/beeloop-sdk": "workspace:*",
     "pg": "^8.20.0"

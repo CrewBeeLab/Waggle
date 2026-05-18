@@ -1,3 +1,5 @@
+export * from "./session-run-repository-service.js";
+
 export const agentSessionResponsibilities = [
   "bind product session to BeeLoop AgentSession",
   "hold conversation context and compacted summaries",

@@ -10,6 +10,7 @@
     "packages/*"
   ],
   "scripts": {
+    "start": "npm run build:ts && node apps/control-plane/dist/main.js",
     "diagnostics": "npm run build:ts && node scripts/diagnostics.mjs",
     "test": "npm run build:ts && node --test",
     "build:ts": "tsc -b",

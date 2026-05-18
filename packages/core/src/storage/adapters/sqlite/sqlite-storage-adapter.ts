@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/beeloop-sdk";
 import type { SqliteStorageConfig } from "../../config.js";
@@ -111,7 +114,9 @@ export class SqliteStorageAdapter implements StorageAdapter {
     if (this.#database !== undefined) {
       return;
     }
-    const database = new DatabaseSync(this.config.file);
+    const databaseFile = resolveSqliteFile(this.config.file);
+    ensureSqliteParentDirectory(databaseFile);
+    const database = new DatabaseSync(databaseFile);
     database.exec("PRAGMA foreign_keys = ON");
     database.exec(`PRAGMA busy_timeout = ${this.config.busyTimeoutMs}`);
     database.exec("PRAGMA temp_store = MEMORY");
@@ -176,6 +181,17 @@ export class SqliteStorageAdapter implements StorageAdapter {
     }
     return this.#database;
   }
+}
+
+function resolveSqliteFile(file: string): string {
+  return file === "~" || file.startsWith("~/") || file.startsWith("~\\") ? join(homedir(), file.slice(2)) : file;
+}
+
+function ensureSqliteParentDirectory(file: string): void {
+  if (file === ":memory:") {
+    return;
+  }
+  mkdirSync(dirname(file), { recursive: true });
 }
 
 export function createSqliteStorageAdapter(config: SqliteStorageConfig): SqliteStorageAdapter {
