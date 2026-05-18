@@ -10,7 +10,7 @@ This repository is initialized as a TypeScript-first monorepo framework for the 
 
 - product and architecture docs that fix BeeLoop's boundaries;
 - JSON contracts for a sample Agent Package, sample Product Integration, sample Tool Registry, sample Product Boundary, and security policy;
-- core runtime helpers for optional capability-token issuance, AgentPackage author source compilation, package validation, tool registry validation, and Run Permission Boundary / Permission Guard decisions;
+- core runtime helpers for optional capability-token issuance, unified AgentPackage author source compilation for agent/team/flow packages, package validation, tool registry validation, and Run Permission Boundary / Permission Guard decisions;
 - strict TypeScript typecheck, diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
 
 ## v0.5 product-agnostic stance
@@ -61,7 +61,7 @@ examples/
    mock-runtime-agent/             Generic mock runtime package fixture
 packages/
   sdk/                            Agent Package SDK contract types, Product Integration/Product Boundary contracts, Run Permission Boundary contract, schema descriptors, JSON Schema registry, client seam
-  core/                           BeeLoop core modules and pure contract logic, including AgentPackage author source compilation and session/worker/environment/sandbox/context/storage seams
+  core/                           BeeLoop core modules and pure contract logic, including unified AgentPackage author source compilation and session/worker/environment/sandbox/context/storage seams
   runtime-pi/                     PI Adapter package with real PI import boundary, production pi-core and debug pi-coding-sdk layers, message/tool/event/model bridge seams
 scripts/
   build-contract-files.mjs          Build contract workspace file and hash adapter
@@ -71,6 +71,7 @@ scripts/
   verify-build.mjs                Verifies emitted build manifest integrity
 test/
   buildManifest.test.mjs           Build manifest contract regression tests
+  agentPackageAuthorSource.test.mjs Unified AgentPackage author format compiler tests
   permissionGuard.test.mjs        Security and package-contract regression tests
   piRuntimeAdapter.test.mjs        PI adapter framework and safety invariant tests
 ```

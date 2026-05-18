@@ -118,7 +118,7 @@ Tasks:
 1. Implement Fastify route handlers behind the existing route contract seams.
 2. Validate external inputs with Zod/JSON Schema.
 3. Define stable error response shapes.
-4. Parse uploaded AgentPackage author files into `AgentPackageAuthorSourceBundle`, compile them to v0.5 `AgentPackageManifest`, then run registry validation.
+4. Parse uploaded unified AgentPackage author files into `AgentPackageAuthorSourceBundle`, compile agent/team/flow packages to v0.5 `AgentPackageManifest`, then run registry validation.
 5. Add idempotency support for session/run creation.
 6. Add initial product-backend authentication: internal API key or HMAC first, mTLS later.
 7. Generate or maintain OpenAPI docs for implemented routes.

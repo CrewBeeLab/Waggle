@@ -1,7 +1,7 @@
 import type { JsonObject } from "./json.js";
 
 export type RuntimeAdapterId = "pi" | "pi-core" | "pi-coding-sdk" | "openai-agents" | "opencode" | "openclaw" | "codex" | "mock" | "custom";
-export type AgentPackageKind = "agent" | "team" | "flow_entry";
+export type AgentPackageKind = "agent" | "team" | "flow";
 export type WorkerProfile = "product_api" | "coding_workspace" | "native_harness" | "sandbox_job";
 export type IsolationProfile = "product_api" | "workspace" | "native_harness" | "sandboxed" | "eval";
 export type ExecutionEnvironmentType = "product_api" | "project_workspace" | "native_harness" | "sandbox" | "eval";

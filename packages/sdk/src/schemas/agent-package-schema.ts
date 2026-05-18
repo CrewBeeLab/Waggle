@@ -16,7 +16,7 @@ export const agentPackageManifestJsonSchema = {
     version: { type: "string" },
     productId: { type: "string" },
     productIntegrationId: { type: "string" },
-    packageKind: { enum: ["agent", "team", "flow_entry"] },
+    packageKind: { enum: ["agent", "team", "flow"] },
     runtime: { type: "object" },
     profile: { type: "object" },
     toolManifest: { type: "object" },

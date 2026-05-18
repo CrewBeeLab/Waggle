@@ -2,6 +2,7 @@ import type {
   AgentPackageAuthorPackageSource,
   AgentPackageAuthorPolicyRuleSource,
   AgentPackageAuthorSourceBundle,
+  AgentPackageAuthorTeamSource,
   AgentPackageManifest,
   AgentPackagePolicy,
   AgentPackageToolRef,
@@ -27,6 +28,7 @@ export interface CompileAgentPackageAuthorSourceResult {
 }
 
 const defaultTraceEvents = RequiredTraceEvents;
+const validPackageIdPattern = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
 
 function uniqueStrings(values: readonly string[]): string[] {
   return [...new Set(values.filter((value) => value.length > 0))];
@@ -59,65 +61,112 @@ function preferredAdapterFor(adapter: RuntimeAdapterId): RuntimeAdapterId {
   return adapter === "pi-core" || adapter === "pi-coding-sdk" ? "pi" : adapter;
 }
 
+function normalizedPolicyRules(source: AgentPackageAuthorSourceBundle): AgentPackageAuthorPolicyRuleSource[] {
+  return [...(source.policy.permissions?.rules ?? []), ...(source.policy.tool_permissions ?? [])];
+}
+
+function defaultToolDecision(source: AgentPackageAuthorSourceBundle): "deny" | undefined {
+  return source.policy.default_tool_decision ?? source.policy.permissions?.default_tool_decision;
+}
+
+function policyRuleReason(sourceRule: AgentPackageAuthorPolicyRuleSource): string {
+  return sourceRule.reason ?? "Declared by AgentPackage author policy.";
+}
+
+function confirmationRequired(sourceRule: AgentPackageAuthorPolicyRuleSource): boolean | undefined {
+  return sourceRule.confirmation_required ?? sourceRule.confirmation?.required;
+}
+
 function policyRuleFor(sourceRule: AgentPackageAuthorPolicyRuleSource): PermissionRule[] {
   const rules: PermissionRule[] = [];
+  const reason = policyRuleReason(sourceRule);
+  const riskLevel = sourceRule.risk_level ?? sourceRule.risk;
+  const confirmation = confirmationRequired(sourceRule);
   for (const tool of sourceRule.tools ?? []) {
     rules.push({
       match: { tool },
       decision: sourceRule.decision,
-      reason: sourceRule.reason,
-      ...(sourceRule.confirmation_required === undefined ? {} : { requiresHumanConfirmation: sourceRule.confirmation_required })
+      reason,
+      ...(confirmation === undefined ? {} : { requiresHumanConfirmation: confirmation })
+    });
+  }
+  if (sourceRule.match !== undefined) {
+    rules.push({
+      match: { tool: sourceRule.match },
+      decision: sourceRule.decision,
+      reason,
+      ...(confirmation === undefined ? {} : { requiresHumanConfirmation: confirmation })
     });
   }
   for (const namespace of sourceRule.namespaces ?? []) {
     rules.push({
       match: { namespace },
       decision: sourceRule.decision,
-      reason: sourceRule.reason,
-      ...(sourceRule.confirmation_required === undefined ? {} : { requiresHumanConfirmation: sourceRule.confirmation_required })
+      reason,
+      ...(confirmation === undefined ? {} : { requiresHumanConfirmation: confirmation })
     });
   }
-  if (sourceRule.effect !== undefined || sourceRule.risk_level !== undefined) {
+  if (sourceRule.effect !== undefined || riskLevel !== undefined) {
     rules.push({
       match: {
         ...(sourceRule.effect === undefined ? {} : { effect: sourceRule.effect }),
-        ...(sourceRule.risk_level === undefined ? {} : { riskLevel: sourceRule.risk_level })
+        ...(riskLevel === undefined ? {} : { riskLevel })
       },
       decision: sourceRule.decision,
-      reason: sourceRule.reason,
-      ...(sourceRule.confirmation_required === undefined ? {} : { requiresHumanConfirmation: sourceRule.confirmation_required })
+      reason,
+      ...(confirmation === undefined ? {} : { requiresHumanConfirmation: confirmation })
     });
   }
   return rules;
 }
 
+function toolMatchesRule(toolName: string, rule: AgentPackageAuthorPolicyRuleSource): boolean {
+  return Boolean(
+    rule.tools?.includes(toolName) ||
+    rule.match === toolName ||
+    rule.namespaces?.some((namespace) => toolName === namespace || toolName.startsWith(`${namespace}.`))
+  );
+}
+
 function toolDecisionFor(toolName: string, rules: readonly AgentPackageAuthorPolicyRuleSource[]): Partial<Pick<AgentPackageToolRef, "decision" | "reason">> {
-  const directRule = rules.find((rule) => rule.tools?.includes(toolName));
-  if (directRule) {
-    return { decision: directRule.decision, reason: directRule.reason };
-  }
-  const namespaceRule = rules.find((rule) => rule.namespaces?.some((namespace) => toolName === namespace || toolName.startsWith(`${namespace}.`)));
-  if (namespaceRule) {
-    return { decision: namespaceRule.decision, reason: namespaceRule.reason };
+  const rule = rules.find((candidate) => toolMatchesRule(toolName, candidate));
+  if (rule) {
+    return { decision: rule.decision, reason: policyRuleReason(rule) };
   }
   return { reason: "Declared in AgentPackage author tools.uses; runtime PermissionCompiler remains authoritative." };
 }
 
 function compilePolicy(source: AgentPackageAuthorSourceBundle, options: CompileAgentPackageAuthorSourceOptions): AgentPackagePolicy {
-  const denyRuleTools = source.policy.permissions.rules
+  const rulesSource = normalizedPolicyRules(source);
+  const denyRuleTools = rulesSource
     .filter((rule) => rule.decision === "deny")
-    .flatMap((rule) => rule.tools ?? []);
+    .flatMap((rule) => [...(rule.tools ?? []), ...(rule.match === undefined ? [] : [rule.match])]);
   const deniedTools = uniqueStrings([...(options.deniedTools ?? ProtectedToolPatterns), ...denyRuleTools]);
-  const rules = source.policy.permissions.rules.flatMap(policyRuleFor);
+  const rules = rulesSource.flatMap(policyRuleFor);
+  const defaultDecision = defaultToolDecision(source);
   return {
     defaultDecision: "deny",
     deniedTools,
     noSelfModification: true,
     requiresUserConfirmationForBusinessWrites: true,
     longTermMemoryWrites: "proposal_only",
-    defaultToolDecision: source.policy.permissions.default_tool_decision,
+    ...(defaultDecision === undefined ? {} : { defaultToolDecision: defaultDecision }),
     rules
   };
+}
+
+function teamLeaderId(team: AgentPackageAuthorTeamSource): string {
+  return typeof team.leader === "string" ? team.leader : team.leader.agent_ref;
+}
+
+function authorSourceFileForPackageKind(kind: AgentPackageAuthorPackageSource["package_kind"]): string {
+  if (kind === "agent") {
+    return "agent.md";
+  }
+  if (kind === "team") {
+    return "team.yaml";
+  }
+  return "flow.yaml";
 }
 
 export function validateAgentPackageAuthorSource(source: AgentPackageAuthorSourceBundle, options: CompileAgentPackageAuthorSourceOptions = {}): string[] {
@@ -136,14 +185,35 @@ export function validateAgentPackageAuthorSource(source: AgentPackageAuthorSourc
       errors.push(`package.${fieldName} must be a non-empty string`);
     }
   }
+  if (!validPackageIdPattern.test(sourcePackage.id)) {
+    errors.push("package.id must be lowercase and use dots for namespace and hyphens for words");
+  }
+  if (sourcePackage.id.includes("mode")) {
+    errors.push("package.id must not encode mode; split separate capabilities into separate AgentPackages");
+  }
   if (productId === undefined || productId.length === 0) {
     errors.push("AgentPackage source must define product_integration.id, owner.product, or compiler productId option");
+  }
+  if (sourcePackage.entrypoint.type !== sourcePackage.package_kind) {
+    errors.push("package.entrypoint.type must match package.package_kind");
   }
   if (sourcePackage.package_kind === "agent" && source.agent === undefined) {
     errors.push("agent package_kind requires agent.md source");
   }
   if (sourcePackage.package_kind === "team" && source.team === undefined) {
     errors.push("team package_kind requires team.yaml source");
+  }
+  if (sourcePackage.package_kind === "flow" && source.flow === undefined) {
+    errors.push("flow package_kind requires flow source");
+  }
+  if (sourcePackage.package_kind === "team" && source.team !== undefined) {
+    const leader = teamLeaderId(source.team);
+    if (source.team.members[leader] === undefined) {
+      errors.push("team.leader must reference a member id");
+    }
+  }
+  if (sourcePackage.package_kind === "flow" && source.flow !== undefined && !source.flow.nodes.some((node) => node.id === source.flow?.entry_node)) {
+    errors.push("flow.entry_node must reference a flow node id");
   }
   if (sourcePackage.tools.uses.length === 0) {
     errors.push("package.tools.uses must be non-empty");
@@ -153,11 +223,26 @@ export function validateAgentPackageAuthorSource(source: AgentPackageAuthorSourc
       errors.push(`package.tools.uses contains protected tool: ${toolName}`);
     }
   }
-  if (source.policy.permissions.default_tool_decision !== "deny") {
-    errors.push("policy.permissions.default_tool_decision must be deny");
+  if (defaultToolDecision(source) !== "deny") {
+    errors.push("policy default tool decision must be deny");
+  }
+  for (const rule of normalizedPolicyRules(source)) {
+    if (rule.decision === "deny") {
+      continue;
+    }
+    const matchedTools = [...(rule.tools ?? []), ...(rule.match === undefined ? [] : [rule.match])];
+    const protectedMatch = matchedTools.find((toolName) => isProtectedTool(toolName));
+    if (protectedMatch !== undefined) {
+      errors.push(`policy cannot allow or ask protected tool: ${protectedMatch}`);
+    }
   }
   if (source.evals.cases.length === 0) {
     errors.push("evals.cases must be non-empty");
+  }
+  for (const requiredCase of source.evals.release_gate?.required_cases ?? []) {
+    if (!source.evals.cases.some((evalCase) => evalCase.id === requiredCase)) {
+      errors.push(`evals.release_gate.required_cases references missing case: ${requiredCase}`);
+    }
   }
   return errors;
 }
@@ -173,14 +258,17 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
   const environment = sourcePackage.runtime.environment;
   const isolationProfile = isolationProfileFor(environment);
   const supportedAdapters = uniqueStrings([sourcePackage.runtime.adapter, ...(sourcePackage.runtime.supported_adapters ?? [])]) as RuntimeAdapterId[];
+  const policyRules = normalizedPolicyRules(source);
   const policy = compilePolicy(source, options);
   const toolRefs = sourcePackage.tools.uses.map((toolName) => ({
     name: toolName,
     required: true,
-    ...toolDecisionFor(toolName, source.policy.permissions.rules)
+    ...toolDecisionFor(toolName, policyRules)
   }));
-  const profileInstructions = source.agent?.operating_principles ?? source.team?.workflow?.stages;
+  const profileInstructions = source.agent?.operating_principles ?? source.team?.workflow?.stages ?? source.flow?.completion_criteria;
   const outputSchemaRef = sourcePackage.contracts?.output?.schema_ref;
+  const role = source.agent?.role ?? (source.team === undefined ? undefined : teamLeaderId(source.team)) ?? source.flow?.entry_node ?? sourcePackage.package_kind;
+  const mission = source.agent?.mission ?? source.team?.mission?.objective ?? source.flow?.description ?? sourcePackage.description;
 
   const manifest: AgentPackageManifest = {
     schemaVersion: "beeloop.agent-package.v0.5",
@@ -201,8 +289,8 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
       ...(isolationProfile === undefined ? {} : { isolationProfile })
     },
     profile: {
-      role: source.agent?.role ?? source.team?.leader ?? sourcePackage.package_kind,
-      mission: source.agent?.mission ?? source.team?.mission?.objective ?? sourcePackage.description,
+      role,
+      mission,
       nonGoals: [...(source.agent?.non_goals ?? [])],
       ...(profileInstructions === undefined ? {} : { instructions: [...profileInstructions] })
     },
@@ -215,13 +303,30 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
       runScratch: true,
       sessionWindow: true,
       longTermUserMemory: "proposal_only",
-      crossWorkspaceRecall: false
+      crossWorkspaceRecall: false,
+      authorMemoryPolicy: source.context?.memory
     },
     session: {
       sourceFormat: source.sourceFormat,
+      authorSourceKind: sourcePackage.package_kind,
+      authorSourceFile: authorSourceFileForPackageKind(sourcePackage.package_kind),
       entrypointRef: sourcePackage.entrypoint.ref,
       policyRef: sourcePackage.policy.ref,
-      evalsRef: sourcePackage.evals.ref
+      evalsRef: sourcePackage.evals.ref,
+      skills: sourcePackage.skills?.uses ?? [],
+      resources: source.resources ?? [],
+      prompts: source.prompts ?? [],
+      projection: sourcePackage.projection,
+      contextPolicy: source.context,
+      team: source.team,
+      flow: source.flow,
+      localTools: source.tools,
+      releaseGate: source.evals.release_gate,
+      forbiddenActions: source.policy.forbidden_actions ?? [],
+      guardrails: source.policy.guardrails,
+      humanReview: source.policy.human_review,
+      modelContext: source.context?.model_context,
+      runtimeContext: source.context?.runtime_context
     },
     environment: {
       ...(environment === undefined ? {} : { type: environment, environmentType: environment }),
@@ -241,9 +346,11 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
 }
 
 export const agentPackageAuthorSourceSupportPlan = {
-  authorSourceFiles: ["package.yaml", "agent.md", "team.yaml", "policy.yaml", "evals.yaml", "tools.yaml", "context.yaml"],
+  authorSourceFiles: ["package.yaml", "agent.md", "team.yaml", "agents/*.md", "flow.yaml", "policy.yaml", "evals.yaml", "tools.yaml", "context.yaml", "prompts/", "resources/", "skills/"],
   currentExecutableBoundary: "compile parsed AgentPackage author source bundle to beeloop.agent-package.v0.5 manifest",
+  supportedTopLevelPackageKinds: ["agent", "team", "flow"],
   yamlParsingOwner: "control_plane_upload_adapter_or_cli",
   registryValidationOwner: "validateAgentPackageManifest",
+  projectionOwner: "runtime_projector_future_phase",
   implementationStatus: "compiler_contract"
 } as const;
