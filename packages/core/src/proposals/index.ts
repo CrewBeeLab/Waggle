@@ -1,4 +1,5 @@
-export const proposalTypes = ["skill", "tool", "prompt", "policy", "card_schema", "eval"] as const;
+export const proposalContentTypes = ["skill", "tool", "prompt", "policy", "card_schema", "eval"] as const;
+export const proposalTypes = proposalContentTypes;
 
 export const agentProposalLimits = {
   canSuggestTools: true,

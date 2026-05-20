@@ -31,6 +31,7 @@ const requiredFiles = [
   "apps/control-plane/src/index.ts",
   "apps/control-plane/src/main.ts",
   "apps/control-plane/src/server.ts",
+  "apps/control-plane/src/control-plane-request-body.ts",
   "apps/control-plane/src/routes.ts",
   "apps/control-plane/src/plugins/index.ts",
   "apps/control-plane/src/plugins/auth-plugin.ts",
@@ -158,6 +159,7 @@ const requiredFiles = [
   "packages/core/src/index.ts",
   "packages/core/src/contracts/index.ts",
   "packages/core/src/context/index.ts",
+  "packages/core/src/context/context-section.ts",
   "packages/core/src/context/context-packager.ts",
   "packages/core/src/json/json-contract.ts",
   "packages/core/src/registry/tool-registry.ts",
@@ -194,6 +196,7 @@ const requiredFiles = [
   "packages/core/src/storage/schema.ts",
   "packages/core/src/storage/migration.ts",
   "packages/core/src/storage/profile.ts",
+  "packages/core/src/storage/repository-set.ts",
   "packages/core/src/storage/repositories.ts",
   "packages/core/src/storage/migrations/001_beeloop_v0_5_mvp.sql",
   "packages/core/src/memory/index.ts",
@@ -483,8 +486,8 @@ if (!piToolBridge.includes("toPiAgentTool") || !piToolBridge.includes("toPiCodin
 if (!piEventBridge.includes("mapPiEventToBeeLoop") || !piEventBridge.includes("message_end") || !piEventBridge.includes("tool_execution_end") || !piEventBridge.includes("monotonic_sequence_per_run")) {
   errors.push("PI event bridge scaffold must map PI core events to BeeLoop trace events with ordering invariants");
 }
-if (!piMessageBridge.includes("toPiMessages") || !piMessageBridge.includes("fromPiMessages") || !piMessageBridge.includes("AgentContext.systemPrompt_not_regular_message") || !piMessageBridge.includes("Permission Policy")) {
-  errors.push("PI message bridge scaffold must encode context priority and system prompt placement");
+if (!piMessageBridge.includes("toPiMessages") || !piMessageBridge.includes("fromPiMessages") || !piMessageBridge.includes("AgentContext.systemPrompt_not_regular_message") || !piMessageBridge.includes("contextSectionDisplayOrder")) {
+  errors.push("PI message bridge scaffold must source context priority from core context sections and encode system prompt placement");
 }
 if (!piErrors.includes("trace_persist_failed") || !piErrors.includes("failClosedOnPermissionUnknown") || !piErrors.includes("sanitizedErrorForModel")) {
   errors.push("PI error scaffold must encode v0.2 fail-closed error taxonomy");

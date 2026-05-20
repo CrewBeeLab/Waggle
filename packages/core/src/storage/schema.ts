@@ -1,4 +1,4 @@
-export type BeeLoopMvpTableName =
+export type BeeLoopRepositoryTableName =
   | "product_integrations"
   | "agent_packages"
   | "agent_package_versions"
@@ -11,8 +11,10 @@ export type BeeLoopMvpTableName =
   | "trace_events"
   | "audit_records";
 
+export type BeeLoopMvpTableName = BeeLoopRepositoryTableName;
+
 export type BeeLoopStorageProfileCoreTableName =
-  | BeeLoopMvpTableName
+  | BeeLoopRepositoryTableName
   | "agent_session_messages"
   | "agent_session_summaries"
   | "execution_environments"
@@ -40,14 +42,14 @@ export type BeeLoopStorageProfileCoreTableName =
   | "schema_migration_history";
 
 export interface PostgresTableContract {
-  readonly name: BeeLoopMvpTableName;
+  readonly name: BeeLoopRepositoryTableName;
   readonly primaryKey: string;
   readonly jsonColumns: readonly string[];
   readonly ownsBusinessData: false;
   readonly implementationStatus: "contract_skeleton";
 }
 
-export const beeloopMvpPostgresTables: readonly PostgresTableContract[] = [
+export const beeloopRepositoryTables: readonly PostgresTableContract[] = [
   { name: "product_integrations", primaryKey: "product_id", jsonColumns: ["manifest"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "agent_packages", primaryKey: "package_id", jsonColumns: ["latest_manifest"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "agent_package_versions", primaryKey: "id", jsonColumns: ["manifest", "hashes"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
@@ -60,6 +62,8 @@ export const beeloopMvpPostgresTables: readonly PostgresTableContract[] = [
   { name: "trace_events", primaryKey: "id", jsonColumns: ["payload"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "audit_records", primaryKey: "id", jsonColumns: ["subject", "details"], ownsBusinessData: false, implementationStatus: "contract_skeleton" }
 ] as const;
+
+export const beeloopMvpPostgresTables = beeloopRepositoryTables;
 
 export const beeloopStorageProfileCoreTables: readonly BeeLoopStorageProfileCoreTableName[] = [
   "product_integrations",
@@ -148,9 +152,11 @@ export const storageProfileSchemaIntentPlan = {
   implementationStatus: "contract_skeleton"
 } as const;
 
-export const beeloopMvpStorageInvariants = [
+export const beeloopStorageInvariants = [
   "SQLite and PostgreSQL store BeeLoop harness metadata and redacted execution evidence only",
   "Product business objects stay in Product Backend databases",
   "RunnerWorker and sandbox processes never receive direct storage credentials by default",
   "Tool calls persist permission, trace, and audit evidence before product-visible completion"
 ] as const;
+
+export const beeloopMvpStorageInvariants = beeloopStorageInvariants;

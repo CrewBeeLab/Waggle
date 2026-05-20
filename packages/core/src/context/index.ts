@@ -1,3 +1,4 @@
+export * from "./context-section.js";
 export * from "./context-packager.js";
 
 export const contextModuleResponsibilities = [

@@ -1,16 +1,7 @@
 import type { JsonObject, MemoryRecord, RunRequest } from "@crewbeelab/beeloop-sdk";
+import { contextSectionIds } from "./context-section.js";
 
-export const contextPackOrder = [
-  "system_safety_policy",
-  "permission_policy",
-  "product_boundary_policy",
-  "agent_package_prompt",
-  "current_user_instruction",
-  "product_business_context",
-  "session_summary",
-  "approved_long_term_memory",
-  "recent_tool_results"
-] as const;
+export const contextPackOrder = contextSectionIds;
 
 export const forbiddenContextInputs = [
   "service token",

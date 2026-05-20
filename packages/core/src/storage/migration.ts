@@ -1,4 +1,4 @@
-import { beeloopMvpPostgresTables } from "./schema.js";
+import { beeloopRepositoryTables } from "./schema.js";
 
 export interface StorageMigrationContract {
   readonly id: string;
@@ -9,14 +9,16 @@ export interface StorageMigrationContract {
   readonly implementationStatus: "contract_skeleton";
 }
 
-export const beeloopMvpInitialMigration: StorageMigrationContract = {
+export const beeloopInitialMigration: StorageMigrationContract = {
   id: "001_beeloop_v0_5_mvp",
   description: "Create BeeLoop v0.5 MVP metadata, registry, run, permission, trace, and audit tables.",
   dialect: "postgresql",
   sourcePath: "packages/core/src/storage/migrations/001_beeloop_v0_5_mvp.sql",
-  tables: beeloopMvpPostgresTables.map((table) => table.name),
+  tables: beeloopRepositoryTables.map((table) => table.name),
   implementationStatus: "contract_skeleton"
 } as const;
+
+export const beeloopMvpInitialMigration = beeloopInitialMigration;
 
 export const storageMigrationPlan = {
   migrationTool: "adapter_owned_raw_sql_initially",

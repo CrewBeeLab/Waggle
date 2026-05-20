@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { issueCapabilityToken } from "../packages/core/dist/capability/capability-token.js";
 import { PermissionDecision, ProtectedToolPatterns } from "../packages/core/dist/contracts/index.js";
+import { isJsonRecord } from "../packages/core/dist/json/json-contract.js";
 import { validateAgentPackageManifest } from "../packages/core/dist/registry/package-registry.js";
 import { evaluateToolCall } from "../packages/core/dist/permissions/permission-guard.js";
 import { indexTools, validateToolRegistry } from "../packages/core/dist/registry/tool-registry.js";
@@ -31,6 +32,12 @@ function issueToken(issuedAt = new Date("2026-05-15T00:00:00.000Z")) {
 test("sample tool registry and package manifest are valid", () => {
   assert.deepEqual(validateToolRegistry(toolRegistry.tools), []);
   assert.deepEqual(validateAgentPackageManifest(manifest, toolRegistry.tools), []);
+});
+
+test("JSON record guard rejects arrays as non-object records", () => {
+  assert.equal(isJsonRecord({ key: "value" }), true);
+  assert.equal(isJsonRecord(["not", "a", "record"]), false);
+  assert.equal(isJsonRecord(null), false);
 });
 
 test("package can call a whitelisted low-risk sample tool", () => {

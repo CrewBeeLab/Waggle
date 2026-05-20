@@ -6,7 +6,7 @@ import type { PostgresStorageConfig } from "../../config.js";
 import { postgresServerStorageCapabilities } from "../../profile.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
 import type { BeeLoopRepository, BeeLoopRepositories } from "../../repositories.js";
-import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../mvp-repository-keys.js";
+import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../../repository-set.js";
 
 const { Pool: PgPool } = pg;
 

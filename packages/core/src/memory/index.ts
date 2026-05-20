@@ -1,3 +1,5 @@
+import { contextSectionDisplayOrder } from "../context/context-section.js";
+
 export const memoryLayers = [
   "run_scratch",
   "session_window",
@@ -11,13 +13,4 @@ export const allowedMemoryTools = ["memory.recall", "memory.propose_write", "mem
 
 export const deniedMemoryTools = ["memory.raw_write", "memory.raw_delete", "memory.export_all", "memory.cross_workspace_read"] as const;
 
-export const contextPriority = [
-  "System Safety Policy",
-  "Permission Policy",
-  "Agent Package Prompt",
-  "Current User Instruction",
-  "Product Business Context",
-  "Session Summary",
-  "Relevant Long-term Memory",
-  "Tool Results"
-] as const;
+export const contextPriority = contextSectionDisplayOrder;

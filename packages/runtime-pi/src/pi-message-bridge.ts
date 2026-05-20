@@ -1,4 +1,5 @@
 import type { RuntimeMessage, RuntimeRunInput } from "@crewbeelab/beeloop-sdk";
+import { contextSectionDisplayOrder } from "@crewbeelab/beeloop-core";
 
 export type PiAgentMessageRole = RuntimeMessage["role"] | "toolResult";
 
@@ -24,16 +25,7 @@ export interface PiMessageBridgePlan {
   readonly implementationStatus: "contract_skeleton";
 }
 
-export const piContextPriority = [
-  "System Safety Policy",
-  "Permission Policy",
-  "Agent Package Prompt",
-  "Current User Instruction",
-  "Product Business Context",
-  "Session Summary",
-  "Relevant Long-term Memory",
-  "Tool Results"
-] as const;
+export const piContextPriority = contextSectionDisplayOrder;
 
 export function toPiMessages(input: Pick<RuntimeRunInput, "contextMessages" | "prompt">): readonly PiAgentMessagePlan[] {
   return [

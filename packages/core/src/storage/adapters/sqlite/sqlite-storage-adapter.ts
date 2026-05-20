@@ -8,7 +8,7 @@ import type { SqliteStorageConfig } from "../../config.js";
 import { sqliteLocalStorageCapabilities } from "../../profile.js";
 import type { BeeLoopRepository, BeeLoopRepositories } from "../../repositories.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
-import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../mvp-repository-keys.js";
+import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../../repository-set.js";
 import { LocalWriteQueue } from "../local-write-queue.js";
 
 const sqliteRepositoryRecordsSql = `

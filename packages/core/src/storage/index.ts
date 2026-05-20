@@ -6,6 +6,7 @@ export * from "./adapters/sqlite/sqlite-storage-adapter.js";
 export * from "./config.js";
 export * from "./migration.js";
 export * from "./profile.js";
+export * from "./repository-set.js";
 export * from "./repositories.js";
 export * from "./schema.js";
 
