@@ -9,7 +9,11 @@ import type {
   RunTraceEvent,
   ToolDefinition
 } from "@crewbeelab/beeloop-sdk";
-import type { RepositoryOperationResult } from "./index.js";
+
+export interface RepositoryOperationResult {
+  readonly id: string;
+  readonly status: "created" | "updated" | "deleted" | "found" | "not_found";
+}
 
 export type BeeLoopRepositoryStatus = RepositoryOperationResult["status"];
 
@@ -70,7 +74,9 @@ export interface RuntimeStateRepositories {
   readonly auditRecords: BeeLoopRepository<AuditRecord>;
 }
 
-export interface BeeLoopMvpRepositories extends RegistryRepositories, RuntimeStateRepositories {}
+export interface BeeLoopRepositories extends RegistryRepositories, RuntimeStateRepositories {}
+
+export type BeeLoopMvpRepositories = BeeLoopRepositories;
 
 export class InMemoryRepository<TEntity> implements BeeLoopRepository<TEntity> {
   readonly #records = new Map<string, TEntity>();
@@ -112,7 +118,7 @@ export function createInMemoryRegistryRepositories(): RegistryRepositories {
   };
 }
 
-export function createInMemoryMvpRepositories(): BeeLoopMvpRepositories {
+export function createInMemoryBeeLoopRepositories(): BeeLoopRepositories {
   return {
     ...createInMemoryRegistryRepositories(),
     agentSessions: new InMemoryRepository<AgentSessionRecord>("agent_sessions", (session) => session.id),
@@ -123,6 +129,10 @@ export function createInMemoryMvpRepositories(): BeeLoopMvpRepositories {
     traceEvents: new InMemoryRepository<RunTraceEvent>("trace_events", (event) => event.id),
     auditRecords: new InMemoryRepository<AuditRecord>("audit_records", (record) => record.id)
   };
+}
+
+export function createInMemoryMvpRepositories(): BeeLoopMvpRepositories {
+  return createInMemoryBeeLoopRepositories();
 }
 
 export const repositoryMvpImplementationPlan = {

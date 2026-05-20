@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { AgentRunRecord, AgentSessionRecord, PackageRef } from "@crewbeelab/beeloop-sdk";
-import type { BeeLoopMvpRepositories } from "../storage/repositories.js";
+import type { BeeLoopRepositories } from "../storage/repositories.js";
 
 export interface CreateAgentSessionInput {
   readonly id?: string;
@@ -32,7 +32,7 @@ export class AgentSessionNotFoundError extends Error {
 }
 
 export class AgentSessionRepositoryService {
-  constructor(private readonly repositories: Pick<BeeLoopMvpRepositories, "agentSessions">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<BeeLoopRepositories, "agentSessions">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async create(input: CreateAgentSessionInput): Promise<AgentSessionRecord> {
     const sessionId = input.id ?? `session_${randomUUID()}`;
@@ -60,7 +60,7 @@ export class AgentSessionRepositoryService {
 }
 
 export class AgentRunRepositoryService {
-  constructor(private readonly repositories: Pick<BeeLoopMvpRepositories, "agentSessions" | "agentRuns">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<BeeLoopRepositories, "agentSessions" | "agentRuns">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
     const session = await this.repositories.agentSessions.get(input.sessionId);
@@ -97,7 +97,7 @@ export interface SessionRunRepositoryServices {
   readonly runs: AgentRunRepositoryService;
 }
 
-export function createSessionRunRepositoryServices(repositories: Pick<BeeLoopMvpRepositories, "agentSessions" | "agentRuns">): SessionRunRepositoryServices {
+export function createSessionRunRepositoryServices(repositories: Pick<BeeLoopRepositories, "agentSessions" | "agentRuns">): SessionRunRepositoryServices {
   return {
     sessions: new AgentSessionRepositoryService(repositories),
     runs: new AgentRunRepositoryService(repositories)

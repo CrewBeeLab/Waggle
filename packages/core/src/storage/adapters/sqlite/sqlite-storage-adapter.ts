@@ -6,9 +6,9 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/beeloop-sdk";
 import type { SqliteStorageConfig } from "../../config.js";
 import { sqliteLocalStorageCapabilities } from "../../profile.js";
-import type { BeeLoopRepository, BeeLoopMvpRepositories } from "../../repositories.js";
+import type { BeeLoopRepository, BeeLoopRepositories } from "../../repositories.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
-import { createMvpRepositoriesWithFactory, type RepositoryKeyOf } from "../mvp-repository-keys.js";
+import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../mvp-repository-keys.js";
 import { LocalWriteQueue } from "../local-write-queue.js";
 
 const sqliteRepositoryRecordsSql = `
@@ -100,12 +100,12 @@ export class SqliteStorageAdapter implements StorageAdapter {
   readonly profile = "desktop-local";
   readonly capabilities = sqliteLocalStorageCapabilities;
   readonly writeQueue = new LocalWriteQueue();
-  readonly repositories: BeeLoopMvpRepositories;
+  readonly repositories: BeeLoopRepositories;
   #database: DatabaseSync | undefined;
   #transactionDepth = 0;
 
   constructor(readonly config: SqliteStorageConfig) {
-    this.repositories = createMvpRepositoriesWithFactory({
+    this.repositories = createRepositorySetWithFactory({
       create: <TEntity>(id: string, keyOf: RepositoryKeyOf<TEntity>) => new SqliteJsonRepository<TEntity>(id, keyOf, () => this.requireDatabase(), this.writeQueue, () => this.#transactionDepth > 0)
     });
   }

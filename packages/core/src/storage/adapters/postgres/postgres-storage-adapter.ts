@@ -5,8 +5,8 @@ import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } fro
 import type { PostgresStorageConfig } from "../../config.js";
 import { postgresServerStorageCapabilities } from "../../profile.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
-import type { BeeLoopRepository, BeeLoopMvpRepositories } from "../../repositories.js";
-import { createMvpRepositoriesWithFactory, type RepositoryKeyOf } from "../mvp-repository-keys.js";
+import type { BeeLoopRepository, BeeLoopRepositories } from "../../repositories.js";
+import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../mvp-repository-keys.js";
 
 const { Pool: PgPool } = pg;
 
@@ -70,11 +70,11 @@ export class PostgresStorageAdapter implements StorageAdapter {
   readonly driver = "postgres";
   readonly profile = "server";
   readonly capabilities = postgresServerStorageCapabilities;
-  readonly repositories: BeeLoopMvpRepositories;
+  readonly repositories: BeeLoopRepositories;
   #pool: Pool | undefined;
 
   constructor(readonly config: PostgresStorageConfig, readonly options: CreatePostgresStorageAdapterOptions = {}) {
-    this.repositories = createMvpRepositoriesWithFactory({
+    this.repositories = createRepositorySetWithFactory({
       create: <TEntity>(id: string, keyOf: RepositoryKeyOf<TEntity>) => new PostgresJsonRepository<TEntity>(id, keyOf, () => this.requirePool())
     });
   }

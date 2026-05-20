@@ -6,7 +6,7 @@ import type {
   StorageMigrationInput,
   StorageMigrationResult
 } from "@crewbeelab/beeloop-sdk";
-import type { BeeLoopMvpRepositories } from "./repositories.js";
+import type { BeeLoopRepositories } from "./repositories.js";
 
 export type StorageTransactionIsolation = "default" | "serializable" | "read_committed";
 
@@ -27,7 +27,7 @@ export interface StorageAdapter {
   readonly driver: StorageDriver;
   readonly profile: BeeLoopProfile;
   readonly capabilities: StorageCapabilities;
-  readonly repositories: BeeLoopMvpRepositories;
+  readonly repositories: BeeLoopRepositories;
 
   connect(): Promise<void>;
   close(): Promise<void>;

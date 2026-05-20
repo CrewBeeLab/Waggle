@@ -9,6 +9,8 @@ export * from "./profile.js";
 export * from "./repositories.js";
 export * from "./schema.js";
 
+import type { RepositoryOperationResult } from "./repositories.js";
+
 export type StorageBackend = "sqlite" | "postgresql" | "redis" | "object_store";
 
 export interface StorageRepositoryContract {
@@ -41,11 +43,6 @@ export const storageBoundaryInvariants = [
   "server and developer-server use PostgreSQL as Server Control Plane storage for distributed worker coordination",
   "memory writes enter storage through proposal and approval paths only"
 ] as const;
-
-export interface RepositoryOperationResult {
-  readonly id: string;
-  readonly status: "created" | "updated" | "deleted" | "found" | "not_found";
-}
 
 export interface RepositoryContract<TEntity = unknown> {
   readonly id: string;

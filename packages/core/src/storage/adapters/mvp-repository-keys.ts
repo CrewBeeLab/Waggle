@@ -8,15 +8,17 @@ import type {
   RunTraceEvent,
   ToolDefinition
 } from "@crewbeelab/beeloop-sdk";
-import type { AuditRecord, BeeLoopMvpRepositories, BeeLoopRepository, PermissionDecisionRecord, ToolCallRecord } from "../repositories.js";
+import type { AuditRecord, BeeLoopMvpRepositories, BeeLoopRepositories, BeeLoopRepository, PermissionDecisionRecord, ToolCallRecord } from "../repositories.js";
 
 export type RepositoryKeyOf<TEntity> = (entity: TEntity) => string;
 
-export interface MvpRepositoryFactory {
+export interface RepositorySetFactory {
   create<TEntity>(id: string, keyOf: RepositoryKeyOf<TEntity>): BeeLoopRepository<TEntity>;
 }
 
-export function createMvpRepositoriesWithFactory(factory: MvpRepositoryFactory): BeeLoopMvpRepositories {
+export type MvpRepositoryFactory = RepositorySetFactory;
+
+export function createRepositorySetWithFactory(factory: RepositorySetFactory): BeeLoopRepositories {
   return {
     productIntegrations: factory.create<ProductIntegrationManifest>("product_integrations", (integration) => integration.productId),
     agentPackages: factory.create<AgentPackageManifest>("agent_packages", (manifest) => manifest.packageId),
@@ -30,4 +32,8 @@ export function createMvpRepositoriesWithFactory(factory: MvpRepositoryFactory):
     traceEvents: factory.create<RunTraceEvent>("trace_events", (event) => event.id),
     auditRecords: factory.create<AuditRecord>("audit_records", (record) => record.id)
   };
+}
+
+export function createMvpRepositoriesWithFactory(factory: MvpRepositoryFactory): BeeLoopMvpRepositories {
+  return createRepositorySetWithFactory(factory);
 }
