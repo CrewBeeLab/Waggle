@@ -59,8 +59,7 @@ beeloop:
         permissionUnknown: true
         packagePolicyReadFailure: true
         tracePersistFailure: true
-        runPermissionBoundaryInvalid: true
-        capabilityTokenInvalid: optional_boundary_carrier
+        capabilityTokenInvalid: true
         productToolUnsafe: true
 
   sandbox:
@@ -84,8 +83,7 @@ beeloop:
 
   permissions:
     defaultDecision: deny
-    requireRunPermissionBoundary: true
-    capabilityTokenOptional: true
+    requireCapabilityToken: true
     denyShell: true
     denyFilesystem: true
     denyArbitraryNetwork: true

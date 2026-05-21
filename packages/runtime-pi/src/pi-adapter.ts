@@ -48,7 +48,7 @@ export const piAdapterResponsibilities = [
 export interface PiSessionPlanInput {
   readonly runId: string;
   readonly runRequest: RunRequest;
-  readonly capabilityToken?: CapabilityToken;
+  readonly capabilityToken: CapabilityToken;
   readonly packageBundle: JsonObject;
   readonly allowedTools?: readonly ToolDefinition[];
 }
@@ -75,7 +75,7 @@ export function selectPiNoToolsMode(activeToolNames: readonly string[]): PiNoToo
 }
 
 export function createPiSessionPlan({ runId, runRequest, capabilityToken, allowedTools = [] }: PiSessionPlanInput): PiSessionPlan {
-  const activeToolNames = allowedTools.length > 0 ? allowedTools.map((tool) => tool.name) : capabilityToken?.allowedTools ?? [];
+  const activeToolNames = allowedTools.length > 0 ? allowedTools.map((tool) => tool.name) : capabilityToken.allowedTools;
 
   return {
     runtimeAdapter: "pi",

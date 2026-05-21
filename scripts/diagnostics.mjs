@@ -127,7 +127,6 @@ const requiredFiles = [
   "packages/sdk/src/runtime.ts",
   "packages/sdk/src/storage.ts",
   "packages/sdk/src/session.ts",
-  "packages/sdk/src/run-permission.ts",
   "packages/sdk/src/sandbox-profile.ts",
   "packages/sdk/src/product-integration.ts",
   "packages/sdk/src/worker.ts",
@@ -144,7 +143,6 @@ const requiredFiles = [
   "packages/sdk/src/schemas/tool-schema.ts",
   "packages/sdk/src/schemas/permission-schema.ts",
   "packages/sdk/src/schemas/product-integration-schema.ts",
-  "packages/sdk/src/schemas/run-permission-schema.ts",
   "packages/sdk/src/schemas/session-schema.ts",
   "packages/sdk/src/schemas/sandbox-profile-schema.ts",
   "packages/sdk/src/schemas/worker-pool-schema.ts",
@@ -167,7 +165,6 @@ const requiredFiles = [
   "packages/core/src/registry/package-registry.ts",
   "packages/core/src/capability/capability-token.ts",
   "packages/core/src/permissions/permission-guard.ts",
-  "packages/core/src/permissions/run-permission-boundary.ts",
   "packages/core/src/runtime/index.ts",
   "packages/core/src/runtime/run-orchestrator.ts",
   "packages/core/src/runtime/runtime-adapter.ts",
@@ -436,8 +433,7 @@ for (const requiredSnippet of [
   "customToolsSource: beeloop-tool-registry",
   "modelSource: beeloop-model-gateway",
   "defaultDecision: deny",
-  "requireRunPermissionBoundary: true",
-  "capabilityTokenOptional: true",
+  "requireCapabilityToken: true",
   "requireProposal: true"
 ]) {
   if (!helmValues.includes(requiredSnippet)) {
@@ -458,7 +454,7 @@ const controlPlaneRoutes = readText("apps/control-plane/src/routes/index.ts");
 }
 
 const sdkSchemaIndex = readText("packages/sdk/src/schemas/index.ts");
-for (const requiredSchemaExport of ["capabilityTokenJsonSchema", "productBoundaryManifestJsonSchema", "productIntegrationManifestJsonSchema", "agentSessionRecordJsonSchema", "runPermissionSnapshotJsonSchema", "runnerWorkerPoolManifestJsonSchema", "sandboxProfileJsonSchema", "releaseRequestJsonSchema", "runRequestZodSchema", "productBoundaryManifestZodSchema", "zodRuntimeSchemaPlan"]) {
+for (const requiredSchemaExport of ["capabilityTokenJsonSchema", "productBoundaryManifestJsonSchema", "productIntegrationManifestJsonSchema", "agentSessionRecordJsonSchema", "runnerWorkerPoolManifestJsonSchema", "sandboxProfileJsonSchema", "releaseRequestJsonSchema", "runRequestZodSchema", "productBoundaryManifestZodSchema", "zodRuntimeSchemaPlan"]) {
   if (!sdkSchemaIndex.includes(requiredSchemaExport)) {
     errors.push(`sdk schema index must export ${requiredSchemaExport}`);
   }
@@ -480,7 +476,7 @@ if (!piCoreAdapter.includes("@earendil-works/pi-agent-core") || !piCoreAdapter.i
 if (!piCodingSdkAdapter.includes("@earendil-works/pi-coding-agent") || !piCodingSdkAdapter.includes("productionDefault: false")) {
   errors.push("PI coding SDK adapter scaffold must be non-production and tied to pi-coding-agent");
 }
-if (!piToolBridge.includes("toPiAgentTool") || !piToolBridge.includes("toPiCodingTool") || !piToolBridge.includes("RuntimeToolExecutor.execute") || !piToolBridge.includes("authoritativePermissionBoundary")) {
+if (!piToolBridge.includes("toPiAgentTool") || !piToolBridge.includes("toPiCodingTool") || !piToolBridge.includes("RuntimeToolExecutor.execute") || !piToolBridge.includes("authoritativeToolBoundary")) {
   errors.push("PI tool bridge scaffold must expose core/coding tool conversion plans and keep RuntimeToolExecutor authoritative");
 }
 if (!piEventBridge.includes("mapPiEventToBeeLoop") || !piEventBridge.includes("message_end") || !piEventBridge.includes("tool_execution_end") || !piEventBridge.includes("monotonic_sequence_per_run")) {

@@ -7,7 +7,7 @@ export const permissionDecisionOutputSchemaDescriptor = createSdkSchemaDescripto
 export const permissionDecisionInputJsonSchema = {
   $id: permissionDecisionInputSchemaDescriptor.id,
   type: "object",
-  required: ["runId", "sessionId", "packageId", "packageVersion", "workspaceId", "actorUserId", "toolName", "toolInput", "resourceRefs", "permissionBoundaryRef"],
+  required: ["runId", "sessionId", "packageId", "packageVersion", "workspaceId", "actorUserId", "toolName", "toolInput", "resourceRefs", "capabilityTokenId"],
   properties: {
     runId: { type: "string" },
     sessionId: { type: "string" },
@@ -18,7 +18,7 @@ export const permissionDecisionInputJsonSchema = {
     toolName: { type: "string" },
     toolInput: { type: "object" },
     resourceRefs: { type: "array" },
-    permissionBoundaryRef: { type: "string" },
+    capabilityTokenId: { type: "string" },
     capabilityToken: { type: "string" }
   }
 } satisfies JsonSchema;

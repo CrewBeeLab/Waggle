@@ -3,8 +3,8 @@ import type {
   AgentPackageVersion,
   AgentRunRecord,
   AgentSessionRecord,
+  CapabilityToken,
   ProductIntegrationManifest,
-  RunPermissionSnapshot,
   RunTraceEvent,
   ToolDefinition
 } from "@crewbeelab/beeloop-sdk";
@@ -24,7 +24,7 @@ export function createRepositorySetWithFactory(factory: RepositorySetFactory): B
     toolDefinitions: factory.create<ToolDefinition>("tool_definitions", (tool) => tool.name),
     agentSessions: factory.create<AgentSessionRecord>("agent_sessions", (session) => session.id),
     agentRuns: factory.create<AgentRunRecord>("agent_runs", (run) => run.id),
-    runPermissionSnapshots: factory.create<RunPermissionSnapshot>("run_permission_snapshots", (snapshot) => snapshot.runId),
+    capabilityTokens: factory.create<CapabilityToken>("capability_tokens", (token) => token.tokenId),
     toolCalls: factory.create<ToolCallRecord>("tool_calls", (toolCall) => toolCall.id),
     permissionDecisions: factory.create<PermissionDecisionRecord>("permission_decisions", (decision) => decision.id),
     traceEvents: factory.create<RunTraceEvent>("trace_events", (event) => event.id),

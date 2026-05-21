@@ -4,7 +4,7 @@ export type BeeLoopRepositoryTableName =
   | "agent_package_versions"
   | "agent_sessions"
   | "agent_runs"
-  | "run_permission_snapshots"
+  | "capability_tokens"
   | "tool_definitions"
   | "tool_calls"
   | "permission_decisions"
@@ -55,7 +55,7 @@ export const beeloopRepositoryTables: readonly PostgresTableContract[] = [
   { name: "agent_package_versions", primaryKey: "id", jsonColumns: ["manifest", "hashes"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "agent_sessions", primaryKey: "id", jsonColumns: ["package_ref", "metadata"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "agent_runs", primaryKey: "id", jsonColumns: ["package_ref", "input_ref", "metadata"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "run_permission_snapshots", primaryKey: "run_id", jsonColumns: ["package_ref", "allowed_tools", "denied_tools", "ask_tools", "confirmation_rules", "sandbox_rules"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "capability_tokens", primaryKey: "token_id", jsonColumns: ["allowed_tools", "denied_tools", "ask_tools", "confirmation_rules", "sandbox_rules", "verification"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "tool_definitions", primaryKey: "name", jsonColumns: ["definition"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "tool_calls", primaryKey: "id", jsonColumns: ["input", "output", "redactions"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "permission_decisions", primaryKey: "id", jsonColumns: ["details"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
@@ -73,7 +73,7 @@ export const beeloopStorageProfileCoreTables: readonly BeeLoopStorageProfileCore
   "agent_session_messages",
   "agent_session_summaries",
   "agent_runs",
-  "run_permission_snapshots",
+  "capability_tokens",
   "execution_environments",
   "sandbox_instances",
   "native_runtime_sessions",

@@ -10,12 +10,12 @@ This repository is initialized as a TypeScript-first monorepo framework for the 
 
 - product and architecture docs that fix BeeLoop's boundaries;
 - JSON contracts for a sample Agent Package, sample Product Integration, sample Tool Registry, sample Product Boundary, and security policy;
-- core runtime helpers for optional capability-token issuance, unified AgentPackage author source compilation for agent/team/flow packages, package validation, tool registry validation, and Run Permission Boundary / Permission Guard decisions;
+- core runtime helpers for CapabilityToken issuance, unified AgentPackage author source compilation for agent/team/flow packages, package validation, tool registry validation, and Permission Guard decisions;
 - strict TypeScript typecheck, diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
 
 ## v0.5 product-agnostic stance
 
-BeeLoop v0.5 exists to mature the Agent Harness boundary for any external single-entry AgentPackage without letting the Agent reach the host, database, shell, package configuration, permission configuration, Product Integration, Product Boundary, or arbitrary network. Product Backends keep business data, business confirmation, and deterministic writes; BeeLoop controls Agent execution, tool authorization, traceable decisions, session/run permission boundaries, sandbox policy, and package/tool/product-integration contracts.
+BeeLoop v0.5 exists to mature the Agent Harness boundary for any external single-entry AgentPackage without letting the Agent reach the host, database, shell, package configuration, permission configuration, Product Integration, Product Boundary, or arbitrary network. Product Backends keep business data, business confirmation, and deterministic writes; BeeLoop controls Agent execution, tool authorization, traceable decisions, per-run CapabilityToken boundaries, sandbox policy, and package/tool/product-integration contracts.
 
 The v0.5 files added here are still contract skeletons unless a module explicitly exports executable behavior. There is no real HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, Model Gateway, or UI yet.
 
@@ -60,7 +60,7 @@ examples/
    mock-product-callback/          Generic Product Callback template
    mock-runtime-agent/             Generic mock runtime package fixture
 packages/
-  sdk/                            Agent Package SDK contract types, Product Integration/Product Boundary contracts, Run Permission Boundary contract, schema descriptors, JSON Schema registry, client seam
+  sdk/                            Agent Package SDK contract types, Product Integration/Product Boundary contracts, CapabilityToken contract, schema descriptors, JSON Schema registry, client seam
   core/                           BeeLoop core modules and pure contract logic, including unified AgentPackage author source compilation and session/worker/environment/sandbox/context/storage seams
   runtime-pi/                     PI Adapter package with real PI import boundary, production pi-core and debug pi-coding-sdk layers, message/tool/event/model bridge seams
 scripts/
@@ -91,7 +91,7 @@ The framework declares Node.js 24 LTS, TypeScript, Fastify, and Zod as the produ
 ## Non-negotiables encoded in this baseline
 
 - Default-deny permission decisions.
-- RunPermissionBoundary is required per run; CapabilityToken is an optional short-lived carrier for part of that boundary and is narrower than user/service tokens.
+- CapabilityToken is required per run and is the complete short-lived execution boundary; it is narrower than user/service tokens.
 - Agent Packages cannot call `fs.*`, `shell.*`, `database.*`, `network.*`, `http.fetch_any`, `redis.*`, `object_store.*`, `kubernetes.*`, `docker.*`, `agent_package.*`, `permission_policy.*`, `tool_registry.*`, `model_gateway.keys.*`, `model_provider.*`, `sandbox.escape`, or `settings.update`.
 - Product namespace restrictions are enforced by Product Integration, Product Boundary, and Tool Registry contracts.
 - Business writes remain owned by Product Backend and require product-side confirmation.

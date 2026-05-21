@@ -1,5 +1,4 @@
 export * from "./permission-guard.js";
-export * from "./run-permission-boundary.js";
 
 export const permissionDecisionFlow = [
   "validate run exists and is not expired",

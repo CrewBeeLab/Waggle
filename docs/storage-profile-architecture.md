@@ -13,7 +13,7 @@ developer-server -> PostgreSQL -> Server Control Plane
 server           -> PostgreSQL -> Server Control Plane
 ```
 
-The shared contract covers ProductIntegration, AgentPackage, AgentSession, AgentRun, ToolCall, PermissionDecision, RunPermissionBoundary, Trace, Audit, Memory, Proposal, Release, and Artifact references. The capability contract intentionally does not equalize multi-process writing, distributed worker queue, high availability, tenant isolation, or enterprise retention.
+The shared contract covers ProductIntegration, AgentPackage, AgentSession, AgentRun, CapabilityToken, ToolCall, PermissionDecision, Trace, Audit, Memory, Proposal, Release, and Artifact references. The capability contract intentionally does not equalize multi-process writing, distributed worker queue, high availability, tenant isolation, or enterprise retention.
 
 ## 2. Storage Capability Level
 
@@ -80,7 +80,7 @@ agent_sessions
 agent_session_messages
 agent_session_summaries
 agent_runs
-run_permission_snapshots
+capability_tokens
 execution_environments
 sandbox_instances
 native_runtime_sessions
@@ -178,7 +178,7 @@ Storage failures must not silently weaken permission enforcement.
 cannot write trace -> fail run
 cannot write permission decision -> deny tool call
 cannot write audit for high-risk operation -> fail operation
-cannot create RunPermissionBoundary -> fail run
+cannot issue CapabilityToken -> fail run
 cannot read package policy -> fail run
 cannot validate migration version -> fail startup
 ```

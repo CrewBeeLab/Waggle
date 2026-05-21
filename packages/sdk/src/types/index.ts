@@ -9,7 +9,6 @@ export type * from "../product-boundary.js";
 export type * from "../product-integration.js";
 export type * from "../release.js";
 export type * from "../run.js";
-export type * from "../run-permission.js";
 export type * from "../runtime.js";
 export type * from "../sandbox-profile.js";
 export type * from "../session.js";
@@ -29,7 +28,6 @@ export interface BeeLoopSdkContractGroup {
   readonly productBoundary: "ProductBoundaryManifest";
   readonly productIntegration: "ProductIntegrationManifest";
   readonly session: "AgentSessionRecord";
-  readonly runPermissionBoundary: "RunPermissionSnapshot";
   readonly sandboxProfile: "SandboxProfile";
   readonly workerPool: "RunnerWorkerPoolManifest";
   readonly memory: "MemoryRecord";
@@ -50,7 +48,6 @@ export const beeLoopSdkContractGroup: BeeLoopSdkContractGroup = {
   productBoundary: "ProductBoundaryManifest",
   productIntegration: "ProductIntegrationManifest",
   session: "AgentSessionRecord",
-  runPermissionBoundary: "RunPermissionSnapshot",
   sandboxProfile: "SandboxProfile",
   workerPool: "RunnerWorkerPoolManifest",
   memory: "MemoryRecord",

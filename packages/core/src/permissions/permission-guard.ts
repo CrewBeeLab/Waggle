@@ -18,7 +18,7 @@ export interface PermissionGuardDecision {
 }
 
 export interface EvaluateToolCallInput {
-  capabilityToken?: CapabilityToken | null;
+  capabilityToken: CapabilityToken | null;
   toolDefinition?: ToolDefinition;
   request?: ToolCallPermissionRequest | null;
   now?: Date | string;
@@ -55,6 +55,10 @@ export function evaluateToolCall({ capabilityToken, toolDefinition, request, now
 
   if (typeof request?.packageId === "string" && request.packageId !== capabilityToken.packageId) {
     return createPermissionGuardDecision(PermissionDecision.DENY, "package_mismatch", { toolName });
+  }
+
+  if (typeof request?.sessionId === "string" && request.sessionId !== capabilityToken.sessionId) {
+    return createPermissionGuardDecision(PermissionDecision.DENY, "session_mismatch", { toolName });
   }
 
   if (typeof request?.workspaceId === "string" && request.workspaceId !== capabilityToken.workspaceId) {

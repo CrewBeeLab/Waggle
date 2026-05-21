@@ -28,8 +28,8 @@ return allow / ask / deny
 write permission audit
 ```
 
-The current executable `evaluateToolCall` implementation covers the core fail-closed subset: tool name validation, optional capability-token presence/expiry as a RunPermissionBoundary carrier, package/workspace match, protected family denial, token denied/allowed tools, tool definition presence/validation, high-risk confirmation requirement, and final allow/ask/deny. PackageVersion/user/resource/input schema/rate-limit/idempotency checks are reserved in contracts and Tool Proxy plans but are not yet executable persistence-backed checks.
+The current executable `evaluateToolCall` implementation covers the core fail-closed subset: tool name validation, required CapabilityToken presence/expiry, package/session/workspace match, protected family denial, token denied/allowed tools, tool definition presence/validation, high-risk confirmation requirement, and final allow/ask/deny. PackageVersion/user/resource/input schema/rate-limit/idempotency checks are reserved in contracts and Tool Proxy plans but are not yet executable persistence-backed checks.
 
 ## Red lines
 
-Agents cannot modify packages, policies, tool definitions, model providers, host files, product databases, Redis, object storage, Kubernetes API, Docker socket, or arbitrary HTTP endpoints. RunPermissionBoundary describes one run's minimum ability boundary; capability tokens are optional carriers and are not user login tokens or service tokens.
+Agents cannot modify packages, policies, tool definitions, model providers, host files, product databases, Redis, object storage, Kubernetes API, Docker socket, or arbitrary HTTP endpoints. CapabilityToken is one run's complete execution boundary and is not a user login token or service token.

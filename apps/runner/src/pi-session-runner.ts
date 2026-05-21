@@ -13,13 +13,12 @@ export interface PiSessionRunnerPlan {
 }
 
 export function createPiSessionRunnerPlan(payload: RunnerPayload): PiSessionRunnerPlan {
-  const optionalCapabilityToken = payload.capabilityToken === undefined ? {} : { capabilityToken: payload.capabilityToken };
   return {
     runtimeAdapter: defaultRunnerConfig.runtimeAdapter,
     session: createPiSessionPlan({
       runId: payload.runId,
       runRequest: payload.runRequest,
-      ...optionalCapabilityToken,
+      capabilityToken: payload.capabilityToken,
       packageBundle: payload.packageBundle
     }),
     manager: piSessionManagerPlan,

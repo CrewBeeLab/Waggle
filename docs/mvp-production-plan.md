@@ -11,7 +11,7 @@ Product Backend
   -> ProductIntegration + AgentPackage registration
   -> AgentSession creation
   -> AgentRun creation
-  -> RunPermissionBoundary compilation
+  -> CapabilityToken issuance
   -> runner-product-api execution
   -> RuntimeToolExecutor
   -> Tool Proxy
@@ -64,7 +64,7 @@ Core tables:
 - `agent_package_versions`
 - `agent_sessions`
 - `agent_runs`
-- `run_permission_snapshots`
+- `capability_tokens`
 - `tool_definitions`
 - `tool_calls`
 - `permission_decisions`
@@ -109,7 +109,7 @@ GET    /beeloop/v1/runs/:runId/events
 GET    /beeloop/v1/runs/:runId/trace
 GET    /beeloop/v1/runs/:runId/audit
 GET    /beeloop/v1/runs/:runId/permissions
-GET    /beeloop/v1/runs/:runId/permission-boundary
+GET    /beeloop/v1/runs/:runId/capability-token
 POST   /beeloop/v1/runs/:runId/confirmations
 ```
 
@@ -149,13 +149,13 @@ BeeLoop global safety policy
 
 Tasks:
 
-1. Implement `PermissionCompiler` to create `RunPermissionSnapshot` during run creation.
-2. Persist `RunPermissionSnapshot` and expose it through `/runs/:runId/permission-boundary`.
+1. Implement `CapabilityTokenIssuer` to create `CapabilityToken` during run creation.
+2. Persist `CapabilityToken` and expose it through `/runs/:runId/capability-token`.
 3. Implement Tool Proxy internal execution path.
 4. Tool Proxy must validate:
    - tool exists;
    - input schema matches;
-   - tool is allowed/ask/deny in RunPermissionBoundary;
+   - tool is allowed/ask/deny in CapabilityToken;
    - protected tool families are denied;
    - direct business writes are denied unless product confirmation flow owns the final write;
    - idempotency and rate limit contracts are respected.
@@ -294,7 +294,7 @@ Confirmed run continues; unconfirmed run expires or cancels.
 BeeLoop should not be called MVP-production-usable until all of the following are true:
 
 - `npm run check` passes in CI.
-- ProductIntegration, AgentPackage, AgentSession, AgentRun, RunPermissionSnapshot, ToolCall, PermissionDecision, TraceEvent, and AuditRecord are persisted.
+- ProductIntegration, AgentPackage, AgentSession, AgentRun, CapabilityToken, ToolCall, PermissionDecision, TraceEvent, and AuditRecord are persisted.
 - Run creation and terminal result flow works through a real Control Plane API.
 - Tool Proxy is the only tool execution path.
 - Product service credentials are never visible to the model, runner prompt, or runtime adapter.

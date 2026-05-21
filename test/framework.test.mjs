@@ -86,7 +86,7 @@ test("Control Plane exposes architecture API surface", () => {
     "/beeloop/v1/runs",
     "/beeloop/v1/runs/:runId/events",
     "/beeloop/v1/runs/:runId/trace",
-    "/beeloop/v1/runs/:runId/permission-boundary",
+    "/beeloop/v1/runs/:runId/capability-token",
     "/beeloop/v1/runs/:runId/permissions",
     "/beeloop/v1/runs/:runId/confirmations",
     "/beeloop/v1/runs/:runId/audit",
@@ -136,7 +136,7 @@ test("runner app encodes sandbox execution boundary", () => {
   assert.ok(source.includes("activeDeadlineSeconds"));
 });
 
-test("v0.5 SDK and core skeletons expose schemas, product integration, sessions, workers, run permissions, context, and storage seams", () => {
+test("v0.5 SDK and core skeletons expose schemas, product integration, sessions, workers, capability tokens, context, and storage seams", () => {
   for (const expectedFile of [
     "packages/sdk/src/schemas/index.ts",
     "packages/sdk/src/json-schema/index.ts",
@@ -144,7 +144,6 @@ test("v0.5 SDK and core skeletons expose schemas, product integration, sessions,
     "packages/sdk/src/types/index.ts",
     "packages/sdk/src/runtime.ts",
     "packages/sdk/src/session.ts",
-    "packages/sdk/src/run-permission.ts",
     "packages/sdk/src/sandbox-profile.ts",
     "packages/sdk/src/product-integration.ts",
     "packages/sdk/src/worker.ts",
@@ -159,7 +158,6 @@ test("v0.5 SDK and core skeletons expose schemas, product integration, sessions,
     "packages/core/src/sessions/index.ts",
     "packages/core/src/workers/index.ts",
     "packages/core/src/environments/index.ts",
-    "packages/core/src/permissions/run-permission-boundary.ts",
     "packages/core/src/runtime/runtime-adapter.ts",
     "packages/core/src/runtime/runtime-adapter-registry.ts",
     "packages/core/src/runtime/runtime-tool-executor.ts"
@@ -175,7 +173,7 @@ test("v0.5 SDK and core skeletons expose schemas, product integration, sessions,
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeAdapter"));
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeTurnInput"));
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeExecutionInput"));
-  assert.ok(readText("packages/sdk/src/run-permission.ts").includes("RunPermissionBoundary"));
+  assert.ok(readText("packages/sdk/src/capability-token.ts").includes("CapabilityToken"));
   assert.ok(readText("packages/core/src/workers/index.ts").includes("long_running_worker"));
   assert.ok(readText("packages/core/src/runtime/runtime-adapter.ts").includes("runtimePiDependencyAllowedInCore: false"));
   assert.ok(readText("packages/core/src/context/context-packager.ts").includes("proposal_only"));

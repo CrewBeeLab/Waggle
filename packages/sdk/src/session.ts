@@ -1,6 +1,6 @@
 import type { JsonObject } from "./json.js";
 import type { ExecutionEnvironmentType } from "./agent-package.js";
-import type { SessionPermissionState } from "./run-permission.js";
+import type { SessionCapabilityState } from "./capability-token.js";
 
 export interface PackageRef {
   readonly id: string;
@@ -54,7 +54,7 @@ export interface AgentSessionWorld {
   readonly environment: ExecutionEnvironmentRef;
   readonly sandboxRefs: readonly string[];
   readonly nativeRuntimeRefs: readonly NativeRuntimeSessionRef[];
-  readonly permissionState: SessionPermissionState;
+  readonly capabilityState: SessionCapabilityState;
 }
 
 export interface AgentRunRecord {
@@ -66,7 +66,7 @@ export interface AgentRunRecord {
   readonly packageRef: PackageRef;
   readonly status: string;
   readonly inputRef: string;
-  readonly permissionBoundaryId?: string;
+  readonly capabilityTokenId?: string;
   readonly workerId?: string;
   readonly createdAt: string;
   readonly startedAt?: string;

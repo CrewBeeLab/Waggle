@@ -43,7 +43,7 @@ export interface PiAgentToolPlan {
   readonly preflightHook: "beforeToolCall";
   readonly postprocessHook: "afterToolCall";
   readonly executePath: "RuntimeToolExecutor.execute";
-  readonly authoritativePermissionBoundary: "RuntimeToolExecutor";
+  readonly authoritativeToolBoundary: "RuntimeToolExecutor";
   readonly forwardsCapabilityToken: true;
   readonly runId: string;
   readonly implementationStatus: "contract_skeleton";
@@ -66,7 +66,7 @@ export function toPiAgentTool(definition: ToolDefinition, capabilityToken: Capab
     preflightHook: "beforeToolCall",
     postprocessHook: "afterToolCall",
     executePath: "RuntimeToolExecutor.execute",
-    authoritativePermissionBoundary: "RuntimeToolExecutor",
+    authoritativeToolBoundary: "RuntimeToolExecutor",
     forwardsCapabilityToken: true,
     runId: capabilityToken.runId,
     implementationStatus: "contract_skeleton"

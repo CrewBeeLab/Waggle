@@ -1,6 +1,5 @@
 import type { CapabilityToken } from "./capability-token.js";
 import type { JsonObject } from "./json.js";
-import type { RunPermissionBoundary } from "./run-permission.js";
 import type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef } from "./session.js";
 import type { RunTraceEvent } from "./trace.js";
 import type { ToolDefinition } from "./tool.js";
@@ -60,7 +59,7 @@ export interface RuntimeToolCallInput {
   readonly toolCallId?: string;
   readonly runtimeToolCallId?: string;
   readonly input: unknown;
-  readonly capabilityToken?: CapabilityToken;
+  readonly capabilityToken: CapabilityToken;
   readonly signal?: AbortSignal;
   readonly onProgress?: (progress: RuntimeToolExecutionProgress) => void;
 }
@@ -98,7 +97,7 @@ export interface RuntimeRunInput {
   readonly contextMessages: readonly RuntimeMessage[];
   readonly packageBundle: JsonObject;
   readonly allowedTools: readonly ToolDefinition[];
-  readonly capabilityToken?: CapabilityToken;
+  readonly capabilityToken: CapabilityToken;
   readonly sandbox: SandboxRuntimeContext;
   readonly model: RuntimeModelSelection;
   readonly eventSink: RuntimeEventSink;
@@ -143,7 +142,7 @@ export interface RuntimeTurnInput {
   readonly session: AgentSessionRecord;
   readonly sessionWorld: AgentSessionWorld;
   readonly packageBundle: LoadedAgentPackageBundle;
-  readonly runPermissionBoundary: RunPermissionBoundary;
+  readonly capabilityToken: CapabilityToken;
   readonly packedContext: PackedRunContext;
   readonly tools: readonly ResolvedToolDefinition[];
   readonly model: ResolvedModelConfig;

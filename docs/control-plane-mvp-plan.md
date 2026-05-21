@@ -33,7 +33,7 @@ This plan moves BeeLoop from contract skeletons toward a minimum runnable local 
 
 ## 5. Tool Proxy + PermissionCompiler
 
-- Compile `RunPermissionBoundary` from ProductIntegration, ProductBoundary, AgentPackage, and ToolRegistry inputs.
+- Issue `CapabilityToken` from ProductIntegration, ProductBoundary, AgentPackage, and ToolRegistry inputs.
 - Route all runtime tool calls through Tool Proxy / RuntimeToolExecutor.
 - Keep default deny and protected-tool checks fail-closed.
 - Require product-owned confirmation for business writes.

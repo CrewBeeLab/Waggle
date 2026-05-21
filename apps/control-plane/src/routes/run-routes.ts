@@ -8,5 +8,5 @@ export const runApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "GET", path: "/beeloop/v1/runs/:runId/events", ownerModule: "events", description: "Stream product-facing run events", audience: "product_backend", implementationStatus: "contract_skeleton" },
   { method: "GET", path: "/beeloop/v1/runs/:runId/trace", ownerModule: "trace", description: "Read developer trace for a run", audience: "developer_console", implementationStatus: "contract_skeleton" },
   { method: "GET", path: "/beeloop/v1/runs/:runId/permissions", ownerModule: "permissions", description: "Read aggregate permission view for a run", audience: "developer_console", implementationStatus: "contract_skeleton" },
-  { method: "GET", path: "/beeloop/v1/runs/:runId/permission-boundary", ownerModule: "permissions", description: "Read RunPermissionBoundary for a run", audience: "developer_console", implementationStatus: "contract_skeleton" }
+  { method: "GET", path: "/beeloop/v1/runs/:runId/capability-token", ownerModule: "permissions", description: "Read CapabilityToken for a run", audience: "developer_console", implementationStatus: "contract_skeleton" }
 ];

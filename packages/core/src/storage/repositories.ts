@@ -3,9 +3,9 @@ import type {
   AgentPackageVersion,
   AgentRunRecord,
   AgentSessionRecord,
+  CapabilityToken,
   JsonObject,
   ProductIntegrationManifest,
-  RunPermissionSnapshot,
   RunTraceEvent,
   ToolDefinition
 } from "@crewbeelab/beeloop-sdk";
@@ -67,7 +67,7 @@ export interface RegistryRepositories {
 export interface RuntimeStateRepositories {
   readonly agentSessions: BeeLoopRepository<AgentSessionRecord>;
   readonly agentRuns: BeeLoopRepository<AgentRunRecord>;
-  readonly runPermissionSnapshots: BeeLoopRepository<RunPermissionSnapshot>;
+  readonly capabilityTokens: BeeLoopRepository<CapabilityToken>;
   readonly toolCalls: BeeLoopRepository<ToolCallRecord>;
   readonly permissionDecisions: BeeLoopRepository<PermissionDecisionRecord>;
   readonly traceEvents: BeeLoopRepository<RunTraceEvent>;
@@ -123,7 +123,7 @@ export function createInMemoryBeeLoopRepositories(): BeeLoopRepositories {
     ...createInMemoryRegistryRepositories(),
     agentSessions: new InMemoryRepository<AgentSessionRecord>("agent_sessions", (session) => session.id),
     agentRuns: new InMemoryRepository<AgentRunRecord>("agent_runs", (run) => run.id),
-    runPermissionSnapshots: new InMemoryRepository<RunPermissionSnapshot>("run_permission_snapshots", (snapshot) => snapshot.runId),
+    capabilityTokens: new InMemoryRepository<CapabilityToken>("capability_tokens", (token) => token.tokenId),
     toolCalls: new InMemoryRepository<ToolCallRecord>("tool_calls", (toolCall) => toolCall.id),
     permissionDecisions: new InMemoryRepository<PermissionDecisionRecord>("permission_decisions", (decision) => decision.id),
     traceEvents: new InMemoryRepository<RunTraceEvent>("trace_events", (event) => event.id),

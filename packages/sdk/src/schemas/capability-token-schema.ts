@@ -6,7 +6,7 @@ export const capabilityTokenSchemaDescriptor = createSdkSchemaDescriptor("Capabi
 export const capabilityTokenJsonSchema = {
   $id: capabilityTokenSchemaDescriptor.id,
   type: "object",
-  required: ["kind", "tokenId", "runId", "packageId", "productId", "workspaceId", "actorUserId", "packageVersion", "allowedTools", "deniedTools", "issuedAt", "expiresAt", "nonce"],
+  required: ["kind", "tokenId", "runId", "sessionId", "packageId", "productId", "workspaceId", "actorUserId", "packageVersion", "environmentRef", "allowedTools", "deniedTools", "askTools", "confirmationRules", "sandboxRules", "auditRequired", "policyHash", "issuedAt", "expiresAt", "nonce"],
   properties: {
     kind: { const: "CapabilityToken" },
     tokenId: { type: "string" },
@@ -17,10 +17,19 @@ export const capabilityTokenJsonSchema = {
     workspaceId: { type: "string" },
     actorUserId: { type: "string" },
     packageVersion: { type: "string" },
+    environmentRef: { type: "string" },
     allowedTools: { type: "array", items: { type: "string" } },
     deniedTools: { type: "array", items: { type: "string" } },
+    askTools: { type: "array", items: { type: "string" } },
+    confirmationRules: { type: "array" },
+    sandboxRules: { type: "array" },
+    auditRequired: { type: "boolean" },
+    policyHash: { type: "string" },
     issuedAt: { type: "string" },
     expiresAt: { type: "string" },
-    nonce: { type: "string" }
+    nonce: { type: "string" },
+    issuer: { type: "string" },
+    audience: { type: "string" },
+    signature: { type: "string" }
   }
 } satisfies JsonSchema;

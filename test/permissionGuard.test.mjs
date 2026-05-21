@@ -40,6 +40,32 @@ test("JSON record guard rejects arrays as non-object records", () => {
   assert.equal(isJsonRecord(null), false);
 });
 
+test("capability token carries the complete run execution boundary", () => {
+  const capabilityToken = issueCapabilityToken({
+    runId: "run_test_boundary",
+    sessionId: "session_test_boundary",
+    packageId: "sample.assistant",
+    productId: "sample-product",
+    workspaceId: "ws_test",
+    actorUserId: "user_test",
+    manifest,
+    environmentRef: "env_test_boundary",
+    askTools: ["sample.commit_changes"],
+    confirmationRules: [{ tool: "sample.commit_changes", target: "user", reason: "business write" }],
+    sandboxRules: [{ scope: "run", profileRef: "high-risk-run-sandbox", reason: "business write" }],
+    policyHash: "policy_hash_test",
+    issuedAt: new Date("2026-05-15T00:00:00.000Z")
+  });
+
+  assert.equal(capabilityToken.sessionId, "session_test_boundary");
+  assert.equal(capabilityToken.environmentRef, "env_test_boundary");
+  assert.deepEqual(capabilityToken.askTools, ["sample.commit_changes"]);
+  assert.equal(capabilityToken.confirmationRules[0]?.target, "user");
+  assert.equal(capabilityToken.sandboxRules[0]?.scope, "run");
+  assert.equal(capabilityToken.auditRequired, true);
+  assert.equal(capabilityToken.policyHash, "policy_hash_test");
+});
+
 test("package can call a whitelisted low-risk sample tool", () => {
   const capabilityToken = issueToken();
   const result = evaluateToolCall({

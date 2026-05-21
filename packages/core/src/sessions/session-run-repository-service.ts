@@ -20,7 +20,7 @@ export interface CreateAgentRunInput {
   readonly actorUserId?: string;
   readonly packageRef?: PackageRef;
   readonly inputRef?: string;
-  readonly permissionBoundaryId?: string;
+  readonly capabilityTokenId?: string;
   readonly workerId?: string;
 }
 
@@ -79,7 +79,7 @@ export class AgentRunRepositoryService {
       status: "created",
       inputRef: input.inputRef ?? `input_ref_${runId}`,
       createdAt: this.now(),
-      ...(input.permissionBoundaryId === undefined ? {} : { permissionBoundaryId: input.permissionBoundaryId }),
+      ...(input.capabilityTokenId === undefined ? {} : { capabilityTokenId: input.capabilityTokenId }),
       ...(input.workerId === undefined ? {} : { workerId: input.workerId })
     };
 

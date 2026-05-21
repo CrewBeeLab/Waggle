@@ -4,7 +4,7 @@ export const agentSessionResponsibilities = [
   "bind product session to BeeLoop AgentSession",
   "hold conversation context and compacted summaries",
   "reference execution environment and sandbox/native runtime state",
-  "hold SessionPermissionState and active RunPermissionBoundary refs",
+  "hold SessionCapabilityState and active CapabilityToken refs",
   "own multiple AgentRuns without implying one process per run",
   "persist tool, permission, trace, and audit pointers"
 ] as const;

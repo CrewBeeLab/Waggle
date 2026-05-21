@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   package_ref jsonb NOT NULL,
   status text NOT NULL,
   input_ref jsonb NOT NULL,
-  permission_boundary_id text,
+  capability_token_id text,
   worker_id text,
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -77,10 +77,12 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   completed_at timestamptz
 );
 
-CREATE TABLE IF NOT EXISTS run_permission_snapshots (
-  run_id text PRIMARY KEY REFERENCES agent_runs(id),
+CREATE TABLE IF NOT EXISTS capability_tokens (
+  token_id text PRIMARY KEY,
+  run_id text NOT NULL REFERENCES agent_runs(id),
   session_id text NOT NULL REFERENCES agent_sessions(id),
-  package_ref jsonb NOT NULL,
+  package_id text NOT NULL,
+  package_version text NOT NULL,
   product_id text NOT NULL REFERENCES product_integrations(product_id),
   workspace_id text NOT NULL,
   actor_user_id text NOT NULL,
@@ -90,8 +92,9 @@ CREATE TABLE IF NOT EXISTS run_permission_snapshots (
   ask_tools jsonb NOT NULL,
   confirmation_rules jsonb NOT NULL,
   sandbox_rules jsonb NOT NULL,
+  audit_required boolean NOT NULL,
   policy_hash text NOT NULL,
-  created_at timestamptz NOT NULL DEFAULT now(),
+  issued_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz
 );
 

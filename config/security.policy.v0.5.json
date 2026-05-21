@@ -2,15 +2,11 @@
   "kind": "BeeLoopSecurityPolicy",
   "version": "0.5.0",
   "defaultDecision": "deny",
-  "runPermissionBoundary": {
-    "required": true,
-    "capabilityToken": "optional_boundary_carrier",
-    "productCredentialsVisibleToRunner": false
-  },
   "capabilityToken": {
     "ttlSeconds": 900,
     "scope": "single_agent_run",
-    "optional": true
+    "required": true,
+    "productCredentialsVisibleToRunner": false
   },
   "protectedToolPatterns": [
     "fs.*",

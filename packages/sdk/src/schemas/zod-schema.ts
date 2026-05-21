@@ -19,17 +19,26 @@ export const capabilityTokenZodSchema = z.object({
   kind: z.literal("CapabilityToken"),
   tokenId: z.string(),
   runId: z.string(),
-  sessionId: z.string().optional(),
+  sessionId: z.string(),
   packageId: z.string(),
   productId: z.string(),
   workspaceId: z.string(),
   actorUserId: z.string(),
   packageVersion: z.string(),
+  environmentRef: z.string(),
   allowedTools: z.array(z.string()),
   deniedTools: z.array(z.string()),
+  askTools: z.array(z.string()),
+  confirmationRules: z.array(z.record(z.string(), z.unknown())),
+  sandboxRules: z.array(z.record(z.string(), z.unknown())),
+  auditRequired: z.boolean(),
+  policyHash: z.string(),
   issuedAt: z.string(),
   expiresAt: z.string(),
-  nonce: z.string()
+  nonce: z.string(),
+  issuer: z.string().optional(),
+  audience: z.string().optional(),
+  signature: z.string().optional()
 });
 
 export const releaseRequestZodSchema = z.object({

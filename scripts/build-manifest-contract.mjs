@@ -61,8 +61,7 @@ export function createBuildManifest({ packageJson, workspaceManifest, securityPo
       defaultDecision: securityPolicy.defaultDecision,
       protectedToolPatterns: securityPolicy.protectedToolPatterns,
       capabilityTokenTtlSeconds: securityPolicy.capabilityToken.ttlSeconds,
-      capabilityTokenOptional: securityPolicy.capabilityToken.optional === true,
-      runPermissionBoundaryRequired: securityPolicy.runPermissionBoundary.required === true
+      capabilityTokenRequired: securityPolicy.capabilityToken.required === true
     }
   };
 }

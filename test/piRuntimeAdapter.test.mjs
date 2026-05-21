@@ -76,7 +76,7 @@ test("PI runtime adapter denies default discovery and routes tools through BeeLo
   assert.ok(files.includes("discoversGlobalResources: false"));
   assert.ok(files.includes("SettingsManager.inMemory"));
   assert.ok(files.includes("RuntimeToolExecutor.execute"));
-  assert.ok(files.includes("authoritativePermissionBoundary"));
+  assert.ok(files.includes("authoritativeToolBoundary"));
   assert.ok(files.includes("mapPiEventToBeeLoop"));
   assert.ok(files.includes("toPiMessages"));
   assert.ok(files.includes("trace_persist_failed"));

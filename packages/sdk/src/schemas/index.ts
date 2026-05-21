@@ -7,7 +7,6 @@ export { changeProposalJsonSchema, changeProposalSchemaDescriptor } from "./prop
 export { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./release-schema.js";
 export { productBoundaryManifestJsonSchema, productBoundaryManifestSchemaDescriptor } from "./product-boundary-schema.js";
 export { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
-export { runPermissionSnapshotJsonSchema, runPermissionSnapshotSchemaDescriptor } from "./run-permission-schema.js";
 export { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
 export { agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
 export { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
@@ -24,7 +23,6 @@ import { changeProposalJsonSchema, changeProposalSchemaDescriptor } from "./prop
 import { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./release-schema.js";
 import { productBoundaryManifestJsonSchema, productBoundaryManifestSchemaDescriptor } from "./product-boundary-schema.js";
 import { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
-import { runPermissionSnapshotJsonSchema, runPermissionSnapshotSchemaDescriptor } from "./run-permission-schema.js";
 import { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
 import { agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
 import { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
@@ -39,7 +37,6 @@ export const sdkSchemaDescriptors = [
   productBoundaryManifestSchemaDescriptor,
   productIntegrationManifestSchemaDescriptor,
   agentSessionRecordSchemaDescriptor,
-  runPermissionSnapshotSchemaDescriptor,
   runnerWorkerPoolManifestSchemaDescriptor,
   sandboxProfileSchemaDescriptor,
   capabilityTokenSchemaDescriptor,
@@ -58,7 +55,6 @@ export const sdkJsonSchemaContracts = [
   productBoundaryManifestJsonSchema,
   productIntegrationManifestJsonSchema,
   agentSessionRecordJsonSchema,
-  runPermissionSnapshotJsonSchema,
   runnerWorkerPoolManifestJsonSchema,
   sandboxProfileJsonSchema,
   capabilityTokenJsonSchema,
