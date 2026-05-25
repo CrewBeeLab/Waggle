@@ -63,15 +63,15 @@ export interface ControlPlaneEnvironment {
   readonly BEELOOP_HTTP_PORT?: string;
 }
 
-const beeLoopProfiles: readonly BeeLoopProfile[] = ["desktop-local", "developer-lite", "developer-server", "server"];
-const storageDrivers: readonly StorageDriver[] = ["memory", "sqlite", "postgres"];
+const supportedBeeLoopProfiles: readonly BeeLoopProfile[] = ["desktop-local", "developer-lite", "developer-server", "server"];
+const supportedStorageDrivers: readonly StorageDriver[] = ["memory", "sqlite", "postgres"];
 
 function parseProfile(value: string | undefined): BeeLoopProfile {
-  return beeLoopProfiles.find((profile) => profile === value) ?? defaultControlPlaneConfig.storage.profile;
+  return supportedBeeLoopProfiles.find((profile) => profile === value) ?? defaultControlPlaneConfig.storage.profile;
 }
 
 function parseStorageDriver(value: string | undefined, profile: BeeLoopProfile): StorageDriver {
-  return storageDrivers.find((driver) => driver === value) ?? defaultStorageDriverForProfile(profile);
+  return supportedStorageDrivers.find((driver) => driver === value) ?? defaultStorageDriverForProfile(profile);
 }
 
 function parsePort(value: string | undefined): number {

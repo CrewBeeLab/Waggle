@@ -9,6 +9,7 @@ import type {
   RunTraceEvent,
   ToolDefinition
 } from "@crewbeelab/beeloop-sdk";
+import { createRepositorySetWithFactory } from "./repository-set.js";
 
 export interface RepositoryOperationResult {
   readonly id: string;
@@ -119,16 +120,9 @@ export function createInMemoryRegistryRepositories(): RegistryRepositories {
 }
 
 export function createInMemoryBeeLoopRepositories(): BeeLoopRepositories {
-  return {
-    ...createInMemoryRegistryRepositories(),
-    agentSessions: new InMemoryRepository<AgentSessionRecord>("agent_sessions", (session) => session.id),
-    agentRuns: new InMemoryRepository<AgentRunRecord>("agent_runs", (run) => run.id),
-    runPermissionBoundaries: new InMemoryRepository<RunPermissionBoundary>("run_permission_boundaries", (boundary) => boundary.boundaryId),
-    toolCalls: new InMemoryRepository<ToolCallRecord>("tool_calls", (toolCall) => toolCall.id),
-    permissionDecisions: new InMemoryRepository<PermissionDecisionRecord>("permission_decisions", (decision) => decision.id),
-    traceEvents: new InMemoryRepository<RunTraceEvent>("trace_events", (event) => event.id),
-    auditRecords: new InMemoryRepository<AuditRecord>("audit_records", (record) => record.id)
-  };
+  return createRepositorySetWithFactory({
+    create: (id, keyOf) => new InMemoryRepository(id, keyOf)
+  });
 }
 
 export function createInMemoryMvpRepositories(): BeeLoopMvpRepositories {

@@ -27,13 +27,13 @@ export function parseCreateSessionBody(value: unknown): CreateSessionBody | unde
   if (!isJsonObject(value)) {
     return undefined;
   }
-  const productId = readRequiredString(value, "productId");
-  const productSessionId = readRequiredString(value, "productSessionId");
-  const workspaceId = readRequiredString(value, "workspaceId");
-  const actorUserId = readRequiredString(value, "actorUserId");
+  const productId = readNonEmptyStringField(value, "productId");
+  const productSessionId = readNonEmptyStringField(value, "productSessionId");
+  const workspaceId = readNonEmptyStringField(value, "workspaceId");
+  const actorUserId = readNonEmptyStringField(value, "actorUserId");
   const packageRef = readPackageRef(value.packageRef);
-  const id = readOptionalString(value, "id");
-  const environmentId = readOptionalString(value, "environmentId");
+  const id = readNonEmptyStringField(value, "id");
+  const environmentId = readNonEmptyStringField(value, "environmentId");
   if (productId === undefined || productSessionId === undefined || workspaceId === undefined || actorUserId === undefined || packageRef === undefined) {
     return undefined;
   }
@@ -52,18 +52,18 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
   if (!isJsonObject(value)) {
     return undefined;
   }
-  const sessionId = sessionIdFromPath ?? readRequiredString(value, "sessionId");
+  const sessionId = sessionIdFromPath ?? readNonEmptyStringField(value, "sessionId");
   if (sessionId === undefined) {
     return undefined;
   }
   const packageRef = readPackageRef(value.packageRef);
-  const id = readOptionalString(value, "id");
-  const productId = readOptionalString(value, "productId");
-  const workspaceId = readOptionalString(value, "workspaceId");
-  const actorUserId = readOptionalString(value, "actorUserId");
-  const inputRef = readOptionalString(value, "inputRef");
-  const runPermissionBoundaryId = readOptionalString(value, "runPermissionBoundaryId");
-  const workerId = readOptionalString(value, "workerId");
+  const id = readNonEmptyStringField(value, "id");
+  const productId = readNonEmptyStringField(value, "productId");
+  const workspaceId = readNonEmptyStringField(value, "workspaceId");
+  const actorUserId = readNonEmptyStringField(value, "actorUserId");
+  const inputRef = readNonEmptyStringField(value, "inputRef");
+  const runPermissionBoundaryId = readNonEmptyStringField(value, "runPermissionBoundaryId");
+  const workerId = readNonEmptyStringField(value, "workerId");
   return {
     sessionId,
     ...(id === undefined ? {} : { id }),
@@ -82,12 +82,7 @@ function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function readRequiredString(value: JsonObject, key: string): string | undefined {
-  const found = value[key];
-  return typeof found === "string" && found.length > 0 ? found : undefined;
-}
-
-function readOptionalString(value: JsonObject, key: string): string | undefined {
+function readNonEmptyStringField(value: JsonObject, key: string): string | undefined {
   const found = value[key];
   return typeof found === "string" && found.length > 0 ? found : undefined;
 }
@@ -96,7 +91,7 @@ function readPackageRef(value: unknown): PackageRef | undefined {
   if (!isJsonObject(value)) {
     return undefined;
   }
-  const id = readRequiredString(value, "id");
-  const version = readRequiredString(value, "version");
+  const id = readNonEmptyStringField(value, "id");
+  const version = readNonEmptyStringField(value, "version");
   return id === undefined || version === undefined ? undefined : { id, version };
 }
