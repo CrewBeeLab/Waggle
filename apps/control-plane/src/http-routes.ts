@@ -1,4 +1,4 @@
-import { AgentSessionNotFoundError } from "@crewbeelab/beeloop-core";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentSessionNotFoundError } from "@crewbeelab/beeloop-core";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import type { ControlPlaneConfig } from "./config.js";
 import { parseCreateRunBody, parseCreateSessionBody } from "./request-parsers.js";
@@ -73,6 +73,14 @@ export function registerControlPlaneHttpRoutes({ app, config, services }: Regist
     }
     return run;
   });
+
+  app.get<{ Params: RunParams }>("/beeloop/v1/runs/:runId/run-permission-boundary", async (request, reply) => {
+    const boundary = await services.runPermissionBoundaries.getForRun(request.params.runId);
+    if (boundary === undefined) {
+      return reply.code(404).send({ error: "run_permission_boundary_not_found", runId: request.params.runId });
+    }
+    return boundary;
+  });
 }
 
 async function createRunResponse(services: ControlPlaneServices, body: CreateRunBody, reply: FastifyReply): Promise<unknown> {
@@ -82,6 +90,12 @@ async function createRunResponse(services: ControlPlaneServices, body: CreateRun
   } catch (error) {
     if (error instanceof AgentSessionNotFoundError) {
       return reply.code(404).send({ error: "session_not_found", sessionId: error.sessionId });
+    }
+    if (error instanceof AgentPackageNotFoundError) {
+      return reply.code(404).send({ error: "agent_package_not_found", packageId: error.packageId });
+    }
+    if (error instanceof AgentPackageVersionMismatchError) {
+      return reply.code(409).send({ error: "agent_package_version_mismatch", packageRef: error.packageRef, manifestVersion: error.manifestVersion });
     }
     throw error;
   }

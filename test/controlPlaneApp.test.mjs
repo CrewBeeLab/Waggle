@@ -73,10 +73,30 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     });
     assert.equal(createRunResponse.statusCode, 201);
     assert.equal(createRunResponse.json().sessionId, "session_test_http_1");
+    assert.equal(createRunResponse.json().status, "permission_boundary_compiled");
+    assert.ok(createRunResponse.json().runPermissionBoundaryId.startsWith("rpb_"));
 
     const readRunResponse = await app.inject({ method: "GET", url: "/beeloop/v1/runs/run_test_http_1" });
     assert.equal(readRunResponse.statusCode, 200);
     assert.equal(readRunResponse.json().inputRef, "input_ref_http_1");
+
+    const boundaryResponse = await app.inject({ method: "GET", url: "/beeloop/v1/runs/run_test_http_1/run-permission-boundary" });
+    assert.equal(boundaryResponse.statusCode, 200);
+    assert.equal(boundaryResponse.json().kind, "RunPermissionBoundary");
+    assert.equal(boundaryResponse.json().boundaryId, createRunResponse.json().runPermissionBoundaryId);
+    assert.equal(boundaryResponse.json().runId, "run_test_http_1");
+    assert.deepEqual(boundaryResponse.json().allowedTools, ["sample.read", "sample.propose", "beeloop.memory.recall", "beeloop.event.emit"]);
+
+    const productSubmittedBoundaryResponse = await app.inject({
+      method: "POST",
+      url: "/beeloop/v1/sessions/session_test_http_1/runs",
+      payload: {
+        id: "run_test_http_rejected_boundary",
+        runPermissionBoundaryId: "rpb_product_submitted"
+      }
+    });
+    assert.equal(productSubmittedBoundaryResponse.statusCode, 400);
+    assert.equal(productSubmittedBoundaryResponse.json().error, "invalid_run_request");
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });

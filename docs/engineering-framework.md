@@ -1,6 +1,95 @@
 # Engineering Framework
 
-BeeLoop is TypeScript-first, schema-first, contract-first, and policy-first.
+BeeLoop is TypeScript-first, schema-first, contract-first, policy-first, and product-governance-first.
+
+This document is the framework and implementation alignment layer for the BeeLoop product baseline. Product positioning lives in `docs/product-positioning.md`; this document translates that baseline into repository structure, implementation boundaries, naming rules, and verification gates.
+
+## Product/framework implementation baseline
+
+BeeLoop is implemented as a governed Agent Harness / Agent Control Plane, not as a product backend, chat backend, host automation clone, or generic model proxy. The repository must keep the formal product object model aligned to:
+
+- `ProductIntegration`: product access contract, tool namespace, callback/context/confirmation/data-boundary policy, and service-auth boundary.
+- `AgentPackage`: single-entry, releasable, evaluable Agent capability package. It does not encode modes or a flat agent list.
+- `AgentSession`: product-session-bound Agent context, world, memory refs, permission history, runtime refs, and environment binding.
+- `AgentRun`: one execution turn inside an `AgentSession`; it is not a process, sandbox, package, or product integration.
+- `RunPermissionBoundary`: the only formal run-scoped execution boundary and the source of truth for per-run tool decisions.
+- `RunnerWorker`, `ExecutionEnvironment`, and `SandboxProfile`: execution resource, operable world, and isolation policy. Workers are not created per package by default.
+- `Tool Proxy`: the only runtime tool-call exit, enforcing schema validation, boundary validation, Permission Guard, confirmation, idempotency/rate controls, credential injection, redaction, trace, and audit.
+- `Trace` and `Audit`: durable explanation and responsibility records for every security-relevant Agent action.
+
+The current implementation is a v0.7 contract skeleton. It intentionally keeps the engineering surface versionless where names describe concepts: config sample names, build artifacts, schema descriptor ids, repository ids, and module names do not encode the product-positioning version. Package versions, release versions, dependency versions, and chart package versions may still carry version values.
+
+## Alignment rules for product documents
+
+When converting product/framework prose into implementation documents, apply these rules before adding or changing code:
+
+1. Use `ProductIntegration` for product access and integration contracts.
+2. Use `RunPermissionBoundary` for every execution-boundary concept.
+3. Keep framework names concept-based, not product-positioning-version-based.
+4. Treat product-specific examples as examples only; core, sdk, runtime, config, charts, scripts, tests, and README stay product-agnostic.
+5. Do not introduce legacy aliases, compatibility surfaces, or duplicated route names unless there is an explicit migration layer.
+6. Document implementation maturity precisely: current contract skeleton, executable pure checks, scaffolded runtime seams, and intentionally missing production subsystems must remain distinguishable.
+7. Keep Product Backend ownership explicit: business databases, business entity lifecycle, user confirmation, deterministic business writes, and end-user UX remain outside BeeLoop.
+
+## Framework layer map
+
+The current repository maps the product framework to implementation layers as follows:
+
+| Framework layer | Current implementation home | Current maturity |
+| --- | --- | --- |
+| SDK contracts and schema descriptors | `packages/sdk` | TypeScript contracts, JSON Schema descriptors, Zod runtime schema seams |
+| Core policy/registry/session/runtime/storage seams | `packages/core` | Pure validators, compilers, repository contracts, storage adapter seams |
+| PI runtime integration | `packages/runtime-pi` | Real PI package import anchors and safe adapter scaffolds; not a production loop yet |
+| Product-facing Control Plane | `apps/control-plane` | Fastify app skeleton, route inventory, health/storage/session/run/product-integration seams |
+| Runner execution boundary | `apps/runner` | Run envelope loading, PI core/debug adapter seams, sandbox/job boundaries |
+| Dev Console | `apps/dev-console` | Placeholder app boundary only |
+| Deployment hardening | `charts/beeloop` | Helm values/job/network policy baseline for sandbox and adapter restrictions |
+| Samples and templates | `examples`, `config` | Product-agnostic sample AgentPackage, ProductIntegration, tools, worker pools, sandbox profiles |
+
+The repository does not yet claim production database persistence, a full runtime Agent loop, Product Tool Provider network execution, Model Gateway provider execution, memory persistence, trace/audit persistence, callback delivery, Kubernetes job lifecycle orchestration, or a Dev Console UI.
+
+## Control Plane and route alignment
+
+Control Plane implementation follows the product model but exposes only stable skeleton routes at this stage:
+
+- AgentPackage registry routes are canonical under `/beeloop/v1/agent-packages`.
+- Runs are session-bound through `/beeloop/v1/sessions/:sessionId/runs`.
+- Run boundary inspection uses `/beeloop/v1/runs/:runId/run-permission-boundary` and aggregate permission views use `/beeloop/v1/runs/:runId/permissions`.
+- Product-owned confirmation results use `/beeloop/v1/runs/:runId/confirmations`.
+- System storage diagnostics live at `/beeloop/v1/system/storage` and must not expose secrets.
+- `apps/control-plane/src/server.ts` owns app composition and lifecycle; `apps/control-plane/src/http-routes.ts` owns concrete Fastify route registration; `apps/control-plane/src/routes/*` owns declarative route inventory.
+
+Internal route-registration helpers should not be re-exported as public SDK or app barrel API unless they become a formal contract.
+
+## Runtime and tool-call alignment
+
+Runtime adapters are execution mechanics only. They must not define AgentPackage policy, own Tool Registry, modify RunPermissionBoundary, call Product Tool Provider directly, hold product credentials, bypass Tool Proxy, or replace BeeLoop trace/audit semantics.
+
+The runtime tool path remains:
+
+```text
+Runtime Adapter
+  -> RuntimeToolExecutor
+  -> Tool Proxy
+  -> Schema Validation
+  -> RunPermissionBoundary Validation
+  -> Permission Guard
+  -> Confirmation Gate
+  -> Rate Limit / Quota / Idempotency
+  -> Product Credential Injection
+  -> Product Tool Provider / Builtin Tool / Native Harness Tool
+  -> Result Redaction
+  -> Trace / Audit
+  -> Runtime Adapter
+```
+
+Production PI integration defaults to `PiCoreAdapter`. `PiCodingSdkAdapter` is reserved for local development, playground, integration validation, and temporary demos. PI resource discovery, project settings, auth files, extension discovery, and built-in host tools remain disabled or replaced by BeeLoop-controlled in-memory/model/tool boundaries.
+
+## Storage and repository alignment
+
+Repository keys, table names, and storage profile metadata must describe BeeLoop concepts directly. `run_permission_boundaries` is the formal storage concept for run-scoped permission boundaries. `createInMemoryBeeLoopRepositories()` reuses the shared repository-set factory so in-memory repositories and durable adapters follow the same key/id rules.
+
+Storage profiles must keep the API contract stable across Local Control Plane and Server Control Plane deployments. The storage diagnostics route may expose profile and capability metadata, but never database URLs, product credentials, provider API keys, or secret material.
 
 ## Source and runtime boundary
 

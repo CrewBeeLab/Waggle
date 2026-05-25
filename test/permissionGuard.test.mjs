@@ -159,6 +159,28 @@ test("RunPermissionBoundary denies tools outside the package allowance", () => {
   assert.equal(result.reason, "run_permission_boundary_missing_tool");
 });
 
+test("RunPermissionBoundary askTools force ask before tool execution", () => {
+  const runPermissionBoundary = {
+    ...compileBoundary(),
+    askTools: ["sample.read"]
+  };
+
+  const result = evaluateToolCall({
+    runPermissionBoundary,
+    toolDefinition: toolIndex.get("sample.read"),
+    request: {
+      toolName: "sample.read",
+      packageId: "sample.assistant",
+      sessionId: "session_test_1",
+      workspaceId: "ws_test"
+    },
+    now: new Date("2026-05-15T00:01:00.000Z")
+  });
+
+  assert.equal(result.decision, PermissionDecision.ASK);
+  assert.equal(result.reason, "run_permission_boundary_requires_confirmation");
+});
+
 test("expired RunPermissionBoundary denies otherwise valid tool calls", () => {
   const runPermissionBoundary = compileBoundary(new Date("2026-05-15T00:00:00.000Z"));
   const result = evaluateToolCall({

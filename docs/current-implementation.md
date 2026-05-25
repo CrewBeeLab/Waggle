@@ -4,6 +4,8 @@ BeeLoop is a TypeScript-first Agent Harness / Agent Control Plane contract skele
 
 The skeleton now also includes RunnerWorkerPool and SandboxProfile config fixtures, session/run route seams, ProductIntegration route seams, canonical AgentPackage route seams under `/beeloop/v1/agent-packages`, product confirmation route seams, Dev Explain route seams, AgentPackage author-source types for agent/team/flow packages, and SDK schema descriptors for ProductIntegration, AgentSession, RunPermissionBoundary, RunnerWorkerPoolManifest, and SandboxProfile.
 
+The v0.7 implementation baseline is aligned from the broader product/framework implementation model but keeps the repository surface concept-named rather than version-named. ProductIntegration is the product access contract, RunPermissionBoundary is the only formal execution boundary, config samples and build artifacts are unversioned by filename, and product-specific names stay limited to external examples or documentation rather than core/sdk/runtime/config surfaces.
+
 The repository does not yet claim a production HTTP server, multipart upload parser, YAML parser, production database client/repository implementation, real runtime loop, Kubernetes Job lifecycle, Tool Proxy network caller, Model Gateway provider integration, memory persistence, trace/audit persistence, or Developer Console UI.
 
 Local contract fixtures are product-agnostic: `examples/sample-agent-package/agent.package.json`, `config/product-integration.sample.json`, `config/tool-registry.sample.json`, `config/package-registry.sample.json`, `config/worker-pools.sample.json`, and `config/sandbox-profiles.sample.json`.

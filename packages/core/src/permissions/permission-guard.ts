@@ -77,6 +77,10 @@ export function evaluateToolCall({ runPermissionBoundary, toolDefinition, reques
     return createPermissionGuardDecision(PermissionDecision.DENY, "run_permission_boundary_missing_tool", { toolName });
   }
 
+  if (runPermissionBoundary.askTools.some((pattern) => matchToolPattern(toolName, pattern))) {
+    return createPermissionGuardDecision(PermissionDecision.ASK, "run_permission_boundary_requires_confirmation", { toolName });
+  }
+
   if (!toolDefinition) {
     return createPermissionGuardDecision(PermissionDecision.DENY, "unknown_tool_definition", { toolName });
   }
