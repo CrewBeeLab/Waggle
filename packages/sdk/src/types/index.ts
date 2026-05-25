@@ -1,11 +1,10 @@
 export type * from "../agent-package.js";
 export type * from "../agent-package-author-source.js";
-export type * from "../capability-token.js";
+export type * from "../run-permission-boundary.js";
 export type * from "../json.js";
 export type * from "../memory.js";
 export type * from "../permission.js";
 export type * from "../proposal.js";
-export type * from "../product-boundary.js";
 export type * from "../product-integration.js";
 export type * from "../release.js";
 export type * from "../run.js";
@@ -24,8 +23,7 @@ export interface BeeLoopSdkContractGroup {
   readonly runtime: "RuntimeRunInput";
   readonly tool: "ToolDefinition";
   readonly permission: "PermissionDecisionInput";
-  readonly capability: "CapabilityToken";
-  readonly productBoundary: "ProductBoundaryManifest";
+  readonly runPermissionBoundary: "RunPermissionBoundary";
   readonly productIntegration: "ProductIntegrationManifest";
   readonly session: "AgentSessionRecord";
   readonly sandboxProfile: "SandboxProfile";
@@ -44,8 +42,7 @@ export const beeLoopSdkContractGroup: BeeLoopSdkContractGroup = {
   runtime: "RuntimeRunInput",
   tool: "ToolDefinition",
   permission: "PermissionDecisionInput",
-  capability: "CapabilityToken",
-  productBoundary: "ProductBoundaryManifest",
+  runPermissionBoundary: "RunPermissionBoundary",
   productIntegration: "ProductIntegrationManifest",
   session: "AgentSessionRecord",
   sandboxProfile: "SandboxProfile",

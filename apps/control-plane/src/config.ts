@@ -4,7 +4,6 @@ import { defaultDesktopLocalStorageConfig, defaultStorageDriverForProfile, stora
 
 export interface ControlPlaneConfig {
   readonly appName: "beeloop-control-plane";
-  readonly version: "0.5.0";
   readonly framework: "fastify";
   readonly schemaStack: readonly ["zod", "json_schema"];
   readonly http: {
@@ -12,13 +11,12 @@ export interface ControlPlaneConfig {
     readonly port: number;
   };
   readonly contractFiles: {
-    readonly securityPolicy: "config/security.policy.v0.5.json";
-    readonly toolRegistry: "config/tool-registry.sample.v0.5.json";
-    readonly packageRegistry: "config/package-registry.sample.v0.5.json";
-    readonly productIntegration: "config/product-integration.sample.v0.5.json";
-    readonly productBoundary: "config/product-boundary.sample.v0.5.json";
-    readonly workerPools: "config/worker-pools.sample.v0.5.json";
-    readonly sandboxProfiles: "config/sandbox-profiles.sample.v0.5.json";
+    readonly securityPolicy: "config/security.policy.json";
+    readonly toolRegistry: "config/tool-registry.sample.json";
+    readonly packageRegistry: "config/package-registry.sample.json";
+    readonly productIntegration: "config/product-integration.sample.json";
+    readonly workerPools: "config/worker-pools.sample.json";
+    readonly sandboxProfiles: "config/sandbox-profiles.sample.json";
   };
   readonly runtime: {
     readonly defaultAdapter: "pi";
@@ -32,7 +30,6 @@ export interface ControlPlaneConfig {
 
 export const defaultControlPlaneConfig: ControlPlaneConfig = {
   appName: "beeloop-control-plane",
-  version: "0.5.0",
   framework: "fastify",
   schemaStack: ["zod", "json_schema"],
   http: {
@@ -40,13 +37,12 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
     port: 8080
   },
   contractFiles: {
-    securityPolicy: "config/security.policy.v0.5.json",
-    toolRegistry: "config/tool-registry.sample.v0.5.json",
-    packageRegistry: "config/package-registry.sample.v0.5.json",
-    productIntegration: "config/product-integration.sample.v0.5.json",
-    productBoundary: "config/product-boundary.sample.v0.5.json",
-    workerPools: "config/worker-pools.sample.v0.5.json",
-    sandboxProfiles: "config/sandbox-profiles.sample.v0.5.json"
+    securityPolicy: "config/security.policy.json",
+    toolRegistry: "config/tool-registry.sample.json",
+    packageRegistry: "config/package-registry.sample.json",
+    productIntegration: "config/product-integration.sample.json",
+    workerPools: "config/worker-pools.sample.json",
+    sandboxProfiles: "config/sandbox-profiles.sample.json"
   },
   runtime: {
     defaultAdapter: "pi",

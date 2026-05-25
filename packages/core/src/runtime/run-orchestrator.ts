@@ -3,9 +3,9 @@ import type { JsonObject, RunRequest, RunStatus, RuntimeRunInput } from "@crewbe
 export const runtimeOrchestrationStages = [
   "validate product caller outside runtime adapter",
   "load package version from Package Registry",
-  "load ProductIntegration and ProductBoundary contracts",
+  "load ProductIntegration contract",
   "load tool registry for package and product boundary",
-  "compile package prompt and issue run-scoped CapabilityToken",
+  "compile package prompt and compile run-scoped RunPermissionBoundary",
   "assign RunnerWorker and apply SandboxProfile policy",
   "pack BeeLoop-managed context",
   "invoke selected RuntimeAdapter inside runner",

@@ -3,8 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ProtectedToolPatterns } from "../packages/core/dist/contracts/index.js";
 import { validateAgentPackageManifest } from "../packages/core/dist/registry/package-registry.js";
-import { validateProductBoundaryManifest, validateToolRegistryAgainstProductBoundary } from "../packages/core/dist/product-boundary/index.js";
-import { validateProductIntegrationManifest } from "../packages/core/dist/product-integration/index.js";
+import { validateProductIntegrationManifest, validateToolRegistryAgainstProductIntegration } from "../packages/core/dist/product-integration/index.js";
 import { isProtectedTool, validateToolRegistry } from "../packages/core/dist/registry/tool-registry.js";
 
 const rootDir = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
@@ -50,7 +49,6 @@ const requiredFiles = [
   "apps/control-plane/src/routes/route-contract.ts",
   "apps/control-plane/src/routes/run-routes.ts",
   "apps/control-plane/src/routes/package-routes.ts",
-  "apps/control-plane/src/routes/product-boundary-routes.ts",
   "apps/control-plane/src/routes/product-integration-routes.ts",
   "apps/control-plane/src/routes/session-routes.ts",
   "apps/control-plane/src/routes/system-routes.ts",
@@ -100,20 +98,19 @@ const requiredFiles = [
   "docs/engineering-framework.md",
   "docs/testing-strategy.md",
   "docs/security-boundaries.md",
-  "docs/v0.1-scope.md",
+  "docs/mvp-scope.md",
   "examples/sample-agent-package/agent.package.json",
   "examples/sample-product-integration/README.md",
   "examples/product-tool-provider-template/README.md",
   "examples/mock-product-callback/README.md",
   "examples/mock-runtime-agent/README.md",
   "examples/sample-agent-package/agent.package.json",
-  "config/security.policy.v0.5.json",
-  "config/tool-registry.sample.v0.5.json",
-  "config/package-registry.sample.v0.5.json",
-  "config/product-integration.sample.v0.5.json",
-  "config/product-boundary.sample.v0.5.json",
-  "config/worker-pools.sample.v0.5.json",
-  "config/sandbox-profiles.sample.v0.5.json",
+  "config/security.policy.json",
+  "config/tool-registry.sample.json",
+  "config/package-registry.sample.json",
+  "config/product-integration.sample.json",
+  "config/worker-pools.sample.json",
+  "config/sandbox-profiles.sample.json",
   "scripts/diagnostics.mjs",
   "scripts/build.mjs",
   "scripts/build-contract-files.mjs",
@@ -138,7 +135,7 @@ const requiredFiles = [
   "packages/sdk/src/schemas/index.ts",
   "packages/sdk/src/schemas/schema-descriptor.ts",
   "packages/sdk/src/schemas/agent-package-schema.ts",
-  "packages/sdk/src/schemas/capability-token-schema.ts",
+  "packages/sdk/src/schemas/run-permission-boundary-schema.ts",
   "packages/sdk/src/schemas/run-schema.ts",
   "packages/sdk/src/schemas/tool-schema.ts",
   "packages/sdk/src/schemas/permission-schema.ts",
@@ -150,7 +147,6 @@ const requiredFiles = [
   "packages/sdk/src/schemas/trace-schema.ts",
   "packages/sdk/src/schemas/proposal-schema.ts",
   "packages/sdk/src/schemas/release-schema.ts",
-  "packages/sdk/src/schemas/product-boundary-schema.ts",
   "packages/sdk/src/schemas/zod-schema.ts",
   "packages/core/package.json",
   "packages/core/tsconfig.json",
@@ -163,7 +159,7 @@ const requiredFiles = [
   "packages/core/src/registry/tool-registry.ts",
   "packages/core/src/registry/agent-package-author-source.ts",
   "packages/core/src/registry/package-registry.ts",
-  "packages/core/src/capability/capability-token.ts",
+  "packages/core/src/permissions/run-permission-boundary.ts",
   "packages/core/src/permissions/permission-guard.ts",
   "packages/core/src/runtime/index.ts",
   "packages/core/src/runtime/run-orchestrator.ts",
@@ -171,14 +167,10 @@ const requiredFiles = [
   "packages/core/src/runtime/runtime-adapter-registry.ts",
   "packages/core/src/runtime/runtime-event-sink.ts",
   "packages/core/src/runtime/runtime-tool-executor.ts",
-  "packages/core/src/product-boundary/index.ts",
   "packages/core/src/product-integration/index.ts",
   "packages/core/src/sessions/index.ts",
   "packages/core/src/workers/index.ts",
   "packages/core/src/environments/index.ts",
-  "packages/core/src/product-boundary/product-boundary-contract.ts",
-  "packages/core/src/product-boundary/product-boundary-manifest.ts",
-  "packages/core/src/product-boundary/product-boundary-tool-policy.ts",
   "packages/core/src/tools/index.ts",
   "packages/core/src/sandbox/index.ts",
   "packages/core/src/sandbox/k8s-job-builder.ts",
@@ -195,7 +187,7 @@ const requiredFiles = [
   "packages/core/src/storage/profile.ts",
   "packages/core/src/storage/repository-set.ts",
   "packages/core/src/storage/repositories.ts",
-  "packages/core/src/storage/migrations/001_beeloop_v0_5_mvp.sql",
+  "packages/core/src/storage/migrations/001_beeloop_mvp.sql",
   "packages/core/src/memory/index.ts",
   "packages/core/src/models/index.ts",
   "packages/core/src/events/index.ts",
@@ -246,14 +238,14 @@ for (const forbiddenJavaScriptSource of [
   "src/jsonContract.js",
   "src/toolRegistry.js",
   "src/packageRegistry.js",
-  "src/capabilityToken.js",
+  "src/runPermissionBoundary.js",
   "src/permissionGuard.js",
   "src/index.js",
   "packages/core/src/contracts/index.js",
   "packages/core/src/json/json-contract.js",
   "packages/core/src/registry/tool-registry.js",
   "packages/core/src/registry/package-registry.js",
-  "packages/core/src/capability/capability-token.js",
+  "packages/core/src/permissions/run-permission-boundary.js",
   "packages/core/src/permissions/permission-guard.js"
 ]) {
   if (existsSync(join(rootDir, forbiddenJavaScriptSource))) {
@@ -280,12 +272,23 @@ if (typeof packageJson.devDependencies?.typescript !== "string") {
 }
 
 const workspaceManifest = readJson("workspace.manifest.json");
-if (workspaceManifest.language !== "TypeScript") {
-  errors.push("workspace manifest language must be TypeScript");
+const productPositioning = readText("docs/product-positioning.md");
+for (const requiredPositioningSnippet of [
+  "BeeLoop Product Positioning",
+  "governed Agent Harness / Agent Control Plane",
+  "explicit RunPermissionBoundary",
+  "RunPermissionBoundary is the only formal execution-boundary concept",
+  "ProductIntegration, AgentPackage, AgentSession, AgentRun, RunPermissionBoundary",
+  "Tool Proxy as the enforcement boundary",
+  "Governance-first, not automation-first"
+]) {
+  if (!productPositioning.includes(requiredPositioningSnippet)) {
+    errors.push(`docs/product-positioning.md must include positioning snippet: ${requiredPositioningSnippet}`);
+  }
 }
 
-if (workspaceManifest.version !== "0.5.0") {
-  errors.push("workspace manifest version must be 0.5.0 for the v0.5 skeleton baseline");
+if (workspaceManifest.language !== "TypeScript") {
+  errors.push("workspace manifest language must be TypeScript");
 }
 
 if (workspaceManifest.apiFramework !== "Fastify") {
@@ -302,32 +305,28 @@ if (!appNames.includes("runner")) {
   errors.push("workspace apps must include runner as the sandbox execution boundary");
 }
 
-if (workspaceManifest.contractFiles?.securityPolicy !== "config/security.policy.v0.5.json") {
-  errors.push("workspace manifest must point at v0.5 security policy");
+if (workspaceManifest.contractFiles?.securityPolicy !== "config/security.policy.json") {
+  errors.push("workspace manifest must point at canonical security policy");
 }
 
-if (workspaceManifest.contractFiles?.toolRegistry !== "config/tool-registry.sample.v0.5.json") {
-  errors.push("workspace manifest must point at v0.5 sample tool registry");
+if (workspaceManifest.contractFiles?.toolRegistry !== "config/tool-registry.sample.json") {
+  errors.push("workspace manifest must point at canonical sample tool registry");
 }
 
-if (workspaceManifest.contractFiles?.packageRegistry !== "config/package-registry.sample.v0.5.json") {
-  errors.push("workspace manifest must point at v0.5 sample package registry");
+if (workspaceManifest.contractFiles?.packageRegistry !== "config/package-registry.sample.json") {
+  errors.push("workspace manifest must point at canonical sample package registry");
 }
 
-if (workspaceManifest.contractFiles?.productIntegration !== "config/product-integration.sample.v0.5.json") {
-  errors.push("workspace manifest must point at v0.5 sample Product Integration");
+if (workspaceManifest.contractFiles?.productIntegration !== "config/product-integration.sample.json") {
+  errors.push("workspace manifest must point at canonical sample ProductIntegration");
 }
 
-if (workspaceManifest.contractFiles?.productBoundary !== "config/product-boundary.sample.v0.5.json") {
-  errors.push("workspace manifest must point at v0.5 sample Product Boundary");
+if (workspaceManifest.contractFiles?.workerPools !== "config/worker-pools.sample.json") {
+  errors.push("workspace manifest must point at canonical sample Worker Pools");
 }
 
-if (workspaceManifest.contractFiles?.workerPools !== "config/worker-pools.sample.v0.5.json") {
-  errors.push("workspace manifest must point at v0.5 sample Worker Pools");
-}
-
-if (workspaceManifest.contractFiles?.sandboxProfiles !== "config/sandbox-profiles.sample.v0.5.json") {
-  errors.push("workspace manifest must point at v0.5 sample Sandbox Profiles");
+if (workspaceManifest.contractFiles?.sandboxProfiles !== "config/sandbox-profiles.sample.json") {
+  errors.push("workspace manifest must point at canonical sample Sandbox Profiles");
 }
 
 for (const app of workspaceManifest.apps ?? []) {
@@ -385,7 +384,7 @@ for (const piDependency of ["@earendil-works/pi-agent-core", "@earendil-works/pi
   }
 }
 
-const securityPolicy = readJson("config/security.policy.v0.5.json");
+const securityPolicy = readJson("config/security.policy.json");
 if (securityPolicy.defaultDecision !== "deny") {
   errors.push("security policy defaultDecision must be deny");
 }
@@ -433,7 +432,7 @@ for (const requiredSnippet of [
   "customToolsSource: beeloop-tool-registry",
   "modelSource: beeloop-model-gateway",
   "defaultDecision: deny",
-  "requireCapabilityToken: true",
+  "requireRunPermissionBoundary: true",
   "requireProposal: true"
 ]) {
   if (!helmValues.includes(requiredSnippet)) {
@@ -447,14 +446,17 @@ if (!piAdapter.includes('toolEnabledNoTools: "builtin"') || !piAdapter.includes(
 }
 
 const controlPlaneRoutes = readText("apps/control-plane/src/routes/index.ts");
-  for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "productBoundaryApiRoutes", "productIntegrationApiRoutes", "sessionApiRoutes", "systemApiRoutes", "workerApiRoutes", "devApiRoutes"]) {
+  for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "productIntegrationApiRoutes", "sessionApiRoutes", "systemApiRoutes", "workerApiRoutes", "devApiRoutes"]) {
   if (!controlPlaneRoutes.includes(requiredRouteSource)) {
     errors.push(`control-plane routes index must include ${requiredRouteSource}`);
   }
 }
+if (controlPlaneRoutes.includes("productBoundaryApiRoutes")) {
+  errors.push("Control Plane API routes must not expose ProductBoundary as a formal API surface; use ProductIntegration");
+}
 
 const sdkSchemaIndex = readText("packages/sdk/src/schemas/index.ts");
-for (const requiredSchemaExport of ["capabilityTokenJsonSchema", "productBoundaryManifestJsonSchema", "productIntegrationManifestJsonSchema", "agentSessionRecordJsonSchema", "runnerWorkerPoolManifestJsonSchema", "sandboxProfileJsonSchema", "releaseRequestJsonSchema", "runRequestZodSchema", "productBoundaryManifestZodSchema", "zodRuntimeSchemaPlan"]) {
+for (const requiredSchemaExport of ["runPermissionBoundaryJsonSchema", "productIntegrationManifestJsonSchema", "agentSessionRecordJsonSchema", "runnerWorkerPoolManifestJsonSchema", "sandboxProfileJsonSchema", "releaseRequestJsonSchema", "runRequestZodSchema", "productIntegrationManifestZodSchema", "zodRuntimeSchemaPlan"]) {
   if (!sdkSchemaIndex.includes(requiredSchemaExport)) {
     errors.push(`sdk schema index must export ${requiredSchemaExport}`);
   }
@@ -486,7 +488,7 @@ if (!piMessageBridge.includes("toPiMessages") || !piMessageBridge.includes("from
   errors.push("PI message bridge scaffold must source context priority from core context sections and encode system prompt placement");
 }
 if (!piErrors.includes("trace_persist_failed") || !piErrors.includes("failClosedOnPermissionUnknown") || !piErrors.includes("sanitizedErrorForModel")) {
-  errors.push("PI error scaffold must encode v0.2 fail-closed error taxonomy");
+  errors.push("PI error scaffold must encode fail-closed error taxonomy");
 }
 
 const coreRuntimeAdapter = readText("packages/core/src/runtime/runtime-adapter.ts");
@@ -562,7 +564,7 @@ if (!runtimePiSource.includes("executesPiCore: false") || !runtimePiSource.inclu
   errors.push("runtime-pi may import PI packages now, but this milestone must still not execute PI core or coding SDK sessions");
 }
 
-const toolRegistry = readJson("config/tool-registry.sample.v0.5.json");
+const toolRegistry = readJson("config/tool-registry.sample.json");
 errors.push(...validateToolRegistry(toolRegistry.tools));
 
 for (const tool of toolRegistry.tools ?? []) {
@@ -574,7 +576,7 @@ for (const tool of toolRegistry.tools ?? []) {
 const manifest = readJson("examples/sample-agent-package/agent.package.json");
 errors.push(...validateAgentPackageManifest(manifest, toolRegistry.tools));
 
-const packageRegistry = readJson("config/package-registry.sample.v0.5.json");
+const packageRegistry = readJson("config/package-registry.sample.json");
 const registeredSamplePackage = (packageRegistry.packages ?? []).find((registeredPackage) => registeredPackage.id === "sample.assistant");
 if (!registeredSamplePackage) {
   errors.push("package registry must include sample.assistant example package");
@@ -582,24 +584,21 @@ if (!registeredSamplePackage) {
   errors.push("sample.assistant must remain outside BeeLoop workspace packages");
 }
 
-const productBoundary = readJson("config/product-boundary.sample.v0.5.json");
-errors.push(...validateProductBoundaryManifest(productBoundary));
-errors.push(...validateToolRegistryAgainstProductBoundary(toolRegistry.tools, productBoundary));
-
-const productIntegration = readJson("config/product-integration.sample.v0.5.json");
+const productIntegration = readJson("config/product-integration.sample.json");
 errors.push(...validateProductIntegrationManifest(productIntegration));
-if (productIntegration.productId !== productBoundary.productId || productIntegration.productId !== manifest.productId) {
-  errors.push("ProductIntegration, Product Boundary, and AgentPackage productId must match");
+errors.push(...validateToolRegistryAgainstProductIntegration(toolRegistry.tools, productIntegration));
+if (productIntegration.productId !== manifest.productId) {
+  errors.push("ProductIntegration and AgentPackage productId must match");
 }
 
-const workerPools = readJson("config/worker-pools.sample.v0.5.json");
+const workerPools = readJson("config/worker-pools.sample.json");
 for (const requiredPoolId of ["runner-product-api", "runner-coding-workspace", "runner-native-harness", "runner-sandbox-job"]) {
   if (!(workerPools.pools ?? []).some((pool) => pool.poolId === requiredPoolId)) {
     errors.push(`worker pools must include ${requiredPoolId}`);
   }
 }
 
-const sandboxProfiles = readJson("config/sandbox-profiles.sample.v0.5.json");
+const sandboxProfiles = readJson("config/sandbox-profiles.sample.json");
 for (const requiredProfileId of ["product-api-no-sandbox", "workspace-native-harness", "high-risk-run-sandbox"]) {
   if (!(sandboxProfiles.profiles ?? []).some((profile) => profile.id === requiredProfileId)) {
     errors.push(`sandbox profiles must include ${requiredProfileId}`);
@@ -625,6 +624,45 @@ function listFiles(relativePath) {
   }
 
   return readdirSync(absolutePath).flatMap((child) => listFiles(`${relativePath}/${child}`));
+}
+
+const forbiddenExecutionBoundaryConcepts = [
+  "CapabilityToken",
+  "RunPermissionSnapshot",
+  "BoundaryClaims",
+  "PermissionToken",
+  "ExecutionToken",
+  "AccessToken",
+  "RunToken",
+  "capability-token",
+  "capabilityToken",
+  "permission_snapshots"
+];
+const forbiddenFormalProductIntegrationAliases = [
+  "ProductBoundaryManifest",
+  "productBoundaryManifestJsonSchema",
+  "productBoundaryManifestZodSchema",
+  "productBoundaryApiRoutes",
+  "product-boundary.sample",
+  "product-boundary"
+];
+const executionBoundaryScanRoots = ["apps", "packages", "config", "charts", "scripts", "test", "workspace.manifest.json", "README.md"];
+for (const filePath of executionBoundaryScanRoots.flatMap(listFiles)) {
+  if (filePath === "scripts/diagnostics.mjs") {
+    continue;
+  }
+  if (/\.(png|jpg|jpeg|gif|webp|ico|lock|tsbuildinfo)$/i.test(filePath)) {
+    continue;
+  }
+  const content = readText(filePath);
+  const matchedConcept = forbiddenExecutionBoundaryConcepts.find((concept) => content.includes(concept));
+  if (matchedConcept) {
+    errors.push(`forbidden execution-boundary concept in ${filePath}: ${matchedConcept}; use RunPermissionBoundary`);
+  }
+  const matchedProductIntegrationAlias = forbiddenFormalProductIntegrationAliases.find((concept) => content.includes(concept));
+  if (matchedProductIntegrationAlias) {
+    errors.push(`ProductIntegration is the product access contract; remove formal ProductBoundary alias in ${filePath}: ${matchedProductIntegrationAlias}`);
+  }
 }
 
 const restrictedProductTerms = [
@@ -672,5 +710,5 @@ if (errors.length > 0) {
   }
   process.exitCode = 1;
 } else {
-  console.log(`BeeLoop diagnostics passed: ${requiredFiles.length} files, ${workspaceManifest.apps.length} apps, ${workspaceManifest.packages.length} packages, ${toolRegistry.tools.length} tools, ${packageRegistry.packages.length} registered packages, Product Boundary ${productBoundary.productId}.`);
+  console.log(`BeeLoop diagnostics passed: ${requiredFiles.length} files, ${workspaceManifest.apps.length} apps, ${workspaceManifest.packages.length} packages, ${toolRegistry.tools.length} tools, ${packageRegistry.packages.length} registered packages, ProductIntegration ${productIntegration.productId}.`);
 }

@@ -7,7 +7,7 @@ BeeLoop is TypeScript-first, schema-first, contract-first, and policy-first.
 - Core source code is TypeScript.
 - Runtime execution uses compiled JavaScript output under root `dist/` and package-local `dist/` directories.
 - Tests and diagnostics import compiled artifacts to avoid relying on Node.js TypeScript type stripping.
-- JavaScript is allowed for small repository scripts and tests, but not for BeeLoop core modules under `packages/core/src` such as Permission Guard, Capability Token, Tool Registry, Package Registry, Runtime, Memory, Trace, Sandbox, or Product Adapter contracts.
+- JavaScript is allowed for small repository scripts and tests, but not for BeeLoop core modules under `packages/core/src` such as Permission Guard, RunPermissionBoundary, Tool Registry, Package Registry, Runtime, Memory, Trace, Sandbox, or Product Adapter contracts.
 
 ## Required gates
 
@@ -24,7 +24,7 @@ The current gate model is:
 2. diagnostics validate repository shape, security invariants, package manifests, tool registry contracts, and TS-only core source.
 3. tests validate the compiled JS contract behavior.
 4. typecheck runs each TypeScript project with `tsc -p <project>/tsconfig.json --noEmit` under strict settings.
-5. build emits and verifies the BeeLoop v0.5 contract manifest.
+5. build emits and verifies the BeeLoop v0.7 positioning-aligned contract manifest.
 
 The build manifest rules live in `scripts/build-manifest-contract.mjs`; workspace file and hash access lives in `scripts/build-contract-files.mjs`; command scripts such as `build.mjs` and `verify-build.mjs` only orchestrate those boundaries.
 
@@ -46,7 +46,7 @@ BeeLoop engineering changes must improve clarity without turning the repository 
 
 - Rule modules should depend on plain data and explicit collaborators, not on process state, filesystem paths, or command-line side effects.
 - Adapter modules may know about paths, files, hashes, process output, or host runtime details, but should not own BeeLoop contract semantics.
-- Public entrypoints should preserve compatibility through re-export or aliases when internal files are reorganized.
+- Public entrypoints should stay canonical after internal files are reorganized; do not add old aliases for removed concepts.
 
 ### Naming and file placement
 
@@ -68,4 +68,4 @@ BeeLoop engineering changes must improve clarity without turning the repository 
 
 ## Runtime validation stance
 
-TypeScript protects development-time contracts; it does not replace runtime validation. BeeLoop still validates external JSON contracts for Agent Package manifests, Product Integration manifests, Tool Registry entries, security policy, required CapabilityTokens, and Permission Guard requests. `packages/sdk` now declares both JSON Schema contracts and an initial Zod runtime schema seam for RunRequest, CapabilityToken, and ReleaseRequest; full OpenAPI/Product SDK generation remains a future milestone.
+TypeScript protects development-time contracts; it does not replace runtime validation. BeeLoop still validates external JSON contracts for Agent Package manifests, Product Integration manifests, Tool Registry entries, security policy, required RunPermissionBoundaries, and Permission Guard requests. `packages/sdk` now declares both JSON Schema contracts and an initial Zod runtime schema seam for RunRequest, RunPermissionBoundary, and ReleaseRequest; full OpenAPI/Product SDK generation remains a future milestone.

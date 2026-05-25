@@ -1,14 +1,13 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const agentPackageManifestSchemaDescriptor = createSdkSchemaDescriptor("AgentPackageManifest", "beeloop.sdk.AgentPackageManifest.v0.5");
+export const agentPackageManifestSchemaDescriptor = createSdkSchemaDescriptor("AgentPackageManifest", "beeloop.sdk.AgentPackageManifest");
 
 export const agentPackageManifestJsonSchema = {
   $id: agentPackageManifestSchemaDescriptor.id,
   type: "object",
-  required: ["schemaVersion", "kind", "packageId", "id", "displayName", "version", "productId", "runtime", "profile", "toolManifest", "policy", "memoryScope", "traceEvents", "evals"],
+  required: ["kind", "packageId", "id", "displayName", "version", "productId", "runtime", "profile", "toolManifest", "policy", "memoryScope", "traceEvents", "evals"],
   properties: {
-    schemaVersion: { const: "beeloop.agent-package.v0.5" },
     kind: { const: "AgentPackage" },
     packageId: { type: "string" },
     id: { type: "string" },

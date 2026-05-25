@@ -2,5 +2,4 @@ apiVersion: v2
 name: beeloop
 description: BeeLoop Agent Harness and Agent Control Plane
 type: application
-version: 0.3.0
-appVersion: "0.3.0"
+version: 0.7.0

@@ -9,7 +9,7 @@ export const productIntegrationResponsibilities = [
 
 export const productIntegrationContractPlan = {
   unit: "ProductIntegration",
-  replaces: "ProductBoundary as the broader product access contract",
+  ownsProductAccessContract: true,
   businessDataOwner: "product_backend",
   finalBusinessWriteOwner: "product_backend",
   agentReceivesProductServiceCredential: false,
@@ -19,10 +19,6 @@ export const productIntegrationContractPlan = {
 export function validateProductIntegrationManifest(manifest: unknown): string[] {
   const record = typeof manifest === "object" && manifest !== null ? manifest as Record<string, unknown> : undefined;
   const errors: string[] = [];
-
-  if (record?.schemaVersion !== "beeloop.product-integration.v0.5") {
-    errors.push("ProductIntegration schemaVersion must be beeloop.product-integration.v0.5");
-  }
 
   if (typeof record?.productId !== "string" || record.productId.length === 0) {
     errors.push("ProductIntegration productId must be a non-empty string");
@@ -36,6 +32,33 @@ export function validateProductIntegrationManifest(manifest: unknown): string[] 
   const dataBoundary = typeof record?.dataBoundary === "object" && record.dataBoundary !== null ? record.dataBoundary as Record<string, unknown> : undefined;
   if (dataBoundary?.beeLoopMayStoreBusinessObjects !== false) {
     errors.push("ProductIntegration dataBoundary.beeLoopMayStoreBusinessObjects must be false");
+  }
+
+  return errors;
+}
+
+export interface ProductIntegrationToolPolicyDefinition {
+  readonly name: string;
+  readonly directBusinessWrite: boolean;
+}
+
+export function isToolAllowedByProductIntegration(toolName: string, productIntegration: { readonly toolProvider: { readonly allowedToolNamespaces: readonly string[] } }): boolean {
+  return productIntegration.toolProvider.allowedToolNamespaces.some((namespace) => toolName.startsWith(namespace));
+}
+
+export function validateToolRegistryAgainstProductIntegration(toolDefinitions: readonly ProductIntegrationToolPolicyDefinition[], productIntegration: {
+  readonly toolProvider: { readonly allowedToolNamespaces: readonly string[] };
+  readonly confirmationBridge: { readonly requiredForEffects: readonly string[] };
+}): string[] {
+  const errors: string[] = [];
+
+  for (const toolDefinition of toolDefinitions) {
+    if (!isToolAllowedByProductIntegration(toolDefinition.name, productIntegration)) {
+      errors.push(`tool is outside ProductIntegration allowed namespaces: ${toolDefinition.name}`);
+    }
+    if (toolDefinition.directBusinessWrite && !productIntegration.confirmationBridge.requiredForEffects.includes("directBusinessWrite")) {
+      errors.push(`direct business write tool must be product-confirmed by ProductIntegration: ${toolDefinition.name}`);
+    }
   }
 
   return errors;

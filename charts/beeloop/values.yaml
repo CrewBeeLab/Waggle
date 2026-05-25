@@ -1,11 +1,11 @@
 beeloop:
   controlPlane:
-    image: beeloop-control-plane:0.5.0
+    image: beeloop-control-plane
     replicas: 1
 
   devConsole:
     enabled: true
-    image: beeloop-dev-console:0.5.0
+    image: beeloop-dev-console
 
   runtime:
     defaultAdapter: pi
@@ -59,14 +59,14 @@ beeloop:
         permissionUnknown: true
         packagePolicyReadFailure: true
         tracePersistFailure: true
-        capabilityTokenInvalid: true
+        runPermissionBoundaryInvalid: true
         productToolUnsafe: true
 
   sandbox:
     enabled: true
     defaultScope: policy_selected
     perRunDefault: false
-    image: beeloop-runner-worker:0.5.0
+    image: beeloop-runner-worker
     readOnlyRootFilesystem: true
     allowPrivilegeEscalation: false
     dropAllCapabilities: true
@@ -83,7 +83,7 @@ beeloop:
 
   permissions:
     defaultDecision: deny
-    requireCapabilityToken: true
+    requireRunPermissionBoundary: true
     denyShell: true
     denyFilesystem: true
     denyArbitraryNetwork: true
@@ -102,7 +102,7 @@ beeloop:
     requirePackageHash: true
     requireSignedPackage: true
     requireProductIntegration: true
-    requireProductBoundary: true
+    requireProductIntegration: true
 
   observability:
     otel:

@@ -1,7 +1,7 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const runnerWorkerPoolManifestSchemaDescriptor = createSdkSchemaDescriptor("RunnerWorkerPoolManifest", "beeloop.sdk.RunnerWorkerPoolManifest.v0.5");
+export const runnerWorkerPoolManifestSchemaDescriptor = createSdkSchemaDescriptor("RunnerWorkerPoolManifest", "beeloop.sdk.RunnerWorkerPoolManifest");
 
 export const runnerWorkerPoolManifestJsonSchema = {
   $id: runnerWorkerPoolManifestSchemaDescriptor.id,

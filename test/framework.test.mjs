@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -15,10 +15,27 @@ function readText(path) {
   return readFileSync(new URL(path, rootUrl), "utf8");
 }
 
+function listFiles(relativePath) {
+  if (relativePath.split("/").some((part) => part === "node_modules" || part === "dist")) {
+    return [];
+  }
+  const absolutePath = join(rootPath, relativePath);
+  if (!existsSync(absolutePath)) {
+    return [];
+  }
+  const entry = statSync(absolutePath);
+  if (entry.isFile()) {
+    return [relativePath];
+  }
+  if (!entry.isDirectory()) {
+    return [];
+  }
+  return readdirSync(absolutePath).flatMap((child) => listFiles(`${relativePath}/${child}`));
+}
+
 test("workspace manifest declares the architecture baseline", () => {
   const manifest = readJson("workspace.manifest.json");
 
-  assert.equal(manifest.version, "0.5.0");
   assert.equal(manifest.language, "TypeScript");
   assert.equal(manifest.nodeRuntime, "24 LTS");
   assert.equal(manifest.apiFramework, "Fastify");
@@ -70,7 +87,6 @@ test("Control Plane exposes architecture API surface", () => {
     "apps/control-plane/src/routes/run-routes.ts",
     "apps/control-plane/src/routes/package-routes.ts",
     "apps/control-plane/src/routes/product-integration-routes.ts",
-    "apps/control-plane/src/routes/product-boundary-routes.ts",
     "apps/control-plane/src/routes/session-routes.ts",
     "apps/control-plane/src/routes/system-routes.ts",
     "apps/control-plane/src/routes/tool-routes.ts",
@@ -86,7 +102,7 @@ test("Control Plane exposes architecture API surface", () => {
     "/beeloop/v1/runs",
     "/beeloop/v1/runs/:runId/events",
     "/beeloop/v1/runs/:runId/trace",
-    "/beeloop/v1/runs/:runId/capability-token",
+    "/beeloop/v1/runs/:runId/run-permission-boundary",
     "/beeloop/v1/runs/:runId/permissions",
     "/beeloop/v1/runs/:runId/confirmations",
     "/beeloop/v1/runs/:runId/audit",
@@ -94,7 +110,6 @@ test("Control Plane exposes architecture API surface", () => {
     "/beeloop/v1/agent-packages",
     "/beeloop/v1/tools",
     "/beeloop/v1/product-integrations/:productId/verify",
-    "/beeloop/v1/product-boundaries/:productId/validate",
     "/beeloop/v1/worker-pools",
     "/beeloop/v1/sandbox-profiles",
     "/beeloop/v1/memory/propose-write",
@@ -136,7 +151,7 @@ test("runner app encodes sandbox execution boundary", () => {
   assert.ok(source.includes("activeDeadlineSeconds"));
 });
 
-test("v0.5 SDK and core skeletons expose schemas, product integration, sessions, workers, capability tokens, context, and storage seams", () => {
+test("SDK and core skeletons expose schemas, product integration, sessions, workers, run permission boundaries, context, and storage seams", () => {
   for (const expectedFile of [
     "packages/sdk/src/schemas/index.ts",
     "packages/sdk/src/json-schema/index.ts",
@@ -147,13 +162,11 @@ test("v0.5 SDK and core skeletons expose schemas, product integration, sessions,
     "packages/sdk/src/sandbox-profile.ts",
     "packages/sdk/src/product-integration.ts",
     "packages/sdk/src/worker.ts",
-    "packages/sdk/src/product-boundary.ts",
     "packages/core/src/context/index.ts",
     "packages/core/src/storage/index.ts",
     "packages/core/src/storage/adapters/local-write-queue.ts",
     "packages/core/src/storage/adapters/postgres/postgres-storage-adapter.ts",
     "packages/core/src/storage/adapters/sqlite/sqlite-storage-adapter.ts",
-    "packages/core/src/product-boundary/index.ts",
     "packages/core/src/product-integration/index.ts",
     "packages/core/src/sessions/index.ts",
     "packages/core/src/workers/index.ts",
@@ -166,14 +179,13 @@ test("v0.5 SDK and core skeletons expose schemas, product integration, sessions,
   }
 
   assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("sdkSchemaDescriptors"));
-  assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("productBoundaryManifestJsonSchema"));
   assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("productIntegrationManifestJsonSchema"));
   assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("runnerWorkerPoolManifestJsonSchema"));
   assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("sandboxProfileJsonSchema"));
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeAdapter"));
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeTurnInput"));
   assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeExecutionInput"));
-  assert.ok(readText("packages/sdk/src/capability-token.ts").includes("CapabilityToken"));
+  assert.ok(readText("packages/sdk/src/run-permission-boundary.ts").includes("RunPermissionBoundary"));
   assert.ok(readText("packages/core/src/workers/index.ts").includes("long_running_worker"));
   assert.ok(readText("packages/core/src/runtime/runtime-adapter.ts").includes("runtimePiDependencyAllowedInCore: false"));
   assert.ok(readText("packages/core/src/context/context-packager.ts").includes("proposal_only"));
@@ -203,11 +215,10 @@ test("Helm sandbox baseline encodes required hardening", () => {
 
 test("sample package and Product Integration preserve product/backend ownership boundary", () => {
   const agentPackage = readJson("examples/sample-agent-package/agent.package.json");
-  const productIntegration = readJson("config/product-integration.sample.v0.5.json");
-  const workerPools = readJson("config/worker-pools.sample.v0.5.json");
-  const sandboxProfiles = readJson("config/sandbox-profiles.sample.v0.5.json");
+  const productIntegration = readJson("config/product-integration.sample.json");
+  const workerPools = readJson("config/worker-pools.sample.json");
+  const sandboxProfiles = readJson("config/sandbox-profiles.sample.json");
 
-  assert.equal(agentPackage.schemaVersion, "beeloop.agent-package.v0.5");
   assert.equal(agentPackage.packageId, "sample.assistant");
   assert.equal(agentPackage.id, "sample.assistant");
   assert.equal(agentPackage.productId, productIntegration.productId);
@@ -215,4 +226,29 @@ test("sample package and Product Integration preserve product/backend ownership 
   assert.equal(productIntegration.dataBoundary.beeLoopMayStoreBusinessObjects, false);
   assert.ok(workerPools.pools.some((pool) => pool.poolId === "runner-product-api"));
   assert.ok(sandboxProfiles.profiles.some((profile) => profile.id === "product-api-no-sandbox"));
+});
+
+test("formal engineering surfaces use ProductIntegration and RunPermissionBoundary naming", () => {
+  const forbiddenExecutionBoundaryConcepts = [
+    ["Capability", "Token"].join(""),
+    ["Run", "Permission", "Snapshot"].join(""),
+    ["Boundary", "Claims"].join(""),
+    ["Permission", "Token"].join(""),
+    ["Execution", "Token"].join(""),
+    ["Access", "Token"].join(""),
+    ["Run", "Token"].join(""),
+    ["permission", "snapshots"].join("_"),
+    ["product", "boundary"].join("-")
+  ];
+  const scanRoots = ["apps", "packages", "config", "charts", "scripts", "workspace.manifest.json", "README.md"];
+
+  for (const filePath of scanRoots.flatMap(listFiles)) {
+    if (filePath === "scripts/diagnostics.mjs" || /\.(png|jpg|jpeg|gif|webp|ico|lock|tsbuildinfo)$/i.test(filePath)) {
+      continue;
+    }
+    const content = readText(filePath);
+    for (const forbidden of forbiddenExecutionBoundaryConcepts) {
+      assert.ok(!content.includes(forbidden), `${filePath} must not contain ${forbidden}`);
+    }
+  }
 });

@@ -29,7 +29,7 @@ export const runLifecycle: RunStatus[] = [
 export const runRuntimeResponsibilities = [
   "validate product caller",
   "load package version and product integration",
-  "issue run-scoped CapabilityToken",
+  "compile run-scoped RunPermissionBoundary",
   "assign runner worker and sandbox policy",
   "pack context",
   "start runtime adapter session",

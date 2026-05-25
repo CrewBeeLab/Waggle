@@ -12,7 +12,7 @@ function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
 }
 
-const toolRegistry = readJson("../config/tool-registry.sample.v0.5.json");
+const toolRegistry = readJson("../config/tool-registry.sample.json");
 
 function createAgentPackageAuthorSource(overrides = {}) {
   return {
@@ -20,7 +20,7 @@ function createAgentPackageAuthorSource(overrides = {}) {
     package: {
       kind: "agent-package",
       id: "sample.task-assistant",
-      version: "0.2.0",
+      version: "0.7.0",
       package_kind: "agent",
       status: "draft",
       name: "Sample Task Assistant",
@@ -98,15 +98,13 @@ function createAgentPackageAuthorSource(overrides = {}) {
   };
 }
 
-test("AgentPackage author source compiles to a valid v0.5 manifest", () => {
+test("AgentPackage author source compiles to a valid manifest", () => {
   const source = createAgentPackageAuthorSource();
 
   assert.deepEqual(validateAgentPackageAuthorSource(source), []);
   const result = compileAgentPackageAuthorSource(source);
 
   assert.equal(result.sourceFormat, "agent_package_author_sources");
-  assert.equal(result.compiledSchemaVersion, "beeloop.agent-package.v0.5");
-  assert.equal(result.manifest.schemaVersion, "beeloop.agent-package.v0.5");
   assert.equal(result.manifest.packageId, "sample.task-assistant");
   assert.equal(result.manifest.productId, "sample-product");
   assert.equal(result.manifest.runtime.preferredAdapter, "pi");
@@ -247,6 +245,6 @@ test("AgentPackage author source rejects allow or ask policy decisions for prote
 
 test("AgentPackage author source support plan keeps YAML parsing outside core compiler", () => {
   assert.ok(agentPackageAuthorSourceSupportPlan.authorSourceFiles.includes("package.yaml"));
-  assert.equal(agentPackageAuthorSourceSupportPlan.currentExecutableBoundary, "compile parsed AgentPackage author source bundle to beeloop.agent-package.v0.5 manifest");
+  assert.equal(agentPackageAuthorSourceSupportPlan.currentExecutableBoundary, "compile parsed AgentPackage author source bundle to AgentPackageManifest");
   assert.equal(agentPackageAuthorSourceSupportPlan.yamlParsingOwner, "control_plane_upload_adapter_or_cli");
 });

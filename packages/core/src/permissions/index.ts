@@ -1,8 +1,9 @@
 export * from "./permission-guard.js";
+export * from "./run-permission-boundary.js";
 
 export const permissionDecisionFlow = [
   "validate run exists and is not expired",
-  "validate capability token",
+  "validate RunPermissionBoundary",
   "validate packageId, sessionId, and packageVersion",
   "validate tool registration",
   "validate package manifest allows tool",
@@ -20,5 +21,5 @@ export const permissionDefaults = {
   defaultDecision: "deny",
   highRiskWithoutConfirmation: "deny",
   protectedToolFamily: "deny",
-  expiredCapabilityToken: "deny"
+  expiredRunPermissionBoundary: "deny"
 } as const;

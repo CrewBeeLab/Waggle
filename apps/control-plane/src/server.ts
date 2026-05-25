@@ -61,7 +61,6 @@ export async function createControlPlaneApp(options: CreateControlPlaneAppOption
   app.get("/beeloop/v1/health", async () => ({
     status: "ok",
     appName: config.appName,
-    version: config.version,
     storage: await services.storageHealth(),
     ordinaryUserHarnessUi: config.ordinaryUserHarnessUi
   }));

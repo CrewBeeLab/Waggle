@@ -1,4 +1,4 @@
--- BeeLoop v0.5 MVP metadata schema.
+-- BeeLoop MVP metadata schema.
 -- This migration stores harness metadata, registry state, permission evidence,
 -- trace, and audit records only. Product business objects remain product-owned.
 
@@ -69,7 +69,7 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   package_ref jsonb NOT NULL,
   status text NOT NULL,
   input_ref jsonb NOT NULL,
-  capability_token_id text,
+  run_permission_boundary_id text,
   worker_id text,
   metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -77,8 +77,8 @@ CREATE TABLE IF NOT EXISTS agent_runs (
   completed_at timestamptz
 );
 
-CREATE TABLE IF NOT EXISTS capability_tokens (
-  token_id text PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS run_permission_boundaries (
+  boundary_id text PRIMARY KEY,
   run_id text NOT NULL REFERENCES agent_runs(id),
   session_id text NOT NULL REFERENCES agent_sessions(id),
   package_id text NOT NULL,
@@ -94,7 +94,7 @@ CREATE TABLE IF NOT EXISTS capability_tokens (
   sandbox_rules jsonb NOT NULL,
   audit_required boolean NOT NULL,
   policy_hash text NOT NULL,
-  issued_at timestamptz NOT NULL DEFAULT now(),
+  compiled_at timestamptz NOT NULL DEFAULT now(),
   expires_at timestamptz
 );
 

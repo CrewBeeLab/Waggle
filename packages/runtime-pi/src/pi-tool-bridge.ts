@@ -1,5 +1,5 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import type { CapabilityToken, JsonObject, RuntimeToolCallResult, ToolDefinition } from "@crewbeelab/beeloop-sdk";
+import type { JsonObject, RunPermissionBoundary, RuntimeToolCallResult, ToolDefinition } from "@crewbeelab/beeloop-sdk";
 import { createPiCustomToolPlan, type PiCustomToolPlan, type PiToolFactoryContext } from "./pi-tool-factory.js";
 
 export interface PiToolBridgeImportedTypes {
@@ -10,7 +10,7 @@ export interface PiToolBridgeImportedTypes {
 export interface PiToolBridgePlan {
   readonly bridge: "beeloop_tool_proxy";
   readonly intercepts: "all_pi_tool_calls";
-  readonly forwardsCapabilityToken: true;
+  readonly forwardsRunPermissionBoundary: true;
   readonly builtinTools: "disabled";
   readonly arbitraryToolExecution: "denied";
   readonly implementationStatus: "contract_skeleton";
@@ -19,7 +19,7 @@ export interface PiToolBridgePlan {
 export const piToolBridgePlan: PiToolBridgePlan = {
   bridge: "beeloop_tool_proxy",
   intercepts: "all_pi_tool_calls",
-  forwardsCapabilityToken: true,
+  forwardsRunPermissionBoundary: true,
   builtinTools: "disabled",
   arbitraryToolExecution: "denied",
   implementationStatus: "contract_skeleton"
@@ -27,7 +27,7 @@ export const piToolBridgePlan: PiToolBridgePlan = {
 
 export const piToolBridgeDecisionPoints = [
   "normalize PI tool call",
-  "attach run-scoped capability token",
+  "attach run-scoped RunPermissionBoundary",
   "run beforeToolCall early reject and trace preflight",
   "send request to BeeLoop Tool Proxy",
   "wait for authoritative RuntimeToolExecutor allow/ask/deny/error result",
@@ -44,7 +44,7 @@ export interface PiAgentToolPlan {
   readonly postprocessHook: "afterToolCall";
   readonly executePath: "RuntimeToolExecutor.execute";
   readonly authoritativeToolBoundary: "RuntimeToolExecutor";
-  readonly forwardsCapabilityToken: true;
+  readonly forwardsRunPermissionBoundary: true;
   readonly runId: string;
   readonly implementationStatus: "contract_skeleton";
 }
@@ -56,7 +56,7 @@ export interface PiToolResultShapePlan {
   readonly terminate?: boolean;
 }
 
-export function toPiAgentTool(definition: ToolDefinition, capabilityToken: CapabilityToken): PiAgentToolPlan {
+export function toPiAgentTool(definition: ToolDefinition, runPermissionBoundary: RunPermissionBoundary): PiAgentToolPlan {
   return {
     toolType: "AgentTool",
     name: definition.name,
@@ -67,8 +67,8 @@ export function toPiAgentTool(definition: ToolDefinition, capabilityToken: Capab
     postprocessHook: "afterToolCall",
     executePath: "RuntimeToolExecutor.execute",
     authoritativeToolBoundary: "RuntimeToolExecutor",
-    forwardsCapabilityToken: true,
-    runId: capabilityToken.runId,
+    forwardsRunPermissionBoundary: true,
+    runId: runPermissionBoundary.runId,
     implementationStatus: "contract_skeleton"
   };
 }

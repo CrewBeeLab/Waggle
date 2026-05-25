@@ -1,23 +1,23 @@
 # BeeLoop
 
-BeeLoop is CrewBeeLab's safety-first Agent Harness and Agent Control Plane for private-first Agent-native products. It loads product Agent Packages, runs them through a governed runtime boundary, and ensures every tool call, memory operation, package change, and high-impact action remains permissioned, auditable, and reversible by design.
+BeeLoop is CrewBeeLab's governed Agent Harness / Agent Control Plane for product-native Agent governance. It loads product-specific AgentPackages, runs each AgentRun inside an explicit RunPermissionBoundary, and makes Agent action permissioned, confirmable, explainable, auditable, reversible, private-first, and runtime-agnostic by design.
 
-> BeeLoop is not a business backend and not an unlimited automation platform. It is the controlled runtime base that lets products safely own Agent capabilities.
+> BeeLoop is not a chat backend, model gateway, workflow engine, PI wrapper, product backend, or unlimited automation platform. It is the governed control plane that lets products safely own Agent capabilities.
 
 ## Current repository baseline
 
-This repository is initialized as a TypeScript-first monorepo framework for the BeeLoop v0.5 contract skeleton. The workspace intentionally uses a small number of package boundaries: external contracts in `sdk`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
+This repository is a TypeScript-first monorepo framework aligned to the BeeLoop Product Positioning v0.7 baseline. The workspace intentionally uses a small number of package boundaries: external contracts in `sdk`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
 
 - product and architecture docs that fix BeeLoop's boundaries;
-- JSON contracts for a sample Agent Package, sample Product Integration, sample Tool Registry, sample Product Boundary, and security policy;
-- core runtime helpers for CapabilityToken issuance, unified AgentPackage author source compilation for agent/team/flow packages, package validation, tool registry validation, and Permission Guard decisions;
+- JSON contracts for a sample AgentPackage, sample ProductIntegration, sample Tool Registry, and security policy;
+- core runtime helpers for RunPermissionBoundary compilation, unified AgentPackage author source compilation for agent/team/flow packages, package validation, tool registry validation, and Permission Guard decisions;
 - strict TypeScript typecheck, diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
 
-## v0.5 product-agnostic stance
+## v0.7 product positioning stance
 
-BeeLoop v0.5 exists to mature the Agent Harness boundary for any external single-entry AgentPackage without letting the Agent reach the host, database, shell, package configuration, permission configuration, Product Integration, Product Boundary, or arbitrary network. Product Backends keep business data, business confirmation, and deterministic writes; BeeLoop controls Agent execution, tool authorization, traceable decisions, per-run CapabilityToken boundaries, sandbox policy, and package/tool/product-integration contracts.
+BeeLoop exists to mature the governed Agent Harness boundary for product-specific AgentPackages without letting the Agent reach the host, database, shell, package configuration, permission configuration, product credentials, Product Backend, or arbitrary network. Product Backends keep business data, user confirmation, and deterministic writes; BeeLoop controls Agent execution governance, tool authorization, traceable decisions, per-run RunPermissionBoundary boundaries, sandbox policy, and ProductIntegration/package/tool contracts.
 
-The v0.5 files added here are still contract skeletons unless a module explicitly exports executable behavior. There is no real HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, Model Gateway, or UI yet.
+The files here are still contract skeletons unless a module explicitly exports executable behavior. There is no production HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, model provider integration, or Developer Console UI yet.
 
 ## Repository map
 
@@ -29,17 +29,16 @@ apps/
 charts/
   beeloop/                        Helm baseline for K3s/Kubernetes deployment
 config/
-   security.policy.v0.5.json       BeeLoop default-deny security policy
-   product-integration.sample.v0.5.json Generic Product Integration seed
-   tool-registry.sample.v0.5.json  Generic sample Tool Registry seed
-   package-registry.sample.v0.5.json Generic sample package registry seed
-   product-boundary.sample.v0.5.json Generic Product Boundary seed
-   worker-pools.sample.v0.5.json RunnerWorker pool scheduling seed
-   sandbox-profiles.sample.v0.5.json SandboxProfile policy seed
+   security.policy.json            BeeLoop default-deny security policy
+   product-integration.sample.json Generic ProductIntegration seed
+   tool-registry.sample.json       Generic sample Tool Registry seed
+   package-registry.sample.json    Generic sample package registry seed
+   worker-pools.sample.json        RunnerWorker pool scheduling seed
+   sandbox-profiles.sample.json    SandboxProfile policy seed
 docs/
   architecture.md                 Runtime/control-plane architecture
   current-implementation.md       Current code-level implementation baseline
-  mvp-production-plan.md          Stepwise plan from v0.5 contract skeleton to production-usable MVP
+  mvp-production-plan.md          Stepwise plan from v0.7 positioning-aligned skeleton to production-usable MVP
   api-contract.md                 Control Plane API surface
   saaa-package-contract.md        SaaA package bundle contract
   permission-model.md             Permission Guard model
@@ -47,27 +46,27 @@ docs/
   memory-plane.md                 Managed memory model
   tool-registry.md                Tool Registry and Tool Proxy model
   pi-adapter.md                   PI Adapter boundary
-  pi-runtime-adapter-integration.md PI Runtime v0.2 dual-layer integration contract and milestones
+  pi-runtime-adapter-integration.md PI Runtime v0.7 dual-layer integration contract and milestones
   data-model.md                   BeeLoop-owned infrastructure tables
   observability.md                OpenTelemetry/metrics baseline
   engineering-framework.md        TypeScript-first engineering framework
   product-positioning.md          Engineering version of the product charter
   security-boundaries.md          Non-negotiable safety boundaries
-  v0.1-scope.md                   MVP scope and roadmap guardrails
+  mvp-scope.md                    MVP scope and roadmap guardrails
 examples/
    sample-agent-package/           Generic external Agent Package example
    product-tool-provider-template/ Generic Product Tool Provider template
    mock-product-callback/          Generic Product Callback template
    mock-runtime-agent/             Generic mock runtime package fixture
 packages/
-  sdk/                            Agent Package SDK contract types, Product Integration/Product Boundary contracts, CapabilityToken contract, schema descriptors, JSON Schema registry, client seam
+  sdk/                            AgentPackage SDK contract types, ProductIntegration contracts, RunPermissionBoundary contract, schema descriptors, JSON Schema registry, client seam
   core/                           BeeLoop core modules and pure contract logic, including unified AgentPackage author source compilation and session/worker/environment/sandbox/context/storage seams
   runtime-pi/                     PI Adapter package with real PI import boundary, production pi-core and debug pi-coding-sdk layers, message/tool/event/model bridge seams
 scripts/
   build-contract-files.mjs          Build contract workspace file and hash adapter
   build-manifest-contract.mjs       Build manifest construction and verification contract
   build.mjs                       Validates contracts and emits dist manifest
-  diagnostics.mjs                 Repository/product-boundary diagnostics
+  diagnostics.mjs                 Repository/product positioning diagnostics
   verify-build.mjs                Verifies emitted build manifest integrity
 test/
   buildManifest.test.mjs           Build manifest contract regression tests
@@ -91,9 +90,9 @@ The framework declares Node.js 24 LTS, TypeScript, Fastify, and Zod as the produ
 ## Non-negotiables encoded in this baseline
 
 - Default-deny permission decisions.
-- CapabilityToken is required per run and is the complete short-lived execution boundary; it is narrower than user/service tokens.
+- RunPermissionBoundary is required per run and is the minimum short-lived execution boundary; it is not a user/service token.
 - Agent Packages cannot call `fs.*`, `shell.*`, `database.*`, `network.*`, `http.fetch_any`, `redis.*`, `object_store.*`, `kubernetes.*`, `docker.*`, `agent_package.*`, `permission_policy.*`, `tool_registry.*`, `model_gateway.keys.*`, `model_provider.*`, `sandbox.escape`, or `settings.update`.
-- Product namespace restrictions are enforced by Product Integration, Product Boundary, and Tool Registry contracts.
+- Product namespace restrictions are enforced by ProductIntegration and Tool Registry contracts.
 - Business writes remain owned by Product Backend and require product-side confirmation.
 - Long-term memory writes are proposal-only.
 - Package/tool/policy evolution is proposal-based; Agents cannot self-authorize.

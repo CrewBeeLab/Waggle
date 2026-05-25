@@ -1,15 +1,14 @@
 {
   "kind": "AgentPackage",
-  "schemaVersion": "beeloop.agent-package.v0.5",
   "packageId": "sample.assistant",
   "id": "sample.assistant",
   "displayName": "Sample Assistant",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "productId": "sample-product",
   "productIntegrationId": "sample-product",
   "packageKind": "agent",
   "runtime": {
-    "contract": "beeloop-agent-runtime-v0.5",
+    "contract": "beeloop-agent-runtime",
     "adapter": "pi-core",
     "preferredAdapter": "pi",
     "supportedAdapters": ["pi"],
@@ -18,7 +17,7 @@
   },
   "profile": {
     "role": "Example external single-entry Agent Package",
-    "mission": "Demonstrate product-agnostic v0.5 package boundaries for external products.",
+    "mission": "Demonstrate product-native governed package boundaries for external products.",
     "instructions": ["Read product context", "Use only declared tools", "Return product-owned proposals instead of direct writes"],
     "nonGoals": ["Direct business writes", "Host system access", "Self-modification", "Multiple internal entrypoints"]
   },
@@ -78,7 +77,7 @@
     "requiredCapabilities": ["tool_proxy", "model_gateway", "event_sink"]
   },
   "outputContract": {
-    "schemaRef": "beeloop.sdk.RunTraceEvent.v0.5",
+    "schemaRef": "beeloop.sdk.RunTraceEvent",
     "finalResponsePolicy": "mixed"
   },
   "traceEvents": [

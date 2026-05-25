@@ -8,7 +8,6 @@ export type ToolEffect = "read" | "propose" | "draft" | "event" | "write" | "des
 
 export interface ToolDefinition<Input = unknown, Output = unknown> {
   name: string;
-  version: string;
   description: string;
   namespace?: string;
   inputSchema: JsonSchema;

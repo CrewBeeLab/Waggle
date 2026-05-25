@@ -18,10 +18,6 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
     errors.push("manifest.kind must be AgentPackage");
   }
 
-  if (manifestRecord?.schemaVersion !== "beeloop.agent-package.v0.5") {
-    errors.push("manifest.schemaVersion must be beeloop.agent-package.v0.5");
-  }
-
   if (typeof manifestRecord?.packageId !== "string" || manifestRecord.packageId.length === 0) {
     errors.push("manifest.packageId must be a non-empty string");
   }
@@ -31,7 +27,7 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
   }
 
   if (typeof manifestRecord?.packageId === "string" && typeof manifestRecord?.id === "string" && manifestRecord.packageId !== manifestRecord.id) {
-    errors.push("manifest.packageId must match manifest.id compatibility alias");
+    errors.push("manifest.packageId must match manifest.id");
   }
 
   if (typeof manifestRecord?.version !== "string" || manifestRecord.version.length === 0) {

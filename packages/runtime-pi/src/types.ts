@@ -6,7 +6,7 @@ export type PiCoreApiSurface = "Agent" | "agentLoop" | "agentLoopContinue";
 
 export type PiToolExecutionMode = "sequential" | "parallel";
 
-export const piRuntimeV02Invariants = [
+export const piRuntimeInvariants = [
   "PI is execution substrate; BeeLoop is control plane",
   "production default adapter is pi-core",
   "debug and playground adapter is pi-coding-sdk",

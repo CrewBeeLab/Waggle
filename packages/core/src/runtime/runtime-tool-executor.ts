@@ -1,7 +1,7 @@
 export const runtimeToolExecutorPipeline = [
   "validate runtime tool execution envelope",
   "evaluate Permission Guard",
-  "validate capability token and resource scope",
+  "validate RunPermissionBoundary and resource scope",
   "validate tool input schema",
   "check idempotency and rate limit",
   "invoke BeeLoop Tool Proxy",

@@ -18,7 +18,7 @@ export function createPiSessionRunnerPlan(payload: RunnerPayload): PiSessionRunn
     session: createPiSessionPlan({
       runId: payload.runId,
       runRequest: payload.runRequest,
-      capabilityToken: payload.capabilityToken,
+      runPermissionBoundary: payload.runPermissionBoundary,
       packageBundle: payload.packageBundle
     }),
     manager: piSessionManagerPlan,

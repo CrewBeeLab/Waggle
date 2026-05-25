@@ -41,7 +41,7 @@ test("MVP Postgres schema covers required Phase 1 tables", () => {
     "agent_package_versions",
     "agent_sessions",
     "agent_runs",
-    "capability_tokens",
+    "run_permission_boundaries",
     "tool_definitions",
     "tool_calls",
     "permission_decisions",
@@ -52,14 +52,14 @@ test("MVP Postgres schema covers required Phase 1 tables", () => {
   }
 
   assert.equal(beeloopMvpInitialMigration.dialect, "postgresql");
-  assert.equal(storageMigrationPlan.seedSource, "config/*.sample.v0.5.json");
+  assert.equal(storageMigrationPlan.seedSource, "config/*.sample.json");
 });
 
 test("in-memory MVP repositories store registry and run records by stable keys", async () => {
   const repositories = createInMemoryMvpRepositories();
-  const productIntegration = readJson("../config/product-integration.sample.v0.5.json");
+  const productIntegration = readJson("../config/product-integration.sample.json");
   const agentPackage = readJson("../examples/sample-agent-package/agent.package.json");
-  const toolRegistry = readJson("../config/tool-registry.sample.v0.5.json");
+  const toolRegistry = readJson("../config/tool-registry.sample.json");
 
   await repositories.productIntegrations.create(productIntegration);
   await repositories.agentPackages.create(agentPackage);
@@ -126,7 +126,7 @@ test("storage profile contracts keep one core model with profile-specific capabi
     "agent_sessions",
     "agent_session_messages",
     "agent_runs",
-    "capability_tokens",
+    "run_permission_boundaries",
     "tool_calls",
     "permission_decisions",
     "trace_events",
@@ -194,7 +194,7 @@ test("SQLite storage adapter uses real node:sqlite driver and persists repositor
     assert.equal((await adapter.health()).status, "healthy");
     assert.equal((await adapter.migrate()).status, "applied");
 
-    const productIntegration = readJson("../config/product-integration.sample.v0.5.json");
+    const productIntegration = readJson("../config/product-integration.sample.json");
     await adapter.repositories.productIntegrations.create(productIntegration);
     assert.equal((await adapter.repositories.productIntegrations.get(productIntegration.productId))?.productId, productIntegration.productId);
     assert.equal(await adapter.transaction(async (tx) => tx.driver), "sqlite");

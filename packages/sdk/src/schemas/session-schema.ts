@@ -1,7 +1,7 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const agentSessionRecordSchemaDescriptor = createSdkSchemaDescriptor("AgentSessionRecord", "beeloop.sdk.AgentSessionRecord.v0.5");
+export const agentSessionRecordSchemaDescriptor = createSdkSchemaDescriptor("AgentSessionRecord", "beeloop.sdk.AgentSessionRecord");
 
 export const agentSessionRecordJsonSchema = {
   $id: agentSessionRecordSchemaDescriptor.id,

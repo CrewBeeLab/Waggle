@@ -1,4 +1,4 @@
-import type { CapabilityToken, ToolDefinition } from "@crewbeelab/beeloop-sdk";
+import type { RunPermissionBoundary, ToolDefinition } from "@crewbeelab/beeloop-sdk";
 
 export interface PiToolFactoryContext {
   readonly runId: string;
@@ -6,7 +6,7 @@ export interface PiToolFactoryContext {
   readonly sessionId: string;
   readonly workspaceId: string;
   readonly actorUserId: string;
-  readonly capabilityToken: CapabilityToken;
+  readonly runPermissionBoundary: RunPermissionBoundary;
 }
 
 export interface PiCustomToolPlan {
@@ -15,7 +15,7 @@ export interface PiCustomToolPlan {
   readonly description: string;
   readonly parametersSource: "beeloop_tool_definition_input_schema";
   readonly executePath: "RuntimeToolExecutor.execute";
-  readonly forwardsCapabilityToken: true;
+  readonly forwardsRunPermissionBoundary: true;
   readonly returnsRedactedDetailsToModel: true;
   readonly implementationStatus: "contract_skeleton";
 }
@@ -27,7 +27,7 @@ export function createPiCustomToolPlan(definition: ToolDefinition, _context: PiT
     description: definition.description,
     parametersSource: "beeloop_tool_definition_input_schema",
     executePath: "RuntimeToolExecutor.execute",
-    forwardsCapabilityToken: true,
+    forwardsRunPermissionBoundary: true,
     returnsRedactedDetailsToModel: true,
     implementationStatus: "contract_skeleton"
   };

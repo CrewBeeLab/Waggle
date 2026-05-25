@@ -1,7 +1,7 @@
 export const contextSectionIds = [
   "system_safety_policy",
   "permission_policy",
-  "product_boundary_policy",
+  "product_integration_policy",
   "agent_package_prompt",
   "current_user_instruction",
   "product_business_context",
@@ -15,7 +15,7 @@ export type ContextSectionId = typeof contextSectionIds[number];
 export const contextSectionDisplayNames = Object.freeze({
   system_safety_policy: "System Safety Policy",
   permission_policy: "Permission Policy",
-  product_boundary_policy: "Product Boundary Policy",
+  product_integration_policy: "ProductIntegration Policy",
   agent_package_prompt: "Agent Package Prompt",
   current_user_instruction: "Current User Instruction",
   product_business_context: "Product Business Context",

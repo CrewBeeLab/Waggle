@@ -1,4 +1,4 @@
-import type { CapabilityToken, JsonObject, RunRequest, ToolDefinition } from "@crewbeelab/beeloop-sdk";
+import type { JsonObject, RunPermissionBoundary, RunRequest, ToolDefinition } from "@crewbeelab/beeloop-sdk";
 
 export type PiNoToolsMode = "builtin" | "all";
 
@@ -48,7 +48,7 @@ export const piAdapterResponsibilities = [
 export interface PiSessionPlanInput {
   readonly runId: string;
   readonly runRequest: RunRequest;
-  readonly capabilityToken: CapabilityToken;
+  readonly runPermissionBoundary: RunPermissionBoundary;
   readonly packageBundle: JsonObject;
   readonly allowedTools?: readonly ToolDefinition[];
 }
@@ -74,8 +74,8 @@ export function selectPiNoToolsMode(activeToolNames: readonly string[]): PiNoToo
   return activeToolNames.length > 0 ? piAdapterSecurityConfig.toolEnabledNoTools : piAdapterSecurityConfig.noToolNoTools;
 }
 
-export function createPiSessionPlan({ runId, runRequest, capabilityToken, allowedTools = [] }: PiSessionPlanInput): PiSessionPlan {
-  const activeToolNames = allowedTools.length > 0 ? allowedTools.map((tool) => tool.name) : capabilityToken.allowedTools;
+export function createPiSessionPlan({ runId, runRequest, runPermissionBoundary, allowedTools = [] }: PiSessionPlanInput): PiSessionPlan {
+  const activeToolNames = allowedTools.length > 0 ? allowedTools.map((tool) => tool.name) : runPermissionBoundary.allowedTools;
 
   return {
     runtimeAdapter: "pi",

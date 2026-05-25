@@ -36,7 +36,7 @@ export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFac
       packageRef: { id: input.packageId, version: input.packageVersion },
       callbackUrl: "beeloop-runtime-event-sink"
     },
-    capabilityToken: input.capabilityToken,
+    runPermissionBoundary: input.runPermissionBoundary,
     packageBundle: input.packageBundle,
     allowedTools: input.allowedTools
   });
@@ -46,7 +46,7 @@ export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFac
     sessionId: input.sessionId,
     workspaceId: input.workspaceId,
     actorUserId: input.actorUserId,
-    capabilityToken: input.capabilityToken
+    runPermissionBoundary: input.runPermissionBoundary
   });
 
   return {

@@ -1,13 +1,13 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const permissionDecisionInputSchemaDescriptor = createSdkSchemaDescriptor("PermissionDecisionInput", "beeloop.sdk.PermissionDecisionInput.v0.5");
-export const permissionDecisionOutputSchemaDescriptor = createSdkSchemaDescriptor("PermissionDecisionOutput", "beeloop.sdk.PermissionDecisionOutput.v0.5");
+export const permissionDecisionInputSchemaDescriptor = createSdkSchemaDescriptor("PermissionDecisionInput", "beeloop.sdk.PermissionDecisionInput");
+export const permissionDecisionOutputSchemaDescriptor = createSdkSchemaDescriptor("PermissionDecisionOutput", "beeloop.sdk.PermissionDecisionOutput");
 
 export const permissionDecisionInputJsonSchema = {
   $id: permissionDecisionInputSchemaDescriptor.id,
   type: "object",
-  required: ["runId", "sessionId", "packageId", "packageVersion", "workspaceId", "actorUserId", "toolName", "toolInput", "resourceRefs", "capabilityTokenId"],
+  required: ["runId", "sessionId", "packageId", "packageVersion", "workspaceId", "actorUserId", "toolName", "toolInput", "resourceRefs", "runPermissionBoundaryId"],
   properties: {
     runId: { type: "string" },
     sessionId: { type: "string" },
@@ -18,8 +18,8 @@ export const permissionDecisionInputJsonSchema = {
     toolName: { type: "string" },
     toolInput: { type: "object" },
     resourceRefs: { type: "array" },
-    capabilityTokenId: { type: "string" },
-    capabilityToken: { type: "string" }
+    runPermissionBoundaryId: { type: "string" },
+    runPermissionBoundary: { type: "string" }
   }
 } satisfies JsonSchema;
 

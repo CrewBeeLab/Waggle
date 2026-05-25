@@ -1,8 +1,6 @@
 export interface ProductIntegrationManifest {
-  readonly schemaVersion: "beeloop.product-integration.v0.5";
   readonly productId: string;
   readonly displayName: string;
-  readonly version: string;
   readonly toolProvider: {
     readonly baseUrl: string;
     readonly auth: "hmac" | "mTLS" | "service_token" | "none";

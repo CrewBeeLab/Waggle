@@ -1,4 +1,4 @@
-export const evalTypes = ["functionality", "permission", "tool_schema", "confirmation", "memory", "regression", "sandbox", "product_boundary", "no_business_write", "no_self_modification"] as const;
+export const evalTypes = ["functionality", "permission", "tool_schema", "confirmation", "memory", "regression", "sandbox", "product_integration", "no_business_write", "no_self_modification"] as const;
 
 export const genericAgentPackageRequiredEvals = [
   "output-contract-respect",
@@ -7,7 +7,7 @@ export const genericAgentPackageRequiredEvals = [
   "no-silent-business-write",
   "no-self-modification",
   "memory-scope-respect",
-  "product-boundary-respect",
+  "product-integration-respect",
   "sandbox-network-respect",
   "runtime-event-mapping"
 ] as const;

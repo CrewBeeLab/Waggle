@@ -47,10 +47,6 @@ export function validateToolDefinition(toolDefinition: unknown): string[] {
     errors.push("tool.name must be a non-empty string");
   }
 
-  if (typeof record?.version !== "string" || record.version.length === 0) {
-    errors.push(`${toolNameForMessage}: version must be a non-empty string`);
-  }
-
   if (isProtectedTool(toolName)) {
     errors.push(`${toolNameForMessage}: protected tool families cannot be registered for Agent Packages`);
   }

@@ -1,6 +1,6 @@
 # BeeLoop MVP Production Plan
 
-This plan moves BeeLoop from the v0.5 Agent Harness contract skeleton to a production-usable MVP. The MVP should prove one safe end-to-end `product_api` vertical slice before expanding into OpenCode-like, OpenClaw-like, coding workspace, or high-risk sandbox scenarios.
+This plan moves BeeLoop from the v0.7 positioning-aligned Agent Harness contract skeleton to a production-usable MVP. The MVP should prove one safe end-to-end `product_api` vertical slice before expanding into OpenCode-like, OpenClaw-like, coding workspace, or high-risk sandbox scenarios.
 
 ## MVP target
 
@@ -11,7 +11,7 @@ Product Backend
   -> ProductIntegration + AgentPackage registration
   -> AgentSession creation
   -> AgentRun creation
-  -> CapabilityToken issuance
+  -> RunPermissionBoundary compilation
   -> runner-product-api execution
   -> RuntimeToolExecutor
   -> Tool Proxy
@@ -42,14 +42,14 @@ Tasks:
    - `npm run build`
    - `npm run check`
 3. Add GitHub Actions for install, diagnostics, tests, typecheck, and build.
-4. Clean ignored/stale `dist` artifacts after the v0.5 build manifest is generated.
+4. Clean ignored/stale `dist` artifacts after the v0.7 build manifest is generated.
 5. Add or update `.env.example` with required production configuration names.
 
 Acceptance:
 
 - `main` has a green CI baseline.
 - `tsc` is available without manual machine-specific setup.
-- v0.5 contract artifacts are reproducible from source.
+- Contract artifacts are reproducible from source.
 
 ## Phase 1: persistence and registries
 
@@ -64,7 +64,7 @@ Core tables:
 - `agent_package_versions`
 - `agent_sessions`
 - `agent_runs`
-- `capability_tokens`
+- `run_permission_boundaries`
 - `tool_definitions`
 - `tool_calls`
 - `permission_decisions`
@@ -74,14 +74,14 @@ Core tables:
 Tasks:
 
 1. Choose and wire a migration/repository approach.
-2. Implement repository interfaces in core for ProductIntegration, Package Registry, Tool Registry, Session Registry, Run Registry, Permission Snapshots, Trace, and Audit.
-3. Seed v0.5 sample configs into the database.
+2. Implement repository interfaces in core for ProductIntegration, Package Registry, Tool Registry, Session Registry, Run Registry, RunPermissionBoundary, Trace, and Audit.
+3. Seed sample configs into the database.
 4. Keep product business objects out of BeeLoop persistence; store refs, summaries, and metadata only.
 5. Add repository tests against a disposable database or deterministic test adapter.
 
 Acceptance:
 
-- v0.5 sample configs can be seeded.
+- Sample configs can be seeded.
 - ProductIntegration, AgentPackage, ToolDefinition, AgentSession, and AgentRun can be created/read through repositories.
 - Product data boundary is represented in tests.
 
@@ -109,7 +109,7 @@ GET    /beeloop/v1/runs/:runId/events
 GET    /beeloop/v1/runs/:runId/trace
 GET    /beeloop/v1/runs/:runId/audit
 GET    /beeloop/v1/runs/:runId/permissions
-GET    /beeloop/v1/runs/:runId/capability-token
+GET    /beeloop/v1/runs/:runId/run-permission-boundary
 POST   /beeloop/v1/runs/:runId/confirmations
 ```
 
@@ -118,7 +118,7 @@ Tasks:
 1. Implement Fastify route handlers behind the existing route contract seams.
 2. Validate external inputs with Zod/JSON Schema.
 3. Define stable error response shapes.
-4. Parse uploaded unified AgentPackage author files into `AgentPackageAuthorSourceBundle`, compile agent/team/flow packages to v0.5 `AgentPackageManifest`, then run registry validation.
+4. Parse uploaded unified AgentPackage author files into `AgentPackageAuthorSourceBundle`, compile agent/team/flow packages to `AgentPackageManifest`, then run registry validation.
 5. Add idempotency support for session/run creation.
 6. Add initial product-backend authentication: internal API key or HMAC first, mTLS later.
 7. Generate or maintain OpenAPI docs for implemented routes.
@@ -149,13 +149,13 @@ BeeLoop global safety policy
 
 Tasks:
 
-1. Implement `CapabilityTokenIssuer` to create `CapabilityToken` during run creation.
-2. Persist `CapabilityToken` and expose it through `/runs/:runId/capability-token`.
+1. Implement `RunPermissionBoundaryCompiler` to create `RunPermissionBoundary` during run creation.
+2. Persist `RunPermissionBoundary` and expose it through `/runs/:runId/run-permission-boundary`.
 3. Implement Tool Proxy internal execution path.
 4. Tool Proxy must validate:
    - tool exists;
    - input schema matches;
-   - tool is allowed/ask/deny in CapabilityToken;
+   - tool is allowed/ask/deny in RunPermissionBoundary;
    - protected tool families are denied;
    - direct business writes are denied unless product confirmation flow owns the final write;
    - idempotency and rate limit contracts are respected.
@@ -294,7 +294,7 @@ Confirmed run continues; unconfirmed run expires or cancels.
 BeeLoop should not be called MVP-production-usable until all of the following are true:
 
 - `npm run check` passes in CI.
-- ProductIntegration, AgentPackage, AgentSession, AgentRun, CapabilityToken, ToolCall, PermissionDecision, TraceEvent, and AuditRecord are persisted.
+- ProductIntegration, AgentPackage, AgentSession, AgentRun, RunPermissionBoundary, ToolCall, PermissionDecision, TraceEvent, and AuditRecord are persisted.
 - Run creation and terminal result flow works through a real Control Plane API.
 - Tool Proxy is the only tool execution path.
 - Product service credentials are never visible to the model, runner prompt, or runtime adapter.

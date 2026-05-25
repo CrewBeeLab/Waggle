@@ -1,5 +1,4 @@
 export * from "./audit/index.js";
-export * from "./capability/index.js";
 export * from "./contracts/index.js";
 export * from "./context/index.js";
 export * from "./evals/index.js";
@@ -11,7 +10,6 @@ export * from "./models/index.js";
 export * from "./permissions/index.js";
 export * from "./proposals/index.js";
 export * from "./product-integration/index.js";
-export * from "./product-boundary/index.js";
 export * from "./registry/index.js";
 export * from "./release/index.js";
 export * from "./runtime/index.js";

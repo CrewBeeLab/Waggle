@@ -46,7 +46,6 @@ export interface AgentPackagePolicy {
 }
 
 export interface AgentPackageManifest {
-  schemaVersion: "beeloop.agent-package.v0.5";
   kind: "AgentPackage";
   packageId: string;
   id: string;

@@ -1,7 +1,7 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const sandboxProfileSchemaDescriptor = createSdkSchemaDescriptor("SandboxProfile", "beeloop.sdk.SandboxProfile.v0.5");
+export const sandboxProfileSchemaDescriptor = createSdkSchemaDescriptor("SandboxProfile", "beeloop.sdk.SandboxProfile");
 
 export const sandboxProfileJsonSchema = {
   $id: sandboxProfileSchemaDescriptor.id,

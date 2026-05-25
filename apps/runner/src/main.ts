@@ -34,7 +34,7 @@ export const runnerMainEntrypoint: RunnerMainEntrypoint = {
 
 export const runnerMainStages = [
   "load prepared payload",
-  "validate run-scoped capability token",
+  "validate run-scoped RunPermissionBoundary",
   "read RunEnvelope from BEELOOP_RUN_ENVELOPE_PATH",
   "create production PiCoreAdapter plan",
   "reserve PiCodingSdkAdapter for local dev, debug, and playground use only",

@@ -14,7 +14,7 @@ export type {
 export type * from "./agent-package-author-source.js";
 export type { RiskLevel, ToolDefinition } from "./tool.js";
 export type { PermissionDecision, PermissionDecisionInput, PermissionDecisionOutput } from "./permission.js";
-export type { CapabilityDecision, CapabilityToken, ConfirmationRule, SessionCapabilityState } from "./capability-token.js";
+export type { ConfirmationRule, PermissionBoundaryDecision, RunPermissionBoundary, SessionPermissionState } from "./run-permission-boundary.js";
 export type { MemoryRecord } from "./memory.js";
 export type { RunTraceEvent } from "./trace.js";
 export type { ChangeProposal } from "./proposal.js";
@@ -25,7 +25,6 @@ export type { ProductIntegrationManifest } from "./product-integration.js";
 export type { MountPolicy, SandboxProfile, SandboxRule, SandboxScope } from "./sandbox-profile.js";
 export type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef, NativeRuntimeSessionRef, PackageRef, SessionContext } from "./session.js";
 export type { RunnerSchedulingInput, RunnerWorkerPoolManifest, RunnerWorkerRecord } from "./worker.js";
-export type { BusinessEffect, DomainArtifactRef, ProductBoundaryManifest } from "./product-boundary.js";
 export type {
   RuntimeAdapter,
   RuntimeAdapterKind,

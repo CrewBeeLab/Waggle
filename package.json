@@ -1,10 +1,10 @@
 {
   "name": "@crewbeelab/beeloop",
-  "version": "0.5.0",
+  "version": "0.7.0",
   "private": true,
   "packageManager": "pnpm@11.1.2",
   "type": "module",
-  "description": "CrewBeeLab product-agnostic Agent Harness and Agent Control Plane.",
+  "description": "CrewBeeLab governed Agent Harness / Agent Control Plane for product-native Agent governance.",
   "workspaces": [
     "apps/*",
     "packages/*"

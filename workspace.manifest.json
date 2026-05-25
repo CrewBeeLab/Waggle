@@ -1,6 +1,5 @@
 {
   "kind": "BeeLoopWorkspaceManifest",
-  "version": "0.5.0",
   "language": "TypeScript",
   "nodeRuntime": "24 LTS",
   "apiFramework": "Fastify",
@@ -26,7 +25,7 @@
     }
   ],
   "packages": [
-    { "name": "sdk", "path": "packages/sdk", "purpose": "Agent Package SDK contracts, Product Integration/Product Boundary contracts, CapabilityToken contracts, session/run/environment contracts, and external shared types" },
+    { "name": "sdk", "path": "packages/sdk", "purpose": "AgentPackage SDK contracts, ProductIntegration contracts, RunPermissionBoundary contracts, session/run/environment contracts, and external shared types" },
     { "name": "core", "path": "packages/core", "purpose": "BeeLoop core modules: runtime, registry, sessions, workers, environments, product integration, tools, permissions, sandbox, context, storage, memory, models, events, trace, audit, evals, release, proposals" },
     { "name": "runtime-pi", "path": "packages/runtime-pi", "purpose": "PI Runtime Adapter" }
   ],
@@ -38,18 +37,17 @@
     { "name": "mock-runtime-agent", "path": "examples/mock-runtime-agent", "purpose": "Generic mock runtime package fixture" }
   ],
   "contractFiles": {
-    "securityPolicy": "config/security.policy.v0.5.json",
-    "toolRegistry": "config/tool-registry.sample.v0.5.json",
-    "packageRegistry": "config/package-registry.sample.v0.5.json",
-    "productIntegration": "config/product-integration.sample.v0.5.json",
-    "productBoundary": "config/product-boundary.sample.v0.5.json",
-    "workerPools": "config/worker-pools.sample.v0.5.json",
-    "sandboxProfiles": "config/sandbox-profiles.sample.v0.5.json"
+    "securityPolicy": "config/security.policy.json",
+    "toolRegistry": "config/tool-registry.sample.json",
+    "packageRegistry": "config/package-registry.sample.json",
+    "productIntegration": "config/product-integration.sample.json",
+    "workerPools": "config/worker-pools.sample.json",
+    "sandboxProfiles": "config/sandbox-profiles.sample.json"
   },
   "securityInvariants": [
     "default-deny permissions",
     "PI built-in tools disabled",
-    "RunnerWorker defaults to long-running worker lifecycle while CapabilityToken is per-run",
+    "RunnerWorker defaults to long-running worker lifecycle while RunPermissionBoundary is per-run",
     "sandbox is an isolation policy and can be scoped to tool/run/session/workspace/environment",
     "read-only root filesystem",
     "no service account token in runner pods",
@@ -58,7 +56,7 @@
     "long-term memory writes are proposal-only",
     "Agent evolution is proposal-only",
     "workspace packages stay limited to sdk, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption",
-    "v0.5 files are contract skeletons unless a module explicitly exports executable runtime behavior",
+    "product positioning is the product baseline; files remain contract skeletons unless a module explicitly exports executable runtime behavior",
     "BeeLoop core, config, tests, charts, and scripts remain product-agnostic"
   ]
 }

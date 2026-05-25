@@ -1,6 +1,6 @@
 # BeeLoop Control Plane MVP Plan
 
-This plan moves BeeLoop from contract skeletons toward a minimum runnable local Control Plane while preserving the v0.5 safety boundaries.
+This plan moves BeeLoop from contract skeletons toward a minimum runnable local Control Plane while preserving the v0.7 product positioning baseline.
 
 ## 1. Minimum runnable Control Plane
 
@@ -33,7 +33,7 @@ This plan moves BeeLoop from contract skeletons toward a minimum runnable local 
 
 ## 5. Tool Proxy + PermissionCompiler
 
-- Issue `CapabilityToken` from ProductIntegration, ProductBoundary, AgentPackage, and ToolRegistry inputs.
+- Compile `RunPermissionBoundary` from ProductIntegration, AgentPackage, ToolRegistry, user/workspace permissions, AgentSession, ExecutionEnvironment, SandboxProfile, RunRequest, and confirmation policy inputs.
 - Route all runtime tool calls through Tool Proxy / RuntimeToolExecutor.
 - Keep default deny and protected-tool checks fail-closed.
 - Require product-owned confirmation for business writes.

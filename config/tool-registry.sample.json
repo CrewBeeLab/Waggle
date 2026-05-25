@@ -1,11 +1,9 @@
 {
   "kind": "BeeLoopToolRegistry",
-  "version": "0.5.0",
   "productId": "sample-product",
   "tools": [
     {
       "name": "sample.read",
-      "version": "0.5.0",
       "description": "Read a redacted sample resource through a Product Tool Provider.",
       "namespace": "sample",
       "inputSchema": { "type": "object", "required": ["query"], "properties": { "query": { "type": "string" }, "limit": { "type": "integer", "minimum": 1, "maximum": 20 } } },
@@ -28,7 +26,6 @@
     },
     {
       "name": "sample.propose",
-      "version": "0.5.0",
       "description": "Create a product-owned business effect proposal without committing a business write.",
       "namespace": "sample",
       "inputSchema": { "type": "object", "required": ["summary"], "properties": { "summary": { "type": "string" }, "artifact": { "type": "object" } } },
@@ -51,7 +48,6 @@
     },
     {
       "name": "beeloop.memory.recall",
-      "version": "0.5.0",
       "description": "Recall scoped session or approved long-term memory through BeeLoop Memory Service.",
       "namespace": "beeloop",
       "inputSchema": { "type": "object", "required": ["query", "scope"], "properties": { "query": { "type": "string" }, "scope": { "type": "string", "enum": ["session", "user", "workspace"] } } },
@@ -74,7 +70,6 @@
     },
     {
       "name": "beeloop.event.emit",
-      "version": "0.5.0",
       "description": "Emit a structured event to the product callback channel.",
       "namespace": "beeloop",
       "inputSchema": { "type": "object", "required": ["eventType", "payload"], "properties": { "eventType": { "type": "string" }, "payload": { "type": "object" } } },

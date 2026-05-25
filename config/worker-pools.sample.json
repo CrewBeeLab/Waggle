@@ -1,6 +1,5 @@
 {
   "kind": "BeeLoopRunnerWorkerPools",
-  "version": "0.5.0",
   "pools": [
     {
       "poolId": "runner-product-api",

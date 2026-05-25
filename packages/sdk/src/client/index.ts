@@ -6,7 +6,6 @@ export type {
   CreateRunResponse,
   AgentPackageListResponse,
   MemoryProposalResponse,
-  PackageListResponse,
   ToolListResponse
 } from "./client-contract.js";
 
@@ -24,9 +23,6 @@ export function createBeeLoopClient(transport: BeeLoopClientTransport): BeeLoopC
     },
     listAgentPackages(): Promise<AgentPackageListResponse> {
       return transport.request<AgentPackageListResponse>({ method: "GET", path: "/beeloop/v1/agent-packages" });
-    },
-    listPackages(): Promise<AgentPackageListResponse> {
-      return this.listAgentPackages();
     },
     listTools(): Promise<ToolListResponse> {
       return transport.request<ToolListResponse>({ method: "GET", path: "/beeloop/v1/tools" });

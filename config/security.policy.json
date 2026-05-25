@@ -1,8 +1,7 @@
 {
   "kind": "BeeLoopSecurityPolicy",
-  "version": "0.5.0",
   "defaultDecision": "deny",
-  "capabilityToken": {
+  "runPermissionBoundary": {
     "ttlSeconds": 900,
     "scope": "single_agent_run",
     "required": true,

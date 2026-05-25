@@ -1,8 +1,6 @@
 {
-  "schemaVersion": "beeloop.product-integration.v0.5",
   "productId": "sample-product",
   "displayName": "Sample Product Integration",
-  "version": "0.5.0",
   "toolProvider": {
     "baseUrl": "https://sample-product.local/internal/agent-tools",
     "auth": "service_token",

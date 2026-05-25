@@ -15,9 +15,9 @@ export const runRequestZodSchema = z.object({
   idempotencyKey: z.string().optional()
 });
 
-export const capabilityTokenZodSchema = z.object({
-  kind: z.literal("CapabilityToken"),
-  tokenId: z.string(),
+export const runPermissionBoundaryZodSchema = z.object({
+  kind: z.literal("RunPermissionBoundary"),
+  boundaryId: z.string(),
   runId: z.string(),
   sessionId: z.string(),
   packageId: z.string(),
@@ -33,9 +33,8 @@ export const capabilityTokenZodSchema = z.object({
   sandboxRules: z.array(z.record(z.string(), z.unknown())),
   auditRequired: z.boolean(),
   policyHash: z.string(),
-  issuedAt: z.string(),
+  compiledAt: z.string(),
   expiresAt: z.string(),
-  nonce: z.string(),
   issuer: z.string().optional(),
   audience: z.string().optional(),
   signature: z.string().optional()
@@ -48,40 +47,9 @@ export const releaseRequestZodSchema = z.object({
   approvedBy: z.string()
 });
 
-export const productBoundaryManifestZodSchema = z.object({
-  productId: z.string(),
-  displayName: z.string(),
-  version: z.string(),
-  callback: z.object({
-    url: z.string(),
-    auth: z.enum(["hmac", "mTLS", "none"]),
-    retryPolicy: z.object({
-      maxAttempts: z.number().int().nonnegative(),
-      backoffMs: z.number().int().nonnegative()
-    })
-  }),
-  toolProvider: z.object({
-    baseUrl: z.string(),
-    auth: z.enum(["hmac", "mTLS", "service_token"]),
-    allowedToolNamespaces: z.array(z.string())
-  }),
-  businessEffects: z.object({
-    owner: z.literal("product_backend"),
-    directWriteByAgentAllowed: z.literal(false),
-    confirmationBridgeRequiredFor: z.array(z.string())
-  }),
-  dataBoundary: z.object({
-    beeLoopMayStoreBusinessObjects: z.literal(false),
-    beeLoopMayStoreSummaries: z.boolean(),
-    beeLoopMayStoreTracePayloads: z.enum(["none", "redacted", "summary"])
-  })
-});
-
 export const productIntegrationManifestZodSchema = z.object({
-  schemaVersion: z.literal("beeloop.product-integration.v0.5"),
   productId: z.string(),
   displayName: z.string(),
-  version: z.string(),
   toolProvider: z.object({
     baseUrl: z.string(),
     auth: z.enum(["hmac", "mTLS", "service_token", "none"]),
@@ -97,7 +65,7 @@ export const productIntegrationManifestZodSchema = z.object({
 
 export const zodRuntimeSchemaPlan = {
   runtime: "zod",
-  schemas: ["RunRequest", "CapabilityToken", "ProductBoundaryManifest", "ProductIntegrationManifest", "ReleaseRequest"],
+  schemas: ["RunRequest", "RunPermissionBoundary", "ProductIntegrationManifest", "ReleaseRequest"],
   externalInputsMustValidateBeforeCoreLogic: true,
   implementationStatus: "contract_skeleton"
 } as const;

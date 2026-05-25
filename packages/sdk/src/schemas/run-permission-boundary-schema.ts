@@ -1,15 +1,15 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const capabilityTokenSchemaDescriptor = createSdkSchemaDescriptor("CapabilityToken", "beeloop.sdk.CapabilityToken.v0.5");
+export const runPermissionBoundarySchemaDescriptor = createSdkSchemaDescriptor("RunPermissionBoundary", "beeloop.sdk.RunPermissionBoundary");
 
-export const capabilityTokenJsonSchema = {
-  $id: capabilityTokenSchemaDescriptor.id,
+export const runPermissionBoundaryJsonSchema = {
+  $id: runPermissionBoundarySchemaDescriptor.id,
   type: "object",
-  required: ["kind", "tokenId", "runId", "sessionId", "packageId", "productId", "workspaceId", "actorUserId", "packageVersion", "environmentRef", "allowedTools", "deniedTools", "askTools", "confirmationRules", "sandboxRules", "auditRequired", "policyHash", "issuedAt", "expiresAt", "nonce"],
+  required: ["kind", "boundaryId", "runId", "sessionId", "packageId", "productId", "workspaceId", "actorUserId", "packageVersion", "environmentRef", "allowedTools", "deniedTools", "askTools", "confirmationRules", "sandboxRules", "auditRequired", "policyHash", "compiledAt", "expiresAt"],
   properties: {
-    kind: { const: "CapabilityToken" },
-    tokenId: { type: "string" },
+    kind: { const: "RunPermissionBoundary" },
+    boundaryId: { type: "string" },
     runId: { type: "string" },
     sessionId: { type: "string" },
     packageId: { type: "string" },
@@ -25,9 +25,8 @@ export const capabilityTokenJsonSchema = {
     sandboxRules: { type: "array" },
     auditRequired: { type: "boolean" },
     policyHash: { type: "string" },
-    issuedAt: { type: "string" },
+    compiledAt: { type: "string" },
     expiresAt: { type: "string" },
-    nonce: { type: "string" },
     issuer: { type: "string" },
     audience: { type: "string" },
     signature: { type: "string" }

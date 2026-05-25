@@ -19,7 +19,7 @@ export interface CreateRunBody {
   readonly packageRef?: PackageRef;
   readonly inputRef?: string;
   readonly input?: JsonObject;
-  readonly capabilityTokenId?: string;
+  readonly runPermissionBoundaryId?: string;
   readonly workerId?: string;
 }
 
@@ -62,7 +62,7 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
   const workspaceId = readOptionalString(value, "workspaceId");
   const actorUserId = readOptionalString(value, "actorUserId");
   const inputRef = readOptionalString(value, "inputRef");
-  const capabilityTokenId = readOptionalString(value, "capabilityTokenId");
+  const runPermissionBoundaryId = readOptionalString(value, "runPermissionBoundaryId");
   const workerId = readOptionalString(value, "workerId");
   return {
     sessionId,
@@ -73,7 +73,7 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
     ...(packageRef === undefined ? {} : { packageRef }),
     ...(inputRef === undefined ? {} : { inputRef }),
     ...(isJsonObject(value.input) ? { input: value.input } : {}),
-    ...(capabilityTokenId === undefined ? {} : { capabilityTokenId }),
+    ...(runPermissionBoundaryId === undefined ? {} : { runPermissionBoundaryId }),
     ...(workerId === undefined ? {} : { workerId })
   };
 }

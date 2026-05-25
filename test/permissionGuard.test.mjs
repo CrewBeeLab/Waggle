@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { issueCapabilityToken } from "../packages/core/dist/capability/capability-token.js";
+import { compileRunPermissionBoundary } from "../packages/core/dist/permissions/run-permission-boundary.js";
 import { PermissionDecision, ProtectedToolPatterns } from "../packages/core/dist/contracts/index.js";
 import { isJsonRecord } from "../packages/core/dist/json/json-contract.js";
 import { validateAgentPackageManifest } from "../packages/core/dist/registry/package-registry.js";
@@ -13,11 +13,11 @@ function readJson(path) {
 }
 
 const manifest = readJson("../examples/sample-agent-package/agent.package.json");
-const toolRegistry = readJson("../config/tool-registry.sample.v0.5.json");
+const toolRegistry = readJson("../config/tool-registry.sample.json");
 const toolIndex = indexTools(toolRegistry.tools);
 
-function issueToken(issuedAt = new Date("2026-05-15T00:00:00.000Z")) {
-  return issueCapabilityToken({
+function compileBoundary(compiledAt = new Date("2026-05-15T00:00:00.000Z")) {
+  return compileRunPermissionBoundary({
     runId: "run_test_1",
     sessionId: "session_test_1",
     packageId: "sample.assistant",
@@ -25,7 +25,7 @@ function issueToken(issuedAt = new Date("2026-05-15T00:00:00.000Z")) {
     workspaceId: "ws_test",
     actorUserId: "user_test",
     manifest,
-    issuedAt
+    compiledAt
   });
 }
 
@@ -40,8 +40,8 @@ test("JSON record guard rejects arrays as non-object records", () => {
   assert.equal(isJsonRecord(null), false);
 });
 
-test("capability token carries the complete run execution boundary", () => {
-  const capabilityToken = issueCapabilityToken({
+test("RunPermissionBoundary carries the complete run execution boundary", () => {
+  const runPermissionBoundary = compileRunPermissionBoundary({
     runId: "run_test_boundary",
     sessionId: "session_test_boundary",
     packageId: "sample.assistant",
@@ -54,22 +54,22 @@ test("capability token carries the complete run execution boundary", () => {
     confirmationRules: [{ tool: "sample.commit_changes", target: "user", reason: "business write" }],
     sandboxRules: [{ scope: "run", profileRef: "high-risk-run-sandbox", reason: "business write" }],
     policyHash: "policy_hash_test",
-    issuedAt: new Date("2026-05-15T00:00:00.000Z")
+    compiledAt: new Date("2026-05-15T00:00:00.000Z")
   });
 
-  assert.equal(capabilityToken.sessionId, "session_test_boundary");
-  assert.equal(capabilityToken.environmentRef, "env_test_boundary");
-  assert.deepEqual(capabilityToken.askTools, ["sample.commit_changes"]);
-  assert.equal(capabilityToken.confirmationRules[0]?.target, "user");
-  assert.equal(capabilityToken.sandboxRules[0]?.scope, "run");
-  assert.equal(capabilityToken.auditRequired, true);
-  assert.equal(capabilityToken.policyHash, "policy_hash_test");
+  assert.equal(runPermissionBoundary.sessionId, "session_test_boundary");
+  assert.equal(runPermissionBoundary.environmentRef, "env_test_boundary");
+  assert.deepEqual(runPermissionBoundary.askTools, ["sample.commit_changes"]);
+  assert.equal(runPermissionBoundary.confirmationRules[0]?.target, "user");
+  assert.equal(runPermissionBoundary.sandboxRules[0]?.scope, "run");
+  assert.equal(runPermissionBoundary.auditRequired, true);
+  assert.equal(runPermissionBoundary.policyHash, "policy_hash_test");
 });
 
 test("package can call a whitelisted low-risk sample tool", () => {
-  const capabilityToken = issueToken();
+  const runPermissionBoundary = compileBoundary();
   const result = evaluateToolCall({
-    capabilityToken,
+    runPermissionBoundary,
     toolDefinition: toolIndex.get("sample.read"),
     request: {
       toolName: "sample.read",
@@ -84,9 +84,9 @@ test("package can call a whitelisted low-risk sample tool", () => {
 });
 
 test("protected host/system tool families are denied before execution", () => {
-  const capabilityToken = issueToken();
+  const runPermissionBoundary = compileBoundary();
   const result = evaluateToolCall({
-    capabilityToken,
+    runPermissionBoundary,
     toolDefinition: undefined,
     request: {
       toolName: "shell.exec",
@@ -102,7 +102,7 @@ test("protected host/system tool families are denied before execution", () => {
 });
 
 test("all protected policy patterns deny representative tool names", () => {
-  const capabilityToken = issueToken();
+  const runPermissionBoundary = compileBoundary();
 
   for (const protectedPattern of ProtectedToolPatterns) {
     const representativeToolName = protectedPattern.includes("*")
@@ -110,7 +110,7 @@ test("all protected policy patterns deny representative tool names", () => {
       : protectedPattern;
 
     const result = evaluateToolCall({
-      capabilityToken,
+      runPermissionBoundary,
       toolDefinition: undefined,
       request: {
         toolName: representativeToolName,
@@ -126,13 +126,12 @@ test("all protected policy patterns deny representative tool names", () => {
   }
 });
 
-test("capability token denies tools outside the package allowance", () => {
-  const capabilityToken = issueToken();
+test("RunPermissionBoundary denies tools outside the package allowance", () => {
+  const runPermissionBoundary = compileBoundary();
   const result = evaluateToolCall({
-    capabilityToken,
+    runPermissionBoundary,
     toolDefinition: {
       name: "sample.unlisted",
-      version: "0.5.0",
       description: "Unlisted sample tool",
       inputSchema: { type: "object" },
       outputSchema: { type: "object" },
@@ -157,13 +156,13 @@ test("capability token denies tools outside the package allowance", () => {
   });
 
   assert.equal(result.decision, PermissionDecision.DENY);
-  assert.equal(result.reason, "capability_token_missing_tool");
+  assert.equal(result.reason, "run_permission_boundary_missing_tool");
 });
 
-test("expired capability tokens deny otherwise valid tool calls", () => {
-  const capabilityToken = issueToken(new Date("2026-05-15T00:00:00.000Z"));
+test("expired RunPermissionBoundary denies otherwise valid tool calls", () => {
+  const runPermissionBoundary = compileBoundary(new Date("2026-05-15T00:00:00.000Z"));
   const result = evaluateToolCall({
-    capabilityToken,
+    runPermissionBoundary,
     toolDefinition: toolIndex.get("sample.read"),
     request: {
       toolName: "sample.read",
@@ -175,21 +174,20 @@ test("expired capability tokens deny otherwise valid tool calls", () => {
   });
 
   assert.equal(result.decision, PermissionDecision.DENY);
-  assert.equal(result.reason, "capability_token_expired");
+  assert.equal(result.reason, "run_permission_boundary_expired");
 });
 
 test("high-risk tools require confirmation and return ask when explicitly allowed", () => {
-  const capabilityToken = {
-    ...issueToken(),
+  const runPermissionBoundary = {
+    ...compileBoundary(),
     allowedTools: ["sample.commit_changes"],
     deniedTools: manifest.policy.deniedTools
   };
 
   const result = evaluateToolCall({
-    capabilityToken,
+    runPermissionBoundary,
     toolDefinition: {
       name: "sample.commit_changes",
-      version: "0.5.0",
       description: "Commit sample changes through product confirmation",
       inputSchema: { type: "object" },
       outputSchema: { type: "object" },
@@ -218,17 +216,16 @@ test("high-risk tools require confirmation and return ask when explicitly allowe
 });
 
 test("high-risk tools without confirmation policy are denied", () => {
-  const capabilityToken = {
-    ...issueToken(),
+  const runPermissionBoundary = {
+    ...compileBoundary(),
     allowedTools: ["sample.unsafe_commit"],
     deniedTools: manifest.policy.deniedTools
   };
 
   const result = evaluateToolCall({
-    capabilityToken,
+    runPermissionBoundary,
     toolDefinition: {
       name: "sample.unsafe_commit",
-      version: "0.5.0",
       description: "Unsafe sample commit",
       inputSchema: { type: "object" },
       outputSchema: { type: "object" },

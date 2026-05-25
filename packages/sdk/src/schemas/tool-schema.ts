@@ -1,15 +1,14 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const toolDefinitionSchemaDescriptor = createSdkSchemaDescriptor("ToolDefinition", "beeloop.sdk.ToolDefinition.v0.5");
+export const toolDefinitionSchemaDescriptor = createSdkSchemaDescriptor("ToolDefinition", "beeloop.sdk.ToolDefinition");
 
 export const toolDefinitionJsonSchema = {
   $id: toolDefinitionSchemaDescriptor.id,
   type: "object",
-  required: ["name", "version", "description", "inputSchema", "outputSchema", "requiredScope", "riskLevel", "confirmationRequired", "resourceScopes", "implementationEndpoint", "auditPolicy", "timeoutMs", "retryPolicy", "effect", "directBusinessWrite"],
+  required: ["name", "description", "inputSchema", "outputSchema", "requiredScope", "riskLevel", "confirmationRequired", "resourceScopes", "implementationEndpoint", "auditPolicy", "timeoutMs", "retryPolicy", "effect", "directBusinessWrite"],
   properties: {
     name: { type: "string" },
-    version: { type: "string" },
     description: { type: "string" },
     namespace: { type: "string" },
     inputSchema: { type: "object" },

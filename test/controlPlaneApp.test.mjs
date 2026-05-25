@@ -53,7 +53,7 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
         productSessionId: "product_session_http_1",
         workspaceId: "workspace_http_1",
         actorUserId: "user_http_1",
-        packageRef: { id: "sample.assistant", version: "0.1.0" }
+        packageRef: { id: "sample.assistant", version: "0.7.0" }
       }
     });
     assert.equal(createSessionResponse.statusCode, 201);

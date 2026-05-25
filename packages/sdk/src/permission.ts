@@ -12,8 +12,8 @@ export interface PermissionDecisionInput {
   toolName: string;
   toolInput: unknown;
   resourceRefs: JsonObject[];
-  capabilityTokenId: string;
-  capabilityToken: string;
+  runPermissionBoundaryId: string;
+  runPermissionBoundary: string;
 }
 
 export interface PermissionDecisionOutput {

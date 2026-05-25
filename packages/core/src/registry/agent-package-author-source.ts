@@ -23,7 +23,6 @@ export interface CompileAgentPackageAuthorSourceOptions {
 export interface CompileAgentPackageAuthorSourceResult {
   readonly manifest: AgentPackageManifest;
   readonly sourceFormat: "agent_package_author_sources";
-  readonly compiledSchemaVersion: "beeloop.agent-package.v0.5";
   readonly warnings: readonly string[];
 }
 
@@ -271,7 +270,6 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
   const mission = source.agent?.mission ?? source.team?.mission?.objective ?? source.flow?.description ?? sourcePackage.description;
 
   const manifest: AgentPackageManifest = {
-    schemaVersion: "beeloop.agent-package.v0.5",
     kind: "AgentPackage",
     packageId: sourcePackage.id,
     id: sourcePackage.id,
@@ -281,7 +279,7 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
     productIntegrationId: sourcePackage.product_integration?.id ?? productId,
     packageKind: sourcePackage.package_kind,
     runtime: {
-      contract: "beeloop-agent-runtime-v0.5",
+      contract: "beeloop-agent-runtime",
       adapter: sourcePackage.runtime.adapter,
       preferredAdapter: preferredAdapterFor(sourcePackage.runtime.adapter),
       supportedAdapters,
@@ -340,14 +338,13 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
   return {
     manifest,
     sourceFormat: "agent_package_author_sources",
-    compiledSchemaVersion: "beeloop.agent-package.v0.5",
     warnings: sourcePackage.projection?.targets.includes("beeloop") === false ? ["AgentPackage author projection does not include beeloop"] : []
   };
 }
 
 export const agentPackageAuthorSourceSupportPlan = {
   authorSourceFiles: ["package.yaml", "agent.md", "team.yaml", "agents/*.md", "flow.yaml", "policy.yaml", "evals.yaml", "tools.yaml", "context.yaml", "prompts/", "resources/", "skills/"],
-  currentExecutableBoundary: "compile parsed AgentPackage author source bundle to beeloop.agent-package.v0.5 manifest",
+  currentExecutableBoundary: "compile parsed AgentPackage author source bundle to AgentPackageManifest",
   supportedTopLevelPackageKinds: ["agent", "team", "flow"],
   yamlParsingOwner: "control_plane_upload_adapter_or_cli",
   registryValidationOwner: "validateAgentPackageManifest",
