@@ -1,10 +1,10 @@
-# BeeLoop MVP Production Plan
+# Waggle MVP Production Plan
 
-This plan moves BeeLoop from the v0.7 positioning-aligned Agent Harness contract skeleton to a production-usable MVP. The MVP should prove one safe end-to-end `product_api` vertical slice before expanding into OpenCode-like, OpenClaw-like, coding workspace, or high-risk sandbox scenarios.
+This plan moves Waggle from the v0.7 positioning-aligned Agent Harness contract skeleton to a production-usable MVP. The MVP should prove one safe end-to-end `product_api` vertical slice before expanding into OpenCode-like, OpenClaw-like, coding workspace, or high-risk sandbox scenarios.
 
 ## MVP target
 
-BeeLoop MVP must support this minimum production loop:
+Waggle MVP must support this minimum production loop:
 
 ```text
 Product Backend
@@ -76,7 +76,7 @@ Tasks:
 1. Choose and wire a migration/repository approach.
 2. Implement repository interfaces in core for ProductIntegration, Package Registry, Tool Registry, Session Registry, Run Registry, RunPermissionBoundary, Trace, and Audit.
 3. Seed sample configs into the database.
-4. Keep product business objects out of BeeLoop persistence; store refs, summaries, and metadata only.
+4. Keep product business objects out of Waggle persistence; store refs, summaries, and metadata only.
 5. Add repository tests against a disposable database or deterministic test adapter.
 
 Acceptance:
@@ -131,12 +131,12 @@ Acceptance:
 
 ## Phase 3: Permission Compiler and Tool Proxy
 
-Goal: all tool calls are governed by BeeLoop and no runner/model holds product service credentials.
+Goal: all tool calls are governed by Waggle and no runner/model holds product service credentials.
 
 Permission compiler input:
 
 ```text
-BeeLoop global safety policy
+Waggle global safety policy
 ∩ ProductIntegration policy
 ∩ AgentPackage permissions
 ∩ ToolRegistry risk/effect metadata
@@ -191,7 +191,7 @@ After the MockRuntime loop is stable, connect `PiCoreAdapter` for production run
 
 Rules:
 
-- BeeLoop owns messages, context packing, tools, permissions, trace, retry, and environment.
+- Waggle owns messages, context packing, tools, permissions, trace, retry, and environment.
 - PI owns runtime mechanics only.
 - All tool calls return to `RuntimeToolExecutor` and Tool Proxy.
 
@@ -291,7 +291,7 @@ Confirmed run continues; unconfirmed run expires or cancels.
 
 ## Production readiness gate
 
-BeeLoop should not be called MVP-production-usable until all of the following are true:
+Waggle should not be called MVP-production-usable until all of the following are true:
 
 - `npm run check` passes in CI.
 - ProductIntegration, AgentPackage, AgentSession, AgentRun, RunPermissionBoundary, ToolCall, PermissionDecision, TraceEvent, and AuditRecord are persisted.

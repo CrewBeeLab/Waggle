@@ -1,5 +1,5 @@
 export interface RunnerServicesPlan {
-  readonly toolExecutor: "RuntimeToolExecutor via BeeLoop Tool Proxy";
+  readonly toolExecutor: "RuntimeToolExecutor via Waggle Tool Proxy";
   readonly eventSink: "RuntimeEventSink to Control Plane";
   readonly packageLoader: "read_only_package_bundle";
   readonly modelGateway: "beeloop_model_gateway";
@@ -9,7 +9,7 @@ export interface RunnerServicesPlan {
 }
 
 export const runnerServicesPlan: RunnerServicesPlan = {
-  toolExecutor: "RuntimeToolExecutor via BeeLoop Tool Proxy",
+  toolExecutor: "RuntimeToolExecutor via Waggle Tool Proxy",
   eventSink: "RuntimeEventSink to Control Plane",
   packageLoader: "read_only_package_bundle",
   modelGateway: "beeloop_model_gateway",

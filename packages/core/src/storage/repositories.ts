@@ -16,9 +16,9 @@ export interface RepositoryOperationResult {
   readonly status: "created" | "updated" | "deleted" | "found" | "not_found";
 }
 
-export type BeeLoopRepositoryStatus = RepositoryOperationResult["status"];
+export type WaggleRepositoryStatus = RepositoryOperationResult["status"];
 
-export interface BeeLoopRepository<TEntity> {
+export interface WaggleRepository<TEntity> {
   readonly id: string;
   create(input: TEntity): Promise<RepositoryOperationResult>;
   upsert(input: TEntity): Promise<RepositoryOperationResult>;
@@ -59,27 +59,27 @@ export interface AuditRecord {
 }
 
 export interface RegistryRepositories {
-  readonly productIntegrations: BeeLoopRepository<ProductIntegrationManifest>;
-  readonly agentPackages: BeeLoopRepository<AgentPackageManifest>;
-  readonly agentPackageVersions: BeeLoopRepository<AgentPackageVersion>;
-  readonly toolDefinitions: BeeLoopRepository<ToolDefinition>;
+  readonly productIntegrations: WaggleRepository<ProductIntegrationManifest>;
+  readonly agentPackages: WaggleRepository<AgentPackageManifest>;
+  readonly agentPackageVersions: WaggleRepository<AgentPackageVersion>;
+  readonly toolDefinitions: WaggleRepository<ToolDefinition>;
 }
 
 export interface RuntimeStateRepositories {
-  readonly agentSessions: BeeLoopRepository<AgentSessionRecord>;
-  readonly agentRuns: BeeLoopRepository<AgentRunRecord>;
-  readonly runPermissionBoundaries: BeeLoopRepository<RunPermissionBoundary>;
-  readonly toolCalls: BeeLoopRepository<ToolCallRecord>;
-  readonly permissionDecisions: BeeLoopRepository<PermissionDecisionRecord>;
-  readonly traceEvents: BeeLoopRepository<RunTraceEvent>;
-  readonly auditRecords: BeeLoopRepository<AuditRecord>;
+  readonly agentSessions: WaggleRepository<AgentSessionRecord>;
+  readonly agentRuns: WaggleRepository<AgentRunRecord>;
+  readonly runPermissionBoundaries: WaggleRepository<RunPermissionBoundary>;
+  readonly toolCalls: WaggleRepository<ToolCallRecord>;
+  readonly permissionDecisions: WaggleRepository<PermissionDecisionRecord>;
+  readonly traceEvents: WaggleRepository<RunTraceEvent>;
+  readonly auditRecords: WaggleRepository<AuditRecord>;
 }
 
-export interface BeeLoopRepositories extends RegistryRepositories, RuntimeStateRepositories {}
+export interface WaggleRepositories extends RegistryRepositories, RuntimeStateRepositories {}
 
-export type BeeLoopMvpRepositories = BeeLoopRepositories;
+export type WaggleMvpRepositories = WaggleRepositories;
 
-export class InMemoryRepository<TEntity> implements BeeLoopRepository<TEntity> {
+export class InMemoryRepository<TEntity> implements WaggleRepository<TEntity> {
   readonly #records = new Map<string, TEntity>();
 
   constructor(readonly id: string, readonly keyOf: (entity: TEntity) => string) {}
@@ -96,7 +96,7 @@ export class InMemoryRepository<TEntity> implements BeeLoopRepository<TEntity> {
 
   async upsert(input: TEntity): Promise<RepositoryOperationResult> {
     const id = this.keyOf(input);
-    const status: BeeLoopRepositoryStatus = this.#records.has(id) ? "updated" : "created";
+    const status: WaggleRepositoryStatus = this.#records.has(id) ? "updated" : "created";
     this.#records.set(id, input);
     return { id, status };
   }
@@ -119,14 +119,14 @@ export function createInMemoryRegistryRepositories(): RegistryRepositories {
   };
 }
 
-export function createInMemoryBeeLoopRepositories(): BeeLoopRepositories {
+export function createInMemoryWaggleRepositories(): WaggleRepositories {
   return createRepositorySetWithFactory({
     create: (id, keyOf) => new InMemoryRepository(id, keyOf)
   });
 }
 
-export function createInMemoryMvpRepositories(): BeeLoopMvpRepositories {
-  return createInMemoryBeeLoopRepositories();
+export function createInMemoryMvpRepositories(): WaggleMvpRepositories {
+  return createInMemoryWaggleRepositories();
 }
 
 export const repositoryMvpImplementationPlan = {

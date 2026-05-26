@@ -1,5 +1,5 @@
 {
-  "kind": "BeeLoopPackageRegistry",
+  "kind": "WagglePackageRegistry",
   "storage": "local_development_only",
   "packages": [
     {

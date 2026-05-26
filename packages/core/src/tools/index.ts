@@ -2,12 +2,12 @@ import type { JsonObject, PermissionDecisionOutput } from "@crewbeelab/beeloop-s
 
 export const toolProxyPipeline = [
   "PI Adapter intercepts tool call",
-  "BeeLoop Tool Proxy receives request",
+  "Waggle Tool Proxy receives request",
   "Permission Guard evaluates request",
   "Schema Validator validates input",
   "RunPermissionBoundary Validator checks run scope",
   "Rate Limiter checks budgets",
-  "Product API or BeeLoop internal tool executes",
+  "Product API or Waggle internal tool executes",
   "Result Redactor filters output",
   "Trace and Audit records are written",
   "Result returns to Agent"

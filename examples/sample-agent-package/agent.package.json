@@ -36,7 +36,7 @@
     "rules": [
       { "match": { "namespace": "sample", "effect": "read" }, "decision": "allow", "reason": "sample read-only product tools are package-declared" },
       { "match": { "tool": "sample.propose" }, "decision": "allow", "reason": "business effects are proposals, not direct writes" },
-      { "match": { "namespace": "beeloop" }, "decision": "allow", "reason": "BeeLoop built-in tools are explicitly declared" }
+      { "match": { "namespace": "beeloop" }, "decision": "allow", "reason": "Waggle built-in tools are explicitly declared" }
     ],
     "deniedTools": [
       "fs.*",

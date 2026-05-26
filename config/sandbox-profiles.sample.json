@@ -1,5 +1,5 @@
 {
-  "kind": "BeeLoopSandboxProfiles",
+  "kind": "WaggleSandboxProfiles",
   "profiles": [
     {
       "id": "product-api-no-sandbox",

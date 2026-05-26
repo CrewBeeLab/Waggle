@@ -1,4 +1,4 @@
-export type BeeLoopRuntimeErrorCategory =
+export type WaggleRuntimeErrorCategory =
   | "package_load_failed"
   | "context_pack_failed"
   | "model_gateway_failed"
@@ -14,7 +14,7 @@ export type BeeLoopRuntimeErrorCategory =
   | "trace_persist_failed";
 
 export interface PiRuntimeErrorMappingPlan {
-  readonly categories: readonly BeeLoopRuntimeErrorCategory[];
+  readonly categories: readonly WaggleRuntimeErrorCategory[];
   readonly failClosedOnPermissionUnknown: true;
   readonly failClosedOnPackagePolicyReadFailure: true;
   readonly failClosedOnTracePersistFailure: true;

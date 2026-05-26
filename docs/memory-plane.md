@@ -1,6 +1,6 @@
 # Memory Plane
 
-BeeLoop memory is managed by the control plane, not by sandbox files.
+Waggle memory is managed by the control plane, not by sandbox files.
 
 | Layer | Lifecycle | Storage target | Rule |
 | --- | --- | --- | --- |

@@ -28,7 +28,7 @@ export interface ControlPlaneServices {
 export async function createControlPlaneServices(config: ControlPlaneConfig): Promise<ControlPlaneServices> {
   const validation = validateStorageRuntimeConfig(config.storage);
   if (!validation.valid) {
-    throw new Error(`Invalid BeeLoop storage config: ${validation.errors.join("; ")}`);
+    throw new Error(`Invalid Waggle storage config: ${validation.errors.join("; ")}`);
   }
 
   const storage = createStorageAdapter(config);

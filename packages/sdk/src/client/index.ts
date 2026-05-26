@@ -1,8 +1,8 @@
 export type {
-  BeeLoopClient,
-  BeeLoopClientMethod,
-  BeeLoopClientRequest,
-  BeeLoopClientTransport,
+  WaggleClient,
+  WaggleClientMethod,
+  WaggleClientRequest,
+  WaggleClientTransport,
   CreateRunResponse,
   AgentPackageListResponse,
   MemoryProposalResponse,
@@ -11,9 +11,9 @@ export type {
 
 import type { JsonObject } from "../json.js";
 import type { RunRequest } from "../run.js";
-import type { AgentPackageListResponse, BeeLoopClient, BeeLoopClientTransport, CreateRunResponse, MemoryProposalResponse, ToolListResponse } from "./client-contract.js";
+import type { AgentPackageListResponse, WaggleClient, WaggleClientTransport, CreateRunResponse, MemoryProposalResponse, ToolListResponse } from "./client-contract.js";
 
-export function createBeeLoopClient(transport: BeeLoopClientTransport): BeeLoopClient {
+export function createWaggleClient(transport: WaggleClientTransport): WaggleClient {
   return {
     createRun(request: RunRequest): Promise<CreateRunResponse> {
       return transport.request<CreateRunResponse>({ method: "POST", path: "/beeloop/v1/runs", body: request });

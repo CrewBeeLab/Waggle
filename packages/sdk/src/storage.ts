@@ -1,4 +1,4 @@
-export type BeeLoopProfile = "desktop-local" | "developer-lite" | "developer-server" | "server";
+export type WaggleProfile = "desktop-local" | "developer-lite" | "developer-server" | "server";
 
 export type StorageDriver = "memory" | "sqlite" | "postgres";
 
@@ -23,7 +23,7 @@ export interface StorageCapabilities {
 }
 
 export interface StorageProfileInfo {
-  readonly profile: BeeLoopProfile;
+  readonly profile: WaggleProfile;
   readonly driver: StorageDriver;
   readonly role: "local_control_plane" | "server_control_plane" | "test_contract";
   readonly capabilities: StorageCapabilities;
@@ -31,7 +31,7 @@ export interface StorageProfileInfo {
 
 export interface StorageHealth {
   readonly driver: StorageDriver;
-  readonly profile: BeeLoopProfile;
+  readonly profile: WaggleProfile;
   readonly status: "healthy" | "degraded" | "unavailable";
   readonly migrationVersion?: string;
   readonly details: Record<string, unknown>;
@@ -44,7 +44,7 @@ export interface StorageMigrationInput {
 
 export interface StorageMigrationResult {
   readonly driver: StorageDriver;
-  readonly profile: BeeLoopProfile;
+  readonly profile: WaggleProfile;
   readonly fromVersion?: string;
   readonly toVersion: string;
   readonly appliedMigrationIds: readonly string[];

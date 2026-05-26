@@ -37,7 +37,7 @@ export const storageRepositoryContracts: readonly StorageRepositoryContract[] = 
 ];
 
 export const storageBoundaryInvariants = [
-  "BeeLoop storage owns harness metadata, traces, audit records, evals, and package registry state",
+  "Waggle storage owns harness metadata, traces, audit records, evals, and package registry state",
   "Product Backend owns business entities and deterministic writes",
   "sandbox runner cannot connect directly to PostgreSQL, Redis, or object storage",
   "desktop-local and developer-lite use SQLite as Local Control Plane storage through a single-writer boundary",

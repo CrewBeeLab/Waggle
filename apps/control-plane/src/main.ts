@@ -34,7 +34,7 @@ function isDirectEntrypoint(metaUrl: string, argv1: string | undefined): boolean
 if (isDirectEntrypoint(import.meta.url, process.argv[1])) {
   startControlPlane().catch((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
-    console.error(`BeeLoop Control Plane failed to start: ${message}`);
+    console.error(`Waggle Control Plane failed to start: ${message}`);
     process.exitCode = 1;
   });
 }

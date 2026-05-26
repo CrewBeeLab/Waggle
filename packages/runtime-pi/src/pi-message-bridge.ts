@@ -17,7 +17,7 @@ export interface PiMessageBridgePlan {
   readonly output: "AgentMessage[]";
   readonly systemPromptPlacement: "AgentContext.systemPrompt_not_regular_message";
   readonly filtersUiOnlyMessagesBeforeLlm: true;
-  readonly preservesTraceOnlyMessagesInBeeLoopLog: true;
+  readonly preservesTraceOnlyMessagesInWaggleLog: true;
   readonly convertToLlmOwner: "beeloop_message_bridge";
   readonly transformContextOwner: "beeloop_context_packager";
   readonly contextPriority: readonly string[];
@@ -61,7 +61,7 @@ export function createPiMessageBridgePlan(input: Pick<RuntimeRunInput, "contextM
     output: "AgentMessage[]",
     systemPromptPlacement: "AgentContext.systemPrompt_not_regular_message",
     filtersUiOnlyMessagesBeforeLlm: true,
-    preservesTraceOnlyMessagesInBeeLoopLog: true,
+    preservesTraceOnlyMessagesInWaggleLog: true,
     convertToLlmOwner: "beeloop_message_bridge",
     transformContextOwner: "beeloop_context_packager",
     contextPriority: piContextPriority,

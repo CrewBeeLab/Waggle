@@ -25,8 +25,8 @@ export function createRunPiCodingSdkExecutionPlan(envelope: RunnerRunEnvelope): 
   const deps: PiCodingSdkAdapterDepsPlan = {
     toolExecutor: "RuntimeToolExecutor",
     eventSink: "RuntimeEventSink",
-    packageLoader: "BeeLoop Package Registry compiled bundle",
-    modelGateway: "BeeLoop Model Gateway"
+    packageLoader: "Waggle Package Registry compiled bundle",
+    modelGateway: "Waggle Model Gateway"
   };
 
   return new PiCodingSdkAdapter(deps).createExecutionPlan(envelope.runtimeInput);

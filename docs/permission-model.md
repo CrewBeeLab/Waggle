@@ -1,6 +1,6 @@
 # Permission Model
 
-BeeLoop decisions are `allow`, `ask`, or `deny`. The default is always `deny`.
+Waggle decisions are `allow`, `ask`, or `deny`. The default is always `deny`.
 
 ## Decision flow
 

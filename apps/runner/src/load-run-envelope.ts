@@ -1,7 +1,7 @@
 import type { RuntimeRunInput } from "@crewbeelab/beeloop-sdk";
 
 export interface RunnerRunEnvelope {
-  readonly kind: "BeeLoopRunnerRunEnvelope";
+  readonly kind: "WaggleRunnerRunEnvelope";
   readonly runtimeInput: RuntimeRunInput;
   readonly loadedFrom: "BEELOOP_RUN_ENVELOPE_PATH";
 }

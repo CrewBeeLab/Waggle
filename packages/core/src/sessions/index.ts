@@ -1,7 +1,7 @@
 export * from "./session-run-repository-service.js";
 
 export const agentSessionResponsibilities = [
-  "bind product session to BeeLoop AgentSession",
+  "bind product session to Waggle AgentSession",
   "hold conversation context and compacted summaries",
   "reference execution environment and sandbox/native runtime state",
   "hold SessionPermissionState and active RunPermissionBoundary refs",

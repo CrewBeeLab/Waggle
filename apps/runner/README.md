@@ -1,4 +1,4 @@
-# BeeLoop Runner
+# Waggle Runner
 
 The runner is the per-run process intended to execute inside the sandbox Job/Pod. It is separated as an app because it has a different deployment artifact and security boundary than the Control Plane API.
 

@@ -276,7 +276,7 @@ if (typeof packageJson.devDependencies?.typescript !== "string") {
 const workspaceManifest = readJson("workspace.manifest.json");
 const productPositioning = readText("docs/product-positioning.md");
 for (const requiredPositioningSnippet of [
-  "BeeLoop Product Positioning",
+  "Waggle Product Positioning",
   "governed Agent Harness / Agent Control Plane",
   "explicit RunPermissionBoundary",
   "RunPermissionBoundary is the only formal execution-boundary concept",
@@ -475,7 +475,7 @@ if (!piRuntimeAdapter.includes('productionAdapter: "pi-core"') || !piRuntimeAdap
   errors.push("PI runtime adapter selector must default production runs to pi-core and reserve pi-coding-sdk for debug paths");
 }
 if (!piCoreAdapter.includes("@earendil-works/pi-agent-core") || !piCoreAdapter.includes("agentLoopContinue") || !piCoreAdapter.includes("beeLoopOwnsMessages: true") || !piCoreAdapter.includes("piSessionJsonlIsDurabilitySource: false")) {
-  errors.push("PI core adapter scaffold must encode pi-agent-core agentLoopContinue, BeeLoop-owned messages, and BeeLoop durable logs");
+  errors.push("PI core adapter scaffold must encode pi-agent-core agentLoopContinue, Waggle-owned messages, and Waggle durable logs");
 }
 if (!piCodingSdkAdapter.includes("@earendil-works/pi-coding-agent") || !piCodingSdkAdapter.includes("productionDefault: false")) {
   errors.push("PI coding SDK adapter scaffold must be non-production and tied to pi-coding-agent");
@@ -483,8 +483,8 @@ if (!piCodingSdkAdapter.includes("@earendil-works/pi-coding-agent") || !piCoding
 if (!piToolBridge.includes("toPiAgentTool") || !piToolBridge.includes("toPiCodingTool") || !piToolBridge.includes("RuntimeToolExecutor.execute") || !piToolBridge.includes("authoritativeToolBoundary")) {
   errors.push("PI tool bridge scaffold must expose core/coding tool conversion plans and keep RuntimeToolExecutor authoritative");
 }
-if (!piEventBridge.includes("mapPiEventToBeeLoop") || !piEventBridge.includes("message_end") || !piEventBridge.includes("tool_execution_end") || !piEventBridge.includes("monotonic_sequence_per_run")) {
-  errors.push("PI event bridge scaffold must map PI core events to BeeLoop trace events with ordering invariants");
+if (!piEventBridge.includes("mapPiEventToWaggle") || !piEventBridge.includes("message_end") || !piEventBridge.includes("tool_execution_end") || !piEventBridge.includes("monotonic_sequence_per_run")) {
+  errors.push("PI event bridge scaffold must map PI core events to Waggle trace events with ordering invariants");
 }
 if (!piMessageBridge.includes("toPiMessages") || !piMessageBridge.includes("fromPiMessages") || !piMessageBridge.includes("AgentContext.systemPrompt_not_regular_message") || !piMessageBridge.includes("contextSectionDisplayOrder")) {
   errors.push("PI message bridge scaffold must source context priority from core context sections and encode system prompt placement");
@@ -509,7 +509,7 @@ if (!postgresStorageAdapter.includes('from "pg"') || !postgresStorageAdapter.inc
 
 const piSessionFactory = readText("packages/runtime-pi/src/pi-session-factory.ts");
 if (!piSessionFactory.includes("SessionManager.inMemory") || !piSessionFactory.includes("SettingsManager.inMemory") || !piSessionFactory.includes("customTools")) {
-  errors.push("PI session factory scaffold must use in-memory session/settings managers and BeeLoop custom tools");
+  errors.push("PI session factory scaffold must use in-memory session/settings managers and Waggle custom tools");
 }
 
 const piResourceLoader = readText("packages/runtime-pi/src/pi-resource-loader.ts");
@@ -534,7 +534,7 @@ if (securityPolicy.runtimeAdapters?.pi?.projectSettingsEnabled !== false || secu
 }
 
 if (securityPolicy.runtimeAdapters?.pi?.customToolsSource !== "beeloop-tool-registry" || securityPolicy.runtimeAdapters?.pi?.modelSource !== "beeloop-model-gateway" || securityPolicy.runtimeAdapters?.pi?.piSessionJsonlDurabilitySource !== false) {
-  errors.push("security policy PI adapter config must route tools/models through BeeLoop and use BeeLoop durable logs");
+  errors.push("security policy PI adapter config must route tools/models through Waggle and use Waggle durable logs");
 }
 
 const runnerSource = `${readText("apps/runner/src/index.ts")}\n${readText("apps/runner/src/runner-config.ts")}\n${readText("apps/runner/src/main.ts")}\n${readText("apps/runner/src/load-run-envelope.ts")}\n${readText("apps/runner/src/run-once.ts")}\n${readText("apps/runner/src/run-pi-core.ts")}\n${readText("apps/runner/src/run-pi-coding-sdk.ts")}\n${readText("apps/runner/src/emit-run-event.ts")}\n${readText("apps/runner/src/shutdown.ts")}`;
@@ -583,7 +583,7 @@ const registeredSamplePackage = (packageRegistry.packages ?? []).find((registere
 if (!registeredSamplePackage) {
   errors.push("package registry must include sample.assistant example package");
 } else if (registeredSamplePackage.workspacePackage !== false) {
-  errors.push("sample.assistant must remain outside BeeLoop workspace packages");
+  errors.push("sample.assistant must remain outside Waggle workspace packages");
 }
 
 const productIntegration = readJson("config/product-integration.sample.json");
@@ -706,11 +706,11 @@ for (const example of workspaceManifest.examples ?? []) {
 }
 
 if (errors.length > 0) {
-  console.error("BeeLoop diagnostics failed:");
+  console.error("Waggle diagnostics failed:");
   for (const error of errors) {
     console.error(`- ${error}`);
   }
   process.exitCode = 1;
 } else {
-  console.log(`BeeLoop diagnostics passed: ${requiredFiles.length} files, ${workspaceManifest.apps.length} apps, ${workspaceManifest.packages.length} packages, ${toolRegistry.tools.length} tools, ${packageRegistry.packages.length} registered packages, ProductIntegration ${productIntegration.productId}.`);
+  console.log(`Waggle diagnostics passed: ${requiredFiles.length} files, ${workspaceManifest.apps.length} apps, ${workspaceManifest.packages.length} packages, ${toolRegistry.tools.length} tools, ${packageRegistry.packages.length} registered packages, ProductIntegration ${productIntegration.productId}.`);
 }

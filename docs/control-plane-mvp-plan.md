@@ -1,6 +1,6 @@
-# BeeLoop Control Plane MVP Plan
+# Waggle Control Plane MVP Plan
 
-This plan moves BeeLoop from contract skeletons toward a minimum runnable local Control Plane while preserving the v0.7 product positioning baseline.
+This plan moves Waggle from contract skeletons toward a minimum runnable local Control Plane while preserving the v0.7 product positioning baseline.
 
 ## 1. Minimum runnable Control Plane
 
@@ -14,7 +14,7 @@ This plan moves BeeLoop from contract skeletons toward a minimum runnable local 
 
 - Add repository-backed services for `create/get AgentSession` and `create/get AgentRun`.
 - Store harness metadata only: IDs, package refs, workspace/actor refs, status, timestamps, and input references.
-- Keep Product Backend-owned business objects out of BeeLoop storage.
+- Keep Product Backend-owned business objects out of Waggle storage.
 - Route services through the storage adapter repository contract, not direct driver APIs.
 
 ## 3. SQLite local profile integration
@@ -27,7 +27,7 @@ This plan moves BeeLoop from contract skeletons toward a minimum runnable local 
 ## 4. Minimum runner-product-api / mock runtime vertical slice
 
 - Add a safe mock runtime path for local end-to-end validation.
-- Keep the mock runtime behind BeeLoop run orchestration and permission boundaries.
+- Keep the mock runtime behind Waggle run orchestration and permission boundaries.
 - Use `runner-product-api` as the first no-sandbox worker pool shape for product API style integrations.
 - Do not execute real PI sessions in this milestone.
 

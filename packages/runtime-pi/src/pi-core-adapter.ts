@@ -67,7 +67,7 @@ export interface PiCoreInitialStatePlan {
   readonly systemPromptSource: "LoadedAgentPackageBundle.systemPrompt";
   readonly messagesSource: "PackedRunContext";
   readonly toolsSource: "ResolvedToolDefinition[]";
-  readonly modelSource: "BeeLoop Model Gateway";
+  readonly modelSource: "Waggle Model Gateway";
   readonly thinkingLevelSource: "ResolvedModelConfig";
   readonly implementationStatus: "contract_skeleton";
 }
@@ -81,10 +81,10 @@ export interface PiCoreHookPlan {
 }
 
 export interface PiCoreDurableTurnPlan {
-  readonly messageEndPersistence: "append BeeLoop durable message event";
-  readonly toolEventPersistence: "append BeeLoop tool trace event";
+  readonly messageEndPersistence: "append Waggle durable message event";
+  readonly toolEventPersistence: "append Waggle tool trace event";
   readonly turnEndPersistence: "append turn summary";
-  readonly resumeSource: "BeeLoop durable run_trace_events and agent_messages";
+  readonly resumeSource: "Waggle durable run_trace_events and agent_messages";
   readonly piSessionJsonlIsDurabilitySource: false;
   readonly implementationStatus: "contract_skeleton";
 }
@@ -113,8 +113,8 @@ export interface PiCoreAdapterExecutionPlan {
 export interface PiCoreAdapterDepsPlan {
   readonly toolExecutor: "RuntimeToolExecutor";
   readonly eventSink: "RuntimeEventSink";
-  readonly contextPackager: "BeeLoop Context Packager";
-  readonly modelGateway: "BeeLoop Model Gateway";
+  readonly contextPackager: "Waggle Context Packager";
+  readonly modelGateway: "Waggle Model Gateway";
 }
 
 export class PiCoreAdapter {
@@ -145,7 +145,7 @@ export class PiCoreAdapter {
         systemPromptSource: "LoadedAgentPackageBundle.systemPrompt",
         messagesSource: "PackedRunContext",
         toolsSource: "ResolvedToolDefinition[]",
-        modelSource: "BeeLoop Model Gateway",
+        modelSource: "Waggle Model Gateway",
         thinkingLevelSource: "ResolvedModelConfig",
         implementationStatus: "contract_skeleton"
       },
@@ -185,10 +185,10 @@ export class PiCoreAdapter {
         implementationStatus: "contract_skeleton"
       },
       durableTurns: {
-        messageEndPersistence: "append BeeLoop durable message event",
-        toolEventPersistence: "append BeeLoop tool trace event",
+        messageEndPersistence: "append Waggle durable message event",
+        toolEventPersistence: "append Waggle tool trace event",
         turnEndPersistence: "append turn summary",
-        resumeSource: "BeeLoop durable run_trace_events and agent_messages",
+        resumeSource: "Waggle durable run_trace_events and agent_messages",
         piSessionJsonlIsDurabilitySource: false,
         implementationStatus: "contract_skeleton"
       },

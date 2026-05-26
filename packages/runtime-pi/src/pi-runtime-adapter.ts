@@ -7,9 +7,9 @@ export type PiRuntimeAdapterLayer = "core" | "coding_sdk";
 export interface PiRuntimeAdapterDepsPlan {
   readonly toolExecutor: "RuntimeToolExecutor";
   readonly eventSink: "RuntimeEventSink";
-  readonly packageLoader: "BeeLoop Package Registry compiled bundle";
-  readonly contextPackager: "BeeLoop Context Packager";
-  readonly modelGateway: "BeeLoop Model Gateway";
+  readonly packageLoader: "Waggle Package Registry compiled bundle";
+  readonly contextPackager: "Waggle Context Packager";
+  readonly modelGateway: "Waggle Model Gateway";
 }
 
 export interface PiRuntimeAdapterSelectionPlan {

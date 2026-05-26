@@ -29,4 +29,4 @@ for (const projectConfigPath of projectConfigPaths) {
   }
 }
 
-console.log(`BeeLoop typecheck passed: ${projectConfigPaths.length} TypeScript projects.`);
+console.log(`Waggle typecheck passed: ${projectConfigPaths.length} TypeScript projects.`);

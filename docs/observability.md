@@ -1,6 +1,6 @@
 # Observability Baseline
 
-BeeLoop emits logs, metrics, and traces for run lifecycle, tool calls, permission decisions, sandbox lifecycle, memory recall, model calls, callbacks, package releases, evals, and audits.
+Waggle emits logs, metrics, and traces for run lifecycle, tool calls, permission decisions, sandbox lifecycle, memory recall, model calls, callbacks, package releases, evals, and audits.
 
 ## Metrics
 

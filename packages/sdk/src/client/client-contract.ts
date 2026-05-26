@@ -3,16 +3,16 @@ import type { JsonObject } from "../json.js";
 import type { RunRequest, RunStatus } from "../run.js";
 import type { ToolDefinition } from "../tool.js";
 
-export type BeeLoopClientMethod = "GET" | "POST" | "PATCH" | "DELETE";
+export type WaggleClientMethod = "GET" | "POST" | "PATCH" | "DELETE";
 
-export interface BeeLoopClientRequest {
-  readonly method: BeeLoopClientMethod;
+export interface WaggleClientRequest {
+  readonly method: WaggleClientMethod;
   readonly path: string;
   readonly body?: unknown;
 }
 
-export interface BeeLoopClientTransport {
-  request<TResponse>(request: BeeLoopClientRequest): Promise<TResponse>;
+export interface WaggleClientTransport {
+  request<TResponse>(request: WaggleClientRequest): Promise<TResponse>;
 }
 
 export interface CreateRunResponse {
@@ -33,7 +33,7 @@ export interface MemoryProposalResponse {
   readonly status: ChangeProposal["status"];
 }
 
-export interface BeeLoopClient {
+export interface WaggleClient {
   createRun(request: RunRequest): Promise<CreateRunResponse>;
   getRun(runId: string): Promise<JsonObject>;
   listAgentPackages(): Promise<AgentPackageListResponse>;

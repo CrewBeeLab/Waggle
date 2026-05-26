@@ -4,7 +4,7 @@ export const runtimeToolExecutorPipeline = [
   "validate RunPermissionBoundary and resource scope",
   "validate tool input schema",
   "check idempotency and rate limit",
-  "invoke BeeLoop Tool Proxy",
+  "invoke Waggle Tool Proxy",
   "redact tool output for model",
   "write trace and audit events",
   "return PI-safe result"

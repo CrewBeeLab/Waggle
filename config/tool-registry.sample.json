@@ -1,5 +1,5 @@
 {
-  "kind": "BeeLoopToolRegistry",
+  "kind": "WaggleToolRegistry",
   "productId": "sample-product",
   "tools": [
     {
@@ -48,7 +48,7 @@
     },
     {
       "name": "beeloop.memory.recall",
-      "description": "Recall scoped session or approved long-term memory through BeeLoop Memory Service.",
+      "description": "Recall scoped session or approved long-term memory through Waggle Memory Service.",
       "namespace": "beeloop",
       "inputSchema": { "type": "object", "required": ["query", "scope"], "properties": { "query": { "type": "string" }, "scope": { "type": "string", "enum": ["session", "user", "workspace"] } } },
       "outputSchema": { "type": "object", "required": ["memories"], "properties": { "memories": { "type": "array" } } },

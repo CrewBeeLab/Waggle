@@ -1,5 +1,5 @@
 {
-  "kind": "BeeLoopSecurityPolicy",
+  "kind": "WaggleSecurityPolicy",
   "defaultDecision": "deny",
   "runPermissionBoundary": {
     "ttlSeconds": 900,

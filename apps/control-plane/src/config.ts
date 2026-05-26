@@ -1,5 +1,5 @@
-import type { BeeLoopProfile, StorageDriver } from "@crewbeelab/beeloop-sdk";
-import type { BeeLoopStorageRuntimeConfig } from "@crewbeelab/beeloop-core";
+import type { WaggleProfile, StorageDriver } from "@crewbeelab/beeloop-sdk";
+import type { WaggleStorageRuntimeConfig } from "@crewbeelab/beeloop-core";
 import { defaultDesktopLocalStorageConfig, defaultStorageDriverForProfile, storageEnvironmentVariables } from "@crewbeelab/beeloop-core";
 
 export interface ControlPlaneConfig {
@@ -23,7 +23,7 @@ export interface ControlPlaneConfig {
     readonly sandboxRunnerImage: "sandbox_runner_image";
     readonly runnerApp: "apps/runner";
   };
-  readonly storage: BeeLoopStorageRuntimeConfig;
+  readonly storage: WaggleStorageRuntimeConfig;
   readonly ordinaryUserHarnessUi: "not_exposed";
   readonly implementationStatus: "contract_skeleton";
 }
@@ -63,14 +63,14 @@ export interface ControlPlaneEnvironment {
   readonly BEELOOP_HTTP_PORT?: string;
 }
 
-const supportedBeeLoopProfiles: readonly BeeLoopProfile[] = ["desktop-local", "developer-lite", "developer-server", "server"];
+const supportedWaggleProfiles: readonly WaggleProfile[] = ["desktop-local", "developer-lite", "developer-server", "server"];
 const supportedStorageDrivers: readonly StorageDriver[] = ["memory", "sqlite", "postgres"];
 
-function parseProfile(value: string | undefined): BeeLoopProfile {
-  return supportedBeeLoopProfiles.find((profile) => profile === value) ?? defaultControlPlaneConfig.storage.profile;
+function parseProfile(value: string | undefined): WaggleProfile {
+  return supportedWaggleProfiles.find((profile) => profile === value) ?? defaultControlPlaneConfig.storage.profile;
 }
 
-function parseStorageDriver(value: string | undefined, profile: BeeLoopProfile): StorageDriver {
+function parseStorageDriver(value: string | undefined, profile: WaggleProfile): StorageDriver {
   return supportedStorageDrivers.find((driver) => driver === value) ?? defaultStorageDriverForProfile(profile);
 }
 
@@ -89,7 +89,7 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
   if (defaultSqliteConfig === undefined) {
     throw new Error("desktop-local default SQLite config is missing");
   }
-  const storage: BeeLoopStorageRuntimeConfig = driver === "postgres"
+  const storage: WaggleStorageRuntimeConfig = driver === "postgres"
     ? {
         profile,
         driver,

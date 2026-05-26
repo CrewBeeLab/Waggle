@@ -33,16 +33,16 @@ export const piAdapterSecurityConfig: PiAdapterSecurityConfig = {
 };
 
 export const piAdapterResponsibilities = [
-  "map BeeLoop RunRequest to PI session",
-  "use noTools: builtin for BeeLoop custom-tool runs",
+  "map Waggle RunRequest to PI session",
+  "use noTools: builtin for Waggle custom-tool runs",
   "use noTools: all for no-tool runs",
   "disable PI built-in tools and extension discovery",
   "disable untrusted extension discovery",
   "load signed read-only package resources",
-  "inject BeeLoop Tool Proxy only",
+  "inject Waggle Tool Proxy only",
   "route model access through Model Gateway",
   "intercept tool calls before execution",
-  "translate PI events to BeeLoop events"
+  "translate PI events to Waggle events"
 ] as const;
 
 export interface PiSessionPlanInput {

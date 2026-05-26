@@ -1,9 +1,9 @@
 export function createBuildManifest({ workspaceManifest, securityPolicy, toolRegistry, packageRegistry, productIntegration, workerPools, sandboxProfiles, samplePackage }, { modules, generatedAt = new Date().toISOString() }) {
   return {
-    kind: "BeeLoopBuildManifest",
+    kind: "WaggleBuildManifest",
     generatedAt,
-    positioning: "BeeLoop is a governed Agent Harness / Agent Control Plane that runs product-specific AgentPackages within explicit RunPermissionBoundaries.",
-    positioningBaseline: "BeeLoop Product Positioning",
+    positioning: "Waggle is a governed Agent Harness / Agent Control Plane that runs product-specific AgentPackages within explicit RunPermissionBoundaries.",
+    positioningBaseline: "Waggle Product Positioning",
     stack: {
       language: workspaceManifest.language,
       nodeRuntime: workspaceManifest.nodeRuntime,
@@ -85,7 +85,7 @@ export function verifyBuildManifest(buildManifest, sources, expectedHashes) {
   const { workspaceManifest, securityPolicy, toolRegistry, packageRegistry, productIntegration, workerPools, sandboxProfiles, samplePackage } = sources;
   const errors = [];
 
-  assertCondition(buildManifest.kind === "BeeLoopBuildManifest", "manifest.kind must be BeeLoopBuildManifest", errors);
+  assertCondition(buildManifest.kind === "WaggleBuildManifest", "manifest.kind must be WaggleBuildManifest", errors);
   assertCondition(buildManifest.stack?.language === workspaceManifest.language, "manifest.stack.language must match workspace manifest", errors);
   assertCondition(buildManifest.stack?.nodeRuntime === workspaceManifest.nodeRuntime, "manifest.stack.nodeRuntime must match workspace manifest", errors);
   assertCondition(buildManifest.stack?.apiFramework === workspaceManifest.apiFramework, "manifest.stack.apiFramework must match workspace manifest", errors);

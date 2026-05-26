@@ -1,4 +1,4 @@
-export type BeeLoopRepositoryTableName =
+export type WaggleRepositoryTableName =
   | "product_integrations"
   | "agent_packages"
   | "agent_package_versions"
@@ -11,10 +11,10 @@ export type BeeLoopRepositoryTableName =
   | "trace_events"
   | "audit_records";
 
-export type BeeLoopMvpTableName = BeeLoopRepositoryTableName;
+export type WaggleMvpTableName = WaggleRepositoryTableName;
 
-export type BeeLoopStorageProfileCoreTableName =
-  | BeeLoopRepositoryTableName
+export type WaggleStorageProfileCoreTableName =
+  | WaggleRepositoryTableName
   | "agent_session_messages"
   | "agent_session_summaries"
   | "execution_environments"
@@ -42,7 +42,7 @@ export type BeeLoopStorageProfileCoreTableName =
   | "schema_migration_history";
 
 export interface PostgresTableContract {
-  readonly name: BeeLoopRepositoryTableName;
+  readonly name: WaggleRepositoryTableName;
   readonly primaryKey: string;
   readonly jsonColumns: readonly string[];
   readonly ownsBusinessData: false;
@@ -65,7 +65,7 @@ export const beeloopRepositoryTables: readonly PostgresTableContract[] = [
 
 export const beeloopMvpPostgresTables = beeloopRepositoryTables;
 
-export const beeloopStorageProfileCoreTables: readonly BeeLoopStorageProfileCoreTableName[] = [
+export const beeloopStorageProfileCoreTables: readonly WaggleStorageProfileCoreTableName[] = [
   "product_integrations",
   "agent_packages",
   "agent_package_versions",
@@ -107,7 +107,7 @@ export const sqliteLocalExtensionTables = [
 ] as const;
 
 export const postgresServerExtensionTables: readonly Extract<
-  BeeLoopStorageProfileCoreTableName,
+  WaggleStorageProfileCoreTableName,
   | "worker_pools"
   | "runner_workers"
   | "worker_heartbeats"
@@ -153,7 +153,7 @@ export const storageProfileSchemaIntentPlan = {
 } as const;
 
 export const beeloopStorageInvariants = [
-  "SQLite and PostgreSQL store BeeLoop harness metadata and redacted execution evidence only",
+  "SQLite and PostgreSQL store Waggle harness metadata and redacted execution evidence only",
   "Product business objects stay in Product Backend databases",
   "RunnerWorker and sandbox processes never receive direct storage credentials by default",
   "Tool calls persist permission, trace, and audit evidence before product-visible completion"

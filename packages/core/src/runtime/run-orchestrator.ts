@@ -7,7 +7,7 @@ export const runtimeOrchestrationStages = [
   "load tool registry for package and product boundary",
   "compile package prompt and compile run-scoped RunPermissionBoundary",
   "assign RunnerWorker and apply SandboxProfile policy",
-  "pack BeeLoop-managed context",
+  "pack Waggle-managed context",
   "invoke selected RuntimeAdapter inside runner",
   "route all runtime tool calls through RuntimeToolExecutor",
   "record trace and audit through RuntimeEventSink",

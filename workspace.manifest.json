@@ -1,5 +1,5 @@
 {
-  "kind": "BeeLoopWorkspaceManifest",
+  "kind": "WaggleWorkspaceManifest",
   "language": "TypeScript",
   "nodeRuntime": "24 LTS",
   "apiFramework": "Fastify",
@@ -11,7 +11,7 @@
     {
       "name": "control-plane",
       "path": "apps/control-plane",
-      "purpose": "BeeLoop Control Plane API and run entrypoint"
+      "purpose": "Waggle Control Plane API and run entrypoint"
     },
     {
       "name": "runner",
@@ -26,12 +26,12 @@
   ],
   "packages": [
     { "name": "sdk", "path": "packages/sdk", "purpose": "AgentPackage SDK contracts, ProductIntegration contracts, RunPermissionBoundary contracts, session/run/environment contracts, and external shared types" },
-    { "name": "core", "path": "packages/core", "purpose": "BeeLoop core modules: runtime, registry, sessions, workers, environments, product integration, tools, permissions, sandbox, context, storage, memory, models, events, trace, audit, evals, release, proposals" },
+    { "name": "core", "path": "packages/core", "purpose": "Waggle core modules: runtime, registry, sessions, workers, environments, product integration, tools, permissions, sandbox, context, storage, memory, models, events, trace, audit, evals, release, proposals" },
     { "name": "runtime-pi", "path": "packages/runtime-pi", "purpose": "PI Runtime Adapter" }
   ],
   "examples": [
-    { "name": "sample-agent-package", "path": "examples/sample-agent-package", "purpose": "Generic external Agent Package example; not a BeeLoop workspace package" },
-    { "name": "sample-product-integration", "path": "examples/sample-product-integration", "purpose": "Generic ProductIntegration example; not a BeeLoop workspace package" },
+    { "name": "sample-agent-package", "path": "examples/sample-agent-package", "purpose": "Generic external Agent Package example; not a Waggle workspace package" },
+    { "name": "sample-product-integration", "path": "examples/sample-product-integration", "purpose": "Generic ProductIntegration example; not a Waggle workspace package" },
     { "name": "product-tool-provider-template", "path": "examples/product-tool-provider-template", "purpose": "Generic Product Tool Provider template" },
     { "name": "mock-product-callback", "path": "examples/mock-product-callback", "purpose": "Generic Product Callback template" },
     { "name": "mock-runtime-agent", "path": "examples/mock-runtime-agent", "purpose": "Generic mock runtime package fixture" }
@@ -57,6 +57,6 @@
     "Agent evolution is proposal-only",
     "workspace packages stay limited to sdk, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption",
     "product positioning is the product baseline; files remain contract skeletons unless a module explicitly exports executable runtime behavior",
-    "BeeLoop core, config, tests, charts, and scripts remain product-agnostic"
+    "Waggle core, config, tests, charts, and scripts remain product-agnostic"
   ]
 }

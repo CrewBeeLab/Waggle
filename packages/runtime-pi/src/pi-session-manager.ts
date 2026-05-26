@@ -6,12 +6,12 @@ import { piToolBridgePlan } from "./pi-tool-bridge.js";
 export const piSessionLifecycle = [
   "create sandbox-scoped PI session config",
   "load signed read-only package resources",
-  "tool-enabled runs use noTools: builtin with exact BeeLoop custom tool names",
+  "tool-enabled runs use noTools: builtin with exact Waggle custom tool names",
   "no-tool runs use noTools: all",
   "disable untrusted extension discovery",
   "use SessionManager.inMemory and SettingsManager.inMemory",
-  "attach BeeLoop Tool Proxy bridge",
-  "attach BeeLoop Model Gateway boundary",
+  "attach Waggle Tool Proxy bridge",
+  "attach Waggle Model Gateway boundary",
   "stream translated PI events",
   "close session before sandbox teardown"
 ] as const;

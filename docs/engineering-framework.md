@@ -1,12 +1,12 @@
 # Engineering Framework
 
-BeeLoop is TypeScript-first, schema-first, contract-first, policy-first, and product-governance-first.
+Waggle is TypeScript-first, schema-first, contract-first, policy-first, and product-governance-first.
 
-This document is the framework and implementation alignment layer for the BeeLoop product baseline. Product positioning lives in `docs/product-positioning.md`; this document translates that baseline into repository structure, implementation boundaries, naming rules, and verification gates.
+This document is the framework and implementation alignment layer for the Waggle product baseline. Product positioning lives in `docs/product-positioning.md`; this document translates that baseline into repository structure, implementation boundaries, naming rules, and verification gates.
 
 ## Product/framework implementation baseline
 
-BeeLoop is implemented as a governed Agent Harness / Agent Control Plane, not as a product backend, chat backend, host automation clone, or generic model proxy. The repository must keep the formal product object model aligned to:
+Waggle is implemented as a governed Agent Harness / Agent Control Plane, not as a product backend, chat backend, host automation clone, or generic model proxy. The repository must keep the formal product object model aligned to:
 
 - `ProductIntegration`: product access contract, tool namespace, callback/context/confirmation/data-boundary policy, and service-auth boundary.
 - `AgentPackage`: single-entry, releasable, evaluable Agent capability package. It does not encode modes or a flat agent list.
@@ -29,7 +29,7 @@ When converting product/framework prose into implementation documents, apply the
 4. Treat product-specific examples as examples only; core, sdk, runtime, config, charts, scripts, tests, and README stay product-agnostic.
 5. Do not introduce legacy aliases, compatibility surfaces, or duplicated route names unless there is an explicit migration layer.
 6. Document implementation maturity precisely: current contract skeleton, executable pure checks, scaffolded runtime seams, and intentionally missing production subsystems must remain distinguishable.
-7. Keep Product Backend ownership explicit: business databases, business entity lifecycle, user confirmation, deterministic business writes, and end-user UX remain outside BeeLoop.
+7. Keep Product Backend ownership explicit: business databases, business entity lifecycle, user confirmation, deterministic business writes, and end-user UX remain outside Waggle.
 
 ## Framework layer map
 
@@ -63,7 +63,7 @@ Internal route-registration helpers should not be re-exported as public SDK or a
 
 ## Runtime and tool-call alignment
 
-Runtime adapters are execution mechanics only. They must not define AgentPackage policy, own Tool Registry, modify RunPermissionBoundary, call Product Tool Provider directly, hold product credentials, bypass Tool Proxy, or replace BeeLoop trace/audit semantics.
+Runtime adapters are execution mechanics only. They must not define AgentPackage policy, own Tool Registry, modify RunPermissionBoundary, call Product Tool Provider directly, hold product credentials, bypass Tool Proxy, or replace Waggle trace/audit semantics.
 
 The runtime tool path remains:
 
@@ -83,11 +83,11 @@ Runtime Adapter
   -> Runtime Adapter
 ```
 
-Production PI integration defaults to `PiCoreAdapter`. `PiCodingSdkAdapter` is reserved for local development, playground, integration validation, and temporary demos. PI resource discovery, project settings, auth files, extension discovery, and built-in host tools remain disabled or replaced by BeeLoop-controlled in-memory/model/tool boundaries.
+Production PI integration defaults to `PiCoreAdapter`. `PiCodingSdkAdapter` is reserved for local development, playground, integration validation, and temporary demos. PI resource discovery, project settings, auth files, extension discovery, and built-in host tools remain disabled or replaced by Waggle-controlled in-memory/model/tool boundaries.
 
 ## Storage and repository alignment
 
-Repository keys, table names, and storage profile metadata must describe BeeLoop concepts directly. `run_permission_boundaries` is the formal storage concept for run-scoped permission boundaries. `createInMemoryBeeLoopRepositories()` reuses the shared repository-set factory so in-memory repositories and durable adapters follow the same key/id rules.
+Repository keys, table names, and storage profile metadata must describe Waggle concepts directly. `run_permission_boundaries` is the formal storage concept for run-scoped permission boundaries. `createInMemoryWaggleRepositories()` reuses the shared repository-set factory so in-memory repositories and durable adapters follow the same key/id rules.
 
 Storage profiles must keep the API contract stable across Local Control Plane and Server Control Plane deployments. The storage diagnostics route may expose profile and capability metadata, but never database URLs, product credentials, provider API keys, or secret material.
 
@@ -96,7 +96,7 @@ Storage profiles must keep the API contract stable across Local Control Plane an
 - Core source code is TypeScript.
 - Runtime execution uses compiled JavaScript output under root `dist/` and package-local `dist/` directories.
 - Tests and diagnostics import compiled artifacts to avoid relying on Node.js TypeScript type stripping.
-- JavaScript is allowed for small repository scripts and tests, but not for BeeLoop core modules under `packages/core/src` such as Permission Guard, RunPermissionBoundary, Tool Registry, Package Registry, Runtime, Memory, Trace, Sandbox, or Product Adapter contracts.
+- JavaScript is allowed for small repository scripts and tests, but not for Waggle core modules under `packages/core/src` such as Permission Guard, RunPermissionBoundary, Tool Registry, Package Registry, Runtime, Memory, Trace, Sandbox, or Product Adapter contracts.
 
 ## Required gates
 
@@ -113,7 +113,7 @@ The current gate model is:
 2. diagnostics validate repository shape, security invariants, package manifests, tool registry contracts, and TS-only core source.
 3. tests validate the compiled JS contract behavior.
 4. typecheck runs each TypeScript project with `tsc -p <project>/tsconfig.json --noEmit` under strict settings.
-5. build emits and verifies the BeeLoop v0.7 positioning-aligned contract manifest.
+5. build emits and verifies the Waggle v0.7 positioning-aligned contract manifest.
 
 The build manifest rules live in `scripts/build-manifest-contract.mjs`; workspace file and hash access lives in `scripts/build-contract-files.mjs`; command scripts such as `build.mjs` and `verify-build.mjs` only orchestrate those boundaries.
 
@@ -123,7 +123,7 @@ The base compiler configuration enables strict checks including `strict`, `noImp
 
 ## Architecture optimization contract
 
-BeeLoop engineering changes must improve clarity without turning the repository into an architecture showcase. The default posture is functional equivalence, minimal necessary structure, and verifiable boundaries.
+Waggle engineering changes must improve clarity without turning the repository into an architecture showcase. The default posture is functional equivalence, minimal necessary structure, and verifiable boundaries.
 
 ### Cohesion and responsibility boundaries
 
@@ -134,7 +134,7 @@ BeeLoop engineering changes must improve clarity without turning the repository 
 ### Coupling and knowledge boundaries
 
 - Rule modules should depend on plain data and explicit collaborators, not on process state, filesystem paths, or command-line side effects.
-- Adapter modules may know about paths, files, hashes, process output, or host runtime details, but should not own BeeLoop contract semantics.
+- Adapter modules may know about paths, files, hashes, process output, or host runtime details, but should not own Waggle contract semantics.
 - Public entrypoints should stay canonical after internal files are reorganized; do not add old aliases for removed concepts.
 
 ### Naming and file placement
@@ -157,4 +157,4 @@ BeeLoop engineering changes must improve clarity without turning the repository 
 
 ## Runtime validation stance
 
-TypeScript protects development-time contracts; it does not replace runtime validation. BeeLoop still validates external JSON contracts for Agent Package manifests, Product Integration manifests, Tool Registry entries, security policy, required RunPermissionBoundaries, and Permission Guard requests. `packages/sdk` now declares both JSON Schema contracts and an initial Zod runtime schema seam for RunRequest, RunPermissionBoundary, and ReleaseRequest; full OpenAPI/Product SDK generation remains a future milestone.
+TypeScript protects development-time contracts; it does not replace runtime validation. Waggle still validates external JSON contracts for Agent Package manifests, Product Integration manifests, Tool Registry entries, security policy, required RunPermissionBoundaries, and Permission Guard requests. `packages/sdk` now declares both JSON Schema contracts and an initial Zod runtime schema seam for RunRequest, RunPermissionBoundary, and ReleaseRequest; full OpenAPI/Product SDK generation remains a future milestone.

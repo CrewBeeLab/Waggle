@@ -1,11 +1,11 @@
-import type { BeeLoopProfile, StorageCapabilities, StorageDriver } from "@crewbeelab/beeloop-sdk";
+import type { WaggleProfile, StorageCapabilities, StorageDriver } from "@crewbeelab/beeloop-sdk";
 
-export type BeeLoopStorageEdition = "local" | "server" | "test";
+export type WaggleStorageEdition = "local" | "server" | "test";
 
-export interface BeeLoopStorageProfileDefinition {
-  readonly profile: BeeLoopProfile;
+export interface WaggleStorageProfileDefinition {
+  readonly profile: WaggleProfile;
   readonly defaultDriver: StorageDriver;
-  readonly edition: BeeLoopStorageEdition;
+  readonly edition: WaggleStorageEdition;
   readonly controlPlaneRole: "local_control_plane" | "server_control_plane" | "test_contract";
   readonly capabilities: StorageCapabilities;
   readonly targetScenarios: readonly string[];
@@ -13,7 +13,7 @@ export interface BeeLoopStorageProfileDefinition {
 }
 
 export interface StorageProfileSelection {
-  readonly profile: BeeLoopProfile;
+  readonly profile: WaggleProfile;
   readonly driver: StorageDriver;
   readonly explicitOverride?: boolean;
 }
@@ -66,7 +66,7 @@ export const postgresServerStorageCapabilities: StorageCapabilities = {
   supportsOnlineBackup: true
 } as const;
 
-export const beeLoopStorageProfiles: readonly BeeLoopStorageProfileDefinition[] = [
+export const beeLoopStorageProfiles: readonly WaggleStorageProfileDefinition[] = [
   {
     profile: "desktop-local",
     defaultDriver: "sqlite",
@@ -106,7 +106,7 @@ export const beeLoopStorageProfiles: readonly BeeLoopStorageProfileDefinition[] 
 ] as const;
 
 export const storageProfileArchitecturePlan = {
-  name: "BeeLoop Storage Profile Architecture",
+  name: "Waggle Storage Profile Architecture",
   localFactLedger: "sqlite",
   serverFactLedger: "postgres",
   sharedContract: "Storage Port / Repository Contract",
@@ -119,15 +119,15 @@ export const storageProfileArchitecturePlan = {
   implementationStatus: "contract_skeleton"
 } as const;
 
-export function storageProfileFor(profile: BeeLoopProfile): BeeLoopStorageProfileDefinition {
+export function storageProfileFor(profile: WaggleProfile): WaggleStorageProfileDefinition {
   const definition = beeLoopStorageProfiles.find((candidate) => candidate.profile === profile);
   if (!definition) {
-    throw new Error(`Unknown BeeLoop storage profile: ${profile}`);
+    throw new Error(`Unknown Waggle storage profile: ${profile}`);
   }
   return definition;
 }
 
-export function defaultStorageDriverForProfile(profile: BeeLoopProfile): StorageDriver {
+export function defaultStorageDriverForProfile(profile: WaggleProfile): StorageDriver {
   return storageProfileFor(profile).defaultDriver;
 }
 

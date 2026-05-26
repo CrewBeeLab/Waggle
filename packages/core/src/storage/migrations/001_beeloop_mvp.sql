@@ -1,4 +1,4 @@
--- BeeLoop MVP metadata schema.
+-- Waggle MVP metadata schema.
 -- This migration stores harness metadata, registry state, permission evidence,
 -- trace, and audit records only. Product business objects remain product-owned.
 

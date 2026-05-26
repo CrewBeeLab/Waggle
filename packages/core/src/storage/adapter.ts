@@ -1,12 +1,12 @@
 import type {
-  BeeLoopProfile,
+  WaggleProfile,
   StorageCapabilities,
   StorageDriver,
   StorageHealth,
   StorageMigrationInput,
   StorageMigrationResult
 } from "@crewbeelab/beeloop-sdk";
-import type { BeeLoopRepositories } from "./repositories.js";
+import type { WaggleRepositories } from "./repositories.js";
 
 export type StorageTransactionIsolation = "default" | "serializable" | "read_committed";
 
@@ -18,16 +18,16 @@ export interface TransactionOptions {
 export interface StorageTransaction {
   readonly id: string;
   readonly driver: StorageDriver;
-  readonly profile: BeeLoopProfile;
+  readonly profile: WaggleProfile;
   readonly readOnly: boolean;
 }
 
 export interface StorageAdapter {
   readonly id: string;
   readonly driver: StorageDriver;
-  readonly profile: BeeLoopProfile;
+  readonly profile: WaggleProfile;
   readonly capabilities: StorageCapabilities;
-  readonly repositories: BeeLoopRepositories;
+  readonly repositories: WaggleRepositories;
 
   connect(): Promise<void>;
   close(): Promise<void>;

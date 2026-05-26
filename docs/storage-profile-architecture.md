@@ -1,10 +1,10 @@
-# BeeLoop Storage Profile Architecture
+# Waggle Storage Profile Architecture
 
-BeeLoop supports SQLite and PostgreSQL as first-class storage backends. SQLite is used for CrewBeeStudio Desktop, Developer Local, and single-machine Local Control Plane. PostgreSQL is used for PlanBee, external product integration, private deployment, and Server Control Plane. Both backends share the core BeeLoop object model, Repository Contract, API semantics, and runtime chain, but deployment, concurrency, multi-instance, and enterprise operations capabilities are separated by Storage Capability Level rather than promised as identical.
+Waggle supports SQLite and PostgreSQL as first-class storage backends. SQLite is used for CrewBeeStudio Desktop, Developer Local, and single-machine Local Control Plane. PostgreSQL is used for PlanBee, external product integration, private deployment, and Server Control Plane. Both backends share the core Waggle object model, Repository Contract, API semantics, and runtime chain, but deployment, concurrency, multi-instance, and enterprise operations capabilities are separated by Storage Capability Level rather than promised as identical.
 
 ## 1. Final decision
 
-BeeLoop does not split into `beeloop-sqlite` and `beeloop-postgres` code branches. It remains one codebase, one BeeLoop Core, one SDK/API/object model, one Storage Port / Repository Contract, and profile-specific storage adapters.
+Waggle does not split into `beeloop-sqlite` and `beeloop-postgres` code branches. It remains one codebase, one Waggle Core, one SDK/API/object model, one Storage Port / Repository Contract, and profile-specific storage adapters.
 
 ```text
 desktop-local    -> SQLite     -> Local Control Plane
@@ -163,7 +163,7 @@ packages/core/src/storage/adapters/sqlite/migrations/
 packages/core/src/storage/adapters/postgres/migrations/
 ```
 
-Early BeeLoop does not promise hot database switching, bidirectional sync, or automatic continuation of the same running session across databases. Supported paths are export/import and diagnostics bundles:
+Early Waggle does not promise hot database switching, bidirectional sync, or automatic continuation of the same running session across databases. Supported paths are export/import and diagnostics bundles:
 
 ```text
 beeloop export --profile desktop-local --out beeloop-export.bundle
@@ -187,7 +187,7 @@ External create-run calls must use idempotency keys. Tool retries and webhook re
 
 ## 10. Secrets boundary
 
-Desktop SQLite stores provider account metadata, key refs, selected model, and local settings metadata. Real provider API keys, OpenCode server passwords, and BeeLoop tokens belong in OS secure storage / keychain. Server PostgreSQL stores credential refs and rotation metadata; real product service tokens, HMAC keys, and model provider keys belong in the server secret store.
+Desktop SQLite stores provider account metadata, key refs, selected model, and local settings metadata. Real provider API keys, OpenCode server passwords, and Waggle tokens belong in OS secure storage / keychain. Server PostgreSQL stores credential refs and rotation metadata; real product service tokens, HMAC keys, and model provider keys belong in the server secret store.
 
 RunnerWorker, RuntimeAdapter, model, and AgentPackage must not hold product service credentials. Product credentials are injected only inside Tool Proxy / Control Plane controlled boundaries.
 

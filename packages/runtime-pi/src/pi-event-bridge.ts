@@ -23,7 +23,7 @@ export interface PiRuntimeEventEnvelope {
 
 export interface PiEventBridgePlan {
   readonly bridge: "beeloop_event_bridge";
-  readonly output: "BeeLoop RunTraceEvent";
+  readonly output: "Waggle RunTraceEvent";
   readonly productStream: "Control Plane events endpoint";
   readonly ordering: "monotonic_sequence_per_run";
   readonly durableMessageEvent: "message_end";
@@ -33,7 +33,7 @@ export interface PiEventBridgePlan {
 
 export const piEventBridgePlan: PiEventBridgePlan = {
   bridge: "beeloop_event_bridge",
-  output: "BeeLoop RunTraceEvent",
+  output: "Waggle RunTraceEvent",
   productStream: "Control Plane events endpoint",
   ordering: "monotonic_sequence_per_run",
   durableMessageEvent: "message_end",
@@ -41,7 +41,7 @@ export const piEventBridgePlan: PiEventBridgePlan = {
   implementationStatus: "contract_skeleton"
 };
 
-export const piCoreEventToBeeLoopEvent = {
+export const piCoreEventToWaggleEvent = {
   agent_start: "run.agent_started",
   agent_end: "run.agent_completed",
   turn_start: "run.turn_started",
@@ -70,11 +70,11 @@ export function describePiEventTranslation(event: PiRuntimeEventEnvelope): Pick<
   };
 }
 
-export function mapPiEventToBeeLoop(event: PiCoreEventEnvelope, timestamp: Date | string = new Date()): RunTraceEvent {
+export function mapPiEventToWaggle(event: PiCoreEventEnvelope, timestamp: Date | string = new Date()): RunTraceEvent {
   return {
     id: `${event.runId}:${event.sequence}:${event.type}`,
     runId: event.runId,
-    type: piCoreEventToBeeLoopEvent[event.type],
+    type: piCoreEventToWaggleEvent[event.type],
     sequence: event.sequence,
     timestamp: new Date(timestamp).toISOString(),
     actor: event.type.startsWith("tool_execution") ? "tool" : "runtime",

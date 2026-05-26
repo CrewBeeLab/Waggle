@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { AgentPackageManifest, AgentRunRecord, AgentSessionRecord, PackageRef, RunPermissionBoundary } from "@crewbeelab/beeloop-sdk";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
-import type { BeeLoopRepositories } from "../storage/repositories.js";
+import type { WaggleRepositories } from "../storage/repositories.js";
 
 export interface CreateAgentSessionInput {
   readonly id?: string;
@@ -46,7 +46,7 @@ export class AgentPackageVersionMismatchError extends Error {
 }
 
 export class AgentSessionRepositoryService {
-  constructor(private readonly repositories: Pick<BeeLoopRepositories, "agentSessions">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "agentSessions">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async create(input: CreateAgentSessionInput): Promise<AgentSessionRecord> {
     const sessionId = input.id ?? `session_${randomUUID()}`;
@@ -74,7 +74,7 @@ export class AgentSessionRepositoryService {
 }
 
 export class AgentRunRepositoryService {
-  constructor(private readonly repositories: Pick<BeeLoopRepositories, "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
     const session = await this.repositories.agentSessions.get(input.sessionId);
@@ -140,7 +140,7 @@ export class AgentRunRepositoryService {
 }
 
 export class RunPermissionBoundaryRepositoryService {
-  constructor(private readonly repositories: Pick<BeeLoopRepositories, "runPermissionBoundaries">) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "runPermissionBoundaries">) {}
 
   async get(boundaryId: string): Promise<RunPermissionBoundary | undefined> {
     return this.repositories.runPermissionBoundaries.get(boundaryId);
@@ -158,7 +158,7 @@ export interface SessionRunRepositoryServices {
   readonly runPermissionBoundaries: RunPermissionBoundaryRepositoryService;
 }
 
-export function createSessionRunRepositoryServices(repositories: Pick<BeeLoopRepositories, "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries">): SessionRunRepositoryServices {
+export function createSessionRunRepositoryServices(repositories: Pick<WaggleRepositories, "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries">): SessionRunRepositoryServices {
   return {
     sessions: new AgentSessionRepositoryService(repositories),
     runs: new AgentRunRepositoryService(repositories),

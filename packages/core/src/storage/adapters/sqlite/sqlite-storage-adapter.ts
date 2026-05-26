@@ -6,7 +6,7 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/beeloop-sdk";
 import type { SqliteStorageConfig } from "../../config.js";
 import { sqliteLocalStorageCapabilities } from "../../profile.js";
-import type { BeeLoopRepository, BeeLoopRepositories } from "../../repositories.js";
+import type { WaggleRepository, WaggleRepositories } from "../../repositories.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
 import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../../repository-set.js";
 import { LocalWriteQueue } from "../local-write-queue.js";
@@ -46,7 +46,7 @@ function readColumnNumber(row: unknown, columnName: string): number | undefined 
   return typeof value === "number" ? value : undefined;
 }
 
-class SqliteJsonRepository<TEntity> implements BeeLoopRepository<TEntity> {
+class SqliteJsonRepository<TEntity> implements WaggleRepository<TEntity> {
   constructor(readonly id: string, readonly keyOf: RepositoryKeyOf<TEntity>, private readonly database: () => DatabaseSync, private readonly writeQueue: LocalWriteQueue, private readonly inTransaction: () => boolean) {}
 
   async create(input: TEntity) {
@@ -100,7 +100,7 @@ export class SqliteStorageAdapter implements StorageAdapter {
   readonly profile = "desktop-local";
   readonly capabilities = sqliteLocalStorageCapabilities;
   readonly writeQueue = new LocalWriteQueue();
-  readonly repositories: BeeLoopRepositories;
+  readonly repositories: WaggleRepositories;
   #database: DatabaseSync | undefined;
   #transactionDepth = 0;
 

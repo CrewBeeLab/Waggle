@@ -86,7 +86,7 @@ export function compileRunPermissionBoundary({
 }
 
 export const runPermissionBoundarySources = [
-  "BeeLoop global safety policy",
+  "Waggle global safety policy",
   "ProductIntegration policy",
   "AgentPackage permissions",
   "ToolRegistry risk/effect metadata",

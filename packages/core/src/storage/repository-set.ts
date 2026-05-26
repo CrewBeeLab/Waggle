@@ -8,15 +8,15 @@ import type {
   RunTraceEvent,
   ToolDefinition
 } from "@crewbeelab/beeloop-sdk";
-import type { AuditRecord, BeeLoopRepositories, BeeLoopRepository, PermissionDecisionRecord, ToolCallRecord } from "./repositories.js";
+import type { AuditRecord, WaggleRepositories, WaggleRepository, PermissionDecisionRecord, ToolCallRecord } from "./repositories.js";
 
 export type RepositoryKeyOf<TEntity> = (entity: TEntity) => string;
 
 export interface RepositorySetFactory {
-  create<TEntity>(id: string, keyOf: RepositoryKeyOf<TEntity>): BeeLoopRepository<TEntity>;
+  create<TEntity>(id: string, keyOf: RepositoryKeyOf<TEntity>): WaggleRepository<TEntity>;
 }
 
-export function createRepositorySetWithFactory(factory: RepositorySetFactory): BeeLoopRepositories {
+export function createRepositorySetWithFactory(factory: RepositorySetFactory): WaggleRepositories {
   return {
     productIntegrations: factory.create<ProductIntegrationManifest>("product_integrations", (integration) => integration.productId),
     agentPackages: factory.create<AgentPackageManifest>("agent_packages", (manifest) => manifest.packageId),

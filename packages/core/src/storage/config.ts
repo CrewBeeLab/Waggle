@@ -1,4 +1,4 @@
-import type { BeeLoopProfile, StorageDriver } from "@crewbeelab/beeloop-sdk";
+import type { WaggleProfile, StorageDriver } from "@crewbeelab/beeloop-sdk";
 import { defaultStorageDriverForProfile, validateStorageProfileSelection } from "./profile.js";
 
 export interface SqliteStorageConfig {
@@ -22,8 +22,8 @@ export interface PostgresStorageConfig {
   readonly idleInTransactionSessionTimeoutMs: number;
 }
 
-export interface BeeLoopStorageRuntimeConfig {
-  readonly profile: BeeLoopProfile;
+export interface WaggleStorageRuntimeConfig {
+  readonly profile: WaggleProfile;
   readonly driver: StorageDriver;
   readonly explicitOverride: boolean;
   readonly sqlite?: SqliteStorageConfig;
@@ -43,7 +43,7 @@ export const storageEnvironmentVariables = {
   postgresUrl: "BEELOOP_DATABASE_URL"
 } as const;
 
-export const defaultDesktopLocalStorageConfig: BeeLoopStorageRuntimeConfig = {
+export const defaultDesktopLocalStorageConfig: WaggleStorageRuntimeConfig = {
   profile: "desktop-local",
   driver: "sqlite",
   explicitOverride: false,
@@ -59,7 +59,7 @@ export const defaultDesktopLocalStorageConfig: BeeLoopStorageRuntimeConfig = {
   }
 } as const;
 
-export const defaultServerStorageConfig: BeeLoopStorageRuntimeConfig = {
+export const defaultServerStorageConfig: WaggleStorageRuntimeConfig = {
   profile: "server",
   driver: "postgres",
   explicitOverride: false,
@@ -74,7 +74,7 @@ export const defaultServerStorageConfig: BeeLoopStorageRuntimeConfig = {
   }
 } as const;
 
-export function validateStorageRuntimeConfig(config: BeeLoopStorageRuntimeConfig): StorageStartupValidationResult {
+export function validateStorageRuntimeConfig(config: WaggleStorageRuntimeConfig): StorageStartupValidationResult {
   const errors = [...validateStorageProfileSelection({ profile: config.profile, driver: config.driver, explicitOverride: config.explicitOverride })];
   const warnings: string[] = [];
   const defaultDriver = defaultStorageDriverForProfile(config.profile);

@@ -16,7 +16,7 @@ export type * from "../tool.js";
 export type * from "../trace.js";
 export type * from "../worker.js";
 
-export interface BeeLoopSdkContractGroup {
+export interface WaggleSdkContractGroup {
   readonly package: "AgentPackageManifest";
   readonly packageAuthorSource: "AgentPackageAuthorSourceBundle";
   readonly run: "RunRequest";
@@ -35,7 +35,7 @@ export interface BeeLoopSdkContractGroup {
   readonly storage: "StorageProfileInfo";
 }
 
-export const beeLoopSdkContractGroup: BeeLoopSdkContractGroup = {
+export const beeLoopSdkContractGroup: WaggleSdkContractGroup = {
   package: "AgentPackageManifest",
   packageAuthorSource: "AgentPackageAuthorSourceBundle",
   run: "RunRequest",

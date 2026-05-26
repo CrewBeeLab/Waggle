@@ -23,8 +23,8 @@ export type PiCodingSdkUseCase = "local_dev" | "debug" | "developer_console_play
 export interface PiCodingSdkAdapterDepsPlan {
   readonly toolExecutor: "RuntimeToolExecutor";
   readonly eventSink: "RuntimeEventSink";
-  readonly packageLoader: "BeeLoop Package Registry compiled bundle";
-  readonly modelGateway: "BeeLoop Model Gateway";
+  readonly packageLoader: "Waggle Package Registry compiled bundle";
+  readonly modelGateway: "Waggle Model Gateway";
 }
 
 export interface PiCodingSdkAdapterExecutionPlan {

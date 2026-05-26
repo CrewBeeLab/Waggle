@@ -1,4 +1,4 @@
-import type { BeeLoopMvpRepositories } from "../repositories.js";
+import type { WaggleMvpRepositories } from "../repositories.js";
 import { createRepositorySetWithFactory } from "../repository-set.js";
 import type { RepositorySetFactory } from "../repository-set.js";
 
@@ -7,6 +7,6 @@ export { createRepositorySetWithFactory } from "../repository-set.js";
 
 export type MvpRepositoryFactory = RepositorySetFactory;
 
-export function createMvpRepositoriesWithFactory(factory: MvpRepositoryFactory): BeeLoopMvpRepositories {
+export function createMvpRepositoriesWithFactory(factory: MvpRepositoryFactory): WaggleMvpRepositories {
   return createRepositorySetWithFactory(factory);
 }

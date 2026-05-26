@@ -5,7 +5,7 @@ import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } fro
 import type { PostgresStorageConfig } from "../../config.js";
 import { postgresServerStorageCapabilities } from "../../profile.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
-import type { BeeLoopRepository, BeeLoopRepositories } from "../../repositories.js";
+import type { WaggleRepository, WaggleRepositories } from "../../repositories.js";
 import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../../repository-set.js";
 
 const { Pool: PgPool } = pg;
@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS schema_migration_history (
 );
 `;
 
-class PostgresJsonRepository<TEntity> implements BeeLoopRepository<TEntity> {
+class PostgresJsonRepository<TEntity> implements WaggleRepository<TEntity> {
   constructor(readonly id: string, readonly keyOf: RepositoryKeyOf<TEntity>, private readonly queryable: () => Queryable) {}
 
   async create(input: TEntity) {
@@ -70,7 +70,7 @@ export class PostgresStorageAdapter implements StorageAdapter {
   readonly driver = "postgres";
   readonly profile = "server";
   readonly capabilities = postgresServerStorageCapabilities;
-  readonly repositories: BeeLoopRepositories;
+  readonly repositories: WaggleRepositories;
   #pool: Pool | undefined;
 
   constructor(readonly config: PostgresStorageConfig, readonly options: CreatePostgresStorageAdapterOptions = {}) {

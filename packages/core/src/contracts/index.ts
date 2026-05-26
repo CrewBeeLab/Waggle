@@ -53,7 +53,7 @@ export const RequiredTraceEvents = Object.freeze([
   "run.failed"
 ] as const);
 
-export const BeeLoopModules = Object.freeze([
+export const WaggleModules = Object.freeze([
   "Control Plane API",
   "Run Runtime",
   "Runner Worker Pool",

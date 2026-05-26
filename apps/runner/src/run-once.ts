@@ -28,8 +28,8 @@ export function createRunnerPiAdapterPlan(_envelope: RunnerRunEnvelope): PiCoreA
   const deps: PiCoreAdapterDepsPlan = {
     toolExecutor: "RuntimeToolExecutor",
     eventSink: "RuntimeEventSink",
-    contextPackager: "BeeLoop Context Packager",
-    modelGateway: "BeeLoop Model Gateway"
+    contextPackager: "Waggle Context Packager",
+    modelGateway: "Waggle Model Gateway"
   };
 
   return new PiCoreAdapter(deps);

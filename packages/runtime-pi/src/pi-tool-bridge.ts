@@ -29,7 +29,7 @@ export const piToolBridgeDecisionPoints = [
   "normalize PI tool call",
   "attach run-scoped RunPermissionBoundary",
   "run beforeToolCall early reject and trace preflight",
-  "send request to BeeLoop Tool Proxy",
+  "send request to Waggle Tool Proxy",
   "wait for authoritative RuntimeToolExecutor allow/ask/deny/error result",
   "return redacted result or denial event to PI"
 ] as const;

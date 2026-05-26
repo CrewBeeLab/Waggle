@@ -8,7 +8,7 @@ export const forbiddenContextInputs = [
   "raw tool credentials",
   "database connection",
   "product source code",
-  "BeeLoop source code",
+  "Waggle source code",
   "package writable path",
   "model provider raw key",
   "permission policy secret",

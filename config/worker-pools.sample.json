@@ -1,5 +1,5 @@
 {
-  "kind": "BeeLoopRunnerWorkerPools",
+  "kind": "WaggleRunnerWorkerPools",
   "pools": [
     {
       "poolId": "runner-product-api",

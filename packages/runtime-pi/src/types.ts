@@ -7,10 +7,10 @@ export type PiCoreApiSurface = "Agent" | "agentLoop" | "agentLoopContinue";
 export type PiToolExecutionMode = "sequential" | "parallel";
 
 export const piRuntimeInvariants = [
-  "PI is execution substrate; BeeLoop is control plane",
+  "PI is execution substrate; Waggle is control plane",
   "production default adapter is pi-core",
   "debug and playground adapter is pi-coding-sdk",
-  "BeeLoop owns messages, context, tools, events, memory, trace, retry, resume, and sandbox",
+  "Waggle owns messages, context, tools, events, memory, trace, retry, resume, and sandbox",
   "RuntimeToolExecutor is the authoritative tool permission boundary",
   "RuntimeEventSink is the trace and callback persistence boundary",
   "runtime-pi is the only workspace package allowed to import PI packages in real implementation",

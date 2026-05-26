@@ -11,7 +11,7 @@ export interface StorageMigrationContract {
 
 export const beeloopInitialMigration: StorageMigrationContract = {
   id: "001_beeloop_mvp",
-  description: "Create BeeLoop MVP metadata, registry, run, RunPermissionBoundary, trace, and audit tables.",
+  description: "Create Waggle MVP metadata, registry, run, RunPermissionBoundary, trace, and audit tables.",
   dialect: "postgresql",
   sourcePath: "packages/core/src/storage/migrations/001_beeloop_mvp.sql",
   tables: beeloopRepositoryTables.map((table) => table.name),

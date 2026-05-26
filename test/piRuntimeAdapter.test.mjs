@@ -57,7 +57,7 @@ test("PI runtime adapter uses core layer as production default", () => {
   assert.ok(runner.includes("PiCoreAdapter"));
 });
 
-test("PI runtime adapter denies default discovery and routes tools through BeeLoop", () => {
+test("PI runtime adapter denies default discovery and routes tools through Waggle", () => {
   const files = [
     "packages/runtime-pi/src/pi-resource-loader.ts",
     "packages/runtime-pi/src/pi-settings.ts",
@@ -77,7 +77,7 @@ test("PI runtime adapter denies default discovery and routes tools through BeeLo
   assert.ok(files.includes("SettingsManager.inMemory"));
   assert.ok(files.includes("RuntimeToolExecutor.execute"));
   assert.ok(files.includes("authoritativeToolBoundary"));
-  assert.ok(files.includes("mapPiEventToBeeLoop"));
+  assert.ok(files.includes("mapPiEventToWaggle"));
   assert.ok(files.includes("toPiMessages"));
   assert.ok(files.includes("trace_persist_failed"));
   assert.ok(files.includes("executesPiSdk: false"));
@@ -118,7 +118,7 @@ test("runner exposes run envelope, dual adapter, and shutdown framework seams", 
   ].map((path) => readText(path)).join("\n");
 
   assert.ok(runner.includes("BEELOOP_RUN_ENVELOPE_PATH"));
-  assert.ok(runner.includes("RuntimeToolExecutor via BeeLoop Tool Proxy"));
+  assert.ok(runner.includes("RuntimeToolExecutor via Waggle Tool Proxy"));
   assert.ok(runner.includes("RuntimeEventSink to Control Plane"));
   assert.ok(runner.includes("PiCoreAdapter"));
   assert.ok(runner.includes("PiCodingSdkAdapter"));
@@ -129,7 +129,7 @@ test("PI documentation and exported API mention required bridges", () => {
   const doc = readText("docs/pi-runtime-adapter-integration.md");
   const index = readText("packages/runtime-pi/src/index.ts");
 
-  assert.ok(doc.includes("BeeLoop should not be a wrapper around PI"));
+  assert.ok(doc.includes("Waggle should not be a wrapper around PI"));
   assert.ok(doc.includes("PI_BUILTIN_TOOLS_ENABLED=false"));
   assert.ok(doc.includes("RuntimeToolExecutor.execute"));
   assert.ok(index.includes("./pi-message-bridge.js"));

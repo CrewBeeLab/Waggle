@@ -1,30 +1,30 @@
-# BeeLoop Product Positioning v0.7
+# Waggle Product Positioning v0.7
 
 > Product Positioning Baseline. Updated 2026-05-23. This is the product baseline for engineering alignment; implementation details live in API, runtime, CAP, PRD, and integration documents.
 
 ## Final positioning
 
-BeeLoop is CrewBeeLab's governed Agent Harness / Agent Control Plane for product-native Agent governance. It loads product-specific AgentPackages, runs each AgentRun inside an explicit RunPermissionBoundary, and turns Agent action into a permissioned, confirmable, explainable, auditable, reversible, private-first, runtime-agnostic product capability.
+Waggle is CrewBeeLab's governed Agent Harness / Agent Control Plane for product-native Agent governance. It loads product-specific AgentPackages, runs each AgentRun inside an explicit RunPermissionBoundary, and turns Agent action into a permissioned, confirmable, explainable, auditable, reversible, private-first, runtime-agnostic product capability.
 
-Short form: **BeeLoop lets Agents act within explicit RunPermissionBoundaries.**
+Short form: **Waggle lets Agents act within explicit RunPermissionBoundaries.**
 
-English form: **BeeLoop is a governed Agent Harness that runs product-specific AgentPackages within explicit RunPermissionBoundaries.**
+English form: **Waggle is a governed Agent Harness that runs product-specific AgentPackages within explicit RunPermissionBoundaries.**
 
 ## Product category
 
-BeeLoop belongs to the Governed Agent Runtime / Agent Control Plane / Product-native Agent Harness category. It is not a chat backend, model gateway, workflow DAG engine, MCP server, host automation platform, coding-agent runtime, product backend, PI wrapper, prompt pack, flat agent list, or a single product Agent module.
+Waggle belongs to the Governed Agent Runtime / Agent Control Plane / Product-native Agent Harness category. It is not a chat backend, model gateway, workflow DAG engine, MCP server, host automation platform, coding-agent runtime, product backend, PI wrapper, prompt pack, flat agent list, or a single product Agent module.
 
 ## Core judgment
 
-The hard product problem is not that Agents are insufficiently smart; it is that once Agents can act, their actions must be bounded by product rules, permissions, confirmations, sandboxing, trace, and audit. BeeLoop therefore uses deny-by-default, explicit ProductIntegration, AgentPackage contracts, run-scoped RunPermissionBoundary compilation, Tool Proxy enforcement, Permission Guard decisions, SandboxProfile policy, Trace, Audit, Eval, Release, and rollback instead of prompt self-discipline.
+The hard product problem is not that Agents are insufficiently smart; it is that once Agents can act, their actions must be bounded by product rules, permissions, confirmations, sandboxing, trace, and audit. Waggle therefore uses deny-by-default, explicit ProductIntegration, AgentPackage contracts, run-scoped RunPermissionBoundary compilation, Tool Proxy enforcement, Permission Guard decisions, SandboxProfile policy, Trace, Audit, Eval, Release, and rollback instead of prompt self-discipline.
 
 ## Ownership model
 
 - Product owns business data, business entity lifecycle, final business writes, user confirmation, business authorization, and end-user UX.
-- BeeLoop owns Agent run governance, AgentPackage loading, AgentSession and AgentRun lifecycle, RunPermissionBoundary compilation/explain, Tool Proxy, Permission Guard, Context Packager, Memory Policy, Runtime Adapter hosting, Trace/Audit, Eval, Release, and rollback metadata.
-- Runtime owns execution mechanics only. PI is the priority runtime substrate, but BeeLoop is the governance control plane.
+- Waggle owns Agent run governance, AgentPackage loading, AgentSession and AgentRun lifecycle, RunPermissionBoundary compilation/explain, Tool Proxy, Permission Guard, Context Packager, Memory Policy, Runtime Adapter hosting, Trace/Audit, Eval, Release, and rollback metadata.
+- Runtime owns execution mechanics only. PI is the priority runtime substrate, but Waggle is the governance control plane.
 - AgentPackage owns capability definition. It cannot self-authorize, mutate its own policy, install tools, or publish itself.
-- Product Tool Provider executes controlled business logic after BeeLoop validation and product-side confirmation where required.
+- Product Tool Provider executes controlled business logic after Waggle validation and product-side confirmation where required.
 
 ## Core product objects
 
@@ -67,7 +67,7 @@ Small packages are preferred; do not use modes to hide unrelated duties. Product
 
 ## Runtime baseline
 
-Production PI integration uses PiCoreAdapter. PiCodingSdkAdapter is limited to local development, Developer Console playground, PI exploration, and temporary demos. Runtime adapters must not define AgentPackage, own Tool Registry, sign/modify RunPermissionBoundary, call Product Tool Provider directly, hold product credentials, bypass Tool Proxy, or replace BeeLoop Trace/Audit semantics.
+Production PI integration uses PiCoreAdapter. PiCodingSdkAdapter is limited to local development, Developer Console playground, PI exploration, and temporary demos. Runtime adapters must not define AgentPackage, own Tool Registry, sign/modify RunPermissionBoundary, call Product Tool Provider directly, hold product credentials, bypass Tool Proxy, or replace Waggle Trace/Audit semantics.
 
 ## Product power statements
 
@@ -80,4 +80,4 @@ Production PI integration uses PiCoreAdapter. PiCodingSdkAdapter is limited to l
 
 ## External expression
 
-Preferred copy: **Run agents within boundaries.** **Agent power, product control.** **Governed agents for product systems.** BeeLoop is not letting Agents own the system; it lets the system safely own Agents.
+Preferred copy: **Run agents within boundaries.** **Agent power, product control.** **Governed agents for product systems.** Waggle is not letting Agents own the system; it lets the system safely own Agents.

@@ -1,4 +1,4 @@
-import { BeeLoopModules } from "../packages/core/dist/contracts/index.js";
+import { WaggleModules } from "../packages/core/dist/contracts/index.js";
 import { validateAgentPackageManifest } from "../packages/core/dist/registry/package-registry.js";
 import { validateToolRegistry } from "../packages/core/dist/registry/tool-registry.js";
 import {
@@ -19,14 +19,14 @@ const sources = loadBuildContractSources(rootDir);
 const errors = validateBuildContractSources(sources, { validateToolRegistry, validateAgentPackageManifest });
 
 if (errors.length > 0) {
-  console.error("BeeLoop build failed contract validation:");
+  console.error("Waggle build failed contract validation:");
   for (const error of errors) {
     console.error(`- ${error}`);
   }
   process.exit(1);
 }
 
-const manifest = attachBuildManifestHashes(createBuildManifest(sources, { modules: BeeLoopModules }), calculateBuildManifestHashes(rootDir));
+const manifest = attachBuildManifestHashes(createBuildManifest(sources, { modules: WaggleModules }), calculateBuildManifestHashes(rootDir));
 writeBuildManifest(rootDir, manifest);
 
-console.log(`BeeLoop build passed: ${buildManifestPath}`);
+console.log(`Waggle build passed: ${buildManifestPath}`);
