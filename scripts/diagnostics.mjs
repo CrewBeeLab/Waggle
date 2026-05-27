@@ -85,6 +85,7 @@ const requiredFiles = [
   "charts/waggle/templates/runner-job.yaml",
   "charts/waggle/templates/networkpolicy-sandbox.yaml",
   "docs/product-positioning.md",
+  "docs/mvp-prd.md",
   "docs/architecture.md",
   "docs/functional-framework-implementation.md",
   "docs/current-implementation.md",
@@ -104,6 +105,8 @@ const requiredFiles = [
   "docs/testing-strategy.md",
   "docs/security-boundaries.md",
   "docs/mvp-scope.md",
+  "docs/mvp-production-plan.md",
+  "docs/control-plane-mvp-plan.md",
   "examples/sample-agent-package/agent.package.json",
   "examples/sample-product-integration/README.md",
   "examples/product-tool-provider-template/README.md",
@@ -229,6 +232,7 @@ const requiredFiles = [
   "packages/runtime-pi/src/types.ts",
   "test/buildManifest.test.mjs",
   "test/agentPackageAuthorSource.test.mjs",
+  "test/controlPlaneApp.test.mjs",
   "test/mvpStorage.test.mjs",
   "test/permissionGuard.test.mjs",
   "test/piRuntimeAdapter.test.mjs",
@@ -284,6 +288,7 @@ if (typeof packageJson.devDependencies?.typescript !== "string") {
 
 const workspaceManifest = readJson("workspace.manifest.json");
 const productPositioning = readText("docs/product-positioning.md");
+const mvpPrd = readText("docs/mvp-prd.md");
 for (const requiredPositioningSnippet of [
   "Waggle 产品定位书 v0.7",
   "Governed Agent Runtime / Agent Control Plane",
@@ -296,6 +301,21 @@ for (const requiredPositioningSnippet of [
 ]) {
   if (!productPositioning.includes(requiredPositioningSnippet)) {
     errors.push(`docs/product-positioning.md must include positioning snippet: ${requiredPositioningSnippet}`);
+  }
+}
+
+for (const requiredMvpPrdSnippet of [
+  "Waggle MVP PRD v1.0",
+  "能装载一个可发布的 `AgentPackage`",
+  "能为每次 `AgentRun` 编译 `RunPermissionBoundary`",
+  "AgentPackage registry 的 canonical path 是 `/packages`",
+  "POST   /waggle/v1/sessions/{sessionId}/runs",
+  "GET    /waggle/v1/runs/{runId}/run-permission-boundary",
+  "created\nsession_resolved\npackage_loaded\npermission_boundary_compiled\ncontext_packed\nworker_scheduled",
+  "Waggle 不让 Agent 拥有系统；Waggle 让系统安全地拥有 Agent"
+]) {
+  if (!mvpPrd.includes(requiredMvpPrdSnippet)) {
+    errors.push(`docs/mvp-prd.md must include MVP PRD snippet: ${requiredMvpPrdSnippet}`);
   }
 }
 
@@ -458,6 +478,7 @@ if (!piAdapter.includes('toolEnabledNoTools: "builtin"') || !piAdapter.includes(
 }
 
 const controlPlaneRoutes = readText("apps/control-plane/src/routes/index.ts");
+const controlPlaneRouteSources = `${readText("apps/control-plane/src/routes/package-routes.ts")}\n${readText("apps/control-plane/src/routes/session-routes.ts")}\n${readText("apps/control-plane/src/routes/run-routes.ts")}\n${readText("apps/control-plane/src/routes/product-integration-routes.ts")}\n${readText("apps/control-plane/src/routes/tool-routes.ts")}\n${readText("apps/control-plane/src/routes/dev-routes.ts")}\n${readText("apps/control-plane/src/routes/worker-routes.ts")}\n${readText("apps/control-plane/src/http-routes.ts")}\n${readText("packages/sdk/src/client/index.ts")}`;
   for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "productIntegrationApiRoutes", "sessionApiRoutes", "systemApiRoutes", "workerApiRoutes", "devApiRoutes"]) {
   if (!controlPlaneRoutes.includes(requiredRouteSource)) {
     errors.push(`control-plane routes index must include ${requiredRouteSource}`);
@@ -465,6 +486,26 @@ const controlPlaneRoutes = readText("apps/control-plane/src/routes/index.ts");
 }
 if (controlPlaneRoutes.includes("productBoundaryApiRoutes")) {
   errors.push("Control Plane API routes must not expose ProductBoundary as a formal API surface; use ProductIntegration");
+}
+for (const requiredMvpRoute of [
+  "/waggle/v1/packages",
+  "/waggle/v1/packages/:packageId/versions/:version/eval",
+  "/waggle/v1/packages/:packageId/versions/:version/deprecate",
+  "/waggle/v1/sessions/:sessionId/runs",
+  "/waggle/v1/sessions/:sessionId/session-world",
+  "/waggle/v1/tools/validate",
+  "/waggle/v1/tools/explain-permission",
+  "/waggle/v1/product-integrations/:productId/disable",
+  "/waggle/v1/dev/explain/run-permission-boundary",
+  "/waggle/v1/workers",
+  "/waggle/v1/runtime-adapters/:adapterId/health"
+]) {
+  if (!controlPlaneRouteSources.includes(requiredMvpRoute)) {
+    errors.push(`MVP PRD route surface must include ${requiredMvpRoute}`);
+  }
+}
+if (controlPlaneRouteSources.includes("/waggle/v1/agent-packages") || controlPlaneRouteSources.includes('path: "/waggle/v1/runs"')) {
+  errors.push("MVP PRD route surface must use /packages and session-bound run creation without /agent-packages or direct POST /runs");
 }
 
 const sdkSchemaIndex = readText("packages/sdk/src/schemas/index.ts");

@@ -38,19 +38,27 @@ export const ProtectedToolPatterns = Object.freeze([
 ] as const);
 
 export const RequiredTraceEvents = Object.freeze([
+  "run.created",
+  "run.session_resolved",
+  "run.package_loaded",
+  "run.permission_boundary_compiled",
+  "run.context_packed",
+  "run.worker_scheduled",
   "run.started",
-  "context.packed",
+  "message.delta",
+  "message.completed",
   "model.call.started",
-  "tool.call.requested",
-  "permission.decision",
-  "tool.call.executed",
+  "tool.call.started",
+  "tool.call.completed",
+  "tool.call.failed",
   "tool.call.denied",
-  "card.emitted",
-  "memory.recalled",
-  "memory.write.proposed",
-  "artifact.proposed",
-  "run.completed",
-  "run.failed"
+  "permission.decision.recorded",
+  "artifact.created",
+  "run.waiting_product_confirmation",
+  "run.succeeded",
+  "run.failed",
+  "run.cancelled",
+  "run.expired"
 ] as const);
 
 export const WaggleModules = Object.freeze([

@@ -93,25 +93,38 @@ test("Control Plane exposes architecture API surface", () => {
     "apps/control-plane/src/routes/trace-routes.ts",
     "apps/control-plane/src/routes/worker-routes.ts",
     "apps/control-plane/src/routes/memory-routes.ts",
-    "apps/control-plane/src/routes/proposal-routes.ts"
+    "apps/control-plane/src/routes/proposal-routes.ts",
+    "apps/control-plane/src/routes/dev-routes.ts"
   ].map((path) => readText(path)).join("\n");
   const server = readText("apps/control-plane/src/server.ts");
   const plugins = readText("apps/control-plane/src/plugins/index.ts");
 
   for (const expectedRoute of [
-    "/waggle/v1/runs",
+    "/waggle/v1/sessions/:sessionId/runs",
     "/waggle/v1/runs/:runId/events",
     "/waggle/v1/runs/:runId/trace",
     "/waggle/v1/runs/:runId/run-permission-boundary",
     "/waggle/v1/runs/:runId/permissions",
     "/waggle/v1/runs/:runId/confirmations",
     "/waggle/v1/runs/:runId/audit",
-    "/waggle/v1/sessions/:sessionId/runs",
-    "/waggle/v1/agent-packages",
+    "/waggle/v1/runs/:runId/tool-calls",
+    "/waggle/v1/runs/:runId/permission-decisions",
+    "/waggle/v1/packages",
+    "/waggle/v1/packages/:packageId/versions/:version/eval",
+    "/waggle/v1/packages/:packageId/versions/:version/deprecate",
     "/waggle/v1/tools",
+    "/waggle/v1/tools/validate",
+    "/waggle/v1/tools/explain-permission",
+    "/waggle/v1/product-integrations",
     "/waggle/v1/product-integrations/:productId/verify",
+    "/waggle/v1/product-integrations/:productId/disable",
     "/waggle/v1/worker-pools",
+    "/waggle/v1/workers",
+    "/waggle/v1/runtime-adapters",
+    "/waggle/v1/runtime-adapters/:adapterId/health",
     "/waggle/v1/sandbox-profiles",
+    "/waggle/v1/sessions/:sessionId/session-world",
+    "/waggle/v1/dev/explain/run-permission-boundary",
     "/waggle/v1/memory/propose-write",
     "/waggle/v1/proposals/:proposalId/run-evals"
   ]) {
@@ -121,6 +134,8 @@ test("Control Plane exposes architecture API surface", () => {
   assert.ok(server.includes("fastify"));
   assert.ok(server.includes("contract_skeleton"));
   assert.ok(routes.includes("/waggle/v1/system/storage"));
+  assert.ok(!routes.includes("/waggle/v1/agent-packages"));
+  assert.ok(!routes.includes('path: "/waggle/v1/runs"'));
   assert.ok(plugins.includes("securityPolicyPluginPlan"));
   assert.ok(plugins.includes("schemaPluginPlan"));
 });

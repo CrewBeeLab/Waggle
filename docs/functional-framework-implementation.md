@@ -192,7 +192,7 @@ Tool Proxy 是所有工具调用的唯一出口，不接受模型直接调用产
 
 业务写入必须由 Product Backend 执行；用户确认必须由 Product UI / Product Backend 拥有；Waggle 可以生成和传递 BusinessEffectProposal；Waggle 不直接写产品业务数据库，不拥有业务实体生命周期。
 
-Confirmation flow：Agent 通过工具生成 BusinessEffectProposal；Waggle 发出 artifact.created / run.waiting_for_confirmation event；Product UI 展示确认卡；用户确认、编辑或拒绝；Product Backend 调用自己的确定性执行器完成写入；Product Backend 将 confirmation result 回传 Waggle；Waggle 记录 audit，并按策略 resume run 或结束 run。
+Confirmation flow：Agent 通过工具生成 BusinessEffectProposal；Waggle 发出 artifact.created / run.waiting_product_confirmation event；Product UI 展示确认卡；用户确认、编辑或拒绝；Product Backend 调用自己的确定性执行器完成写入；Product Backend 将 confirmation result 回传 Waggle；Waggle 记录 audit，并按策略 resume run 或结束 run。
 
 ## 8. Session Context、Memory 与 Context Packager
 

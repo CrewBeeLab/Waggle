@@ -15,24 +15,46 @@ export type WaggleMvpTableName = WaggleRepositoryTableName;
 
 export type WaggleStorageProfileCoreTableName =
   | WaggleRepositoryTableName
+  | "product_integration_versions"
+  | "agent_package_bundles"
+  | "agent_package_validation_results"
+  | "agent_package_eval_results"
+  | "agent_package_releases"
+  | "tools"
+  | "tool_versions"
+  | "tool_registry_entries"
   | "agent_session_messages"
   | "agent_session_summaries"
+  | "agent_session_context_refs"
+  | "run_inputs"
   | "execution_environments"
+  | "sandbox_profiles"
   | "sandbox_instances"
   | "native_runtime_sessions"
   | "resolved_tools"
+  | "worker_pools"
+  | "runner_workers"
+  | "worker_assignments"
   | "business_effect_refs"
+  | "confirmation_requests"
+  | "business_effect_proposals"
+  | "business_effect_records"
+  | "run_events"
   | "memory_records"
+  | "memory_proposals"
   | "release_records"
   | "proposal_records"
   | "artifact_refs"
-  | "worker_pools"
-  | "runner_workers"
   | "worker_heartbeats"
   | "worker_leases"
   | "run_queue"
+  | "callback_deliveries"
   | "outbox_events"
   | "webhook_deliveries"
+  | "rate_limit_counters"
+  | "model_requests"
+  | "runtime_adapter_events"
+  | "diagnostic_exports"
   | "tenant_settings"
   | "workspace_settings"
   | "package_release_channels"
@@ -67,27 +89,52 @@ export const waggleMvpPostgresTables = waggleRepositoryTables;
 
 export const waggleStorageProfileCoreTables: readonly WaggleStorageProfileCoreTableName[] = [
   "product_integrations",
+  "product_integration_versions",
   "agent_packages",
   "agent_package_versions",
+  "agent_package_bundles",
+  "agent_package_validation_results",
+  "agent_package_eval_results",
+  "agent_package_releases",
+  "tools",
+  "tool_versions",
+  "tool_registry_entries",
   "agent_sessions",
   "agent_session_messages",
   "agent_session_summaries",
+  "agent_session_context_refs",
   "agent_runs",
+  "run_inputs",
   "run_permission_boundaries",
   "execution_environments",
+  "sandbox_profiles",
   "sandbox_instances",
   "native_runtime_sessions",
   "resolved_tools",
+  "worker_pools",
+  "runner_workers",
+  "worker_assignments",
   "tool_definitions",
   "tool_calls",
   "permission_decisions",
+  "confirmation_requests",
+  "business_effect_proposals",
+  "business_effect_records",
   "business_effect_refs",
+  "run_events",
   "trace_events",
   "audit_records",
   "memory_records",
+  "memory_proposals",
   "release_records",
   "proposal_records",
-  "artifact_refs"
+  "artifact_refs",
+  "callback_deliveries",
+  "idempotency_keys",
+  "rate_limit_counters",
+  "model_requests",
+  "runtime_adapter_events",
+  "diagnostic_exports"
 ] as const;
 
 export const sqliteLocalExtensionTables = [

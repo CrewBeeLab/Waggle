@@ -1,5 +1,5 @@
-# Historical Scope Note
+# MVP Scope
 
-The active baseline is v0.7: Waggle is a product-native governed Agent Harness / Agent Control Plane.
+The active MVP scope is defined by `docs/mvp-prd.md` and planned in `docs/mvp-production-plan.md`.
 
-Current scope emphasizes focused AgentPackage loading, generic Tool Registry, ProductIntegration contracts, required RunPermissionBoundary, Permission Guard, sandbox policy, model boundary, Memory proposal policy, Trace/Audit, Eval/Proposal/Release, and product-specific naming cleanup.
+Current scope emphasizes a production-usable, product-agnostic Agent Harness / Agent Control Plane skeleton: ProductIntegration, AgentPackage registry, AgentSession, AgentRun, RunPermissionBoundary, Tool Proxy, Permission Guard, RunnerWorker, SandboxProfile, PI runtime adapter, Trace/Audit, Eval/Release, Dev Console diagnostics, and private deployment hardening. Product-specific examples such as first-product integrations belong in docs or examples, not in core/sdk/runtime/config surfaces.

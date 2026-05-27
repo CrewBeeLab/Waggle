@@ -1,7 +1,6 @@
 import type { ControlPlaneRoute } from "./route-contract.js";
 
 export const runApiRoutes: readonly ControlPlaneRoute[] = [
-  { method: "POST", path: "/waggle/v1/runs", ownerModule: "runtime", description: "Create a governed Agent run", audience: "product_backend", implementationStatus: "contract_skeleton" },
   { method: "GET", path: "/waggle/v1/runs/:runId", ownerModule: "runtime", description: "Read run metadata", audience: "product_backend", implementationStatus: "contract_skeleton" },
   { method: "POST", path: "/waggle/v1/runs/:runId/cancel", ownerModule: "runtime", description: "Cancel an active run", audience: "product_backend", implementationStatus: "contract_skeleton" },
   { method: "POST", path: "/waggle/v1/runs/:runId/confirmations", ownerModule: "permissions", description: "Record product-owned confirmation result for a run", audience: "product_backend", implementationStatus: "contract_skeleton" },

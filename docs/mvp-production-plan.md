@@ -1,6 +1,6 @@
 # Waggle MVP Production Plan
 
-This plan moves Waggle from the v0.7 positioning-aligned Agent Harness contract skeleton to a production-usable MVP. The MVP should prove one safe end-to-end `product_api` vertical slice before expanding into OpenCode-like, OpenClaw-like, coding workspace, or high-risk sandbox scenarios.
+This plan moves Waggle from the v0.7 positioning-aligned and MVP PRD v1.0-aligned Agent Harness contract skeleton to a production-usable MVP. The MVP should prove one safe end-to-end `product_api` vertical slice before expanding into OpenCode-like, OpenClaw-like, coding workspace, or high-risk sandbox scenarios. `docs/mvp-prd.md` is the canonical product requirements source for route names, lifecycle states, P0 capabilities, non-goals, and acceptance criteria.
 
 ## MVP target
 
@@ -96,10 +96,10 @@ POST   /waggle/v1/product-integrations
 GET    /waggle/v1/product-integrations/:productId
 POST   /waggle/v1/product-integrations/:productId/verify
 
-POST   /waggle/v1/agent-packages
-GET    /waggle/v1/agent-packages/:packageId
-POST   /waggle/v1/agent-packages/:packageId/versions/:version/validate
-POST   /waggle/v1/agent-packages/:packageId/versions/:version/release
+POST   /waggle/v1/packages
+GET    /waggle/v1/packages/:packageId
+POST   /waggle/v1/packages/:packageId/versions/:version/validate
+POST   /waggle/v1/packages/:packageId/versions/:version/release
 
 POST   /waggle/v1/sessions
 GET    /waggle/v1/sessions/:sessionId
@@ -179,7 +179,7 @@ Implement in two steps.
 
 Use a deterministic mock runtime first. It should:
 
-- consume a queued/created AgentRun;
+- consume a created or worker_scheduled AgentRun;
 - read packed context and allowed tools;
 - optionally request one sample tool call;
 - write events, trace, audit, final result, and callback;
@@ -206,7 +206,7 @@ Tasks:
 Acceptance:
 
 - Creating a run leads to worker execution.
-- Run states reach `completed`, `failed`, `cancelled`, or `expired`.
+- Run states reach `succeeded`, `failed`, `cancelled`, or `expired`.
 - Product callback receives terminal result or failure.
 - Trace/audit can be queried after execution.
 
@@ -273,7 +273,7 @@ Trace records denial reason.
 
 ```text
 Tool riskLevel is high and confirmationRequired is true.
-Run enters waiting_product_confirmation.
+Run enters `waiting_for_confirmation` and emits `run.waiting_product_confirmation` for product callbacks.
 Product Backend owns confirmation.
 Confirmed run continues; unconfirmed run expires or cancels.
 ```

@@ -17,7 +17,7 @@ This repository is a TypeScript-first monorepo framework aligned to the Waggle P
 
 Waggle exists because Agent capabilities are becoming productized before Agent governance has become productized. Its product stance is governance-first, not automation-first: product backends keep business data, user confirmation, deterministic writes, and end-user UX; Waggle controls Agent execution governance, tool authorization, traceable decisions, per-run RunPermissionBoundary boundaries, sandbox policy, ProductIntegration/package/tool contracts, Trace/Audit, Eval, Release, and runtime adapter hosting.
 
-The product baseline is now a full positioning book in `docs/product-positioning.md`. Engineering docs should treat it as the 产品力母稿 and keep implementation details in framework, API, runtime, CAP, PRD, and integration documents.
+The product baseline is now a full positioning book in `docs/product-positioning.md`, with MVP production requirements captured in `docs/mvp-prd.md`. Engineering docs should treat those as the 产品力母稿 and MVP PRD baseline, keeping implementation details in framework, API, runtime, CAP, and integration documents.
 
 The files here are still contract skeletons unless a module explicitly exports executable behavior. There is no production HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, model provider integration, or Developer Console UI yet.
 
@@ -39,6 +39,7 @@ config/
    sandbox-profiles.sample.json    SandboxProfile policy seed
 docs/
   architecture.md                 Runtime/control-plane architecture
+  mvp-prd.md                      MVP Production PRD v1.0
   functional-framework-implementation.md v0.6 functional, framework, and implementation design baseline
   current-implementation.md       Current code-level implementation baseline
   mvp-production-plan.md          Stepwise plan from v0.7 positioning-aligned skeleton to production-usable MVP

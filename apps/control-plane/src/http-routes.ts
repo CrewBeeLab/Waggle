@@ -58,14 +58,6 @@ export function registerControlPlaneHttpRoutes({ app, config, services }: Regist
     return createRunResponse(services, body, reply);
   });
 
-  app.post("/waggle/v1/runs", async (request, reply) => {
-    const body = parseCreateRunBody(request.body);
-    if (body === undefined) {
-      return reply.code(400).send({ error: "invalid_run_request" });
-    }
-    return createRunResponse(services, body, reply);
-  });
-
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId", async (request, reply) => {
     const run = await services.runs.get(request.params.runId);
     if (run === undefined) {

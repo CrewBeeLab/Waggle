@@ -2,7 +2,7 @@
 
 Waggle is TypeScript-first, schema-first, contract-first, policy-first, product-governance-first, and governance-first before automation-first.
 
-This document is the framework and implementation alignment layer for the Waggle product baseline. Product positioning lives in `docs/product-positioning.md` as the v0.7 产品定位书 / 产品力母稿; functional, framework, and production implementation design lives in `docs/functional-framework-implementation.md`; this document translates those baselines into repository structure, implementation boundaries, naming rules, and verification gates without copying product marketing prose into implementation contracts.
+This document is the framework and implementation alignment layer for the Waggle product baseline. Product positioning lives in `docs/product-positioning.md` as the v0.7 产品定位书 / 产品力母稿; MVP production requirements live in `docs/mvp-prd.md`; functional, framework, and production implementation design lives in `docs/functional-framework-implementation.md`. This document translates those baselines into repository structure, implementation boundaries, naming rules, and verification gates without copying product marketing prose into implementation contracts.
 
 ## Product/framework implementation baseline
 
@@ -17,7 +17,7 @@ Waggle is implemented as a governed Agent Harness / Agent Control Plane, not as 
 - `Tool Proxy`: the only runtime tool-call exit, enforcing schema validation, boundary validation, Permission Guard, confirmation, idempotency/rate controls, credential injection, redaction, trace, and audit.
 - `Trace` and `Audit`: durable explanation and responsibility records for every security-relevant Agent action.
 
-The current implementation is a v0.7 contract skeleton. It intentionally keeps the engineering surface versionless where names describe concepts: config sample names, build artifacts, schema descriptor ids, repository ids, and module names do not encode the product-positioning version. Package versions, release versions, dependency versions, and chart package versions may still carry version values.
+The current implementation is a v0.7-positioning, MVP-PRD-v1.0-aligned contract skeleton. It intentionally keeps the engineering surface versionless where names describe concepts: config sample names, build artifacts, schema descriptor ids, repository ids, and module names do not encode the product-positioning version. Package versions, release versions, dependency versions, and chart package versions may still carry version values.
 
 ## Alignment rules for product documents
 
@@ -27,7 +27,7 @@ When converting product/framework prose into implementation documents, apply the
 2. Use `RunPermissionBoundary` for every execution-boundary concept.
 3. Keep framework names concept-based, not product-positioning-version-based.
 4. Treat product-specific examples as examples only; core, sdk, runtime, config, charts, scripts, tests, and README stay product-agnostic.
-5. Do not introduce legacy aliases, compatibility surfaces, or duplicated route names unless there is an explicit migration layer.
+5. Do not introduce legacy aliases, compatibility surfaces, or duplicated route names unless there is an explicit migration layer; current MVP routes must use the canonical PRD paths in `docs/mvp-prd.md`.
 6. Document implementation maturity precisely: current contract skeleton, executable pure checks, scaffolded runtime seams, and intentionally missing production subsystems must remain distinguishable.
 7. Keep Product Backend ownership explicit: business databases, business entity lifecycle, user confirmation, deterministic business writes, and end-user UX remain outside Waggle.
 
@@ -52,10 +52,12 @@ The repository does not yet claim production database persistence, a full runtim
 
 Control Plane implementation follows the product model but exposes only stable skeleton routes at this stage:
 
-- AgentPackage registry routes are canonical under `/waggle/v1/agent-packages`.
+- AgentPackage registry routes are canonical under `/waggle/v1/packages`.
 - Runs are session-bound through `/waggle/v1/sessions/:sessionId/runs`.
+- Direct run creation under `/waggle/v1/runs` is not a canonical MVP API surface.
 - Run boundary inspection uses `/waggle/v1/runs/:runId/run-permission-boundary` and aggregate permission views use `/waggle/v1/runs/:runId/permissions`.
 - Product-owned confirmation results use `/waggle/v1/runs/:runId/confirmations`.
+- Dev Explain includes `/waggle/v1/dev/explain/run-permission-boundary`, and operational surfaces include worker and runtime-adapter health routes.
 - System storage diagnostics live at `/waggle/v1/system/storage` and must not expose secrets.
 - `apps/control-plane/src/server.ts` owns app composition and lifecycle; `apps/control-plane/src/http-routes.ts` owns concrete Fastify route registration; `apps/control-plane/src/routes/*` owns declarative route inventory.
 
@@ -113,7 +115,7 @@ The current gate model is:
 2. diagnostics validate repository shape, security invariants, package manifests, tool registry contracts, and TS-only core source.
 3. tests validate the compiled JS contract behavior.
 4. typecheck runs each TypeScript project with `tsc -p <project>/tsconfig.json --noEmit` under strict settings.
-5. build emits and verifies the Waggle v0.7 positioning-aligned contract manifest.
+5. build emits and verifies the Waggle v0.7 positioning and MVP PRD v1.0 aligned contract manifest.
 
 The build manifest rules live in `scripts/build-manifest-contract.mjs`; workspace file and hash access lives in `scripts/build-contract-files.mjs`; command scripts such as `build.mjs` and `verify-build.mjs` only orchestrate those boundaries.
 
