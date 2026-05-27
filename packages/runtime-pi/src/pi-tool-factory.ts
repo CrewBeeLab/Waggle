@@ -1,4 +1,4 @@
-import type { RunPermissionBoundary, ToolDefinition } from "@crewbeelab/beeloop-sdk";
+import type { RunPermissionBoundary, ToolDefinition } from "@crewbeelab/waggle-sdk";
 
 export interface PiToolFactoryContext {
   readonly runId: string;
@@ -13,7 +13,7 @@ export interface PiCustomToolPlan {
   readonly name: string;
   readonly label: string;
   readonly description: string;
-  readonly parametersSource: "beeloop_tool_definition_input_schema";
+  readonly parametersSource: "waggle_tool_definition_input_schema";
   readonly executePath: "RuntimeToolExecutor.execute";
   readonly forwardsRunPermissionBoundary: true;
   readonly returnsRedactedDetailsToModel: true;
@@ -25,7 +25,7 @@ export function createPiCustomToolPlan(definition: ToolDefinition, _context: PiT
     name: definition.name,
     label: definition.name,
     description: definition.description,
-    parametersSource: "beeloop_tool_definition_input_schema",
+    parametersSource: "waggle_tool_definition_input_schema",
     executePath: "RuntimeToolExecutor.execute",
     forwardsRunPermissionBoundary: true,
     returnsRedactedDetailsToModel: true,

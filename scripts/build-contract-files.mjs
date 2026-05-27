@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const buildManifestPath = "dist/beeloop.manifest.json";
+export const buildManifestPath = "dist/waggle.manifest.json";
 
 export const buildContractSourcePaths = Object.freeze({
   workspaceManifest: "workspace.manifest.json",

@@ -1,4 +1,4 @@
-import type { JsonObject, PackageRef } from "@crewbeelab/beeloop-sdk";
+import type { JsonObject, PackageRef } from "@crewbeelab/waggle-sdk";
 
 export interface CreateSessionBody {
   readonly id?: string;

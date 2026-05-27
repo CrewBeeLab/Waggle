@@ -1,4 +1,4 @@
-import type { ToolDefinition } from "@crewbeelab/beeloop-sdk";
+import type { ToolDefinition } from "@crewbeelab/waggle-sdk";
 import { ProtectedToolPatterns, RequiredTraceEvents } from "../contracts/index.js";
 import { isJsonRecord, readStringArray } from "../json/json-contract.js";
 import { isProtectedTool, indexTools } from "./tool-registry.js";

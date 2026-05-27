@@ -1,7 +1,7 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const memoryRecordSchemaDescriptor = createSdkSchemaDescriptor("MemoryRecord", "beeloop.sdk.MemoryRecord");
+export const memoryRecordSchemaDescriptor = createSdkSchemaDescriptor("MemoryRecord", "waggle.sdk.MemoryRecord");
 
 export const memoryRecordJsonSchema = {
   $id: memoryRecordSchemaDescriptor.id,

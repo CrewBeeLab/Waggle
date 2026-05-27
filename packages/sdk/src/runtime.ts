@@ -25,7 +25,7 @@ export interface SandboxRuntimeContext {
 }
 
 export interface RuntimeModelSelection {
-  readonly provider: "beeloop_model_gateway";
+  readonly provider: "waggle_model_gateway";
   readonly model: string;
   readonly thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
   readonly rawProviderKeysAvailableToRunner: false;

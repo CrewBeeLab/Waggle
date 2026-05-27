@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/beeloop-sdk";
+import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/waggle-sdk";
 import type { SqliteStorageConfig } from "../../config.js";
 import { sqliteLocalStorageCapabilities } from "../../profile.js";
 import type { WaggleRepository, WaggleRepositories } from "../../repositories.js";
@@ -12,7 +12,7 @@ import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../../repo
 import { LocalWriteQueue } from "../local-write-queue.js";
 
 const sqliteRepositoryRecordsSql = `
-CREATE TABLE IF NOT EXISTS beeloop_repository_records (
+CREATE TABLE IF NOT EXISTS waggle_repository_records (
   repository_id TEXT NOT NULL,
   record_id TEXT NOT NULL,
   payload_json TEXT NOT NULL,
@@ -79,18 +79,18 @@ class SqliteJsonRepository<TEntity> implements WaggleRepository<TEntity> {
 
   private upsertStatement(): StatementSync {
     return this.database().prepare(`
-      INSERT INTO beeloop_repository_records (repository_id, record_id, payload_json, created_at, updated_at)
+      INSERT INTO waggle_repository_records (repository_id, record_id, payload_json, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(repository_id, record_id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at
     `);
   }
 
   private getPayloadStatement(): StatementSync {
-    return this.database().prepare("SELECT payload_json FROM beeloop_repository_records WHERE repository_id = ? AND record_id = ?");
+    return this.database().prepare("SELECT payload_json FROM waggle_repository_records WHERE repository_id = ? AND record_id = ?");
   }
 
   private listPayloadsStatement(): StatementSync {
-    return this.database().prepare("SELECT payload_json FROM beeloop_repository_records WHERE repository_id = ? ORDER BY record_id ASC");
+    return this.database().prepare("SELECT payload_json FROM waggle_repository_records WHERE repository_id = ? ORDER BY record_id ASC");
   }
 }
 

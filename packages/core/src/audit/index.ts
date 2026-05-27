@@ -15,7 +15,7 @@ export const auditEventFamilies = [
 ] as const;
 
 export const auditBoundaries = {
-  infrastructureAuditOwner: "beeloop",
+  infrastructureAuditOwner: "waggle",
   businessAuditOwner: "product_backend",
   businessWritesAuditedBy: "product_backend"
 } as const;

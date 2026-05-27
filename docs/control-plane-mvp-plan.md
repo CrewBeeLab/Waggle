@@ -5,8 +5,8 @@ This plan moves Waggle from contract skeletons toward a minimum runnable local C
 ## 1. Minimum runnable Control Plane
 
 - Build a real Fastify application factory owned by `apps/control-plane`.
-- Expose `GET /beeloop/v1/health` for process/readiness checks.
-- Expose `GET /beeloop/v1/system/storage` for secret-free storage profile and capability reporting.
+- Expose `GET /waggle/v1/health` for process/readiness checks.
+- Expose `GET /waggle/v1/system/storage` for secret-free storage profile and capability reporting.
 - Add `npm start` as the local launch path, backed by TypeScript build output.
 - Keep ordinary-user UI out of the Control Plane process.
 

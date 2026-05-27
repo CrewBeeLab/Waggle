@@ -1,6 +1,6 @@
 import { agentLoopContinue } from "@earendil-works/pi-agent-core";
 import type { AgentContext, AgentEvent, AgentLoopConfig, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
-import type { RuntimeRunInput } from "@crewbeelab/beeloop-sdk";
+import type { RuntimeRunInput } from "@crewbeelab/waggle-sdk";
 import { piEventBridgePlan, type PiEventBridgePlan } from "./pi-event-bridge.js";
 import { createPiMessageBridgePlan, type PiMessageBridgePlan } from "./pi-message-bridge.js";
 import { createPiModelBridgePlan, type PiModelBridgePlan } from "./pi-model-bridge.js";
@@ -28,20 +28,20 @@ export const piCoreRealImportPlan = {
 
 export interface PiCoreAgentContextPlan {
   readonly contextType: "AgentContext";
-  readonly messageOwner: "beeloop_core";
+  readonly messageOwner: "waggle_core";
   readonly messageCount: number;
   readonly contextSource: "RuntimeRunInput";
-  readonly contextPackingOwner: "beeloop_context_packager";
-  readonly memoryOwner: "beeloop_memory_service";
+  readonly contextPackingOwner: "waggle_context_packager";
+  readonly memoryOwner: "waggle_memory_service";
   readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiCoreToolPlan {
   readonly toolType: "AgentTool";
   readonly activeToolNames: readonly string[];
-  readonly toolRegistryOwner: "beeloop_tool_registry";
+  readonly toolRegistryOwner: "waggle_tool_registry";
   readonly executionPath: "RuntimeToolExecutor.execute";
-  readonly permissionOwner: "beeloop_permission_guard";
+  readonly permissionOwner: "waggle_permission_guard";
   readonly implementationStatus: "contract_skeleton";
 }
 
@@ -57,7 +57,7 @@ export interface PiCoreLoopPlan {
   readonly events: "AgentEvent";
   readonly eventStream: "EventStream<AgentEvent, AgentMessage[]>";
   readonly persistEvent: "RuntimeEventSink.emit";
-  readonly durableRetryOwner: "beeloop_run_runtime";
+  readonly durableRetryOwner: "waggle_run_runtime";
   readonly executesPiCore: false;
   readonly realImportPlan: typeof piCoreRealImportPlan;
   readonly implementationStatus: "contract_skeleton";
@@ -76,7 +76,7 @@ export interface PiCoreHookPlan {
   readonly beforeToolCall: "early_reject_and_trace_preflight";
   readonly afterToolCall: "sanitize_and_trace_tool_result";
   readonly authoritativePermissionDecision: "RuntimeToolExecutor.execute";
-  readonly shouldStopAfterTurnOwner: "beeloop_run_runtime";
+  readonly shouldStopAfterTurnOwner: "waggle_run_runtime";
   readonly implementationStatus: "contract_skeleton";
 }
 
@@ -104,9 +104,9 @@ export interface PiCoreAdapterExecutionPlan {
   readonly hooks: PiCoreHookPlan;
   readonly durableTurns: PiCoreDurableTurnPlan;
   readonly modelBridge: PiModelBridgePlan;
-  readonly beeLoopOwnsLifecycle: true;
-  readonly beeLoopOwnsMessages: true;
-  readonly beeLoopOwnsRetryAndResume: true;
+  readonly waggleOwnsLifecycle: true;
+  readonly waggleOwnsMessages: true;
+  readonly waggleOwnsRetryAndResume: true;
   readonly implementationStatus: "contract_skeleton";
 }
 
@@ -134,11 +134,11 @@ export class PiCoreAdapter {
       runId: input.runId,
       agentContext: {
         contextType: "AgentContext",
-        messageOwner: "beeloop_core",
+        messageOwner: "waggle_core",
         messageCount: input.contextMessages.length + 1,
         contextSource: "RuntimeRunInput",
-        contextPackingOwner: "beeloop_context_packager",
-        memoryOwner: "beeloop_memory_service",
+        contextPackingOwner: "waggle_context_packager",
+        memoryOwner: "waggle_memory_service",
         implementationStatus: "contract_skeleton"
       },
       initialState: {
@@ -152,9 +152,9 @@ export class PiCoreAdapter {
       tools: {
         toolType: "AgentTool",
         activeToolNames: input.allowedTools.map((tool) => tool.name),
-        toolRegistryOwner: "beeloop_tool_registry",
+        toolRegistryOwner: "waggle_tool_registry",
         executionPath: "RuntimeToolExecutor.execute",
-        permissionOwner: "beeloop_permission_guard",
+        permissionOwner: "waggle_permission_guard",
         implementationStatus: "contract_skeleton"
       },
       toolBridge: piToolBridgePlan,
@@ -172,7 +172,7 @@ export class PiCoreAdapter {
         events: "AgentEvent",
         eventStream: "EventStream<AgentEvent, AgentMessage[]>",
         persistEvent: "RuntimeEventSink.emit",
-        durableRetryOwner: "beeloop_run_runtime",
+        durableRetryOwner: "waggle_run_runtime",
         executesPiCore: false,
         realImportPlan: piCoreRealImportPlan,
         implementationStatus: "contract_skeleton"
@@ -181,7 +181,7 @@ export class PiCoreAdapter {
         beforeToolCall: "early_reject_and_trace_preflight",
         afterToolCall: "sanitize_and_trace_tool_result",
         authoritativePermissionDecision: "RuntimeToolExecutor.execute",
-        shouldStopAfterTurnOwner: "beeloop_run_runtime",
+        shouldStopAfterTurnOwner: "waggle_run_runtime",
         implementationStatus: "contract_skeleton"
       },
       durableTurns: {
@@ -193,9 +193,9 @@ export class PiCoreAdapter {
         implementationStatus: "contract_skeleton"
       },
       modelBridge: createPiModelBridgePlan(input.model),
-      beeLoopOwnsLifecycle: true,
-      beeLoopOwnsMessages: true,
-      beeLoopOwnsRetryAndResume: true,
+      waggleOwnsLifecycle: true,
+      waggleOwnsMessages: true,
+      waggleOwnsRetryAndResume: true,
       implementationStatus: "contract_skeleton"
     };
   }

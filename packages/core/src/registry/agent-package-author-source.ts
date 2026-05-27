@@ -10,7 +10,7 @@ import type {
   IsolationProfile,
   PermissionRule,
   RuntimeAdapterId
-} from "@crewbeelab/beeloop-sdk";
+} from "@crewbeelab/waggle-sdk";
 import { ProtectedToolPatterns, RequiredTraceEvents } from "../contracts/index.js";
 import { isProtectedTool } from "./tool-registry.js";
 
@@ -279,7 +279,7 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
     productIntegrationId: sourcePackage.product_integration?.id ?? productId,
     packageKind: sourcePackage.package_kind,
     runtime: {
-      contract: "beeloop-agent-runtime",
+      contract: "waggle-agent-runtime",
       adapter: sourcePackage.runtime.adapter,
       preferredAdapter: preferredAdapterFor(sourcePackage.runtime.adapter),
       supportedAdapters,
@@ -338,7 +338,7 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
   return {
     manifest,
     sourceFormat: "agent_package_author_sources",
-    warnings: sourcePackage.projection?.targets.includes("beeloop") === false ? ["AgentPackage author projection does not include beeloop"] : []
+    warnings: sourcePackage.projection?.targets.includes("waggle") === false ? ["AgentPackage author projection does not include waggle"] : []
   };
 }
 

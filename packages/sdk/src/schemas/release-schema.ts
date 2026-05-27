@@ -1,7 +1,7 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const releaseRequestSchemaDescriptor = createSdkSchemaDescriptor("ReleaseRequest", "beeloop.sdk.ReleaseRequest");
+export const releaseRequestSchemaDescriptor = createSdkSchemaDescriptor("ReleaseRequest", "waggle.sdk.ReleaseRequest");
 
 export const releaseRequestJsonSchema = {
   $id: releaseRequestSchemaDescriptor.id,

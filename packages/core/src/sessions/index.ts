@@ -18,6 +18,6 @@ export const agentSessionContractPlan = {
   packageBinding: "session.packageRef",
   processBoundary: "not_a_process",
   runCardinality: "one_session_to_many_runs",
-  contextOwner: "beeloop_session_registry",
+  contextOwner: "waggle_session_registry",
   implementationStatus: "contract_skeleton"
 } as const;

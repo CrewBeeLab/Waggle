@@ -16,19 +16,19 @@ import type { AgentPackageListResponse, WaggleClient, WaggleClientTransport, Cre
 export function createWaggleClient(transport: WaggleClientTransport): WaggleClient {
   return {
     createRun(request: RunRequest): Promise<CreateRunResponse> {
-      return transport.request<CreateRunResponse>({ method: "POST", path: "/beeloop/v1/runs", body: request });
+      return transport.request<CreateRunResponse>({ method: "POST", path: "/waggle/v1/runs", body: request });
     },
     getRun(runId: string): Promise<JsonObject> {
-      return transport.request<JsonObject>({ method: "GET", path: `/beeloop/v1/runs/${runId}` });
+      return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/runs/${runId}` });
     },
     listAgentPackages(): Promise<AgentPackageListResponse> {
-      return transport.request<AgentPackageListResponse>({ method: "GET", path: "/beeloop/v1/agent-packages" });
+      return transport.request<AgentPackageListResponse>({ method: "GET", path: "/waggle/v1/agent-packages" });
     },
     listTools(): Promise<ToolListResponse> {
-      return transport.request<ToolListResponse>({ method: "GET", path: "/beeloop/v1/tools" });
+      return transport.request<ToolListResponse>({ method: "GET", path: "/waggle/v1/tools" });
     },
     proposeMemoryWrite(input: JsonObject): Promise<MemoryProposalResponse> {
-      return transport.request<MemoryProposalResponse>({ method: "POST", path: "/beeloop/v1/memory/propose-write", body: input });
+      return transport.request<MemoryProposalResponse>({ method: "POST", path: "/waggle/v1/memory/propose-write", body: input });
     }
   };
 }

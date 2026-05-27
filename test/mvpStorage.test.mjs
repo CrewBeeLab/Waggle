@@ -4,10 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  beeloopMvpInitialMigration,
-  beeloopMvpPostgresTables,
-  beeloopStorageProfileCoreTables,
-  beeLoopStorageProfiles,
+  waggleMvpInitialMigration,
+  waggleMvpPostgresTables,
+  waggleStorageProfileCoreTables,
+  waggleStorageProfiles,
   capabilitiesForStorageDriver,
   createInMemoryMvpRepositories,
   defaultDesktopLocalStorageConfig,
@@ -33,7 +33,7 @@ function readJson(path) {
 }
 
 test("MVP Postgres schema covers required Phase 1 tables", () => {
-  const tableNames = beeloopMvpPostgresTables.map((table) => table.name);
+  const tableNames = waggleMvpPostgresTables.map((table) => table.name);
 
   for (const requiredTable of [
     "product_integrations",
@@ -51,7 +51,7 @@ test("MVP Postgres schema covers required Phase 1 tables", () => {
     assert.ok(tableNames.includes(requiredTable), requiredTable);
   }
 
-  assert.equal(beeloopMvpInitialMigration.dialect, "postgresql");
+  assert.equal(waggleMvpInitialMigration.dialect, "postgresql");
   assert.equal(storageMigrationPlan.seedSource, "config/*.sample.json");
 });
 
@@ -117,7 +117,7 @@ test("storage profiles separate local SQLite and server PostgreSQL capabilities"
 });
 
 test("storage profile contracts keep one core model with profile-specific capabilities", () => {
-  const profiles = beeLoopStorageProfiles.map((profile) => profile.profile);
+  const profiles = waggleStorageProfiles.map((profile) => profile.profile);
   assert.deepEqual(profiles, ["desktop-local", "developer-lite", "developer-server", "server"]);
 
   for (const requiredCoreTable of [
@@ -133,7 +133,7 @@ test("storage profile contracts keep one core model with profile-specific capabi
     "audit_records",
     "artifact_refs"
   ]) {
-    assert.ok(beeloopStorageProfileCoreTables.includes(requiredCoreTable), requiredCoreTable);
+    assert.ok(waggleStorageProfileCoreTables.includes(requiredCoreTable), requiredCoreTable);
   }
 
   assert.ok(sqliteLocalExtensionTables.includes("local_worker_processes"));
@@ -160,12 +160,12 @@ test("storage runtime config validates profile driver and secret-safe environmen
   assert.equal(defaultDesktopLocalStorageConfig.sqlite?.singleWriter, true);
   assert.equal(defaultServerStorageConfig.profile, "server");
   assert.equal(defaultServerStorageConfig.driver, "postgres");
-  assert.equal(defaultServerStorageConfig.postgres?.urlEnv, "BEELOOP_DATABASE_URL");
+  assert.equal(defaultServerStorageConfig.postgres?.urlEnv, "WAGGLE_DATABASE_URL");
 
-  assert.equal(storageEnvironmentVariables.profile, "BEELOOP_PROFILE");
-  assert.equal(storageEnvironmentVariables.driver, "BEELOOP_STORAGE_DRIVER");
-  assert.equal(storageEnvironmentVariables.sqliteFile, "BEELOOP_SQLITE_FILE");
-  assert.equal(storageEnvironmentVariables.postgresUrl, "BEELOOP_DATABASE_URL");
+  assert.equal(storageEnvironmentVariables.profile, "WAGGLE_PROFILE");
+  assert.equal(storageEnvironmentVariables.driver, "WAGGLE_STORAGE_DRIVER");
+  assert.equal(storageEnvironmentVariables.sqliteFile, "WAGGLE_SQLITE_FILE");
+  assert.equal(storageEnvironmentVariables.postgresUrl, "WAGGLE_DATABASE_URL");
 
   assert.equal(validateStorageRuntimeConfig(defaultDesktopLocalStorageConfig).valid, true);
   assert.equal(validateStorageRuntimeConfig(defaultServerStorageConfig).valid, true);
@@ -178,8 +178,8 @@ test("storage runtime config validates profile driver and secret-safe environmen
 });
 
 test("SQLite storage adapter uses real node:sqlite driver and persists repository records", async () => {
-  const tempDir = mkdtempSync(join(tmpdir(), "beeloop-sqlite-"));
-  const dbPath = join(tempDir, "beeloop.local.db");
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-sqlite-"));
+  const dbPath = join(tempDir, "waggle.local.db");
   const adapter = createSqliteStorageAdapter({
     file: dbPath,
     wal: true,
@@ -220,5 +220,5 @@ test("PostgreSQL storage adapter uses pg driver and fails closed without databas
   const adapter = createPostgresStorageAdapter(postgresConfig, { env: {} });
 
   assert.equal((await adapter.health()).status, "unavailable");
-  await assert.rejects(() => adapter.connect(), /BEELOOP_DATABASE_URL/);
+  await assert.rejects(() => adapter.connect(), /WAGGLE_DATABASE_URL/);
 });

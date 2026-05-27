@@ -17,13 +17,13 @@ importers:
 
   apps/control-plane:
     dependencies:
-      '@crewbeelab/beeloop-core':
+      '@crewbeelab/waggle-core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@crewbeelab/beeloop-runtime-pi':
+      '@crewbeelab/waggle-runtime-pi':
         specifier: workspace:*
         version: link:../../packages/runtime-pi
-      '@crewbeelab/beeloop-sdk':
+      '@crewbeelab/waggle-sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
       fastify:
@@ -35,25 +35,25 @@ importers:
 
   apps/dev-console:
     dependencies:
-      '@crewbeelab/beeloop-sdk':
+      '@crewbeelab/waggle-sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
 
   apps/runner:
     dependencies:
-      '@crewbeelab/beeloop-core':
+      '@crewbeelab/waggle-core':
         specifier: workspace:*
         version: link:../../packages/core
-      '@crewbeelab/beeloop-runtime-pi':
+      '@crewbeelab/waggle-runtime-pi':
         specifier: workspace:*
         version: link:../../packages/runtime-pi
-      '@crewbeelab/beeloop-sdk':
+      '@crewbeelab/waggle-sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
 
   packages/core:
     dependencies:
-      '@crewbeelab/beeloop-sdk':
+      '@crewbeelab/waggle-sdk':
         specifier: workspace:*
         version: link:../sdk
       pg:
@@ -66,10 +66,10 @@ importers:
 
   packages/runtime-pi:
     dependencies:
-      '@crewbeelab/beeloop-core':
+      '@crewbeelab/waggle-core':
         specifier: workspace:*
         version: link:../core
-      '@crewbeelab/beeloop-sdk':
+      '@crewbeelab/waggle-sdk':
         specifier: workspace:*
         version: link:../sdk
       '@earendil-works/pi-agent-core':

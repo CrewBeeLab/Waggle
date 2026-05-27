@@ -1,5 +1,5 @@
 export interface PiPackageResourceLoaderPlan {
-  readonly loader: "locked_beeloop_resource_loader";
+  readonly loader: "locked_waggle_resource_loader";
   readonly packageBundle: "read_only";
   readonly promptSource: "package_bundle";
   readonly toolManifestSource: "package_bundle";
@@ -11,7 +11,7 @@ export interface PiPackageResourceLoaderPlan {
 }
 
 export const piPackageResourceLoaderPlan: PiPackageResourceLoaderPlan = {
-  loader: "locked_beeloop_resource_loader",
+  loader: "locked_waggle_resource_loader",
   packageBundle: "read_only",
   promptSource: "package_bundle",
   toolManifestSource: "package_bundle",

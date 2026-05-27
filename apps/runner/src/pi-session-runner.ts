@@ -1,4 +1,4 @@
-import { createPiSessionPlan, piSessionManagerPlan, type PiSessionPlan } from "@crewbeelab/beeloop-runtime-pi";
+import { createPiSessionPlan, piSessionManagerPlan, type PiSessionPlan } from "@crewbeelab/waggle-runtime-pi";
 import type { RunnerPayload } from "./run-payload-loader.js";
 import { defaultRunnerConfig } from "./runner-config.js";
 
@@ -7,8 +7,8 @@ export interface PiSessionRunnerPlan {
   readonly session: PiSessionPlan;
   readonly manager: typeof piSessionManagerPlan;
   readonly sandboxImage: "sandbox_runner_image";
-  readonly toolBoundary: "beeloop_tool_proxy";
-  readonly modelBoundary: "beeloop_model_gateway";
+  readonly toolBoundary: "waggle_tool_proxy";
+  readonly modelBoundary: "waggle_model_gateway";
   readonly implementationStatus: "contract_skeleton";
 }
 

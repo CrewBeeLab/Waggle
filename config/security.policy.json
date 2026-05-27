@@ -45,8 +45,8 @@
       "projectSettingsEnabled": false,
       "sessionFilePersistenceEnabled": false,
       "authFileEnabled": false,
-      "customToolsSource": "beeloop-tool-registry",
-      "modelSource": "beeloop-model-gateway",
+      "customToolsSource": "waggle-tool-registry",
+      "modelSource": "waggle-model-gateway",
       "piSessionJsonlDurabilitySource": false
     }
   },

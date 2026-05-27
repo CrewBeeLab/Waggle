@@ -1,4 +1,4 @@
-import { PiCodingSdkAdapter, type PiCodingSdkAdapterDepsPlan, type PiCodingSdkAdapterExecutionPlan } from "@crewbeelab/beeloop-runtime-pi";
+import { PiCodingSdkAdapter, type PiCodingSdkAdapterDepsPlan, type PiCodingSdkAdapterExecutionPlan } from "@crewbeelab/waggle-runtime-pi";
 import type { RunnerRunEnvelope } from "./load-run-envelope.js";
 
 export interface RunPiCodingSdkPlan {

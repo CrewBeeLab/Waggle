@@ -4,7 +4,7 @@ import { defaultControlPlaneConfig, loadControlPlaneConfigFromEnv } from "./conf
 import { createControlPlaneApp, createControlPlaneServerPlan } from "./server.js";
 
 export interface ControlPlaneMainEntrypoint {
-  readonly command: "beeloop-control-plane";
+  readonly command: "waggle-control-plane";
   readonly loadsConfig: "config/security.policy.json";
   readonly startsFramework: "fastify";
   readonly exposesOrdinaryUserUi: false;
@@ -12,7 +12,7 @@ export interface ControlPlaneMainEntrypoint {
 }
 
 export const controlPlaneMainEntrypoint: ControlPlaneMainEntrypoint = {
-  command: "beeloop-control-plane",
+  command: "waggle-control-plane",
   loadsConfig: defaultControlPlaneConfig.contractFiles.securityPolicy,
   startsFramework: defaultControlPlaneConfig.framework,
   exposesOrdinaryUserUi: false,

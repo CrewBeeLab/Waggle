@@ -1,4 +1,4 @@
-import type { JsonObject } from "@crewbeelab/beeloop-sdk";
+import type { JsonObject } from "@crewbeelab/waggle-sdk";
 
 export const modelGatewayResponsibilities = [
   "provider configuration",

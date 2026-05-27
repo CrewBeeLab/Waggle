@@ -1,25 +1,25 @@
-import type { RuntimeMessage, RuntimeRunInput } from "@crewbeelab/beeloop-sdk";
-import { contextSectionDisplayOrder } from "@crewbeelab/beeloop-core";
+import type { RuntimeMessage, RuntimeRunInput } from "@crewbeelab/waggle-sdk";
+import { contextSectionDisplayOrder } from "@crewbeelab/waggle-core";
 
 export type PiAgentMessageRole = RuntimeMessage["role"] | "toolResult";
 
 export interface PiAgentMessagePlan {
   readonly role: PiAgentMessageRole;
   readonly content: string;
-  readonly source: "beeloop_context" | "current_user_message" | "pi_agent_message";
+  readonly source: "waggle_context" | "current_user_message" | "pi_agent_message";
   readonly llmVisible: true;
   readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiMessageBridgePlan {
-  readonly bridge: "beeloop_context_packager_to_pi_agent_messages";
+  readonly bridge: "waggle_context_packager_to_pi_agent_messages";
   readonly input: "PackedRunContext";
   readonly output: "AgentMessage[]";
   readonly systemPromptPlacement: "AgentContext.systemPrompt_not_regular_message";
   readonly filtersUiOnlyMessagesBeforeLlm: true;
   readonly preservesTraceOnlyMessagesInWaggleLog: true;
-  readonly convertToLlmOwner: "beeloop_message_bridge";
-  readonly transformContextOwner: "beeloop_context_packager";
+  readonly convertToLlmOwner: "waggle_message_bridge";
+  readonly transformContextOwner: "waggle_context_packager";
   readonly contextPriority: readonly string[];
   readonly messageCount: number;
   readonly implementationStatus: "contract_skeleton";
@@ -32,7 +32,7 @@ export function toPiMessages(input: Pick<RuntimeRunInput, "contextMessages" | "p
     ...input.contextMessages.map((message): PiAgentMessagePlan => ({
       role: message.role,
       content: message.content,
-      source: "beeloop_context",
+      source: "waggle_context",
       llmVisible: true,
       implementationStatus: "contract_skeleton"
     })),
@@ -56,14 +56,14 @@ export function fromPiMessages(messages: readonly PiAgentMessagePlan[]): readonl
 
 export function createPiMessageBridgePlan(input: Pick<RuntimeRunInput, "contextMessages" | "prompt">): PiMessageBridgePlan {
   return {
-    bridge: "beeloop_context_packager_to_pi_agent_messages",
+    bridge: "waggle_context_packager_to_pi_agent_messages",
     input: "PackedRunContext",
     output: "AgentMessage[]",
     systemPromptPlacement: "AgentContext.systemPrompt_not_regular_message",
     filtersUiOnlyMessagesBeforeLlm: true,
     preservesTraceOnlyMessagesInWaggleLog: true,
-    convertToLlmOwner: "beeloop_message_bridge",
-    transformContextOwner: "beeloop_context_packager",
+    convertToLlmOwner: "waggle_message_bridge",
+    transformContextOwner: "waggle_context_packager",
     contextPriority: piContextPriority,
     messageCount: toPiMessages(input).length,
     implementationStatus: "contract_skeleton"

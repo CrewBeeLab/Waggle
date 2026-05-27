@@ -1,4 +1,4 @@
-import type { StorageHealth, StorageProfileInfo } from "@crewbeelab/beeloop-sdk";
+import type { StorageHealth, StorageProfileInfo } from "@crewbeelab/waggle-sdk";
 import {
   AgentRunRepositoryService,
   AgentSessionRepositoryService,
@@ -7,7 +7,7 @@ import {
   storageProfileFor,
   validateStorageRuntimeConfig,
   type StorageAdapter
-} from "@crewbeelab/beeloop-core";
+} from "@crewbeelab/waggle-core";
 import type { ControlPlaneConfig } from "./config.js";
 import { seedControlPlaneContractFixtures } from "./contract-fixture-seeding.js";
 import { createControlPlaneStorageAdapter } from "./control-plane-storage-adapter.js";

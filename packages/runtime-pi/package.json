@@ -1,12 +1,12 @@
 {
-  "name": "@crewbeelab/beeloop-runtime-pi",
+  "name": "@crewbeelab/waggle-runtime-pi",
   "version": "0.7.0",
   "private": true,
   "type": "module",
   "main": "dist/index.js",
   "dependencies": {
-    "@crewbeelab/beeloop-core": "workspace:*",
-    "@crewbeelab/beeloop-sdk": "workspace:*",
+    "@crewbeelab/waggle-core": "workspace:*",
+    "@crewbeelab/waggle-sdk": "workspace:*",
     "@earendil-works/pi-agent-core": "0.74.0",
     "@earendil-works/pi-ai": "0.74.0",
     "@earendil-works/pi-coding-agent": "0.74.0"

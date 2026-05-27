@@ -1,7 +1,7 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const toolDefinitionSchemaDescriptor = createSdkSchemaDescriptor("ToolDefinition", "beeloop.sdk.ToolDefinition");
+export const toolDefinitionSchemaDescriptor = createSdkSchemaDescriptor("ToolDefinition", "waggle.sdk.ToolDefinition");
 
 export const toolDefinitionJsonSchema = {
   $id: toolDefinitionSchemaDescriptor.id,
@@ -13,7 +13,7 @@ export const toolDefinitionJsonSchema = {
     namespace: { type: "string" },
     inputSchema: { type: "object" },
     outputSchema: { type: "object" },
-    implementationType: { enum: ["product_api", "beeloop_builtin", "external_adapter", "native_harness"] },
+    implementationType: { enum: ["product_api", "waggle_builtin", "external_adapter", "native_harness"] },
     endpoint: { type: "string" },
     requiredScope: { type: "string" },
     riskLevel: { enum: ["low", "medium", "high", "critical", "system"] },

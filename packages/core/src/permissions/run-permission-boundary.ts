@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentPackageManifest, ConfirmationRule, RunPermissionBoundary, SandboxRule } from "@crewbeelab/beeloop-sdk";
+import type { AgentPackageManifest, ConfirmationRule, RunPermissionBoundary, SandboxRule } from "@crewbeelab/waggle-sdk";
 import { allowedToolsForPackage } from "../registry/package-registry.js";
 
 export interface RunPermissionBoundaryCompileRequest {

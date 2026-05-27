@@ -1,4 +1,4 @@
-import type { RunPermissionBoundary } from "@crewbeelab/beeloop-sdk";
+import type { RunPermissionBoundary } from "@crewbeelab/waggle-sdk";
 import type { WaggleRepositories } from "../storage/repositories.js";
 
 export class RunPermissionBoundaryRepositoryService {

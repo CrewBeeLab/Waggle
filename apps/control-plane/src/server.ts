@@ -12,7 +12,7 @@ export interface ControlPlaneServerPlan {
   readonly port: number;
   readonly pluginIds: readonly string[];
   readonly routeCount: number;
-  readonly routePrefixes: readonly ["/beeloop/v1"];
+  readonly routePrefixes: readonly ["/waggle/v1"];
   readonly implementationStatus: "contract_skeleton";
 }
 
@@ -23,7 +23,7 @@ export function createControlPlaneServerPlan(config: ControlPlaneConfig = defaul
     port: config.http.port,
     pluginIds: controlPlanePlugins.map((plugin) => plugin.id),
     routeCount: controlPlaneRoutes.length,
-    routePrefixes: ["/beeloop/v1"],
+    routePrefixes: ["/waggle/v1"],
     implementationStatus: config.implementationStatus
   };
 }

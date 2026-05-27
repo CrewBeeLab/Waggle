@@ -92,25 +92,25 @@ Goal: product backends can create sessions/runs and query run state through real
 Implement first:
 
 ```http
-POST   /beeloop/v1/product-integrations
-GET    /beeloop/v1/product-integrations/:productId
-POST   /beeloop/v1/product-integrations/:productId/verify
+POST   /waggle/v1/product-integrations
+GET    /waggle/v1/product-integrations/:productId
+POST   /waggle/v1/product-integrations/:productId/verify
 
-POST   /beeloop/v1/agent-packages
-GET    /beeloop/v1/agent-packages/:packageId
-POST   /beeloop/v1/agent-packages/:packageId/versions/:version/validate
-POST   /beeloop/v1/agent-packages/:packageId/versions/:version/release
+POST   /waggle/v1/agent-packages
+GET    /waggle/v1/agent-packages/:packageId
+POST   /waggle/v1/agent-packages/:packageId/versions/:version/validate
+POST   /waggle/v1/agent-packages/:packageId/versions/:version/release
 
-POST   /beeloop/v1/sessions
-GET    /beeloop/v1/sessions/:sessionId
-POST   /beeloop/v1/sessions/:sessionId/runs
-GET    /beeloop/v1/runs/:runId
-GET    /beeloop/v1/runs/:runId/events
-GET    /beeloop/v1/runs/:runId/trace
-GET    /beeloop/v1/runs/:runId/audit
-GET    /beeloop/v1/runs/:runId/permissions
-GET    /beeloop/v1/runs/:runId/run-permission-boundary
-POST   /beeloop/v1/runs/:runId/confirmations
+POST   /waggle/v1/sessions
+GET    /waggle/v1/sessions/:sessionId
+POST   /waggle/v1/sessions/:sessionId/runs
+GET    /waggle/v1/runs/:runId
+GET    /waggle/v1/runs/:runId/events
+GET    /waggle/v1/runs/:runId/trace
+GET    /waggle/v1/runs/:runId/audit
+GET    /waggle/v1/runs/:runId/permissions
+GET    /waggle/v1/runs/:runId/run-permission-boundary
+POST   /waggle/v1/runs/:runId/confirmations
 ```
 
 Tasks:

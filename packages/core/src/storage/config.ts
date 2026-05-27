@@ -1,4 +1,4 @@
-import type { WaggleProfile, StorageDriver } from "@crewbeelab/beeloop-sdk";
+import type { WaggleProfile, StorageDriver } from "@crewbeelab/waggle-sdk";
 import { defaultStorageDriverForProfile, validateStorageProfileSelection } from "./profile.js";
 
 export interface SqliteStorageConfig {
@@ -13,7 +13,7 @@ export interface SqliteStorageConfig {
 }
 
 export interface PostgresStorageConfig {
-  readonly urlEnv: "BEELOOP_DATABASE_URL";
+  readonly urlEnv: "WAGGLE_DATABASE_URL";
   readonly pool: {
     readonly min: number;
     readonly max: number;
@@ -37,10 +37,10 @@ export interface StorageStartupValidationResult {
 }
 
 export const storageEnvironmentVariables = {
-  profile: "BEELOOP_PROFILE",
-  driver: "BEELOOP_STORAGE_DRIVER",
-  sqliteFile: "BEELOOP_SQLITE_FILE",
-  postgresUrl: "BEELOOP_DATABASE_URL"
+  profile: "WAGGLE_PROFILE",
+  driver: "WAGGLE_STORAGE_DRIVER",
+  sqliteFile: "WAGGLE_SQLITE_FILE",
+  postgresUrl: "WAGGLE_DATABASE_URL"
 } as const;
 
 export const defaultDesktopLocalStorageConfig: WaggleStorageRuntimeConfig = {
@@ -48,7 +48,7 @@ export const defaultDesktopLocalStorageConfig: WaggleStorageRuntimeConfig = {
   driver: "sqlite",
   explicitOverride: false,
   sqlite: {
-    file: "~/.crewbeestudio/beeloop.local.db",
+    file: "~/.crewbeestudio/waggle.local.db",
     wal: true,
     busyTimeoutMs: 5000,
     checkpoint: {
@@ -64,7 +64,7 @@ export const defaultServerStorageConfig: WaggleStorageRuntimeConfig = {
   driver: "postgres",
   explicitOverride: false,
   postgres: {
-    urlEnv: "BEELOOP_DATABASE_URL",
+    urlEnv: "WAGGLE_DATABASE_URL",
     pool: {
       min: 2,
       max: 20
@@ -107,6 +107,6 @@ export const storageStartupValidationPlan = {
   desktopLocalDefaultDriver: "sqlite",
   explicitOverrideRequiredForNonDefaultLocalDriver: true,
   sqliteRequiresSingleWriter: true,
-  postgresUrlSource: "BEELOOP_DATABASE_URL",
+  postgresUrlSource: "WAGGLE_DATABASE_URL",
   implementationStatus: "contract_skeleton"
 } as const;

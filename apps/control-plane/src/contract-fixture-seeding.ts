@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentPackageManifest, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/beeloop-sdk";
-import type { StorageAdapter } from "@crewbeelab/beeloop-core";
+import type { AgentPackageManifest, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/waggle-sdk";
+import type { StorageAdapter } from "@crewbeelab/waggle-core";
 import type { ControlPlaneConfig } from "./config.js";
 
 interface PackageRegistryFixture {

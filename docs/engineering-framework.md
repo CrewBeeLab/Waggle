@@ -2,7 +2,7 @@
 
 Waggle is TypeScript-first, schema-first, contract-first, policy-first, product-governance-first, and governance-first before automation-first.
 
-This document is the framework and implementation alignment layer for the Waggle product baseline. Product positioning lives in `docs/product-positioning.md` as the v0.7 产品定位书 / 产品力母稿; this document translates that baseline into repository structure, implementation boundaries, naming rules, and verification gates without copying product marketing prose into implementation contracts.
+This document is the framework and implementation alignment layer for the Waggle product baseline. Product positioning lives in `docs/product-positioning.md` as the v0.7 产品定位书 / 产品力母稿; functional, framework, and production implementation design lives in `docs/functional-framework-implementation.md`; this document translates those baselines into repository structure, implementation boundaries, naming rules, and verification gates without copying product marketing prose into implementation contracts.
 
 ## Product/framework implementation baseline
 
@@ -43,7 +43,7 @@ The current repository maps the product framework to implementation layers as fo
 | Product-facing Control Plane | `apps/control-plane` | Fastify app skeleton, route inventory, health/storage/session/run/product-integration seams |
 | Runner execution boundary | `apps/runner` | Run envelope loading, PI core/debug adapter seams, sandbox/job boundaries |
 | Dev Console | `apps/dev-console` | Placeholder app boundary only |
-| Deployment hardening | `charts/beeloop` | Helm values/job/network policy baseline for sandbox and adapter restrictions |
+| Deployment hardening | `charts/waggle` | Helm values/job/network policy baseline for sandbox and adapter restrictions |
 | Samples and templates | `examples`, `config` | Product-agnostic sample AgentPackage, ProductIntegration, tools, worker pools, sandbox profiles |
 
 The repository does not yet claim production database persistence, a full runtime Agent loop, Product Tool Provider network execution, Model Gateway provider execution, memory persistence, trace/audit persistence, callback delivery, Kubernetes job lifecycle orchestration, or a Dev Console UI.
@@ -52,11 +52,11 @@ The repository does not yet claim production database persistence, a full runtim
 
 Control Plane implementation follows the product model but exposes only stable skeleton routes at this stage:
 
-- AgentPackage registry routes are canonical under `/beeloop/v1/agent-packages`.
-- Runs are session-bound through `/beeloop/v1/sessions/:sessionId/runs`.
-- Run boundary inspection uses `/beeloop/v1/runs/:runId/run-permission-boundary` and aggregate permission views use `/beeloop/v1/runs/:runId/permissions`.
-- Product-owned confirmation results use `/beeloop/v1/runs/:runId/confirmations`.
-- System storage diagnostics live at `/beeloop/v1/system/storage` and must not expose secrets.
+- AgentPackage registry routes are canonical under `/waggle/v1/agent-packages`.
+- Runs are session-bound through `/waggle/v1/sessions/:sessionId/runs`.
+- Run boundary inspection uses `/waggle/v1/runs/:runId/run-permission-boundary` and aggregate permission views use `/waggle/v1/runs/:runId/permissions`.
+- Product-owned confirmation results use `/waggle/v1/runs/:runId/confirmations`.
+- System storage diagnostics live at `/waggle/v1/system/storage` and must not expose secrets.
 - `apps/control-plane/src/server.ts` owns app composition and lifecycle; `apps/control-plane/src/http-routes.ts` owns concrete Fastify route registration; `apps/control-plane/src/routes/*` owns declarative route inventory.
 
 Internal route-registration helpers should not be re-exported as public SDK or app barrel API unless they become a formal contract.

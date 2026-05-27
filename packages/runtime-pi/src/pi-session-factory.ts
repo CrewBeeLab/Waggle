@@ -1,4 +1,4 @@
-import type { RuntimeRunInput } from "@crewbeelab/beeloop-sdk";
+import type { RuntimeRunInput } from "@crewbeelab/waggle-sdk";
 import { createPiSessionPlan, type PiNoToolsMode, type PiSessionPlan } from "./pi-adapter.js";
 import { createPiCustomToolPlans, type PiCustomToolPlan } from "./pi-tool-factory.js";
 
@@ -10,9 +10,9 @@ export interface PiCreateAgentSessionOptionsPlan {
   readonly customTools: readonly PiCustomToolPlan[];
   readonly sessionManager: "SessionManager.inMemory";
   readonly settingsManager: "SettingsManager.inMemory";
-  readonly resourceLoader: "locked_beeloop_resource_loader";
-  readonly modelRegistry: "beeloop_model_gateway_registry";
-  readonly authStorage: "beeloop_model_gateway_short_lived_auth";
+  readonly resourceLoader: "locked_waggle_resource_loader";
+  readonly modelRegistry: "waggle_model_gateway_registry";
+  readonly authStorage: "waggle_model_gateway_short_lived_auth";
   readonly implementationStatus: "contract_skeleton";
 }
 
@@ -34,7 +34,7 @@ export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFac
       input: { prompt: input.prompt },
       context: input.packageBundle,
       packageRef: { id: input.packageId, version: input.packageVersion },
-      callbackUrl: "beeloop-runtime-event-sink"
+      callbackUrl: "waggle-runtime-event-sink"
     },
     runPermissionBoundary: input.runPermissionBoundary,
     packageBundle: input.packageBundle,
@@ -59,9 +59,9 @@ export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFac
       customTools,
       sessionManager: "SessionManager.inMemory",
       settingsManager: "SettingsManager.inMemory",
-      resourceLoader: "locked_beeloop_resource_loader",
-      modelRegistry: "beeloop_model_gateway_registry",
-      authStorage: "beeloop_model_gateway_short_lived_auth",
+      resourceLoader: "locked_waggle_resource_loader",
+      modelRegistry: "waggle_model_gateway_registry",
+      authStorage: "waggle_model_gateway_short_lived_auth",
       implementationStatus: "contract_skeleton"
     },
     createAgentSessionCall: "planned_not_invoked",

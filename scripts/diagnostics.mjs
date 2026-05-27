@@ -80,12 +80,13 @@ const requiredFiles = [
   "apps/dev-console/package.json",
   "apps/dev-console/tsconfig.json",
   "apps/dev-console/src/index.ts",
-  "charts/beeloop/Chart.yaml",
-  "charts/beeloop/values.yaml",
-  "charts/beeloop/templates/runner-job.yaml",
-  "charts/beeloop/templates/networkpolicy-sandbox.yaml",
+  "charts/waggle/Chart.yaml",
+  "charts/waggle/values.yaml",
+  "charts/waggle/templates/runner-job.yaml",
+  "charts/waggle/templates/networkpolicy-sandbox.yaml",
   "docs/product-positioning.md",
   "docs/architecture.md",
+  "docs/functional-framework-implementation.md",
   "docs/current-implementation.md",
   "docs/api-contract.md",
   "docs/saaa-package-contract.md",
@@ -197,7 +198,7 @@ const requiredFiles = [
   "packages/core/src/storage/profile.ts",
   "packages/core/src/storage/repository-set.ts",
   "packages/core/src/storage/repositories.ts",
-  "packages/core/src/storage/migrations/001_beeloop_mvp.sql",
+  "packages/core/src/storage/migrations/001_waggle_mvp.sql",
   "packages/core/src/memory/index.ts",
   "packages/core/src/models/index.ts",
   "packages/core/src/events/index.ts",
@@ -418,7 +419,7 @@ if (securityPolicy.productIntegration?.directBusinessWriteByAgentAllowed !== fal
   errors.push("Product Integration must deny direct business writes by Agent");
 }
 
-const runnerJobTemplate = readText("charts/beeloop/templates/runner-job.yaml");
+const runnerJobTemplate = readText("charts/waggle/templates/runner-job.yaml");
 for (const requiredSnippet of [
   "automountServiceAccountToken: false",
   "readOnlyRootFilesystem: true",
@@ -432,7 +433,7 @@ for (const requiredSnippet of [
   }
 }
 
-const helmValues = readText("charts/beeloop/values.yaml");
+const helmValues = readText("charts/waggle/values.yaml");
 for (const requiredSnippet of [
   "defaultAdapter: pi",
   "disableBuiltinTools: true",
@@ -440,8 +441,8 @@ for (const requiredSnippet of [
   "projectSettingsEnabled: false",
   "sessionFilePersistenceEnabled: false",
   "authFileEnabled: false",
-  "customToolsSource: beeloop-tool-registry",
-  "modelSource: beeloop-model-gateway",
+  "customToolsSource: waggle-tool-registry",
+  "modelSource: waggle-model-gateway",
   "defaultDecision: deny",
   "requireRunPermissionBoundary: true",
   "requireProposal: true"
@@ -483,7 +484,7 @@ const piErrors = readText("packages/runtime-pi/src/pi-errors.ts");
 if (!piRuntimeAdapter.includes('productionAdapter: "pi-core"') || !piRuntimeAdapter.includes('debugAdapter: "pi-coding-sdk"') || !piRuntimeAdapter.includes('defaultLayer: "core"') || !piRuntimeAdapter.includes("defaultPiRuntimeAdapter") || !piRuntimeAdapter.includes("devPiRuntimeAdapter")) {
   errors.push("PI runtime adapter selector must default production runs to pi-core and reserve pi-coding-sdk for debug paths");
 }
-if (!piCoreAdapter.includes("@earendil-works/pi-agent-core") || !piCoreAdapter.includes("agentLoopContinue") || !piCoreAdapter.includes("beeLoopOwnsMessages: true") || !piCoreAdapter.includes("piSessionJsonlIsDurabilitySource: false")) {
+if (!piCoreAdapter.includes("@earendil-works/pi-agent-core") || !piCoreAdapter.includes("agentLoopContinue") || !piCoreAdapter.includes("waggleOwnsMessages: true") || !piCoreAdapter.includes("piSessionJsonlIsDurabilitySource: false")) {
   errors.push("PI core adapter scaffold must encode pi-agent-core agentLoopContinue, Waggle-owned messages, and Waggle durable logs");
 }
 if (!piCodingSdkAdapter.includes("@earendil-works/pi-coding-agent") || !piCodingSdkAdapter.includes("productionDefault: false")) {
@@ -512,8 +513,8 @@ const postgresStorageAdapter = readText("packages/core/src/storage/adapters/post
 if (!sqliteStorageAdapter.includes('from "node:sqlite"') || !sqliteStorageAdapter.includes("LocalWriteQueue") || !sqliteStorageAdapter.includes("singleWriter")) {
   errors.push("SQLite storage adapter must use node:sqlite and preserve the LocalStorageService single-writer boundary");
 }
-if (!postgresStorageAdapter.includes('from "pg"') || !postgresStorageAdapter.includes("BEELOOP_DATABASE_URL") || !postgresStorageAdapter.includes("Pool")) {
-  errors.push("PostgreSQL storage adapter must use pg Pool and BEELOOP_DATABASE_URL boundary");
+if (!postgresStorageAdapter.includes('from "pg"') || !postgresStorageAdapter.includes("WAGGLE_DATABASE_URL") || !postgresStorageAdapter.includes("Pool")) {
+  errors.push("PostgreSQL storage adapter must use pg Pool and WAGGLE_DATABASE_URL boundary");
 }
 
 const piSessionFactory = readText("packages/runtime-pi/src/pi-session-factory.ts");
@@ -522,7 +523,7 @@ if (!piSessionFactory.includes("SessionManager.inMemory") || !piSessionFactory.i
 }
 
 const piResourceLoader = readText("packages/runtime-pi/src/pi-resource-loader.ts");
-if (!piResourceLoader.includes("locked_beeloop_resource_loader") || !piResourceLoader.includes("discoversProjectResources: false") || !piResourceLoader.includes("discoversGlobalResources: false")) {
+if (!piResourceLoader.includes("locked_waggle_resource_loader") || !piResourceLoader.includes("discoversProjectResources: false") || !piResourceLoader.includes("discoversGlobalResources: false")) {
   errors.push("PI resource loader scaffold must deny default project/global resource discovery");
 }
 
@@ -542,16 +543,16 @@ if (securityPolicy.runtimeAdapters?.pi?.projectSettingsEnabled !== false || secu
   errors.push("security policy PI adapter config must disable project settings, PI session files, and auth files");
 }
 
-if (securityPolicy.runtimeAdapters?.pi?.customToolsSource !== "beeloop-tool-registry" || securityPolicy.runtimeAdapters?.pi?.modelSource !== "beeloop-model-gateway" || securityPolicy.runtimeAdapters?.pi?.piSessionJsonlDurabilitySource !== false) {
+if (securityPolicy.runtimeAdapters?.pi?.customToolsSource !== "waggle-tool-registry" || securityPolicy.runtimeAdapters?.pi?.modelSource !== "waggle-model-gateway" || securityPolicy.runtimeAdapters?.pi?.piSessionJsonlDurabilitySource !== false) {
   errors.push("security policy PI adapter config must route tools/models through Waggle and use Waggle durable logs");
 }
 
 const runnerSource = `${readText("apps/runner/src/index.ts")}\n${readText("apps/runner/src/runner-config.ts")}\n${readText("apps/runner/src/main.ts")}\n${readText("apps/runner/src/load-run-envelope.ts")}\n${readText("apps/runner/src/run-once.ts")}\n${readText("apps/runner/src/run-pi-core.ts")}\n${readText("apps/runner/src/run-pi-coding-sdk.ts")}\n${readText("apps/runner/src/emit-run-event.ts")}\n${readText("apps/runner/src/shutdown.ts")}`;
-if (!runnerSource.includes("sandbox_runner_image") || !runnerSource.includes("beeloop_tool_proxy") || !runnerSource.includes("beeloop_model_gateway")) {
+if (!runnerSource.includes("sandbox_runner_image") || !runnerSource.includes("waggle_tool_proxy") || !runnerSource.includes("waggle_model_gateway")) {
   errors.push("runner app must encode sandbox runner and Tool Proxy boundaries");
 }
 
-if (!runnerSource.includes("BEELOOP_RUN_ENVELOPE_PATH") || !runnerSource.includes("PiCoreAdapter") || !runnerSource.includes("PiCodingSdkAdapter") || !runnerSource.includes("activeDeadlineSeconds")) {
+if (!runnerSource.includes("WAGGLE_RUN_ENVELOPE_PATH") || !runnerSource.includes("PiCoreAdapter") || !runnerSource.includes("PiCodingSdkAdapter") || !runnerSource.includes("activeDeadlineSeconds")) {
   errors.push("runner app must encode run envelope loading, production PI core, debug PI coding SDK, and shutdown/timeout seams");
 }
 

@@ -1,4 +1,4 @@
-import type { JsonObject, MemoryRecord, RunRequest } from "@crewbeelab/beeloop-sdk";
+import type { JsonObject, MemoryRecord, RunRequest } from "@crewbeelab/waggle-sdk";
 import { contextSectionIds } from "./context-section.js";
 
 export const contextPackOrder = contextSectionIds;

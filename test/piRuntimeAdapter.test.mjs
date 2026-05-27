@@ -44,7 +44,7 @@ test("PI runtime adapter uses core layer as production default", () => {
   assert.ok(coreAdapter.includes('api: "agentLoopContinue"'));
   assert.ok(coreAdapter.includes('agentClass: "Agent"'));
   assert.ok(coreAdapter.includes("piSessionJsonlIsDurabilitySource: false"));
-  assert.ok(coreAdapter.includes("beeLoopOwnsMessages: true"));
+  assert.ok(coreAdapter.includes("waggleOwnsMessages: true"));
   assert.ok(codingSdkAdapter.includes('packageName: "@earendil-works/pi-coding-agent"'));
   assert.ok(codingSdkAdapter.includes('from "@earendil-works/pi-coding-agent"'));
   assert.ok(codingSdkAdapter.includes("createAgentSession"));
@@ -71,7 +71,7 @@ test("PI runtime adapter denies default discovery and routes tools through Waggl
     "packages/runtime-pi/src/pi-runtime-adapter.ts"
   ].map((path) => readText(path)).join("\n");
 
-  assert.ok(files.includes("locked_beeloop_resource_loader"));
+  assert.ok(files.includes("locked_waggle_resource_loader"));
   assert.ok(files.includes("discoversProjectResources: false"));
   assert.ok(files.includes("discoversGlobalResources: false"));
   assert.ok(files.includes("SettingsManager.inMemory"));
@@ -117,7 +117,7 @@ test("runner exposes run envelope, dual adapter, and shutdown framework seams", 
     "apps/runner/src/main.ts"
   ].map((path) => readText(path)).join("\n");
 
-  assert.ok(runner.includes("BEELOOP_RUN_ENVELOPE_PATH"));
+  assert.ok(runner.includes("WAGGLE_RUN_ENVELOPE_PATH"));
   assert.ok(runner.includes("RuntimeToolExecutor via Waggle Tool Proxy"));
   assert.ok(runner.includes("RuntimeEventSink to Control Plane"));
   assert.ok(runner.includes("PiCoreAdapter"));

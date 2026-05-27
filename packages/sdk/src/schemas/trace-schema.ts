@@ -1,7 +1,7 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const runTraceEventSchemaDescriptor = createSdkSchemaDescriptor("RunTraceEvent", "beeloop.sdk.RunTraceEvent");
+export const runTraceEventSchemaDescriptor = createSdkSchemaDescriptor("RunTraceEvent", "waggle.sdk.RunTraceEvent");
 
 export const runTraceEventJsonSchema = {
   $id: runTraceEventSchemaDescriptor.id,

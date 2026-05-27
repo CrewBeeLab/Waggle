@@ -7,7 +7,7 @@ import type {
   RunPermissionBoundary,
   RunTraceEvent,
   ToolDefinition
-} from "@crewbeelab/beeloop-sdk";
+} from "@crewbeelab/waggle-sdk";
 import type { AuditRecord, WaggleRepositories, WaggleRepository, PermissionDecisionRecord, ToolCallRecord } from "./repositories.js";
 
 export type RepositoryKeyOf<TEntity> = (entity: TEntity) => string;

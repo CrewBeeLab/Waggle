@@ -1,6 +1,6 @@
 export const sandboxAllowedNetworkPolicyEgress = [
-  "beeloop-control-plane",
-  "beeloop-model-gateway",
+  "waggle-control-plane",
+  "waggle-model-gateway",
   "product-internal-tool-endpoint"
 ] as const;
 

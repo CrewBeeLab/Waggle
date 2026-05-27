@@ -59,8 +59,8 @@ export const productIntegrationManifestZodSchema = z.object({
   }),
   callback: z.object({ protocol: z.enum(["webhook", "sse", "none"]), url: z.string().optional(), auth: z.enum(["hmac", "mTLS", "none"]) }),
   contextProvider: z.object({ acceptedContextKeys: z.array(z.string()), maxContextBytes: z.number().int().nonnegative(), redactionPolicy: z.string() }),
-  confirmationBridge: z.object({ type: z.enum(["product_owned", "beeloop_dev_only", "none"]), requiredForEffects: z.array(z.string()) }),
-  dataBoundary: z.object({ beeLoopMayStoreBusinessObjects: z.literal(false), beeLoopMayStoreSummaries: z.boolean(), beeLoopMayStoreTracePayloads: z.enum(["none", "redacted", "summary"]) })
+  confirmationBridge: z.object({ type: z.enum(["product_owned", "waggle_dev_only", "none"]), requiredForEffects: z.array(z.string()) }),
+  dataBoundary: z.object({ waggleMayStoreBusinessObjects: z.literal(false), waggleMayStoreSummaries: z.boolean(), waggleMayStoreTracePayloads: z.enum(["none", "redacted", "summary"]) })
 });
 
 export const zodRuntimeSchemaPlan = {

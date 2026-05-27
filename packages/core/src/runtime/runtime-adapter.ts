@@ -8,7 +8,7 @@ import type {
   RuntimeTurnInput,
   RuntimeTurnResult,
   RuntimeToolExecutor
-} from "@crewbeelab/beeloop-sdk";
+} from "@crewbeelab/waggle-sdk";
 
 export type { RuntimeAdapterKind, RuntimeExecutionInput, RuntimeExecutionResult, RuntimeEventSink, RuntimeTurnInput, RuntimeTurnResult, RuntimeToolExecutor };
 
@@ -49,7 +49,7 @@ export interface RuntimeAdapterLifecycleContract {
 }
 
 export interface RuntimeAdapterContractPlan {
-  readonly owner: "beeloop_core";
+  readonly owner: "waggle_core";
   readonly adapterKinds: readonly RuntimeAdapterKind[];
   readonly toolExecutorBoundary: "RuntimeToolExecutor";
   readonly eventSinkBoundary: "RuntimeEventSink";
@@ -58,7 +58,7 @@ export interface RuntimeAdapterContractPlan {
 }
 
 export const runtimeAdapterContractPlan: RuntimeAdapterContractPlan = {
-  owner: "beeloop_core",
+  owner: "waggle_core",
     adapterKinds: ["pi-core", "pi-coding-sdk", "openai-agents", "opencode", "openclaw", "codex", "mock", "custom"],
   toolExecutorBoundary: "RuntimeToolExecutor",
   eventSinkBoundary: "RuntimeEventSink",

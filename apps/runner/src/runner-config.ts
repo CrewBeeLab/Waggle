@@ -1,20 +1,20 @@
 export interface RunnerConfig {
-  readonly appName: "beeloop-runner";
+  readonly appName: "waggle-runner";
   readonly deploymentArtifact: "sandbox_runner_image";
   readonly runtimeAdapter: "pi";
-  readonly toolProxyBoundary: "beeloop_tool_proxy";
-  readonly modelGatewayBoundary: "beeloop_model_gateway";
+  readonly toolProxyBoundary: "waggle_tool_proxy";
+  readonly modelGatewayBoundary: "waggle_model_gateway";
   readonly packageBundleMode: "read_only";
   readonly filesystemPersistence: "ephemeral_only";
   readonly implementationStatus: "contract_skeleton";
 }
 
 export const defaultRunnerConfig: RunnerConfig = {
-  appName: "beeloop-runner",
+  appName: "waggle-runner",
   deploymentArtifact: "sandbox_runner_image",
   runtimeAdapter: "pi",
-  toolProxyBoundary: "beeloop_tool_proxy",
-  modelGatewayBoundary: "beeloop_model_gateway",
+  toolProxyBoundary: "waggle_tool_proxy",
+  modelGatewayBoundary: "waggle_model_gateway",
   packageBundleMode: "read_only",
   filesystemPersistence: "ephemeral_only",
   implementationStatus: "contract_skeleton"

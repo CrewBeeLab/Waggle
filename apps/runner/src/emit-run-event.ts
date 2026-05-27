@@ -1,4 +1,4 @@
-import type { JsonObject } from "@crewbeelab/beeloop-sdk";
+import type { JsonObject } from "@crewbeelab/waggle-sdk";
 import { createRunnerEventEnvelope, type RunnerEventEnvelope, type RunnerEventType } from "./runner-event-emitter.js";
 
 export interface EmitRunEventPlan {

@@ -5,15 +5,15 @@ Waggle emits logs, metrics, and traces for run lifecycle, tool calls, permission
 ## Metrics
 
 ```text
-beeloop_run_total
-beeloop_run_failed_total
-beeloop_tool_call_total
-beeloop_tool_denied_total
-beeloop_permission_decision_total
-beeloop_sandbox_start_duration_ms
-beeloop_model_call_duration_ms
-beeloop_memory_recall_duration_ms
-beeloop_callback_failed_total
+waggle_run_total
+waggle_run_failed_total
+waggle_tool_call_total
+waggle_tool_denied_total
+waggle_permission_decision_total
+waggle_sandbox_start_duration_ms
+waggle_model_call_duration_ms
+waggle_memory_recall_duration_ms
+waggle_callback_failed_total
 ```
 
 OpenTelemetry Collector is the vendor-neutral export boundary.

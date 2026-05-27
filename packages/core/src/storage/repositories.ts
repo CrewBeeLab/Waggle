@@ -8,7 +8,7 @@ import type {
   RunPermissionBoundary,
   RunTraceEvent,
   ToolDefinition
-} from "@crewbeelab/beeloop-sdk";
+} from "@crewbeelab/waggle-sdk";
 import { createRepositorySetWithFactory } from "./repository-set.js";
 
 export interface RepositoryOperationResult {

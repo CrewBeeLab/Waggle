@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentSessionRecord, PackageRef } from "@crewbeelab/beeloop-sdk";
+import type { AgentSessionRecord, PackageRef } from "@crewbeelab/waggle-sdk";
 import type { WaggleRepositories } from "../storage/repositories.js";
 
 export interface CreateAgentSessionInput {

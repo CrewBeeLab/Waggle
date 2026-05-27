@@ -8,7 +8,7 @@
   "productIntegrationId": "sample-product",
   "packageKind": "agent",
   "runtime": {
-    "contract": "beeloop-agent-runtime",
+    "contract": "waggle-agent-runtime",
     "adapter": "pi-core",
     "preferredAdapter": "pi",
     "supportedAdapters": ["pi"],
@@ -22,13 +22,13 @@
     "nonGoals": ["Direct business writes", "Host system access", "Self-modification", "Multiple internal entrypoints"]
   },
   "toolManifest": {
-    "allowedTools": ["sample.read", "sample.propose", "beeloop.memory.recall", "beeloop.event.emit"]
+    "allowedTools": ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit"]
   },
   "tools": [
     { "name": "sample.read", "required": true, "decision": "allow", "reason": "read product-scoped sample resources" },
     { "name": "sample.propose", "required": true, "decision": "allow", "reason": "propose product-owned business effects" },
-    { "name": "beeloop.memory.recall", "required": false, "decision": "allow", "reason": "recall governed memory" },
-    { "name": "beeloop.event.emit", "required": true, "decision": "allow", "reason": "emit product callback events" }
+    { "name": "waggle.memory.recall", "required": false, "decision": "allow", "reason": "recall governed memory" },
+    { "name": "waggle.event.emit", "required": true, "decision": "allow", "reason": "emit product callback events" }
   ],
   "policy": {
     "defaultDecision": "deny",
@@ -36,7 +36,7 @@
     "rules": [
       { "match": { "namespace": "sample", "effect": "read" }, "decision": "allow", "reason": "sample read-only product tools are package-declared" },
       { "match": { "tool": "sample.propose" }, "decision": "allow", "reason": "business effects are proposals, not direct writes" },
-      { "match": { "namespace": "beeloop" }, "decision": "allow", "reason": "Waggle built-in tools are explicitly declared" }
+      { "match": { "namespace": "waggle" }, "decision": "allow", "reason": "Waggle built-in tools are explicitly declared" }
     ],
     "deniedTools": [
       "fs.*",
@@ -77,7 +77,7 @@
     "requiredCapabilities": ["tool_proxy", "model_gateway", "event_sink"]
   },
   "outputContract": {
-    "schemaRef": "beeloop.sdk.RunTraceEvent",
+    "schemaRef": "waggle.sdk.RunTraceEvent",
     "finalResponsePolicy": "mixed"
   },
   "traceEvents": [

@@ -1,8 +1,8 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const permissionDecisionInputSchemaDescriptor = createSdkSchemaDescriptor("PermissionDecisionInput", "beeloop.sdk.PermissionDecisionInput");
-export const permissionDecisionOutputSchemaDescriptor = createSdkSchemaDescriptor("PermissionDecisionOutput", "beeloop.sdk.PermissionDecisionOutput");
+export const permissionDecisionInputSchemaDescriptor = createSdkSchemaDescriptor("PermissionDecisionInput", "waggle.sdk.PermissionDecisionInput");
+export const permissionDecisionOutputSchemaDescriptor = createSdkSchemaDescriptor("PermissionDecisionOutput", "waggle.sdk.PermissionDecisionOutput");
 
 export const permissionDecisionInputJsonSchema = {
   $id: permissionDecisionInputSchemaDescriptor.id,

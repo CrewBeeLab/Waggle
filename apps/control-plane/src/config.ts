@@ -1,9 +1,9 @@
-import type { WaggleProfile, StorageDriver } from "@crewbeelab/beeloop-sdk";
-import type { WaggleStorageRuntimeConfig } from "@crewbeelab/beeloop-core";
-import { defaultDesktopLocalStorageConfig, defaultStorageDriverForProfile, storageEnvironmentVariables } from "@crewbeelab/beeloop-core";
+import type { WaggleProfile, StorageDriver } from "@crewbeelab/waggle-sdk";
+import type { WaggleStorageRuntimeConfig } from "@crewbeelab/waggle-core";
+import { defaultDesktopLocalStorageConfig, defaultStorageDriverForProfile, storageEnvironmentVariables } from "@crewbeelab/waggle-core";
 
 export interface ControlPlaneConfig {
-  readonly appName: "beeloop-control-plane";
+  readonly appName: "waggle-control-plane";
   readonly framework: "fastify";
   readonly schemaStack: readonly ["zod", "json_schema"];
   readonly http: {
@@ -29,7 +29,7 @@ export interface ControlPlaneConfig {
 }
 
 export const defaultControlPlaneConfig: ControlPlaneConfig = {
-  appName: "beeloop-control-plane",
+  appName: "waggle-control-plane",
   framework: "fastify",
   schemaStack: ["zod", "json_schema"],
   http: {
@@ -55,12 +55,12 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
 };
 
 export interface ControlPlaneEnvironment {
-  readonly BEELOOP_PROFILE?: string;
-  readonly BEELOOP_STORAGE_DRIVER?: string;
-  readonly BEELOOP_SQLITE_FILE?: string;
-  readonly BEELOOP_DATABASE_URL?: string;
-  readonly BEELOOP_HTTP_HOST?: string;
-  readonly BEELOOP_HTTP_PORT?: string;
+  readonly WAGGLE_PROFILE?: string;
+  readonly WAGGLE_STORAGE_DRIVER?: string;
+  readonly WAGGLE_SQLITE_FILE?: string;
+  readonly WAGGLE_DATABASE_URL?: string;
+  readonly WAGGLE_HTTP_HOST?: string;
+  readonly WAGGLE_HTTP_PORT?: string;
 }
 
 const supportedWaggleProfiles: readonly WaggleProfile[] = ["desktop-local", "developer-lite", "developer-server", "server"];
@@ -95,7 +95,7 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
         driver,
         explicitOverride: driver !== defaultStorageDriverForProfile(profile),
         postgres: {
-          urlEnv: "BEELOOP_DATABASE_URL",
+          urlEnv: "WAGGLE_DATABASE_URL",
           pool: {
             min: 2,
             max: 20
@@ -123,8 +123,8 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
   return {
     ...defaultControlPlaneConfig,
     http: {
-      host: env.BEELOOP_HTTP_HOST ?? defaultControlPlaneConfig.http.host,
-      port: parsePort(env.BEELOOP_HTTP_PORT)
+      host: env.WAGGLE_HTTP_HOST ?? defaultControlPlaneConfig.http.host,
+      port: parsePort(env.WAGGLE_HTTP_PORT)
     },
     storage
   };

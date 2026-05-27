@@ -35,7 +35,7 @@ export interface WaggleSdkContractGroup {
   readonly storage: "StorageProfileInfo";
 }
 
-export const beeLoopSdkContractGroup: WaggleSdkContractGroup = {
+export const waggleSdkContractGroup: WaggleSdkContractGroup = {
   package: "AgentPackageManifest",
   packageAuthorSource: "AgentPackageAuthorSourceBundle",
   run: "RunRequest",

@@ -7,7 +7,7 @@ import { runPiCorePlan } from "./run-pi-core.js";
 import { runnerShutdownPlan } from "./shutdown.js";
 
 export interface RunnerMainEntrypoint {
-  readonly command: "beeloop-runner";
+  readonly command: "waggle-runner";
   readonly deploymentArtifact: "sandbox_runner_image";
   readonly runtimeAdapter: "pi";
   readonly payloadSource: typeof runnerPayloadLoadPlan.source;
@@ -20,7 +20,7 @@ export interface RunnerMainEntrypoint {
 }
 
 export const runnerMainEntrypoint: RunnerMainEntrypoint = {
-  command: "beeloop-runner",
+  command: "waggle-runner",
   deploymentArtifact: defaultRunnerConfig.deploymentArtifact,
   runtimeAdapter: defaultRunnerConfig.runtimeAdapter,
   payloadSource: runnerPayloadLoadPlan.source,
@@ -35,7 +35,7 @@ export const runnerMainEntrypoint: RunnerMainEntrypoint = {
 export const runnerMainStages = [
   "load prepared payload",
   "validate run-scoped RunPermissionBoundary",
-  "read RunEnvelope from BEELOOP_RUN_ENVELOPE_PATH",
+  "read RunEnvelope from WAGGLE_RUN_ENVELOPE_PATH",
   "create production PiCoreAdapter plan",
   "reserve PiCodingSdkAdapter for local dev, debug, and playground use only",
   "emit events through RuntimeEventSink to Control Plane",

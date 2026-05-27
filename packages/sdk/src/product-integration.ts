@@ -19,12 +19,12 @@ export interface ProductIntegrationManifest {
     readonly redactionPolicy: string;
   };
   readonly confirmationBridge: {
-    readonly type: "product_owned" | "beeloop_dev_only" | "none";
+    readonly type: "product_owned" | "waggle_dev_only" | "none";
     readonly requiredForEffects: readonly string[];
   };
   readonly dataBoundary: {
-    readonly beeLoopMayStoreBusinessObjects: false;
-    readonly beeLoopMayStoreSummaries: boolean;
-    readonly beeLoopMayStoreTracePayloads: "none" | "redacted" | "summary";
+    readonly waggleMayStoreBusinessObjects: false;
+    readonly waggleMayStoreSummaries: boolean;
+    readonly waggleMayStoreTracePayloads: "none" | "redacted" | "summary";
   };
 }

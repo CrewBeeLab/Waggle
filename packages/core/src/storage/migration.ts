@@ -1,4 +1,4 @@
-import { beeloopRepositoryTables } from "./schema.js";
+import { waggleRepositoryTables } from "./schema.js";
 
 export interface StorageMigrationContract {
   readonly id: string;
@@ -9,16 +9,16 @@ export interface StorageMigrationContract {
   readonly implementationStatus: "contract_skeleton";
 }
 
-export const beeloopInitialMigration: StorageMigrationContract = {
-  id: "001_beeloop_mvp",
+export const waggleInitialMigration: StorageMigrationContract = {
+  id: "001_waggle_mvp",
   description: "Create Waggle MVP metadata, registry, run, RunPermissionBoundary, trace, and audit tables.",
   dialect: "postgresql",
-  sourcePath: "packages/core/src/storage/migrations/001_beeloop_mvp.sql",
-  tables: beeloopRepositoryTables.map((table) => table.name),
+  sourcePath: "packages/core/src/storage/migrations/001_waggle_mvp.sql",
+  tables: waggleRepositoryTables.map((table) => table.name),
   implementationStatus: "contract_skeleton"
 } as const;
 
-export const beeloopMvpInitialMigration = beeloopInitialMigration;
+export const waggleMvpInitialMigration = waggleInitialMigration;
 
 export const storageMigrationPlan = {
   migrationTool: "adapter_owned_raw_sql_initially",

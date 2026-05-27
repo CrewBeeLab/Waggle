@@ -1,7 +1,7 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const runPermissionBoundarySchemaDescriptor = createSdkSchemaDescriptor("RunPermissionBoundary", "beeloop.sdk.RunPermissionBoundary");
+export const runPermissionBoundarySchemaDescriptor = createSdkSchemaDescriptor("RunPermissionBoundary", "waggle.sdk.RunPermissionBoundary");
 
 export const runPermissionBoundaryJsonSchema = {
   $id: runPermissionBoundarySchemaDescriptor.id,

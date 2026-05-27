@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import type { Pool, PoolClient, QueryResult } from "pg";
-import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/beeloop-sdk";
+import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/waggle-sdk";
 import type { PostgresStorageConfig } from "../../config.js";
 import { postgresServerStorageCapabilities } from "../../profile.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
@@ -13,7 +13,7 @@ const { Pool: PgPool } = pg;
 type Queryable = Pick<Pool | PoolClient, "query">;
 
 const postgresRepositoryRecordsSql = `
-CREATE TABLE IF NOT EXISTS beeloop_repository_records (
+CREATE TABLE IF NOT EXISTS waggle_repository_records (
   repository_id text NOT NULL,
   record_id text NOT NULL,
   payload_json jsonb NOT NULL,
@@ -40,9 +40,9 @@ class PostgresJsonRepository<TEntity> implements WaggleRepository<TEntity> {
 
   async upsert(input: TEntity) {
     const recordId = this.keyOf(input);
-    const existing = await this.queryable().query("SELECT payload_json FROM beeloop_repository_records WHERE repository_id = $1 AND record_id = $2", [this.id, recordId]) as QueryResult;
+    const existing = await this.queryable().query("SELECT payload_json FROM waggle_repository_records WHERE repository_id = $1 AND record_id = $2", [this.id, recordId]) as QueryResult;
     await this.queryable().query(
-      `INSERT INTO beeloop_repository_records (repository_id, record_id, payload_json, created_at, updated_at)
+      `INSERT INTO waggle_repository_records (repository_id, record_id, payload_json, created_at, updated_at)
        VALUES ($1, $2, $3::jsonb, now(), now())
        ON CONFLICT(repository_id, record_id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`,
       [this.id, recordId, JSON.stringify(input)]
@@ -51,12 +51,12 @@ class PostgresJsonRepository<TEntity> implements WaggleRepository<TEntity> {
   }
 
   async get(id: string): Promise<TEntity | undefined> {
-    const result = await this.queryable().query("SELECT payload_json FROM beeloop_repository_records WHERE repository_id = $1 AND record_id = $2", [this.id, id]) as QueryResult<{ payload_json: TEntity }>;
+    const result = await this.queryable().query("SELECT payload_json FROM waggle_repository_records WHERE repository_id = $1 AND record_id = $2", [this.id, id]) as QueryResult<{ payload_json: TEntity }>;
     return result.rows[0]?.payload_json;
   }
 
   async list(): Promise<readonly TEntity[]> {
-    const result = await this.queryable().query("SELECT payload_json FROM beeloop_repository_records WHERE repository_id = $1 ORDER BY record_id ASC", [this.id]) as QueryResult<{ payload_json: TEntity }>;
+    const result = await this.queryable().query("SELECT payload_json FROM waggle_repository_records WHERE repository_id = $1 ORDER BY record_id ASC", [this.id]) as QueryResult<{ payload_json: TEntity }>;
     return result.rows.map((row) => row.payload_json);
   }
 }
@@ -159,7 +159,7 @@ export function createPostgresStorageAdapter(config: PostgresStorageConfig, opti
 
 export const postgresStorageDriverPlan = {
   driver: "pg",
-  connectionSource: "BEELOOP_DATABASE_URL",
+  connectionSource: "WAGGLE_DATABASE_URL",
   storesRepositoryPayloadsAs: "jsonb",
   distributedCoordination: ["run_queue", "worker_leases", "outbox_events"],
   implementationStatus: "driver_scaffold"

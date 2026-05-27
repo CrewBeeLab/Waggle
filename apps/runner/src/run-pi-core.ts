@@ -1,10 +1,10 @@
-import { PiCoreAdapter, type PiCoreAdapterDepsPlan, type PiCoreAdapterExecutionPlan } from "@crewbeelab/beeloop-runtime-pi";
+import { PiCoreAdapter, type PiCoreAdapterDepsPlan, type PiCoreAdapterExecutionPlan } from "@crewbeelab/waggle-runtime-pi";
 import type { RunnerRunEnvelope } from "./load-run-envelope.js";
 
 export interface RunPiCorePlan {
   readonly adapter: "pi-core";
   readonly productionDefault: true;
-  readonly readsRunEnvelope: "BEELOOP_RUN_ENVELOPE_PATH";
+  readonly readsRunEnvelope: "WAGGLE_RUN_ENVELOPE_PATH";
   readonly constructsAgentContext: true;
   readonly constructsAgentTools: true;
   readonly emitsEventsThrough: "RuntimeEventSink";
@@ -15,7 +15,7 @@ export interface RunPiCorePlan {
 export const runPiCorePlan: RunPiCorePlan = {
   adapter: "pi-core",
   productionDefault: true,
-  readsRunEnvelope: "BEELOOP_RUN_ENVELOPE_PATH",
+  readsRunEnvelope: "WAGGLE_RUN_ENVELOPE_PATH",
   constructsAgentContext: true,
   constructsAgentTools: true,
   emitsEventsThrough: "RuntimeEventSink",

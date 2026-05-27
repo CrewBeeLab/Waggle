@@ -220,7 +220,7 @@ export interface AgentPackageAuthorToolSource {
   readonly version?: string;
   readonly title?: string;
   readonly description: string;
-  readonly source?: "product_integration" | "package_local" | "mcp" | "beeloop_builtin" | string;
+  readonly source?: "product_integration" | "package_local" | "mcp" | "waggle_builtin" | string;
   readonly operation?: string;
   readonly implementation_type?: string;
   readonly risk?: AgentPackageAuthorRisk;

@@ -1,4 +1,4 @@
-import type { JsonObject, RunTraceEvent } from "@crewbeelab/beeloop-sdk";
+import type { JsonObject, RunTraceEvent } from "@crewbeelab/waggle-sdk";
 
 export type PiRuntimeEventKind = "pi.session.started" | "pi.message.delta" | "pi.tool.requested" | "pi.session.completed" | "pi.session.failed";
 
@@ -22,7 +22,7 @@ export interface PiRuntimeEventEnvelope {
 }
 
 export interface PiEventBridgePlan {
-  readonly bridge: "beeloop_event_bridge";
+  readonly bridge: "waggle_event_bridge";
   readonly output: "Waggle RunTraceEvent";
   readonly productStream: "Control Plane events endpoint";
   readonly ordering: "monotonic_sequence_per_run";
@@ -32,7 +32,7 @@ export interface PiEventBridgePlan {
 }
 
 export const piEventBridgePlan: PiEventBridgePlan = {
-  bridge: "beeloop_event_bridge",
+  bridge: "waggle_event_bridge",
   output: "Waggle RunTraceEvent",
   productStream: "Control Plane events endpoint",
   ordering: "monotonic_sequence_per_run",

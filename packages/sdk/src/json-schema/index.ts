@@ -34,7 +34,7 @@ export {
   runnerWorkerPoolManifestJsonSchema
 };
 
-export const beeLoopJsonSchemaRegistry = Object.freeze({
+export const waggleJsonSchemaRegistry = Object.freeze({
   [agentPackageManifestJsonSchema.$id]: agentPackageManifestJsonSchema,
   [runRequestJsonSchema.$id]: runRequestJsonSchema,
   [toolDefinitionJsonSchema.$id]: toolDefinitionJsonSchema,

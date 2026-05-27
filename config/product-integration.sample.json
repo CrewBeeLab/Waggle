@@ -4,13 +4,13 @@
   "toolProvider": {
     "baseUrl": "https://sample-product.local/internal/agent-tools",
     "auth": "service_token",
-    "allowedToolNamespaces": ["sample.", "beeloop."],
+    "allowedToolNamespaces": ["sample.", "waggle."],
     "timeoutMs": 5000,
     "retryPolicy": { "maxAttempts": 1, "backoffMs": 250 }
   },
   "callback": {
     "protocol": "webhook",
-    "url": "https://sample-product.local/internal/beeloop-callback",
+    "url": "https://sample-product.local/internal/waggle-callback",
     "auth": "hmac"
   },
   "contextProvider": {
@@ -23,8 +23,8 @@
     "requiredForEffects": ["write", "destructive"]
   },
   "dataBoundary": {
-    "beeLoopMayStoreBusinessObjects": false,
-    "beeLoopMayStoreSummaries": true,
-    "beeLoopMayStoreTracePayloads": "redacted"
+    "waggleMayStoreBusinessObjects": false,
+    "waggleMayStoreSummaries": true,
+    "waggleMayStoreTracePayloads": "redacted"
   }
 }

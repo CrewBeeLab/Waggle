@@ -30,7 +30,7 @@ export function createBuildManifest({ workspaceManifest, securityPolicy, toolReg
       allowedToolNamespaces: productIntegration.toolProvider.allowedToolNamespaces,
       confirmationRequiredForEffects: productIntegration.confirmationBridge.requiredForEffects,
       directBusinessWriteByAgentAllowed: false,
-      beeLoopMayStoreBusinessObjects: productIntegration.dataBoundary.beeLoopMayStoreBusinessObjects
+      waggleMayStoreBusinessObjects: productIntegration.dataBoundary.waggleMayStoreBusinessObjects
     },
     packageRegistry: {
       kind: packageRegistry.kind,

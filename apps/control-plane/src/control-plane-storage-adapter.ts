@@ -2,7 +2,7 @@ import {
   createPostgresStorageAdapter,
   createSqliteStorageAdapter,
   type StorageAdapter
-} from "@crewbeelab/beeloop-core";
+} from "@crewbeelab/waggle-core";
 import type { ControlPlaneConfig } from "./config.js";
 
 export function createControlPlaneStorageAdapter(config: ControlPlaneConfig): StorageAdapter {

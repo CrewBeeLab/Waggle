@@ -1,4 +1,4 @@
-import type { RunStatus } from "@crewbeelab/beeloop-sdk";
+import type { RunStatus } from "@crewbeelab/waggle-sdk";
 
 export * from "./run-orchestrator.js";
 export * from "./runtime-adapter.js";

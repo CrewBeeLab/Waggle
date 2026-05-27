@@ -1,7 +1,7 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
-export const agentPackageManifestSchemaDescriptor = createSdkSchemaDescriptor("AgentPackageManifest", "beeloop.sdk.AgentPackageManifest");
+export const agentPackageManifestSchemaDescriptor = createSdkSchemaDescriptor("AgentPackageManifest", "waggle.sdk.AgentPackageManifest");
 
 export const agentPackageManifestJsonSchema = {
   $id: agentPackageManifestSchemaDescriptor.id,

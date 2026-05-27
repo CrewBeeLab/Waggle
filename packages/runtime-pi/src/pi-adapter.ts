@@ -1,4 +1,4 @@
-import type { JsonObject, RunPermissionBoundary, RunRequest, ToolDefinition } from "@crewbeelab/beeloop-sdk";
+import type { JsonObject, RunPermissionBoundary, RunRequest, ToolDefinition } from "@crewbeelab/waggle-sdk";
 
 export type PiNoToolsMode = "builtin" | "all";
 
@@ -61,12 +61,12 @@ export interface PiSessionPlan {
   readonly noTools: PiNoToolsMode;
   readonly activeToolNames: readonly string[];
   readonly disabledBuiltInToolNames: typeof piBuiltInToolNames;
-  readonly toolBridge: "beeloop_tool_proxy";
-  readonly modelBoundary: "beeloop_model_gateway";
-  readonly resourceLoader: "locked_beeloop_resource_loader";
+  readonly toolBridge: "waggle_tool_proxy";
+  readonly modelBoundary: "waggle_model_gateway";
+  readonly resourceLoader: "locked_waggle_resource_loader";
   readonly sessionManager: "in_memory";
   readonly settingsManager: "in_memory";
-  readonly eventBridge: "beeloop_event_bridge";
+  readonly eventBridge: "waggle_event_bridge";
   readonly implementationStatus: "contract_skeleton";
 }
 
@@ -85,12 +85,12 @@ export function createPiSessionPlan({ runId, runRequest, runPermissionBoundary, 
     noTools: selectPiNoToolsMode(activeToolNames),
     activeToolNames,
     disabledBuiltInToolNames: piBuiltInToolNames,
-    toolBridge: "beeloop_tool_proxy",
-    modelBoundary: "beeloop_model_gateway",
-    resourceLoader: "locked_beeloop_resource_loader",
+    toolBridge: "waggle_tool_proxy",
+    modelBoundary: "waggle_model_gateway",
+    resourceLoader: "locked_waggle_resource_loader",
     sessionManager: "in_memory",
     settingsManager: "in_memory",
-    eventBridge: "beeloop_event_bridge",
+    eventBridge: "waggle_event_bridge",
     implementationStatus: "contract_skeleton"
   };
 }

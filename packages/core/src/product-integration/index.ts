@@ -30,8 +30,8 @@ export function validateProductIntegrationManifest(manifest: unknown): string[] 
   }
 
   const dataBoundary = typeof record?.dataBoundary === "object" && record.dataBoundary !== null ? record.dataBoundary as Record<string, unknown> : undefined;
-  if (dataBoundary?.beeLoopMayStoreBusinessObjects !== false) {
-    errors.push("ProductIntegration dataBoundary.beeLoopMayStoreBusinessObjects must be false");
+  if (dataBoundary?.waggleMayStoreBusinessObjects !== false) {
+    errors.push("ProductIntegration dataBoundary.waggleMayStoreBusinessObjects must be false");
   }
 
   return errors;

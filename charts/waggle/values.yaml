@@ -1,11 +1,11 @@
-beeloop:
+waggle:
   controlPlane:
-    image: beeloop-control-plane
+    image: waggle-control-plane
     replicas: 1
 
   devConsole:
     enabled: true
-    image: beeloop-dev-console
+    image: waggle-dev-console
 
   runtime:
     defaultAdapter: pi
@@ -23,9 +23,9 @@ beeloop:
         - debug
         - developer_console_playground
         - prototype
-      beeLoopOwnsMessages: true
-      beeLoopOwnsRetryAndResume: true
-      beeLoopOwnsContextPacking: true
+      waggleOwnsMessages: true
+      waggleOwnsRetryAndResume: true
+      waggleOwnsContextPacking: true
       toolEnabledNoTools: builtin
       noToolNoTools: all
       disableBuiltinTools: true
@@ -38,11 +38,11 @@ beeloop:
       projectSettingsEnabled: false
       sessionFilePersistenceEnabled: false
       authFileEnabled: false
-      customToolsSource: beeloop-tool-registry
-      modelSource: beeloop-model-gateway
-      cwdPolicy: "/scratch or /run/beeloop/workdir"
-      agentDirPolicy: "/run/beeloop/agent-readonly"
-      durabilitySource: beeloop_run_trace_events_and_agent_messages
+      customToolsSource: waggle-tool-registry
+      modelSource: waggle-model-gateway
+      cwdPolicy: "/scratch or /run/waggle/workdir"
+      agentDirPolicy: "/run/waggle/agent-readonly"
+      durabilitySource: waggle_run_trace_events_and_agent_messages
       piSessionJsonlDurabilitySource: false
       allowSignedInternalBridgeExtension: false
       denyPiExec: true
@@ -66,7 +66,7 @@ beeloop:
     enabled: true
     defaultScope: policy_selected
     perRunDefault: false
-    image: beeloop-runner-worker
+    image: waggle-runner-worker
     readOnlyRootFilesystem: true
     allowPrivilegeEscalation: false
     dropAllCapabilities: true

@@ -1,4 +1,4 @@
-import type { WaggleProfile, StorageCapabilities, StorageDriver } from "@crewbeelab/beeloop-sdk";
+import type { WaggleProfile, StorageCapabilities, StorageDriver } from "@crewbeelab/waggle-sdk";
 
 export type WaggleStorageEdition = "local" | "server" | "test";
 
@@ -66,7 +66,7 @@ export const postgresServerStorageCapabilities: StorageCapabilities = {
   supportsOnlineBackup: true
 } as const;
 
-export const beeLoopStorageProfiles: readonly WaggleStorageProfileDefinition[] = [
+export const waggleStorageProfiles: readonly WaggleStorageProfileDefinition[] = [
   {
     profile: "desktop-local",
     defaultDriver: "sqlite",
@@ -120,7 +120,7 @@ export const storageProfileArchitecturePlan = {
 } as const;
 
 export function storageProfileFor(profile: WaggleProfile): WaggleStorageProfileDefinition {
-  const definition = beeLoopStorageProfiles.find((candidate) => candidate.profile === profile);
+  const definition = waggleStorageProfiles.find((candidate) => candidate.profile === profile);
   if (!definition) {
     throw new Error(`Unknown Waggle storage profile: ${profile}`);
   }

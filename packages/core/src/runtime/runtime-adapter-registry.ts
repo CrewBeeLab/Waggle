@@ -10,13 +10,13 @@ export interface RuntimeAdapterRegistration {
 export const runtimeAdapterRegistrations: readonly RuntimeAdapterRegistration[] = [
   {
     id: "pi-core",
-    runtimePackage: "@crewbeelab/beeloop-runtime-pi",
+    runtimePackage: "@crewbeelab/waggle-runtime-pi",
     dependencyDirection: "core_to_adapter_forbidden",
     implementationStatus: "contract_skeleton"
   },
   {
     id: "pi-coding-sdk",
-    runtimePackage: "@crewbeelab/beeloop-runtime-pi",
+    runtimePackage: "@crewbeelab/waggle-runtime-pi",
     dependencyDirection: "core_to_adapter_forbidden",
     implementationStatus: "contract_skeleton"
   }

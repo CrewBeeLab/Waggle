@@ -11,6 +11,6 @@ The implementation architecture follows this stable split:
 - `packages/runtime-pi` is the only workspace package that may import PI packages; sdk/core stay runtime-agnostic.
 - `apps/control-plane` owns Fastify API composition and route seams, with concrete HTTP route registration separated from declarative route inventory.
 - `apps/runner` owns the sandbox/run-envelope execution boundary and adapter selection seams.
-- `charts/beeloop` owns deployment hardening defaults for sandboxed workers and network boundaries.
+- `charts/waggle` owns deployment hardening defaults for sandboxed workers and network boundaries.
 
 Agents remain constrained callers: they do not receive product credentials, direct database access, default shell/filesystem/network access, package or permission mutation rights, or authority to bypass Tool Proxy. Product Backend remains responsible for business writes and user confirmation.

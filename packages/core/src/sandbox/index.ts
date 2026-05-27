@@ -18,4 +18,4 @@ export const sandboxSecurityDefaults = {
   destroyByLifecyclePolicy: true
 } as const;
 
-export const sandboxAllowedEgress = ["beeloop-control-plane", "beeloop-model-gateway", "configured-product-tool-provider"] as const;
+export const sandboxAllowedEgress = ["waggle-control-plane", "waggle-model-gateway", "configured-product-tool-provider"] as const;

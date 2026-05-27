@@ -1,5 +1,5 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import type { JsonObject, RunPermissionBoundary, RuntimeToolCallResult, ToolDefinition } from "@crewbeelab/beeloop-sdk";
+import type { JsonObject, RunPermissionBoundary, RuntimeToolCallResult, ToolDefinition } from "@crewbeelab/waggle-sdk";
 import { createPiCustomToolPlan, type PiCustomToolPlan, type PiToolFactoryContext } from "./pi-tool-factory.js";
 
 export interface PiToolBridgeImportedTypes {
@@ -8,7 +8,7 @@ export interface PiToolBridgeImportedTypes {
 }
 
 export interface PiToolBridgePlan {
-  readonly bridge: "beeloop_tool_proxy";
+  readonly bridge: "waggle_tool_proxy";
   readonly intercepts: "all_pi_tool_calls";
   readonly forwardsRunPermissionBoundary: true;
   readonly builtinTools: "disabled";
@@ -17,7 +17,7 @@ export interface PiToolBridgePlan {
 }
 
 export const piToolBridgePlan: PiToolBridgePlan = {
-  bridge: "beeloop_tool_proxy",
+  bridge: "waggle_tool_proxy",
   intercepts: "all_pi_tool_calls",
   forwardsRunPermissionBoundary: true,
   builtinTools: "disabled",
@@ -38,7 +38,7 @@ export interface PiAgentToolPlan {
   readonly toolType: "AgentTool";
   readonly name: string;
   readonly description: string;
-  readonly parametersSource: "beeloop_tool_definition_input_schema";
+  readonly parametersSource: "waggle_tool_definition_input_schema";
   readonly executionMode: "sequential" | "parallel";
   readonly preflightHook: "beforeToolCall";
   readonly postprocessHook: "afterToolCall";
@@ -61,7 +61,7 @@ export function toPiAgentTool(definition: ToolDefinition, runPermissionBoundary:
     toolType: "AgentTool",
     name: definition.name,
     description: definition.description,
-    parametersSource: "beeloop_tool_definition_input_schema",
+    parametersSource: "waggle_tool_definition_input_schema",
     executionMode: definition.riskLevel === "low" ? "parallel" : "sequential",
     preflightHook: "beforeToolCall",
     postprocessHook: "afterToolCall",

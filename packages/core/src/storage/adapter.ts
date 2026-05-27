@@ -5,7 +5,7 @@ import type {
   StorageHealth,
   StorageMigrationInput,
   StorageMigrationResult
-} from "@crewbeelab/beeloop-sdk";
+} from "@crewbeelab/waggle-sdk";
 import type { WaggleRepositories } from "./repositories.js";
 
 export type StorageTransactionIsolation = "default" | "serializable" | "read_committed";

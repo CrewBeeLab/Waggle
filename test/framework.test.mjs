@@ -99,28 +99,28 @@ test("Control Plane exposes architecture API surface", () => {
   const plugins = readText("apps/control-plane/src/plugins/index.ts");
 
   for (const expectedRoute of [
-    "/beeloop/v1/runs",
-    "/beeloop/v1/runs/:runId/events",
-    "/beeloop/v1/runs/:runId/trace",
-    "/beeloop/v1/runs/:runId/run-permission-boundary",
-    "/beeloop/v1/runs/:runId/permissions",
-    "/beeloop/v1/runs/:runId/confirmations",
-    "/beeloop/v1/runs/:runId/audit",
-    "/beeloop/v1/sessions/:sessionId/runs",
-    "/beeloop/v1/agent-packages",
-    "/beeloop/v1/tools",
-    "/beeloop/v1/product-integrations/:productId/verify",
-    "/beeloop/v1/worker-pools",
-    "/beeloop/v1/sandbox-profiles",
-    "/beeloop/v1/memory/propose-write",
-    "/beeloop/v1/proposals/:proposalId/run-evals"
+    "/waggle/v1/runs",
+    "/waggle/v1/runs/:runId/events",
+    "/waggle/v1/runs/:runId/trace",
+    "/waggle/v1/runs/:runId/run-permission-boundary",
+    "/waggle/v1/runs/:runId/permissions",
+    "/waggle/v1/runs/:runId/confirmations",
+    "/waggle/v1/runs/:runId/audit",
+    "/waggle/v1/sessions/:sessionId/runs",
+    "/waggle/v1/agent-packages",
+    "/waggle/v1/tools",
+    "/waggle/v1/product-integrations/:productId/verify",
+    "/waggle/v1/worker-pools",
+    "/waggle/v1/sandbox-profiles",
+    "/waggle/v1/memory/propose-write",
+    "/waggle/v1/proposals/:proposalId/run-evals"
   ]) {
     assert.ok(routes.includes(expectedRoute), expectedRoute);
   }
 
   assert.ok(server.includes("fastify"));
   assert.ok(server.includes("contract_skeleton"));
-  assert.ok(routes.includes("/beeloop/v1/system/storage"));
+  assert.ok(routes.includes("/waggle/v1/system/storage"));
   assert.ok(plugins.includes("securityPolicyPluginPlan"));
   assert.ok(plugins.includes("schemaPluginPlan"));
 });
@@ -144,8 +144,8 @@ test("runner app encodes sandbox execution boundary", () => {
 
   assert.ok(source.includes("sandbox_runner_image"));
   assert.ok(source.includes("runtimeAdapter: \"pi\""));
-  assert.ok(source.includes("beeloop_tool_proxy"));
-  assert.ok(source.includes("beeloop_model_gateway"));
+  assert.ok(source.includes("waggle_tool_proxy"));
+  assert.ok(source.includes("waggle_model_gateway"));
   assert.ok(source.includes("PiCoreAdapter"));
   assert.ok(source.includes("PiCodingSdkAdapter"));
   assert.ok(source.includes("activeDeadlineSeconds"));
@@ -191,16 +191,16 @@ test("SDK and core skeletons expose schemas, product integration, sessions, work
   assert.ok(readText("packages/core/src/context/context-packager.ts").includes("proposal_only"));
   assert.ok(readText("packages/core/src/storage/index.ts").includes("accessFromSandbox"));
   assert.ok(readText("packages/core/src/storage/index.ts").includes("storageProfileArchitecture"));
-  assert.ok(readText("packages/core/src/storage/config.ts").includes("BEELOOP_DATABASE_URL"));
+  assert.ok(readText("packages/core/src/storage/config.ts").includes("WAGGLE_DATABASE_URL"));
   assert.ok(readText("packages/core/src/storage/adapters/sqlite/sqlite-storage-adapter.ts").includes("node:sqlite"));
   assert.ok(readText("packages/core/src/storage/adapters/postgres/postgres-storage-adapter.ts").includes("from \"pg\""));
   assert.ok(readText("docs/storage-profile-architecture.md").includes("Waggle Storage Profile Architecture"));
 });
 
 test("Helm sandbox baseline encodes required hardening", () => {
-  const values = readText("charts/beeloop/values.yaml");
-  const runnerJob = readText("charts/beeloop/templates/runner-job.yaml");
-  const networkPolicy = readText("charts/beeloop/templates/networkpolicy-sandbox.yaml");
+  const values = readText("charts/waggle/values.yaml");
+  const runnerJob = readText("charts/waggle/templates/runner-job.yaml");
+  const networkPolicy = readText("charts/waggle/templates/networkpolicy-sandbox.yaml");
 
   assert.ok(values.includes("disableBuiltinTools: true"));
   assert.ok(values.includes("disableExtensionDiscovery: true"));
@@ -223,7 +223,7 @@ test("sample package and Product Integration preserve product/backend ownership 
   assert.equal(agentPackage.id, "sample.assistant");
   assert.equal(agentPackage.productId, productIntegration.productId);
   assert.equal(productIntegration.confirmationBridge.type, "product_owned");
-  assert.equal(productIntegration.dataBoundary.beeLoopMayStoreBusinessObjects, false);
+  assert.equal(productIntegration.dataBoundary.waggleMayStoreBusinessObjects, false);
   assert.ok(workerPools.pools.some((pool) => pool.poolId === "runner-product-api"));
   assert.ok(sandboxProfiles.profiles.some((profile) => profile.id === "product-api-no-sandbox"));
 });

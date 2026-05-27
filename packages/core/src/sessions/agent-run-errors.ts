@@ -1,4 +1,4 @@
-import type { PackageRef } from "@crewbeelab/beeloop-sdk";
+import type { PackageRef } from "@crewbeelab/waggle-sdk";
 
 export class AgentSessionNotFoundError extends Error {
   constructor(readonly sessionId: string) {

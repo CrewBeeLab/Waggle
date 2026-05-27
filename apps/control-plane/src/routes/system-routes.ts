@@ -1,14 +1,14 @@
-import type { StorageProfileInfo } from "@crewbeelab/beeloop-sdk";
-import { defaultServerStorageConfig } from "@crewbeelab/beeloop-core";
-import { capabilitiesForStorageDriver, storageProfileFor } from "@crewbeelab/beeloop-core";
+import type { StorageProfileInfo } from "@crewbeelab/waggle-sdk";
+import { defaultServerStorageConfig } from "@crewbeelab/waggle-core";
+import { capabilitiesForStorageDriver, storageProfileFor } from "@crewbeelab/waggle-core";
 import type { ControlPlaneRoute } from "./route-contract.js";
 
 export const systemApiRoutes: readonly ControlPlaneRoute[] = [
-  { method: "GET", path: "/beeloop/v1/system/storage", ownerModule: "storage", description: "Read Storage Profile and capability level", audience: "developer_console", implementationStatus: "contract_skeleton" }
+  { method: "GET", path: "/waggle/v1/system/storage", ownerModule: "storage", description: "Read Storage Profile and capability level", audience: "developer_console", implementationStatus: "contract_skeleton" }
 ];
 
 export const systemStorageCapabilityRoutePlan = {
-  route: "/beeloop/v1/system/storage",
+  route: "/waggle/v1/system/storage",
   reports: ["profile", "driver", "capabilities", "migrationVersion", "queueMode", "outboxMode", "artifactStore"],
   hidesSecrets: true,
   implementationStatus: "contract_skeleton"

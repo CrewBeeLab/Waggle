@@ -1,20 +1,20 @@
-import type { RuntimeRunInput } from "@crewbeelab/beeloop-sdk";
+import type { RuntimeRunInput } from "@crewbeelab/waggle-sdk";
 
 export interface RunnerRunEnvelope {
   readonly kind: "WaggleRunnerRunEnvelope";
   readonly runtimeInput: RuntimeRunInput;
-  readonly loadedFrom: "BEELOOP_RUN_ENVELOPE_PATH";
+  readonly loadedFrom: "WAGGLE_RUN_ENVELOPE_PATH";
 }
 
 export interface LoadRunEnvelopePlan {
-  readonly envVar: "BEELOOP_RUN_ENVELOPE_PATH";
+  readonly envVar: "WAGGLE_RUN_ENVELOPE_PATH";
   readonly source: "read_only_context_volume";
   readonly validatesRuntimeInputSchema: true;
   readonly implementationStatus: "contract_skeleton";
 }
 
 export const loadRunEnvelopePlan: LoadRunEnvelopePlan = {
-  envVar: "BEELOOP_RUN_ENVELOPE_PATH",
+  envVar: "WAGGLE_RUN_ENVELOPE_PATH",
   source: "read_only_context_volume",
   validatesRuntimeInputSchema: true,
   implementationStatus: "contract_skeleton"

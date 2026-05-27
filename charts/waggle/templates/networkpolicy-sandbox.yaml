@@ -1,34 +1,34 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: beeloop-runner-restricted-egress
+  name: waggle-runner-restricted-egress
   labels:
-    app.kubernetes.io/part-of: beeloop
+    app.kubernetes.io/part-of: waggle
 spec:
   podSelector:
     matchLabels:
-      app: beeloop-runner
+      app: waggle-runner
   policyTypes:
     - Egress
   egress:
     - to:
         - podSelector:
             matchLabels:
-              app: beeloop-control-plane
+              app: waggle-control-plane
       ports:
         - protocol: TCP
           port: 8080
     - to:
         - podSelector:
             matchLabels:
-              app: beeloop-model-gateway
+              app: waggle-model-gateway
       ports:
         - protocol: TCP
           port: 8080
     - to:
         - namespaceSelector:
             matchLabels:
-              beeloop.io/product-tool-provider: "true"
+              waggle.io/product-tool-provider: "true"
           podSelector:
             matchLabels:
               app.kubernetes.io/component: product-tool-provider

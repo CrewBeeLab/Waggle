@@ -49,7 +49,7 @@ export interface PostgresTableContract {
   readonly implementationStatus: "contract_skeleton";
 }
 
-export const beeloopRepositoryTables: readonly PostgresTableContract[] = [
+export const waggleRepositoryTables: readonly PostgresTableContract[] = [
   { name: "product_integrations", primaryKey: "product_id", jsonColumns: ["manifest"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "agent_packages", primaryKey: "package_id", jsonColumns: ["latest_manifest"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "agent_package_versions", primaryKey: "id", jsonColumns: ["manifest", "hashes"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
@@ -63,9 +63,9 @@ export const beeloopRepositoryTables: readonly PostgresTableContract[] = [
   { name: "audit_records", primaryKey: "id", jsonColumns: ["subject", "details"], ownsBusinessData: false, implementationStatus: "contract_skeleton" }
 ] as const;
 
-export const beeloopMvpPostgresTables = beeloopRepositoryTables;
+export const waggleMvpPostgresTables = waggleRepositoryTables;
 
-export const beeloopStorageProfileCoreTables: readonly WaggleStorageProfileCoreTableName[] = [
+export const waggleStorageProfileCoreTables: readonly WaggleStorageProfileCoreTableName[] = [
   "product_integrations",
   "agent_packages",
   "agent_package_versions",
@@ -152,11 +152,11 @@ export const storageProfileSchemaIntentPlan = {
   implementationStatus: "contract_skeleton"
 } as const;
 
-export const beeloopStorageInvariants = [
+export const waggleStorageInvariants = [
   "SQLite and PostgreSQL store Waggle harness metadata and redacted execution evidence only",
   "Product business objects stay in Product Backend databases",
   "RunnerWorker and sandbox processes never receive direct storage credentials by default",
   "Tool calls persist permission, trace, and audit evidence before product-visible completion"
 ] as const;
 
-export const beeloopMvpStorageInvariants = beeloopStorageInvariants;
+export const waggleMvpStorageInvariants = waggleStorageInvariants;

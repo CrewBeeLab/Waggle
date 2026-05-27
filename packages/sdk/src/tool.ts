@@ -2,7 +2,7 @@ import type { JsonSchema } from "./json.js";
 
 export type RiskLevel = "low" | "medium" | "high" | "critical" | "system";
 
-export type ToolImplementationType = "product_api" | "beeloop_builtin" | "external_adapter" | "native_harness";
+export type ToolImplementationType = "product_api" | "waggle_builtin" | "external_adapter" | "native_harness";
 
 export type ToolEffect = "read" | "propose" | "draft" | "event" | "write" | "destructive" | "system";
 

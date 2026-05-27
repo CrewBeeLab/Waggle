@@ -1,4 +1,4 @@
-import type { PermissionDecision as SdkPermissionDecision, RiskLevel as SdkRiskLevel } from "@crewbeelab/beeloop-sdk";
+import type { PermissionDecision as SdkPermissionDecision, RiskLevel as SdkRiskLevel } from "@crewbeelab/waggle-sdk";
 
 export const PermissionDecision = Object.freeze({
   ALLOW: "allow",

@@ -3,8 +3,8 @@ export interface RunnerBootstrapPlan {
   runtimeAdapter: "pi";
   builtInTools: "disabled";
   extensionDiscovery: "disabled";
-  toolExecutionBoundary: "beeloop_tool_proxy";
-  modelBoundary: "beeloop_model_gateway";
+  toolExecutionBoundary: "waggle_tool_proxy";
+  modelBoundary: "waggle_model_gateway";
 }
 
 export const runnerBootstrapPlan: RunnerBootstrapPlan = {
@@ -12,8 +12,8 @@ export const runnerBootstrapPlan: RunnerBootstrapPlan = {
   runtimeAdapter: "pi",
   builtInTools: "disabled",
   extensionDiscovery: "disabled",
-  toolExecutionBoundary: "beeloop_tool_proxy",
-  modelBoundary: "beeloop_model_gateway"
+  toolExecutionBoundary: "waggle_tool_proxy",
+  modelBoundary: "waggle_model_gateway"
 };
 
 export const runnerResponsibilities = [

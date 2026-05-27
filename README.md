@@ -29,7 +29,7 @@ apps/
   runner/                         Per-run sandbox runner boundary skeleton
   dev-console/                    Developer/Admin console boundary skeleton
 charts/
-  beeloop/                        Helm baseline for K3s/Kubernetes deployment
+  waggle/                        Helm baseline for K3s/Kubernetes deployment
 config/
    security.policy.json            Waggle default-deny security policy
    product-integration.sample.json Generic ProductIntegration seed
@@ -39,6 +39,7 @@ config/
    sandbox-profiles.sample.json    SandboxProfile policy seed
 docs/
   architecture.md                 Runtime/control-plane architecture
+  functional-framework-implementation.md v0.6 functional, framework, and implementation design baseline
   current-implementation.md       Current code-level implementation baseline
   mvp-production-plan.md          Stepwise plan from v0.7 positioning-aligned skeleton to production-usable MVP
   api-contract.md                 Control Plane API surface

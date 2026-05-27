@@ -1,5 +1,5 @@
 import type { Api, Message, Model } from "@earendil-works/pi-ai";
-import type { RuntimeModelSelection } from "@crewbeelab/beeloop-sdk";
+import type { RuntimeModelSelection } from "@crewbeelab/waggle-sdk";
 
 export interface PiAiImportedTypes {
   readonly model: Model<Api>;
@@ -20,8 +20,8 @@ export interface PiModelBridgePlan {
   readonly model: string;
   readonly supportedLayers: readonly PiModelBridgeLayer[];
   readonly piAiPackage: "@earendil-works/pi-ai";
-  readonly modelGatewayRegistry: "beeloop_model_gateway_registry";
-  readonly authStorage: "beeloop_model_gateway_short_lived_auth";
+  readonly modelGatewayRegistry: "waggle_model_gateway_registry";
+  readonly authStorage: "waggle_model_gateway_short_lived_auth";
   readonly rawProviderKeysAvailableToRunner: false;
   readonly realImportPlan: typeof piAiRealImportPlan;
   readonly implementationStatus: "contract_skeleton";
@@ -33,8 +33,8 @@ export function createPiModelBridgePlan(model: RuntimeModelSelection): PiModelBr
     model: model.model,
     supportedLayers: ["pi-core", "pi-coding-sdk"],
     piAiPackage: "@earendil-works/pi-ai",
-    modelGatewayRegistry: "beeloop_model_gateway_registry",
-    authStorage: "beeloop_model_gateway_short_lived_auth",
+    modelGatewayRegistry: "waggle_model_gateway_registry",
+    authStorage: "waggle_model_gateway_short_lived_auth",
     rawProviderKeysAvailableToRunner: false,
     realImportPlan: piAiRealImportPlan,
     implementationStatus: "contract_skeleton"

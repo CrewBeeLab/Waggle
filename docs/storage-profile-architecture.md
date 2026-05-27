@@ -4,7 +4,7 @@ Waggle supports SQLite and PostgreSQL as first-class storage backends. SQLite is
 
 ## 1. Final decision
 
-Waggle does not split into `beeloop-sqlite` and `beeloop-postgres` code branches. It remains one codebase, one Waggle Core, one SDK/API/object model, one Storage Port / Repository Contract, and profile-specific storage adapters.
+Waggle does not split into `waggle-sqlite` and `waggle-postgres` code branches. It remains one codebase, one Waggle Core, one SDK/API/object model, one Storage Port / Repository Contract, and profile-specific storage adapters.
 
 ```text
 desktop-local    -> SQLite     -> Local Control Plane
@@ -34,7 +34,7 @@ profile: desktop-local
 storage:
   driver: sqlite
   sqlite:
-    file: ~/.crewbeestudio/beeloop.local.db
+    file: ~/.crewbeestudio/waggle.local.db
     wal: true
     busyTimeoutMs: 5000
     checkpoint:
@@ -49,7 +49,7 @@ profile: server
 storage:
   driver: postgres
   postgres:
-    url: ${BEELOOP_DATABASE_URL}
+    url: ${WAGGLE_DATABASE_URL}
     pool:
       min: 2
       max: 20
@@ -60,10 +60,10 @@ storage:
 Environment variables:
 
 ```text
-BEELOOP_PROFILE
-BEELOOP_STORAGE_DRIVER
-BEELOOP_SQLITE_FILE
-BEELOOP_DATABASE_URL
+WAGGLE_PROFILE
+WAGGLE_STORAGE_DRIVER
+WAGGLE_SQLITE_FILE
+WAGGLE_DATABASE_URL
 ```
 
 Startup validation is fail-closed for server profile: `server` and `developer-server` require PostgreSQL. `desktop-local` and `developer-lite` default to SQLite; non-default drivers require explicit override and inherit the selected driver's capability level.
@@ -149,7 +149,7 @@ schema_migration_history
 Database differences are not exposed through product APIs. The storage capability surface is exposed through a system API contract:
 
 ```http
-GET /beeloop/v1/system/storage
+GET /waggle/v1/system/storage
 ```
 
 The response reports profile, driver, capability level, worker lease mode, run queue mode, outbox mode, and HA/multi-instance support. Dev Console should display storage profile, migration version, queue mode, outbox mode, artifact store, SQLite WAL/checkpoint status, or PostgreSQL pool/queue depth depending on profile.
@@ -166,8 +166,8 @@ packages/core/src/storage/adapters/postgres/migrations/
 Early Waggle does not promise hot database switching, bidirectional sync, or automatic continuation of the same running session across databases. Supported paths are export/import and diagnostics bundles:
 
 ```text
-beeloop export --profile desktop-local --out beeloop-export.bundle
-beeloop import --profile server --in beeloop-export.bundle
+waggle export --profile desktop-local --out waggle-export.bundle
+waggle import --profile server --in waggle-export.bundle
 ```
 
 ## 9. Robustness and fail-closed rules

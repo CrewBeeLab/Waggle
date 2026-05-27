@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, PackageRef } from "@crewbeelab/beeloop-sdk";
+import type { AgentPackageManifest, AgentRunRecord, PackageRef } from "@crewbeelab/waggle-sdk";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
 import type { WaggleRepositories } from "../storage/repositories.js";
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentSessionNotFoundError } from "./agent-run-errors.js";

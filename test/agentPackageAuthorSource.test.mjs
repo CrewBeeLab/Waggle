@@ -35,13 +35,13 @@ function createAgentPackageAuthorSource(overrides = {}) {
         sandbox_profile: "product_api_default",
         supported_adapters: ["pi-core", "openai-agents", "mock"]
       },
-      tools: { uses: ["sample.read", "sample.propose", "beeloop.event.emit"] },
+      tools: { uses: ["sample.read", "sample.propose", "waggle.event.emit"] },
       contracts: { output: { schema_ref: "schemas/output.schema.json" } },
       policy: { ref: "policy.yaml" },
       context: { ref: "context.yaml", required_product_context: ["current_route", "visible_state"] },
       skills: { uses: [{ ref: "skills/task-deduplication", optional: true, use_when: "Before creating candidate actions." }] },
       evals: { ref: "evals.yaml" },
-      projection: { targets: ["beeloop", "mcp"] }
+      projection: { targets: ["waggle", "mcp"] }
     },
     agent: {
       id: "sample.task-assistant",
@@ -50,7 +50,7 @@ function createAgentPackageAuthorSource(overrides = {}) {
       mission: "Generate safe, confirmable candidate actions from product context.",
       non_goals: ["Direct business writes", "Host system access"],
       operating_principles: ["Use declared tools only", "Prefer proposals before writes"],
-      tools: ["sample.read", "sample.propose", "beeloop.event.emit"],
+      tools: ["sample.read", "sample.propose", "waggle.event.emit"],
       markdown: "# Mission\nGenerate safe candidate actions."
     },
     policy: {
@@ -58,7 +58,7 @@ function createAgentPackageAuthorSource(overrides = {}) {
       tool_permissions: [
         { match: "sample.read", decision: "allow", effect: "read", risk: "low", reason: "Read-only lookup." },
         { match: "sample.propose", decision: "allow", effect: "business_effect_proposal", risk: "medium", confirmation: { required: true, owner: "product_ui" }, reason: "Proposal or event only." },
-        { match: "beeloop.event.emit", decision: "allow", effect: "external_side_effect", risk: "low", reason: "Product event emission." },
+        { match: "waggle.event.emit", decision: "allow", effect: "external_side_effect", risk: "low", reason: "Product event emission." },
         { match: "database.*", decision: "deny", reason: "Host and database access are forbidden." },
         { match: "shell.*", decision: "deny", reason: "Host and database access are forbidden." },
         { match: "fs.*", decision: "deny", reason: "Host and database access are forbidden." },
@@ -109,7 +109,7 @@ test("AgentPackage author source compiles to a valid manifest", () => {
   assert.equal(result.manifest.productId, "sample-product");
   assert.equal(result.manifest.runtime.preferredAdapter, "pi");
   assert.ok(result.manifest.runtime.supportedAdapters.includes("openai-agents"));
-  assert.deepEqual(result.manifest.toolManifest.allowedTools, ["sample.read", "sample.propose", "beeloop.event.emit"]);
+  assert.deepEqual(result.manifest.toolManifest.allowedTools, ["sample.read", "sample.propose", "waggle.event.emit"]);
   assert.equal(result.manifest.policy.defaultDecision, "deny");
   assert.ok(result.manifest.policy.deniedTools.includes("database.*"));
   assert.equal(result.manifest.tools?.find((tool) => tool.name === "sample.propose")?.decision, "allow");
