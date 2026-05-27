@@ -1,19 +1,16 @@
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-import type { AgentPackageManifest, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/beeloop-sdk";
 import type { StorageHealth, StorageProfileInfo } from "@crewbeelab/beeloop-sdk";
 import {
   AgentRunRepositoryService,
   AgentSessionRepositoryService,
   RunPermissionBoundaryRepositoryService,
   capabilitiesForStorageDriver,
-  createPostgresStorageAdapter,
-  createSqliteStorageAdapter,
   storageProfileFor,
   validateStorageRuntimeConfig,
   type StorageAdapter
 } from "@crewbeelab/beeloop-core";
 import type { ControlPlaneConfig } from "./config.js";
+import { seedControlPlaneContractFixtures } from "./contract-fixture-seeding.js";
+import { createControlPlaneStorageAdapter } from "./control-plane-storage-adapter.js";
 
 export interface ControlPlaneServices {
   readonly storage: StorageAdapter;
@@ -31,10 +28,10 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     throw new Error(`Invalid Waggle storage config: ${validation.errors.join("; ")}`);
   }
 
-  const storage = createStorageAdapter(config);
+  const storage = createControlPlaneStorageAdapter(config);
   await storage.connect();
   await storage.migrate();
-  await seedConfiguredContractFixtures(config, storage);
+  await seedControlPlaneContractFixtures(config, storage);
 
   return {
     storage,
@@ -50,46 +47,4 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     storageHealth: () => storage.health(),
     close: () => storage.close()
   };
-}
-
-function createStorageAdapter(config: ControlPlaneConfig): StorageAdapter {
-  if (config.storage.driver === "sqlite" && config.storage.sqlite !== undefined) {
-    return createSqliteStorageAdapter(config.storage.sqlite);
-  }
-  if (config.storage.driver === "postgres" && config.storage.postgres !== undefined) {
-    return createPostgresStorageAdapter(config.storage.postgres);
-  }
-  throw new Error(`Unsupported Control Plane storage driver: ${config.storage.driver}`);
-}
-
-interface PackageRegistryFixture {
-  readonly packages?: readonly {
-    readonly manifestPath?: string;
-  }[];
-}
-
-interface ToolRegistryFixture {
-  readonly tools?: readonly ToolDefinition[];
-}
-
-function readJsonFile<T>(relativePath: string): T {
-  return JSON.parse(readFileSync(join(process.cwd(), relativePath), "utf8")) as T;
-}
-
-async function seedConfiguredContractFixtures(config: ControlPlaneConfig, storage: StorageAdapter): Promise<void> {
-  const productIntegration = readJsonFile<ProductIntegrationManifest>(config.contractFiles.productIntegration);
-  await storage.repositories.productIntegrations.upsert(productIntegration);
-
-  const toolRegistry = readJsonFile<ToolRegistryFixture>(config.contractFiles.toolRegistry);
-  for (const tool of toolRegistry.tools ?? []) {
-    await storage.repositories.toolDefinitions.upsert(tool);
-  }
-
-  const packageRegistry = readJsonFile<PackageRegistryFixture>(config.contractFiles.packageRegistry);
-  for (const registeredPackage of packageRegistry.packages ?? []) {
-    if (registeredPackage.manifestPath !== undefined) {
-      const manifest = readJsonFile<AgentPackageManifest>(registeredPackage.manifestPath);
-      await storage.repositories.agentPackages.upsert(manifest);
-    }
-  }
 }
