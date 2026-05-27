@@ -276,13 +276,14 @@ if (typeof packageJson.devDependencies?.typescript !== "string") {
 const workspaceManifest = readJson("workspace.manifest.json");
 const productPositioning = readText("docs/product-positioning.md");
 for (const requiredPositioningSnippet of [
-  "Waggle Product Positioning",
-  "governed Agent Harness / Agent Control Plane",
-  "explicit RunPermissionBoundary",
-  "RunPermissionBoundary is the only formal execution-boundary concept",
-  "ProductIntegration, AgentPackage, AgentSession, AgentRun, RunPermissionBoundary",
-  "Tool Proxy as the enforcement boundary",
-  "Governance-first, not automation-first"
+  "Waggle 产品定位书 v0.7",
+  "Governed Agent Runtime / Agent Control Plane",
+  "通用受控 Agent Harness / Agent Control Plane",
+  "RunPermissionBoundary 是一次 AgentRun 的最小权限边界",
+  "Tool Proxy 是 Waggle 中所有工具调用的唯一出口",
+  "Governance-first, Not Automation-first",
+  "PI 是执行底座，Waggle 是治理控制面",
+  "Waggle 不是让 Agent 拥有系统，而是让系统安全地拥有 Agent"
 ]) {
   if (!productPositioning.includes(requiredPositioningSnippet)) {
     errors.push(`docs/product-positioning.md must include positioning snippet: ${requiredPositioningSnippet}`);

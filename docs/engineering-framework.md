@@ -1,8 +1,8 @@
 # Engineering Framework
 
-Waggle is TypeScript-first, schema-first, contract-first, policy-first, and product-governance-first.
+Waggle is TypeScript-first, schema-first, contract-first, policy-first, product-governance-first, and governance-first before automation-first.
 
-This document is the framework and implementation alignment layer for the Waggle product baseline. Product positioning lives in `docs/product-positioning.md`; this document translates that baseline into repository structure, implementation boundaries, naming rules, and verification gates.
+This document is the framework and implementation alignment layer for the Waggle product baseline. Product positioning lives in `docs/product-positioning.md` as the v0.7 产品定位书 / 产品力母稿; this document translates that baseline into repository structure, implementation boundaries, naming rules, and verification gates without copying product marketing prose into implementation contracts.
 
 ## Product/framework implementation baseline
 

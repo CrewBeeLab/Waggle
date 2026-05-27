@@ -1,8 +1,8 @@
 # Waggle
 
-Waggle is CrewBeeLab's governed Agent Harness / Agent Control Plane for product-native Agent governance. It loads product-specific AgentPackages, runs each AgentRun inside an explicit RunPermissionBoundary, and makes Agent action permissioned, confirmable, explainable, auditable, reversible, private-first, and runtime-agnostic by design.
+Waggle is CrewBeeLab's product-native Governed Agent Runtime / Agent Control Plane: a general governed Agent Harness that loads product-specific AgentPackages, runs each AgentRun inside an explicit RunPermissionBoundary, and turns Agent action into a permissioned, confirmable, explainable, auditable, reversible, private-first, and runtime-agnostic product capability.
 
-> Waggle is not a chat backend, model gateway, workflow engine, PI wrapper, product backend, or unlimited automation platform. It is the governed control plane that lets products safely own Agent capabilities.
+> Waggle is not a chat backend, model gateway, workflow engine, MCP server, PI wrapper, product backend, coding-agent runtime, or unlimited automation platform. It is the governed control plane that lets product systems safely own Agent capabilities: Agent power, product control.
 
 ## Current repository baseline
 
@@ -15,7 +15,9 @@ This repository is a TypeScript-first monorepo framework aligned to the Waggle P
 
 ## v0.7 product positioning stance
 
-Waggle exists to mature the governed Agent Harness boundary for product-specific AgentPackages without letting the Agent reach the host, database, shell, package configuration, permission configuration, product credentials, Product Backend, or arbitrary network. Product Backends keep business data, user confirmation, and deterministic writes; Waggle controls Agent execution governance, tool authorization, traceable decisions, per-run RunPermissionBoundary boundaries, sandbox policy, and ProductIntegration/package/tool contracts.
+Waggle exists because Agent capabilities are becoming productized before Agent governance has become productized. Its product stance is governance-first, not automation-first: product backends keep business data, user confirmation, deterministic writes, and end-user UX; Waggle controls Agent execution governance, tool authorization, traceable decisions, per-run RunPermissionBoundary boundaries, sandbox policy, ProductIntegration/package/tool contracts, Trace/Audit, Eval, Release, and runtime adapter hosting.
+
+The product baseline is now a full positioning book in `docs/product-positioning.md`. Engineering docs should treat it as the 产品力母稿 and keep implementation details in framework, API, runtime, CAP, PRD, and integration documents.
 
 The files here are still contract skeletons unless a module explicitly exports executable behavior. There is no production HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, model provider integration, or Developer Console UI yet.
 
@@ -50,7 +52,7 @@ docs/
   data-model.md                   Waggle-owned infrastructure tables
   observability.md                OpenTelemetry/metrics baseline
   engineering-framework.md        TypeScript-first engineering framework
-  product-positioning.md          Engineering version of the product charter
+  product-positioning.md          v0.7 product positioning book / 产品力母稿
   security-boundaries.md          Non-negotiable safety boundaries
   mvp-scope.md                    MVP scope and roadmap guardrails
 examples/
@@ -94,6 +96,7 @@ The framework declares Node.js 24 LTS, TypeScript, Fastify, and Zod as the produ
 - Agent Packages cannot call `fs.*`, `shell.*`, `database.*`, `network.*`, `http.fetch_any`, `redis.*`, `object_store.*`, `kubernetes.*`, `docker.*`, `agent_package.*`, `permission_policy.*`, `tool_registry.*`, `model_gateway.keys.*`, `model_provider.*`, `sandbox.escape`, or `settings.update`.
 - Product namespace restrictions are enforced by ProductIntegration and Tool Registry contracts.
 - Business writes remain owned by Product Backend and require product-side confirmation.
+- Ordinary users should see product results such as cards, drafts, candidates, confirmations, and outcomes, not Harness internals.
 - Long-term memory writes are proposal-only.
 - Package/tool/policy evolution is proposal-based; Agents cannot self-authorize.
 - PI is execution substrate only: production uses `PiCoreAdapter` / `pi-agent-core`; debug/prototype may use `PiCodingSdkAdapter` / `pi-coding-agent`; all tools still go through Waggle `RuntimeToolExecutor`.
