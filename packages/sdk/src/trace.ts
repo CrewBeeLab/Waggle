@@ -1,5 +1,42 @@
 import type { JsonObject } from "./json.js";
 
+export type RunEventType =
+  | "run.created"
+  | "run.session_resolved"
+  | "run.package_loaded"
+  | "run.permission_boundary_compiled"
+  | "run.context_packed"
+  | "run.worker_scheduled"
+  | "run.started"
+  | "message.delta"
+  | "message.completed"
+  | "tool.call.started"
+  | "tool.call.completed"
+  | "tool.call.failed"
+  | "tool.call.denied"
+  | "permission.decision.created"
+  | "permission.decision.recorded"
+  | "artifact.created"
+  | "run.waiting_for_confirmation"
+  | "run.waiting_product_confirmation"
+  | "confirmation.recorded"
+  | "run.completed"
+  | "run.succeeded"
+  | "run.failed"
+  | "run.cancelled"
+  | "run.expired";
+
+export interface RunEvent {
+  readonly id: string;
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly sequence: number;
+  readonly type: RunEventType;
+  readonly timestamp: string;
+  readonly payload: JsonObject;
+  readonly visibility: "product" | "dev_console" | "internal";
+}
+
 export interface RunTraceEvent {
   id: string;
   runId: string;

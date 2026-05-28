@@ -73,6 +73,52 @@ export function registerControlPlaneHttpRoutes({ app, config, services }: Regist
     }
     return boundary;
   });
+
+  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/events", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    return { events: await services.runEvidence.listProductRunEvents(request.params.runId) };
+  });
+
+  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/trace", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    return { events: await services.runEvidence.listTraceEvents(request.params.runId) };
+  });
+
+  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/audit", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    return { records: await services.runEvidence.listAuditRecords(request.params.runId) };
+  });
+
+  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/permissions", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    return services.runEvidence.getPermissionView(request.params.runId);
+  });
+
+  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/tool-calls", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    return { toolCalls: await services.runEvidence.listToolCalls(request.params.runId) };
+  });
+
+  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/permission-decisions", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    return { decisions: await services.runEvidence.listPermissionDecisions(request.params.runId) };
+  });
+}
+
+async function runExists(services: ControlPlaneServices, runId: string): Promise<boolean> {
+  return await services.runs.get(runId) !== undefined;
 }
 
 async function createRunResponse(services: ControlPlaneServices, body: CreateRunBody, reply: FastifyReply): Promise<unknown> {

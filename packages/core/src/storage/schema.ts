@@ -137,6 +137,70 @@ export const waggleStorageProfileCoreTables: readonly WaggleStorageProfileCoreTa
   "diagnostic_exports"
 ] as const;
 
+export const waggleV06ControlPlaneTables = [
+  "product_integrations",
+  "product_integration_versions",
+  "agent_packages",
+  "agent_package_versions",
+  "agent_package_releases",
+  "agent_sessions",
+  "agent_session_messages",
+  "agent_session_summaries",
+  "agent_runs",
+  "run_inputs",
+  "run_permission_boundaries",
+  "execution_environments",
+  "sandbox_profiles",
+  "sandbox_instances",
+  "native_runtime_sessions",
+  "runner_worker_pools",
+  "runner_workers",
+  "tool_definitions",
+  "resolved_tools",
+  "tool_calls",
+  "permission_decisions",
+  "confirmation_requests",
+  "business_effect_proposals",
+  "business_effect_results",
+  "run_events",
+  "trace_events",
+  "audit_records",
+  "memory_records",
+  "eval_plans",
+  "eval_results",
+  "model_configs",
+  "release_records",
+  "proposal_records"
+] as const;
+
+export const waggleV06RequiredIndexes = [
+  "idx_rpb_run_id",
+  "idx_rpb_session_id",
+  "idx_rpb_product_workspace",
+  "idx_tool_calls_run_id",
+  "idx_trace_events_run_seq",
+  "idx_audit_records_run_id",
+  "idx_agent_sessions_product_session"
+] as const;
+
+export const runPermissionBoundariesV06TableContract = {
+  table: "run_permission_boundaries",
+  primaryKey: "id",
+  foreignKeys: ["run_id", "session_id"],
+  jsonColumns: [
+    "allowed_tools_json",
+    "ask_tools_json",
+    "denied_tools_json",
+    "confirmation_rules_json",
+    "sandbox_rules_json",
+    "audit_requirements_json",
+    "data_boundary_rules_json",
+    "portable_verification_json"
+  ],
+  requiredHashes: ["policy_hash", "tool_schema_hash", "package_hash", "boundary_hash"],
+  statusValues: ["active", "expired", "revoked"]
+} as const;
+
 export const sqliteLocalExtensionTables = [
   "local_projects",
   "local_worker_processes",

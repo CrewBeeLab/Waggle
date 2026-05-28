@@ -11,6 +11,7 @@ export interface RunnerWorkerPoolManifest {
   readonly sessionAffinity: "none" | "soft" | "required";
   readonly environmentAffinity: "none" | "workspace" | "native_session";
   readonly resourceClass: "small" | "medium" | "large" | "gpu";
+  readonly healthCheckIntervalMs?: number;
 }
 
 export interface RunnerSchedulingInput {
@@ -24,6 +25,7 @@ export interface RunnerSchedulingInput {
   readonly riskLevel: RiskLevel;
   readonly requiresSessionAffinity: boolean;
   readonly requiresNativeHarness: boolean;
+  readonly runPermissionBoundaryId?: string;
 }
 
 export interface RunnerWorkerRecord {

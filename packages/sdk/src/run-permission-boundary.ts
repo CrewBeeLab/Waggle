@@ -1,4 +1,6 @@
 import type { SandboxRule } from "./sandbox-profile.js";
+import type { JsonObject, JsonSchema } from "./json.js";
+import type { PackageRef } from "./session.js";
 
 export type PermissionBoundaryDecision = "allow" | "ask" | "deny";
 
@@ -33,6 +35,60 @@ export interface RunPermissionBoundary {
   readonly audience?: string;
   readonly signature?: string;
 }
+
+export interface ToolBoundaryRule {
+  readonly tool: string;
+  readonly namespace?: string;
+  readonly effect?: string;
+  readonly riskLevel?: string;
+  readonly decision: PermissionBoundaryDecision;
+  readonly reason: string;
+  readonly inputConstraints?: JsonSchema | readonly JsonObject[];
+  readonly outputRedaction?: string;
+  readonly requiresHumanConfirmation?: boolean;
+  readonly maxCallsPerRun?: number;
+  readonly timeoutMs?: number;
+}
+
+export interface RunPermissionBoundaryRecord {
+  readonly id: string;
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly productId: string;
+  readonly workspaceId: string;
+  readonly actorUserId: string;
+  readonly packageRef: PackageRef;
+  readonly environmentRef: string;
+  readonly allowedTools: readonly ToolBoundaryRule[];
+  readonly askTools: readonly ToolBoundaryRule[];
+  readonly deniedTools: readonly ToolBoundaryRule[];
+  readonly confirmationRules: readonly ConfirmationRule[];
+  readonly sandboxRules: readonly SandboxRule[];
+  readonly auditRequirements: readonly string[];
+  readonly dataBoundaryRules: readonly JsonObject[];
+  readonly rateLimitRules: readonly JsonObject[];
+  readonly idempotencyRules: readonly JsonObject[];
+  readonly policyHash: string;
+  readonly toolSchemaHash: string;
+  readonly packageHash: string;
+  readonly boundaryHash: string;
+  readonly portableVerification?: {
+    readonly mode: "none" | "signed" | "remote_verify";
+    readonly verifierKeyId?: string;
+    readonly signature?: string;
+  };
+  readonly expiresAt: string;
+  readonly createdAt: string;
+  readonly compiledBy: "control_plane";
+  readonly status: "active" | "expired" | "revoked";
+}
+
+export const runPermissionBoundaryV06Invariants = [
+  "RunPermissionBoundary is the only formal per-run execution boundary",
+  "RunPermissionBoundary is not a user credential, product service credential, model key, or Tool Proxy bypass ticket",
+  "Runtime Adapter cannot mutate RunPermissionBoundary",
+  "Tool Proxy validates RunPermissionBoundary on every tool call"
+] as const;
 
 export interface SessionPermissionState {
   readonly sessionId: string;

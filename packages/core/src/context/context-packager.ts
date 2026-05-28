@@ -37,6 +37,9 @@ export interface PackedContext {
   readonly sections: readonly JsonObject[];
   readonly summary: JsonObject;
   readonly tokenEstimate: number;
+  readonly modelContext?: readonly JsonObject[];
+  readonly runtimeContext?: JsonObject;
+  readonly redactionReport?: JsonObject;
 }
 
 export interface ContextPackager {

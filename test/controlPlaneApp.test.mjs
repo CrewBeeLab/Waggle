@@ -87,6 +87,35 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(boundaryResponse.json().runId, "run_test_http_1");
     assert.deepEqual(boundaryResponse.json().allowedTools, ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit"]);
 
+    const eventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/events" });
+    assert.equal(eventsResponse.statusCode, 200);
+    assert.deepEqual(eventsResponse.json().events.map((event) => event.type), [
+      "run.created",
+      "run.session_resolved",
+      "run.package_loaded",
+      "run.permission_boundary_compiled"
+    ]);
+    assert.equal(eventsResponse.json().events[0].payload.productBusinessObjectsStored, undefined);
+
+    const traceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/trace" });
+    assert.equal(traceResponse.statusCode, 200);
+    assert.equal(traceResponse.json().events.length, 4);
+    assert.equal(traceResponse.json().events[3].payload.runPermissionBoundaryId, createRunResponse.json().runPermissionBoundaryId);
+
+    const auditResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/audit" });
+    assert.equal(auditResponse.statusCode, 200);
+    assert.equal(auditResponse.json().records[0].action, "run_permission_boundary.compiled");
+    assert.equal(auditResponse.json().records[0].details.productBusinessObjectsStored, false);
+
+    const permissionsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/permissions" });
+    assert.equal(permissionsResponse.statusCode, 200);
+    assert.equal(permissionsResponse.json().runPermissionBoundary.boundaryId, createRunResponse.json().runPermissionBoundaryId);
+    assert.deepEqual(permissionsResponse.json().permissionDecisions, []);
+
+    const missingEventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_missing/events" });
+    assert.equal(missingEventsResponse.statusCode, 404);
+    assert.equal(missingEventsResponse.json().error, "run_not_found");
+
     const productSubmittedBoundaryResponse = await app.inject({
       method: "POST",
       url: "/waggle/v1/sessions/session_test_http_1/runs",

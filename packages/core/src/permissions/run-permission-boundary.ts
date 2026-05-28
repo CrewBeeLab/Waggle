@@ -110,3 +110,65 @@ export const runPermissionBoundaryPlan = {
 export function isRunPermissionBoundaryExpired(runPermissionBoundary: Pick<RunPermissionBoundary, "expiresAt">, now: Date | string = new Date()): boolean {
   return new Date(runPermissionBoundary.expiresAt).getTime() <= new Date(now).getTime();
 }
+
+export interface ValidateRunPermissionBoundaryInput {
+  readonly runPermissionBoundary: RunPermissionBoundary | null;
+  readonly runId?: string;
+  readonly sessionId?: string;
+  readonly packageId?: string;
+  readonly productId?: string;
+  readonly workspaceId?: string;
+  readonly actorUserId?: string;
+  readonly toolName?: string;
+  readonly now?: Date | string;
+}
+
+export interface RunPermissionBoundaryValidationResult {
+  readonly valid: boolean;
+  readonly reason: "valid" | "missing_or_invalid_run_permission_boundary" | "run_mismatch" | "session_mismatch" | "package_mismatch" | "product_mismatch" | "workspace_mismatch" | "actor_mismatch" | "expired" | "tool_denied" | "tool_not_allowed";
+  readonly details: Readonly<Record<string, unknown>>;
+}
+
+function isRunPermissionBoundaryValue(value: unknown): value is RunPermissionBoundary {
+  return typeof value === "object" && value !== null && (value as { readonly kind?: unknown }).kind === "RunPermissionBoundary";
+}
+
+function invalidBoundary(reason: RunPermissionBoundaryValidationResult["reason"], details: Record<string, unknown> = {}): RunPermissionBoundaryValidationResult {
+  return Object.freeze({ valid: false, reason, details: Object.freeze({ ...details }) });
+}
+
+export function validateRunPermissionBoundary({ runPermissionBoundary, runId, sessionId, packageId, productId, workspaceId, actorUserId, toolName, now = new Date() }: ValidateRunPermissionBoundaryInput): RunPermissionBoundaryValidationResult {
+  if (!isRunPermissionBoundaryValue(runPermissionBoundary)) {
+    return invalidBoundary("missing_or_invalid_run_permission_boundary");
+  }
+  if (runId !== undefined && runPermissionBoundary.runId !== runId) {
+    return invalidBoundary("run_mismatch", { expected: runId, actual: runPermissionBoundary.runId });
+  }
+  if (sessionId !== undefined && runPermissionBoundary.sessionId !== sessionId) {
+    return invalidBoundary("session_mismatch", { expected: sessionId, actual: runPermissionBoundary.sessionId });
+  }
+  if (packageId !== undefined && runPermissionBoundary.packageId !== packageId) {
+    return invalidBoundary("package_mismatch", { expected: packageId, actual: runPermissionBoundary.packageId });
+  }
+  if (productId !== undefined && runPermissionBoundary.productId !== productId) {
+    return invalidBoundary("product_mismatch", { expected: productId, actual: runPermissionBoundary.productId });
+  }
+  if (workspaceId !== undefined && runPermissionBoundary.workspaceId !== workspaceId) {
+    return invalidBoundary("workspace_mismatch", { expected: workspaceId, actual: runPermissionBoundary.workspaceId });
+  }
+  if (actorUserId !== undefined && runPermissionBoundary.actorUserId !== actorUserId) {
+    return invalidBoundary("actor_mismatch", { expected: actorUserId, actual: runPermissionBoundary.actorUserId });
+  }
+  if (isRunPermissionBoundaryExpired(runPermissionBoundary, now)) {
+    return invalidBoundary("expired", { expiresAt: runPermissionBoundary.expiresAt });
+  }
+  if (toolName !== undefined) {
+    if (runPermissionBoundary.deniedTools.includes(toolName)) {
+      return invalidBoundary("tool_denied", { toolName });
+    }
+    if (!runPermissionBoundary.allowedTools.includes(toolName)) {
+      return invalidBoundary("tool_not_allowed", { toolName });
+    }
+  }
+  return Object.freeze({ valid: true, reason: "valid", details: Object.freeze({ runPermissionBoundaryId: runPermissionBoundary.boundaryId }) });
+}

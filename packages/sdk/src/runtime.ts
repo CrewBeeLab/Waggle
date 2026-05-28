@@ -6,7 +6,7 @@ import type { ToolDefinition } from "./tool.js";
 
 export type RuntimeStatus = "completed" | "failed" | "cancelled";
 
-export type RuntimeAdapterKind = "pi-core" | "pi-coding-sdk" | "openai-agents" | "opencode" | "openclaw" | "codex" | "mock" | "custom";
+export type RuntimeAdapterKind = "pi-core" | "pi-coding-sdk" | "openai-agents" | "opencode" | "openclaw" | "codex" | "claude-code" | "mock" | "custom";
 
 export interface RuntimeMessage {
   readonly role: "system" | "user" | "assistant" | "tool";
@@ -172,3 +172,19 @@ export interface RuntimeAdapter {
   abort?(runId: string, reason: string): Promise<void>;
   health?(): Promise<RuntimeAdapterHealth>;
 }
+
+export interface RuntimeAdapterV06 {
+  readonly id: string;
+  readonly kind: RuntimeAdapterKind;
+  executeTurn(input: RuntimeTurnInput): Promise<RuntimeTurnResult>;
+  resumeSession?(input: JsonObject): Promise<JsonObject>;
+  abort?(runId: string, reason: string): Promise<void>;
+  health(): Promise<RuntimeAdapterHealth>;
+}
+
+export const runtimeAdapterV06Invariants = [
+  "Runtime Adapter can only call RuntimeToolExecutor for tools",
+  "Runtime Adapter cannot directly call Product Tool Provider",
+  "Runtime Adapter cannot read ProductIntegration credentials",
+  "RuntimeToolExecutor must route through Tool Proxy"
+] as const;

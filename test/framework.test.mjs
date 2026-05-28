@@ -125,6 +125,7 @@ test("Control Plane exposes architecture API surface", () => {
     "/waggle/v1/sandbox-profiles",
     "/waggle/v1/sessions/:sessionId/session-world",
     "/waggle/v1/dev/explain/run-permission-boundary",
+    "/waggle/v1/dev/explain/tool-call",
     "/waggle/v1/memory/propose-write",
     "/waggle/v1/proposals/:proposalId/run-evals"
   ]) {
@@ -210,6 +211,83 @@ test("SDK and core skeletons expose schemas, product integration, sessions, work
   assert.ok(readText("packages/core/src/storage/adapters/sqlite/sqlite-storage-adapter.ts").includes("node:sqlite"));
   assert.ok(readText("packages/core/src/storage/adapters/postgres/postgres-storage-adapter.ts").includes("from \"pg\""));
   assert.ok(readText("docs/storage-profile-architecture.md").includes("Waggle Storage Profile Architecture"));
+});
+
+test("v0.6 framework contracts are encoded in SDK and core surfaces", () => {
+  const sdkContracts = [
+    "packages/sdk/src/product-integration.ts",
+    "packages/sdk/src/agent-package.ts",
+    "packages/sdk/src/tool.ts",
+    "packages/sdk/src/session.ts",
+    "packages/sdk/src/run-permission-boundary.ts",
+    "packages/sdk/src/trace.ts",
+    "packages/sdk/src/proposal.ts",
+    "packages/sdk/src/runtime.ts",
+    "packages/sdk/src/explain.ts",
+    "packages/sdk/src/index.ts"
+  ].map((path) => readText(path)).join("\n");
+  const coreContracts = [
+    "packages/core/src/contracts/index.ts",
+    "packages/core/src/storage/schema.ts",
+    "packages/core/src/tools/index.ts",
+    "packages/core/src/runtime/runtime-adapter.ts",
+    "packages/core/src/permissions/run-permission-boundary.ts",
+    "packages/core/src/sessions/session-world-resolver.ts",
+    "packages/core/src/context/context-packager.ts",
+    "packages/core/src/workers/index.ts",
+    "packages/core/src/sandbox/index.ts"
+  ].map((path) => readText(path)).join("\n");
+  const devConsole = readText("apps/dev-console/src/index.ts");
+
+  for (const expected of [
+    "ProductIntegrationManifestV06",
+    "AgentPackageManifestV06",
+    "ToolDefinitionV06",
+    "RunPermissionBoundaryRecord",
+    "ToolBoundaryRule",
+    "RunEvent",
+    "BusinessEffectProposal",
+    "RuntimeAdapterV06",
+    "RunPermissionBoundaryExplain",
+    "ToolCallExplainResult",
+    "claude-code"
+  ]) {
+    assert.ok(sdkContracts.includes(expected), expected);
+  }
+
+  for (const expected of [
+    "WaggleV06CoreObjects",
+    "WaggleV06ApiSurface",
+    "WaggleV06ImplementationPhases",
+    "WaggleV06SecurityInvariants",
+    "waggleV06ControlPlaneTables",
+    "runPermissionBoundariesV06TableContract",
+    "toolProxyV06ExecutionFlow",
+    "createToolProxyPipeline",
+    "runtimeAdapterV06ContractPlan",
+    "validateRunPermissionBoundary",
+    "resolveSessionWorld",
+    "modelContext",
+    "runtimeContext",
+    "selectWorkerPool",
+    "resolveSandboxProfile",
+    "runner_worker_pools",
+    "idx_trace_events_run_seq"
+  ]) {
+    assert.ok(coreContracts.includes(expected), expected);
+  }
+
+  for (const expectedArea of [
+    "product-integrations",
+    "agent-sessions",
+    "run-permission-boundaries",
+    "tool-calls",
+    "business-effect-proposals",
+    "native-runtime-sessions",
+    "explain-tools"
+  ]) {
+    assert.ok(devConsole.includes(expectedArea), expectedArea);
+  }
 });
 
 test("Helm sandbox baseline encodes required hardening", () => {

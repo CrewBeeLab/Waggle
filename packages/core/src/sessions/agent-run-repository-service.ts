@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, PackageRef } from "@crewbeelab/waggle-sdk";
+import type { AgentPackageManifest, AgentRunRecord, JsonObject, PackageRef, RunTraceEvent } from "@crewbeelab/waggle-sdk";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
-import type { WaggleRepositories } from "../storage/repositories.js";
+import type { AuditRecord, WaggleRepositories } from "../storage/repositories.js";
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentSessionNotFoundError } from "./agent-run-errors.js";
 
 export interface CreateAgentRunInput {
@@ -16,7 +16,7 @@ export interface CreateAgentRunInput {
 }
 
 export class AgentRunRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
     const session = await this.repositories.agentSessions.get(input.sessionId);
@@ -62,6 +62,7 @@ export class AgentRunRepositoryService {
 
     await this.repositories.runPermissionBoundaries.create(boundary);
     await this.repositories.agentRuns.create(record);
+    await this.persistRunCreationEvidence({ record, manifest, policyHash: boundary.policyHash, timestamp });
     return record;
   }
 
@@ -79,6 +80,90 @@ export class AgentRunRepositoryService {
     }
     return manifest;
   }
+
+  private async persistRunCreationEvidence({ record, manifest, policyHash, timestamp }: PersistRunCreationEvidenceInput): Promise<void> {
+    const events = createRunCreationTraceEvents({ record, manifest, policyHash, timestamp });
+    for (const event of events) {
+      await this.repositories.traceEvents.create(event);
+    }
+    await this.repositories.auditRecords.create(createRunCreationAuditRecord({ record, manifest, policyHash, timestamp }));
+  }
+}
+
+interface PersistRunCreationEvidenceInput {
+  readonly record: AgentRunRecord;
+  readonly manifest: AgentPackageManifest;
+  readonly policyHash: string;
+  readonly timestamp: string;
+}
+
+interface RunCreationEvidenceInput extends PersistRunCreationEvidenceInput {}
+
+function createRunCreationTraceEvents({ record, manifest, policyHash, timestamp }: RunCreationEvidenceInput): readonly RunTraceEvent[] {
+  const basePayload: JsonObject = {
+    sessionId: record.sessionId,
+    productId: record.productId,
+    workspaceId: record.workspaceId,
+    actorUserId: record.actorUserId,
+    packageId: record.packageRef.id,
+    packageVersion: record.packageRef.version
+  };
+
+  return [
+    createRunTraceEvent(record.id, 1, "run.created", "system", timestamp, {
+      ...basePayload,
+      inputRef: record.inputRef
+    }),
+    createRunTraceEvent(record.id, 2, "run.session_resolved", "system", timestamp, {
+      ...basePayload,
+      environmentType: manifest.environment?.type ?? manifest.environment?.environmentType ?? "product_api"
+    }),
+    createRunTraceEvent(record.id, 3, "run.package_loaded", "runtime", timestamp, {
+      ...basePayload,
+      packageDisplayName: manifest.displayName,
+      runtimeAdapter: manifest.runtime.adapter ?? manifest.runtime.preferredAdapter
+    }),
+    createRunTraceEvent(record.id, 4, "run.permission_boundary_compiled", "permission_guard", timestamp, {
+      ...basePayload,
+      runPermissionBoundaryId: record.runPermissionBoundaryId ?? "",
+      policyHash
+    })
+  ];
+}
+
+function createRunTraceEvent(runId: string, sequence: number, type: string, actor: RunTraceEvent["actor"], timestamp: string, payload: JsonObject): RunTraceEvent {
+  return {
+    id: `trace_${runId}_${sequence.toString().padStart(4, "0")}`,
+    runId,
+    type,
+    sequence,
+    timestamp,
+    actor,
+    payload,
+    redactionLevel: "partial"
+  };
+}
+
+function createRunCreationAuditRecord({ record, manifest, policyHash, timestamp }: RunCreationEvidenceInput): AuditRecord {
+  return {
+    id: `audit_${record.id}_permission_boundary_compiled`,
+    runId: record.id,
+    actor: "control_plane",
+    action: "run_permission_boundary.compiled",
+    subject: {
+      runId: record.id,
+      sessionId: record.sessionId,
+      boundaryId: record.runPermissionBoundaryId ?? ""
+    },
+    details: {
+      packageId: record.packageRef.id,
+      packageVersion: record.packageRef.version,
+      allowedToolCount: manifest.tools?.length ?? 0,
+      policyHash,
+      productBusinessObjectsStored: false
+    },
+    createdAt: timestamp
+  };
 }
 
 function askToolsForManifest(manifest: AgentPackageManifest): readonly string[] {

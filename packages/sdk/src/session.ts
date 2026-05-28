@@ -1,5 +1,6 @@
 import type { JsonObject } from "./json.js";
 import type { ExecutionEnvironmentType } from "./agent-package.js";
+import type { RunStatus } from "./run.js";
 import type { SessionPermissionState } from "./run-permission-boundary.js";
 
 export interface PackageRef {
@@ -18,8 +19,11 @@ export interface AgentSessionRecord {
   readonly packageRef: PackageRef;
   readonly status: AgentSessionStatus;
   readonly environmentId: string;
+  readonly currentWorkerId?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly closedAt?: string;
+  readonly metadata?: JsonObject;
 }
 
 export interface NativeRuntimeSessionRef {
@@ -27,6 +31,20 @@ export interface NativeRuntimeSessionRef {
   readonly nativeSessionId: string;
   readonly workerId?: string;
   readonly metadata: JsonObject;
+}
+
+export interface SandboxInstanceRef {
+  readonly sandboxId: string;
+  readonly profileRef: string;
+  readonly scope: "tool" | "run" | "session" | "workspace" | "environment";
+  readonly lifecycle: "ephemeral" | "session" | "workspace";
+  readonly metadata: JsonObject;
+}
+
+export interface TraceRef {
+  readonly id: string;
+  readonly runId: string;
+  readonly sequence: number;
 }
 
 export interface ExecutionEnvironmentRef {
@@ -52,9 +70,11 @@ export interface AgentSessionWorld {
   readonly session: AgentSessionRecord;
   readonly context: SessionContext;
   readonly environment: ExecutionEnvironmentRef;
-  readonly sandboxRefs: readonly string[];
+  readonly sandboxRefs: readonly (string | SandboxInstanceRef)[];
   readonly nativeRuntimeRefs: readonly NativeRuntimeSessionRef[];
   readonly permissionState: SessionPermissionState;
+  readonly availableTools?: readonly JsonObject[];
+  readonly recentTraceRefs?: readonly TraceRef[];
 }
 
 export interface AgentRunRecord {
@@ -64,11 +84,19 @@ export interface AgentRunRecord {
   readonly workspaceId: string;
   readonly actorUserId: string;
   readonly packageRef: PackageRef;
-  readonly status: string;
+  readonly status: RunStatus;
   readonly inputRef: string;
   readonly runPermissionBoundaryId?: string;
   readonly workerId?: string;
+  readonly environmentId?: string;
+  readonly idempotencyKey?: string;
   readonly createdAt: string;
   readonly startedAt?: string;
   readonly completedAt?: string;
+  readonly updatedAt?: string;
+  readonly failure?: {
+    readonly code: string;
+    readonly reason: string;
+    readonly retryable: boolean;
+  };
 }

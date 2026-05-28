@@ -2,6 +2,7 @@ import type { StorageHealth, StorageProfileInfo } from "@crewbeelab/waggle-sdk";
 import {
   AgentRunRepositoryService,
   AgentSessionRepositoryService,
+  RunEvidenceRepositoryService,
   RunPermissionBoundaryRepositoryService,
   capabilitiesForStorageDriver,
   storageProfileFor,
@@ -16,6 +17,7 @@ export interface ControlPlaneServices {
   readonly storage: StorageAdapter;
   readonly sessions: AgentSessionRepositoryService;
   readonly runs: AgentRunRepositoryService;
+  readonly runEvidence: RunEvidenceRepositoryService;
   readonly runPermissionBoundaries: RunPermissionBoundaryRepositoryService;
   storageProfileInfo(): StorageProfileInfo;
   storageHealth(): Promise<StorageHealth>;
@@ -37,6 +39,7 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     storage,
     sessions: new AgentSessionRepositoryService(storage.repositories),
     runs: new AgentRunRepositoryService(storage.repositories),
+    runEvidence: new RunEvidenceRepositoryService(storage.repositories),
     runPermissionBoundaries: new RunPermissionBoundaryRepositoryService(storage.repositories),
     storageProfileInfo: () => ({
       profile: config.storage.profile,

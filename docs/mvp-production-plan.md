@@ -129,6 +129,13 @@ Acceptance:
 - Run metadata and trace endpoints return stable responses.
 - Invalid input and unauthorized access fail closed.
 
+Current executable slice:
+
+- `POST /waggle/v1/sessions` creates a durable AgentSession in the configured repository adapter.
+- `POST /waggle/v1/sessions/:sessionId/runs` creates a durable AgentRun, compiles and stores a `RunPermissionBoundary`, and writes minimal run-creation trace/audit evidence.
+- `GET /waggle/v1/runs/:runId`, `/events`, `/trace`, `/audit`, `/permissions`, `/tool-calls`, `/permission-decisions`, and `/run-permission-boundary` return stable repository-backed responses for that slice.
+- The slice intentionally stops before worker scheduling, Tool Proxy execution, product callback delivery, and terminal run status transitions.
+
 ## Phase 3: Permission Compiler and Tool Proxy
 
 Goal: all tool calls are governed by Waggle and no runner/model holds product service credentials.

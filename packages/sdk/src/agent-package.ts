@@ -1,6 +1,6 @@
 import type { JsonObject } from "./json.js";
 
-export type RuntimeAdapterId = "pi" | "pi-core" | "pi-coding-sdk" | "openai-agents" | "opencode" | "openclaw" | "codex" | "mock" | "custom";
+export type RuntimeAdapterId = "pi" | "pi-core" | "pi-coding-sdk" | "openai-agents" | "opencode" | "openclaw" | "codex" | "claude-code" | "mock" | "custom";
 export type AgentPackageKind = "agent" | "team" | "flow";
 export type WorkerProfile = "product_api" | "coding_workspace" | "native_harness" | "sandbox_job";
 export type IsolationProfile = "product_api" | "workspace" | "native_harness" | "sandboxed" | "eval";
@@ -91,3 +91,90 @@ export interface AgentPackageVersion {
   createdAt: string;
   releasedAt?: string;
 }
+
+export interface AgentPackageManifestV06 {
+  readonly schemaVersion: "waggle.agent-package.v0.6";
+  readonly packageId: string;
+  readonly version: string;
+  readonly productIntegrationId?: string;
+  readonly displayName: string;
+  readonly description: string;
+  readonly packageKind: AgentPackageKind;
+  readonly owner: {
+    readonly organization: string;
+    readonly product?: string;
+    readonly maintainers: readonly string[];
+  };
+  readonly runtime: {
+    readonly adapter: Exclude<RuntimeAdapterId, "pi">;
+    readonly workerProfile: WorkerProfile;
+    readonly isolationProfile: IsolationProfile;
+    readonly toolExecutionMode?: "sequential" | "parallel";
+  };
+  readonly profile: {
+    readonly name: string;
+    readonly mission: string;
+    readonly persona?: string;
+    readonly instructions: readonly string[];
+    readonly nonGoals?: readonly string[];
+    readonly completionGate?: readonly string[];
+  };
+  readonly tools: readonly AgentPackageToolRef[];
+  readonly permissions: {
+    readonly defaultToolDecision: "allow" | "ask" | "deny";
+    readonly rules: readonly PermissionRule[];
+    readonly confirmationPolicy?: JsonObject;
+    readonly sandboxPolicyRef?: string;
+  };
+  readonly context: {
+    readonly requiredProductContext: readonly string[];
+    readonly memoryScopes: readonly JsonObject[];
+    readonly contextPacking: JsonObject;
+    readonly modelContextPolicy: JsonObject;
+    readonly runtimeContextPolicy: JsonObject;
+  };
+  readonly session: {
+    readonly sessionStrategy: "product_session_bound" | "ephemeral" | "native_runtime_bound";
+    readonly compactionPolicy: JsonObject;
+    readonly retentionPolicy: JsonObject;
+  };
+  readonly environment: {
+    readonly environmentType: ExecutionEnvironmentType;
+    readonly requiredCapabilities: readonly string[];
+    readonly sandboxProfileRef?: string;
+  };
+  readonly outputContract: {
+    readonly schemaRef: string;
+    readonly finalResponsePolicy: "message" | "artifact" | "business_effect_proposal" | "mixed";
+    readonly uiCardSchemaRef?: string;
+  };
+  readonly events: {
+    readonly emitProgress: boolean;
+    readonly emitToolCalls: boolean;
+    readonly emitArtifacts: boolean;
+    readonly emitPermissionDecisions: boolean;
+  };
+  readonly evals: readonly string[];
+  readonly examples?: readonly JsonObject[];
+}
+
+export interface AgentPackageBundleChecksumV06 {
+  readonly manifestHash: string;
+  readonly promptHash: string;
+  readonly toolSchemaHash: string;
+  readonly policyHash: string;
+  readonly contextPolicyHash: string;
+  readonly memoryScopeHash: string;
+  readonly outputContractHash: string;
+  readonly evalHash: string;
+  readonly bundleSignature?: string;
+  readonly compiledAt: string;
+  readonly compiledBy: string;
+}
+
+export const agentPackageV06Invariants = [
+  "AgentPackage is a single-entry releasable capability package",
+  "AgentPackage must not contain modes, allowedModes, allowedAgents, or agentId routing",
+  "AgentPackage declares tool needs; RunPermissionBoundary grants per-run usage",
+  "AgentPackage versions are validated, released, deprecated, and rolled back independently"
+] as const;

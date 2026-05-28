@@ -87,6 +87,103 @@ export const WaggleModules = Object.freeze([
   "Developer Console"
 ] as const);
 
+export const WaggleV06CoreObjects = Object.freeze([
+  "ProductIntegration",
+  "AgentPackage",
+  "AgentSession",
+  "AgentRun",
+  "RunPermissionBoundary",
+  "RunnerWorker",
+  "ExecutionEnvironment",
+  "SandboxProfile",
+  "Tool Proxy",
+  "RunEvent",
+  "TraceEvent",
+  "AuditRecord"
+] as const);
+
+export const WaggleV06ApiSurface = Object.freeze({
+  productIntegrations: [
+    "POST /waggle/v1/product-integrations",
+    "GET /waggle/v1/product-integrations/{productId}",
+    "PATCH /waggle/v1/product-integrations/{productId}",
+    "GET /waggle/v1/product-integrations/{productId}/tools",
+    "POST /waggle/v1/product-integrations/{productId}/verify"
+  ],
+  packages: [
+    "POST /waggle/v1/packages",
+    "GET /waggle/v1/packages",
+    "GET /waggle/v1/packages/{packageId}",
+    "POST /waggle/v1/packages/{packageId}/versions",
+    "POST /waggle/v1/packages/{packageId}/versions/{version}/validate",
+    "POST /waggle/v1/packages/{packageId}/versions/{version}/eval",
+    "POST /waggle/v1/packages/{packageId}/versions/{version}/release",
+    "POST /waggle/v1/packages/{packageId}/versions/{version}/rollback"
+  ],
+  sessions: [
+    "POST /waggle/v1/sessions",
+    "GET /waggle/v1/sessions/{sessionId}",
+    "PATCH /waggle/v1/sessions/{sessionId}",
+    "GET /waggle/v1/sessions/{sessionId}/messages",
+    "GET /waggle/v1/sessions/{sessionId}/summary",
+    "GET /waggle/v1/sessions/{sessionId}/environment",
+    "GET /waggle/v1/sessions/{sessionId}/runs",
+    "POST /waggle/v1/sessions/{sessionId}/compact",
+    "POST /waggle/v1/sessions/{sessionId}/close"
+  ],
+  runs: [
+    "POST /waggle/v1/sessions/{sessionId}/runs",
+    "GET /waggle/v1/runs/{runId}",
+    "POST /waggle/v1/runs/{runId}/cancel",
+    "GET /waggle/v1/runs/{runId}/events",
+    "GET /waggle/v1/runs/{runId}/trace",
+    "GET /waggle/v1/runs/{runId}/audit",
+    "GET /waggle/v1/runs/{runId}/tool-calls",
+    "GET /waggle/v1/runs/{runId}/permission-decisions",
+    "GET /waggle/v1/runs/{runId}/run-permission-boundary",
+    "POST /waggle/v1/runs/{runId}/confirmations"
+  ],
+  tools: [
+    "GET /waggle/v1/tools",
+    "GET /waggle/v1/tools/{toolName}",
+    "POST /waggle/v1/tools/validate",
+    "POST /waggle/v1/tools/explain-permission"
+  ],
+  explain: [
+    "POST /waggle/v1/dev/explain/permission",
+    "POST /waggle/v1/dev/explain/run-permission-boundary",
+    "POST /waggle/v1/dev/explain/sandbox",
+    "POST /waggle/v1/dev/explain/scheduler",
+    "POST /waggle/v1/dev/explain/session-world",
+    "POST /waggle/v1/dev/explain/tool-call"
+  ]
+} as const);
+
+export const WaggleV06ImplementationPhases = Object.freeze([
+  "Contracts First",
+  "Core Registry and Storage",
+  "Session / Run Runtime",
+  "RunPermissionBoundary",
+  "Tool Proxy and Product Tool Provider",
+  "Runtime Adapter and RunnerWorker",
+  "Trace / Audit / Events / Callback",
+  "Dev Console MVP",
+  "First Product Integration",
+  "Multi-product and coding scenarios"
+] as const);
+
+export const WaggleV06SecurityInvariants = Object.freeze([
+  "Agent has no product service credential",
+  "Agent has no direct database access",
+  "Agent has no default shell",
+  "Agent has no default arbitrary filesystem access",
+  "Agent has no default arbitrary network access",
+  "Agent cannot modify AgentPackage or permission policy",
+  "Agent cannot mutate RunPermissionBoundary",
+  "Tool call must pass schema validation, RunPermissionBoundary validation, Permission Guard, Trace, and Audit",
+  "Product Backend owns user confirmation and final business writes"
+] as const);
+
 export function isKnownRiskLevel(riskLevel: unknown): riskLevel is RiskLevelValue {
   return Object.values(RiskLevel).includes(riskLevel as RiskLevelValue);
 }
