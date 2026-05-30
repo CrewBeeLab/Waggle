@@ -6,9 +6,10 @@
     "moduleResolution": "NodeNext",
     "baseUrl": ".",
     "paths": {
-      "@crewbeelab/waggle-sdk": ["packages/sdk/src/index.ts"],
-      "@crewbeelab/waggle-core": ["packages/core/src/index.ts"],
-      "@crewbeelab/waggle-runtime-pi": ["packages/runtime-pi/src/index.ts"]
+      "@crewbeelab/waggle-sdk": ["waggle/packages/sdk/src/index.ts"],
+      "@crewbeelab/waggle-core": ["waggle/packages/core/src/index.ts"],
+      "@crewbeelab/waggle-runtime-pi": ["waggle/packages/runtime-pi/src/index.ts"],
+      "@waggle-ai/sdk": ["wagge-ai-sdk/packages/sdk/src/index.ts"]
     },
     "strict": true,
     "noImplicitAny": true,

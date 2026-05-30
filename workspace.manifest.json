@@ -1,62 +1,81 @@
 {
-  "kind": "WaggleWorkspaceManifest",
-  "language": "TypeScript",
-  "nodeRuntime": "24 LTS",
-  "apiFramework": "Fastify",
-  "schemaStack": ["Zod", "JSON Schema"],
-  "runtimeAdapters": ["pi"],
-  "deployment": ["K3s", "Kubernetes Job", "Helm"],
-  "observability": ["OpenTelemetry Collector"],
-  "apps": [
+  "workspace": "waggle-dev",
+  "layoutVersion": "1.0.0",
+  "projects": [
     {
-      "name": "control-plane",
-      "path": "apps/control-plane",
-      "purpose": "Waggle Control Plane API and run entrypoint"
+      "name": "waggle",
+      "path": "waggle",
+      "repo": "crewbeelab/waggle",
+      "role": "control-plane-runtime-implementation",
+      "owns": [
+        "control-plane",
+        "core",
+        "runtime-adapters",
+        "runner-workers",
+        "tool-proxy",
+        "run-permission-boundary-compiler",
+        "trace-audit",
+        "dev-console",
+        "deployment"
+      ],
+      "mustNotOwn": [
+        "public-sdk-product-surface",
+        "external-client-experience",
+        "sdk-package-release-policy"
+      ]
     },
     {
-      "name": "runner",
-      "path": "apps/runner",
-      "purpose": "Runner worker boundary for governed AgentRuns; sandbox is policy, not necessarily one process per run"
+      "name": "waggle-ai-sdk",
+      "path": "wagge-ai-sdk",
+      "repo": "CrewBeeLab/waggle-ai-sdk",
+      "role": "public-developer-interface",
+      "owns": [
+        "typescript-client",
+        "contracts-kit",
+        "validators",
+        "run-event-parsers",
+        "tool-provider-helpers",
+        "webhook-helpers",
+        "testing-fixtures",
+        "external-examples",
+        "sdk-docs"
+      ],
+      "mustNotOwn": [
+        "control-plane-core-logic",
+        "runtime-adapter-logic",
+        "permission-final-decision",
+        "tool-proxy-implementation",
+        "database-schema-ownership",
+        "runner-worker-implementation"
+      ]
     },
     {
-      "name": "dev-console",
-      "path": "apps/dev-console",
-      "purpose": "Developer/Admin console information architecture"
+      "name": "waggle-protocol",
+      "path": "waggle/packages/protocol",
+      "role": "canonical-public-contract-source",
+      "owns": [
+        "json-schema",
+        "openapi-components",
+        "public-types",
+        "event-contracts",
+        "error-codes",
+        "compatibility-fixtures"
+      ],
+      "mustNotOwn": [
+        "runtime-adapter-private-types",
+        "storage-repository-implementation",
+        "server-route-handlers",
+        "sdk-http-client-implementation"
+      ]
     }
   ],
-  "packages": [
-    { "name": "sdk", "path": "packages/sdk", "purpose": "AgentPackage SDK contracts, ProductIntegration contracts, RunPermissionBoundary contracts, session/run/environment contracts, and external shared types" },
-    { "name": "core", "path": "packages/core", "purpose": "Waggle core modules: runtime, registry, sessions, workers, environments, product integration, tools, permissions, sandbox, context, storage, memory, models, events, trace, audit, evals, release, proposals" },
-    { "name": "runtime-pi", "path": "packages/runtime-pi", "purpose": "PI Runtime Adapter" }
-  ],
-  "examples": [
-    { "name": "sample-agent-package", "path": "examples/sample-agent-package", "purpose": "Generic external Agent Package example; not a Waggle workspace package" },
-    { "name": "sample-product-integration", "path": "examples/sample-product-integration", "purpose": "Generic ProductIntegration example; not a Waggle workspace package" },
-    { "name": "product-tool-provider-template", "path": "examples/product-tool-provider-template", "purpose": "Generic Product Tool Provider template" },
-    { "name": "mock-product-callback", "path": "examples/mock-product-callback", "purpose": "Generic Product Callback template" },
-    { "name": "mock-runtime-agent", "path": "examples/mock-runtime-agent", "purpose": "Generic mock runtime package fixture" }
-  ],
-  "contractFiles": {
-    "securityPolicy": "config/security.policy.json",
-    "toolRegistry": "config/tool-registry.sample.json",
-    "packageRegistry": "config/package-registry.sample.json",
-    "productIntegration": "config/product-integration.sample.json",
-    "workerPools": "config/worker-pools.sample.json",
-    "sandboxProfiles": "config/sandbox-profiles.sample.json"
-  },
-  "securityInvariants": [
-    "default-deny permissions",
-    "PI built-in tools disabled",
-    "RunnerWorker defaults to long-running worker lifecycle while RunPermissionBoundary is per-run",
-    "sandbox is an isolation policy and can be scoped to tool/run/session/workspace/environment",
-    "read-only root filesystem",
-    "no service account token in runner pods",
-    "no shell/filesystem/database/arbitrary-network tools",
-    "business writes owned by Product Backend",
-    "long-term memory writes are proposal-only",
-    "Agent evolution is proposal-only",
-    "workspace packages stay limited to sdk, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption",
-    "product positioning is the product baseline; files remain contract skeletons unless a module explicitly exports executable runtime behavior",
-    "Waggle core, config, tests, charts, and scripts remain product-agnostic"
+  "dependencyRules": [
+    "waggle/packages/core may depend on waggle/packages/protocol",
+    "waggle/apps/control-plane may depend on waggle/packages/protocol and waggle/packages/core",
+    "wagge-ai-sdk/packages/sdk may depend on generated protocol artifacts or published @waggle-ai/protocol",
+    "waggle/packages/core must not depend on @waggle-ai/sdk",
+    "wagge-ai-sdk/packages/sdk must not depend on waggle/packages/core",
+    "runtime-pi is the only package allowed to import PI packages",
+    "all public SDK behavior must be validated by contract tests"
   ]
 }
