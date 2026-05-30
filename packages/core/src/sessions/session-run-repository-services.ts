@@ -11,7 +11,7 @@ export interface SessionRunRepositoryServices {
   readonly runPermissionBoundaries: RunPermissionBoundaryRepositoryService;
 }
 
-export function createSessionRunRepositoryServices(repositories: Pick<WaggleRepositories, "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions">): SessionRunRepositoryServices {
+export function createSessionRunRepositoryServices(repositories: Pick<WaggleRepositories, "productIntegrations" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions">): SessionRunRepositoryServices {
   return {
     sessions: new AgentSessionRepositoryService(repositories),
     runs: new AgentRunRepositoryService(repositories),

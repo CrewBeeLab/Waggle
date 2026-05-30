@@ -1,8 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import type { ControlPlaneConfig } from "./config.js";
+import { registerAgentPackageHttpRoutes } from "./http/agent-package-http-routes.js";
 import { registerAgentRunHttpRoutes } from "./http/agent-run-http-routes.js";
 import { registerAgentSessionHttpRoutes } from "./http/agent-session-http-routes.js";
+import { registerProductIntegrationHttpRoutes } from "./http/product-integration-http-routes.js";
 import { registerSystemHttpRoutes } from "./http/system-http-routes.js";
+import { registerToolHttpRoutes } from "./http/tool-http-routes.js";
 import type { ControlPlaneServices } from "./services.js";
 
 interface RegisterControlPlaneHttpRoutesInput {
@@ -13,6 +16,9 @@ interface RegisterControlPlaneHttpRoutesInput {
 
 export function registerControlPlaneHttpRoutes({ app, config, services }: RegisterControlPlaneHttpRoutesInput): void {
   registerSystemHttpRoutes({ app, config, services });
+  registerProductIntegrationHttpRoutes({ app, services });
+  registerAgentPackageHttpRoutes({ app, services });
+  registerToolHttpRoutes({ app, services });
   registerAgentSessionHttpRoutes({ app, services });
   registerAgentRunHttpRoutes({ app, services });
 }

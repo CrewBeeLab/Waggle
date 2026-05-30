@@ -1,6 +1,8 @@
 export * from "./agent-package-author-source.js";
+export * from "./agent-package-registry-service.js";
 export * from "./package-registry.js";
 export * from "./tool-registry.js";
+export * from "./tool-registry-service.js";
 
 export const packageRegistryResponsibilities = [
   "register Agent Package",

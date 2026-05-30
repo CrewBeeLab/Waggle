@@ -1,9 +1,12 @@
 import type { StorageHealth, StorageProfileInfo } from "@crewbeelab/waggle-sdk";
 import {
   AgentRunRepositoryService,
+  AgentPackageRegistryService,
   AgentSessionRepositoryService,
+  ProductIntegrationRegistryService,
   RunEvidenceRepositoryService,
   RunPermissionBoundaryRepositoryService,
+  ToolRegistryService,
   capabilitiesForStorageDriver,
   storageProfileFor,
   validateStorageRuntimeConfig,
@@ -15,6 +18,9 @@ import { createControlPlaneStorageAdapter } from "./control-plane-storage-adapte
 
 export interface ControlPlaneServices {
   readonly storage: StorageAdapter;
+  readonly productIntegrations: ProductIntegrationRegistryService;
+  readonly agentPackages: AgentPackageRegistryService;
+  readonly tools: ToolRegistryService;
   readonly sessions: AgentSessionRepositoryService;
   readonly runs: AgentRunRepositoryService;
   readonly runEvidence: RunEvidenceRepositoryService;
@@ -37,6 +43,9 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
 
   return {
     storage,
+    productIntegrations: new ProductIntegrationRegistryService(storage.repositories),
+    agentPackages: new AgentPackageRegistryService(storage.repositories),
+    tools: new ToolRegistryService(storage.repositories),
     sessions: new AgentSessionRepositoryService(storage.repositories),
     runs: new AgentRunRepositoryService(storage.repositories),
     runEvidence: new RunEvidenceRepositoryService(storage.repositories),

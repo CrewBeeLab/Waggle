@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { AgentPackageManifest, AgentRunRecord, JsonObject, PackageRef, RunPermissionBoundary, RunTraceEvent } from "@crewbeelab/waggle-sdk";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
 import type { AuditRecord, RunPermissionBoundaryStorageRecord, WaggleRepositories } from "../storage/repositories.js";
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentSessionNotFoundError } from "./agent-run-errors.js";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentSessionNotFoundError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
 
 export interface CreateAgentRunInput {
   readonly id?: string;
@@ -16,7 +16,7 @@ export interface CreateAgentRunInput {
 }
 
 export class AgentRunRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "productIntegrations" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
     const session = await this.repositories.agentSessions.get(input.sessionId);
@@ -29,6 +29,7 @@ export class AgentRunRepositoryService {
     const manifest = await this.loadPackageManifest(packageRef);
     const timestamp = this.now();
     const productId = input.productId ?? session.productId;
+    await this.assertProductIntegrationCanCreateRun(productId);
     const workspaceId = input.workspaceId ?? session.workspaceId;
     const actorUserId = input.actorUserId ?? session.actorUserId;
     const boundary = compileRunPermissionBoundary({
@@ -79,6 +80,13 @@ export class AgentRunRepositoryService {
       throw new AgentPackageVersionMismatchError(packageRef, manifest.version);
     }
     return manifest;
+  }
+
+  private async assertProductIntegrationCanCreateRun(productId: string): Promise<void> {
+    const integration = await this.repositories.productIntegrations.get(productId);
+    if (integration?.status === "disabled") {
+      throw new ProductIntegrationDisabledError(productId);
+    }
   }
 
   private async persistRunCreationEvidence({ record, manifest, policyHash, timestamp }: PersistRunCreationEvidenceInput): Promise<void> {

@@ -1,4 +1,4 @@
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentSessionNotFoundError } from "@crewbeelab/waggle-core";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentSessionNotFoundError, ProductIntegrationDisabledError } from "@crewbeelab/waggle-core";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCreateRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -101,6 +101,9 @@ async function createRunResponse(services: ControlPlaneServices, body: CreateRun
     }
     if (error instanceof AgentPackageVersionMismatchError) {
       return reply.code(409).send({ error: "agent_package_version_mismatch", packageRef: error.packageRef, manifestVersion: error.manifestVersion });
+    }
+    if (error instanceof ProductIntegrationDisabledError) {
+      return reply.code(409).send({ error: "product_integration_disabled", productId: error.productId });
     }
     throw error;
   }

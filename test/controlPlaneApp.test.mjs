@@ -1,9 +1,25 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createControlPlaneApp, loadControlPlaneConfigFromEnv } from "../apps/control-plane/dist/index.js";
+
+function readJson(path) {
+  return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+}
+
+const samplePackageManifest = readJson("../examples/sample-agent-package/agent.package.json");
+
+function createPackageManifest(packageId, version) {
+  return {
+    ...samplePackageManifest,
+    packageId,
+    id: packageId,
+    displayName: `Package ${packageId}`,
+    version
+  };
+}
 
 test("Control Plane starts as Fastify app with SQLite local storage", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
@@ -126,6 +142,410 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     });
     assert.equal(productSubmittedBoundaryResponse.statusCode, 400);
     assert.equal(productSubmittedBoundaryResponse.json().error, "invalid_run_request");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane manages ProductIntegration registry records", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const manifest = {
+      schemaVersion: "waggle.product-integration.v1",
+      productId: "test-product",
+      displayName: "Test Product",
+      version: "1.0.0",
+      toolProvider: {
+        baseUrl: "https://test-product.local/internal/agent-tools",
+        auth: "hmac",
+        allowedToolNamespaces: ["sample.*"],
+        timeoutMs: 5000,
+        retryPolicy: { maxAttempts: 1 }
+      },
+      callback: {
+        protocol: "webhook",
+        url: "https://test-product.local/internal/waggle-callback",
+        auth: "hmac"
+      },
+      contextProvider: {
+        acceptedContextKeys: ["currentRoute"],
+        maxContextBytes: 65536,
+        redactionPolicy: "product_default"
+      },
+      confirmationBridge: {
+        type: "product_owned",
+        requiredForEffects: ["write", "destructive"]
+      },
+      dataBoundary: {
+        waggleMayStoreBusinessObjects: false,
+        waggleMayStoreSummaries: true,
+        waggleMayStoreTracePayloads: "redacted"
+      }
+    };
+
+    const createResponse = await app.inject({ method: "POST", url: "/waggle/v1/product-integrations", payload: manifest });
+    assert.equal(createResponse.statusCode, 201);
+    assert.equal(createResponse.json().kind, "ProductIntegrationRegistryRecord");
+    assert.equal(createResponse.json().status, "registered");
+    assert.equal(createResponse.json().registryVersion, 1);
+    assert.equal(createResponse.json().versions[0].reason, "registered");
+
+    const duplicateResponse = await app.inject({ method: "POST", url: "/waggle/v1/product-integrations", payload: manifest });
+    assert.equal(duplicateResponse.statusCode, 409);
+    assert.equal(duplicateResponse.json().error, "product_integration_already_exists");
+
+    const listResponse = await app.inject({ method: "GET", url: "/waggle/v1/product-integrations" });
+    assert.equal(listResponse.statusCode, 200);
+    assert.ok(listResponse.json().productIntegrations.some((integration) => integration.productId === "test-product"));
+
+    const readResponse = await app.inject({ method: "GET", url: "/waggle/v1/product-integrations/test-product" });
+    assert.equal(readResponse.statusCode, 200);
+    assert.equal(readResponse.json().manifest.toolProvider.auth, "hmac");
+
+    const toolsResponse = await app.inject({ method: "GET", url: "/waggle/v1/product-integrations/test-product/tools" });
+    assert.equal(toolsResponse.statusCode, 200);
+    assert.ok(toolsResponse.json().tools.some((tool) => tool.name === "sample.read"));
+
+    const patchResponse = await app.inject({
+      method: "PATCH",
+      url: "/waggle/v1/product-integrations/test-product",
+      payload: { displayName: "Test Product Renamed", version: "1.0.1" }
+    });
+    assert.equal(patchResponse.statusCode, 200);
+    assert.equal(patchResponse.json().manifest.displayName, "Test Product Renamed");
+    assert.equal(patchResponse.json().registryVersion, 2);
+    assert.equal(patchResponse.json().verification.status, "not_verified");
+
+    const verifyResponse = await app.inject({ method: "POST", url: "/waggle/v1/product-integrations/test-product/verify" });
+    assert.equal(verifyResponse.statusCode, 200);
+    assert.equal(verifyResponse.json().verification.status, "verified");
+    assert.equal(verifyResponse.json().productIntegration.status, "verified");
+
+    const invalidResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/product-integrations",
+      payload: { ...manifest, productId: "invalid-product", dataBoundary: { ...manifest.dataBoundary, waggleMayStoreBusinessObjects: true } }
+    });
+    assert.equal(invalidResponse.statusCode, 400);
+    assert.equal(invalidResponse.json().error, "invalid_product_integration");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("disabled ProductIntegration blocks new AgentRuns", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const disableResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/product-integrations/sample-product/disable",
+      payload: { reason: "maintenance" }
+    });
+    assert.equal(disableResponse.statusCode, 200);
+    assert.equal(disableResponse.json().status, "disabled");
+    assert.equal(disableResponse.json().disabledReason, "maintenance");
+
+    const verifyDisabledResponse = await app.inject({ method: "POST", url: "/waggle/v1/product-integrations/sample-product/verify" });
+    assert.equal(verifyDisabledResponse.statusCode, 200);
+    assert.equal(verifyDisabledResponse.json().verification.status, "verified");
+    assert.equal(verifyDisabledResponse.json().productIntegration.status, "disabled");
+
+    const createSessionResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions",
+      payload: {
+        id: "session_disabled_product_1",
+        productId: "sample-product",
+        productSessionId: "product_session_disabled_1",
+        workspaceId: "workspace_disabled_1",
+        actorUserId: "user_disabled_1",
+        packageRef: { id: "sample.assistant", version: "0.7.0" }
+      }
+    });
+    assert.equal(createSessionResponse.statusCode, 201);
+
+    const createRunResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_disabled_product_1/runs",
+      payload: { id: "run_disabled_product_1" }
+    });
+    assert.equal(createRunResponse.statusCode, 409);
+    assert.equal(createRunResponse.json().error, "product_integration_disabled");
+    assert.equal(createRunResponse.json().productId, "sample-product");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane exposes usable Tool Registry APIs", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const listToolsResponse = await app.inject({ method: "GET", url: "/waggle/v1/tools" });
+    assert.equal(listToolsResponse.statusCode, 200);
+    assert.ok(listToolsResponse.json().tools.some((tool) => tool.name === "sample.read"));
+
+    const readToolResponse = await app.inject({ method: "GET", url: "/waggle/v1/tools/sample.read" });
+    assert.equal(readToolResponse.statusCode, 200);
+    assert.equal(readToolResponse.json().name, "sample.read");
+    assert.equal(readToolResponse.json().effect, "read");
+
+    const missingToolResponse = await app.inject({ method: "GET", url: "/waggle/v1/tools/sample.missing" });
+    assert.equal(missingToolResponse.statusCode, 404);
+    assert.equal(missingToolResponse.json().error, "tool_not_found");
+
+    const validToolResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/tools/validate",
+      payload: readToolResponse.json()
+    });
+    assert.equal(validToolResponse.statusCode, 200);
+    assert.equal(validToolResponse.json().valid, true);
+    assert.deepEqual(validToolResponse.json().errors, []);
+
+    const invalidToolResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/tools/validate",
+      payload: {
+        name: "sample.unsafe_write",
+        description: "Unsafe write without confirmation or idempotency",
+        inputSchema: { type: "object" },
+        outputSchema: { type: "object" },
+        requiredScope: "sample:write",
+        riskLevel: "high",
+        confirmationRequired: false,
+        resourceScopes: ["workspace"],
+        implementationEndpoint: "product-tool-provider.sample.unsafe_write",
+        auditPolicy: "summary",
+        timeoutMs: 1000,
+        retryPolicy: { maxAttempts: 1 },
+        effect: "write",
+        directBusinessWrite: false
+      }
+    });
+    assert.equal(invalidToolResponse.statusCode, 200);
+    assert.equal(invalidToolResponse.json().valid, false);
+    assert.ok(invalidToolResponse.json().errors.some((error) => error.includes("must require confirmation")));
+    assert.ok(invalidToolResponse.json().errors.some((error) => error.includes("must require idempotency")));
+
+    const createSessionResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions",
+      payload: {
+        id: "session_tool_registry_1",
+        productId: "sample-product",
+        productSessionId: "product_session_tool_registry_1",
+        workspaceId: "workspace_tool_registry_1",
+        actorUserId: "user_tool_registry_1",
+        packageRef: { id: "sample.assistant", version: "0.7.0" }
+      }
+    });
+    assert.equal(createSessionResponse.statusCode, 201);
+
+    const createRunResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_tool_registry_1/runs",
+      payload: { id: "run_tool_registry_1" }
+    });
+    assert.equal(createRunResponse.statusCode, 201);
+
+    const explainResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/tools/explain-permission",
+      payload: {
+        runId: "run_tool_registry_1",
+        toolName: "sample.read",
+        now: "2026-05-17T00:01:00.000Z"
+      }
+    });
+    assert.equal(explainResponse.statusCode, 200);
+    assert.equal(explainResponse.json().toolName, "sample.read");
+    assert.equal(explainResponse.json().decision, "allow");
+    assert.ok(explainResponse.json().matchedRules.some((rule) => rule.source === "tool_definition"));
+
+    const deniedExplainResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/tools/explain-permission",
+      payload: {
+        runId: "run_tool_registry_1",
+        toolName: "shell.exec",
+        now: "2026-05-17T00:01:00.000Z"
+      }
+    });
+    assert.equal(deniedExplainResponse.statusCode, 200);
+    assert.equal(deniedExplainResponse.json().decision, "deny");
+    assert.equal(deniedExplainResponse.json().reason, "protected_tool_family");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane manages AgentPackage registry release and rollback", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const seededVersionsResponse = await app.inject({ method: "GET", url: "/waggle/v1/packages/sample.assistant/versions" });
+    assert.equal(seededVersionsResponse.statusCode, 200);
+    assert.ok(seededVersionsResponse.json().versions.some((version) => version.version === "0.7.0" && version.status === "draft"));
+
+    const packageV1 = createPackageManifest("sample.release-assistant", "1.0.0");
+    const registerResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages", payload: packageV1 });
+    assert.equal(registerResponse.statusCode, 201);
+    assert.equal(registerResponse.json().packageId, "sample.release-assistant");
+    assert.equal(registerResponse.json().version, "1.0.0");
+    assert.equal(registerResponse.json().status, "draft");
+    assert.ok(registerResponse.json().manifestHash.startsWith("sha256:"));
+
+    const duplicateResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages", payload: packageV1 });
+    assert.equal(duplicateResponse.statusCode, 409);
+    assert.equal(duplicateResponse.json().error, "agent_package_version_already_exists");
+
+    const listPackagesResponse = await app.inject({ method: "GET", url: "/waggle/v1/packages" });
+    assert.equal(listPackagesResponse.statusCode, 200);
+    assert.ok(listPackagesResponse.json().packages.some((manifest) => manifest.packageId === "sample.release-assistant"));
+
+    const readPackageResponse = await app.inject({ method: "GET", url: "/waggle/v1/packages/sample.release-assistant" });
+    assert.equal(readPackageResponse.statusCode, 200);
+    assert.equal(readPackageResponse.json().version, "1.0.0");
+
+    const validateResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages/sample.release-assistant/versions/1.0.0/validate" });
+    assert.equal(validateResponse.statusCode, 200);
+    assert.equal(validateResponse.json().validation.valid, true);
+    assert.equal(validateResponse.json().version.status, "validated");
+
+    const evalResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages/sample.release-assistant/versions/1.0.0/eval" });
+    assert.equal(evalResponse.statusCode, 200);
+    assert.equal(evalResponse.json().evalResult.status, "passed");
+    assert.equal(evalResponse.json().version.status, "approved");
+
+    const releaseResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages/sample.release-assistant/versions/1.0.0/release" });
+    assert.equal(releaseResponse.statusCode, 200);
+    assert.equal(releaseResponse.json().status, "released");
+
+    const packageV2 = createPackageManifest("sample.release-assistant", "1.1.0");
+    const createVersionResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages/sample.release-assistant/versions", payload: packageV2 });
+    assert.equal(createVersionResponse.statusCode, 201);
+    assert.equal(createVersionResponse.json().status, "draft");
+
+    const draftRollbackResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages/sample.release-assistant/versions/1.1.0/rollback" });
+    assert.equal(draftRollbackResponse.statusCode, 400);
+    assert.equal(draftRollbackResponse.json().error, "agent_package_version_not_releasable_for_rollback");
+
+    const releaseV2Response = await app.inject({ method: "POST", url: "/waggle/v1/packages/sample.release-assistant/versions/1.1.0/release" });
+    assert.equal(releaseV2Response.statusCode, 200);
+    assert.equal(releaseV2Response.json().status, "released");
+
+    const readReleasedPackageResponse = await app.inject({ method: "GET", url: "/waggle/v1/packages/sample.release-assistant" });
+    assert.equal(readReleasedPackageResponse.statusCode, 200);
+    assert.equal(readReleasedPackageResponse.json().version, "1.1.0");
+
+    const createSessionResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions",
+      payload: {
+        id: "session_package_release_1",
+        productId: "sample-product",
+        productSessionId: "product_session_package_release_1",
+        workspaceId: "workspace_package_release_1",
+        actorUserId: "user_package_release_1",
+        packageRef: { id: "sample.release-assistant", version: "1.1.0" }
+      }
+    });
+    assert.equal(createSessionResponse.statusCode, 201);
+
+    const createRunResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_package_release_1/runs",
+      payload: { id: "run_package_release_1" }
+    });
+    assert.equal(createRunResponse.statusCode, 201);
+    assert.equal(createRunResponse.json().packageRef.version, "1.1.0");
+
+    const rollbackResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages/sample.release-assistant/versions/1.0.0/rollback" });
+    assert.equal(rollbackResponse.statusCode, 200);
+    assert.equal(rollbackResponse.json().status, "released");
+    assert.equal(rollbackResponse.json().version, "1.0.0");
+
+    const readRolledBackPackageResponse = await app.inject({ method: "GET", url: "/waggle/v1/packages/sample.release-assistant" });
+    assert.equal(readRolledBackPackageResponse.statusCode, 200);
+    assert.equal(readRolledBackPackageResponse.json().version, "1.0.0");
+
+    const readHistoricalRunResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_package_release_1" });
+    assert.equal(readHistoricalRunResponse.statusCode, 200);
+    assert.equal(readHistoricalRunResponse.json().packageRef.version, "1.1.0");
+
+    const versionsResponse = await app.inject({ method: "GET", url: "/waggle/v1/packages/sample.release-assistant/versions" });
+    assert.equal(versionsResponse.statusCode, 200);
+    const versionStatuses = new Map(versionsResponse.json().versions.map((version) => [version.version, version.status]));
+    assert.equal(versionStatuses.get("1.0.0"), "released");
+    assert.equal(versionStatuses.get("1.1.0"), "rolled_back");
+
+    const deprecateResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages/sample.release-assistant/versions/1.1.0/deprecate" });
+    assert.equal(deprecateResponse.statusCode, 200);
+    assert.equal(deprecateResponse.json().status, "deprecated");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("AgentPackage Registry rejects invalid package manifests", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const invalidManifest = {
+      ...createPackageManifest("sample.invalid-release", "1.0.0"),
+      toolManifest: { allowedTools: ["shell.exec"] },
+      tools: [{ name: "shell.exec", required: true, decision: "allow" }]
+    };
+    const response = await app.inject({ method: "POST", url: "/waggle/v1/packages", payload: invalidManifest });
+    assert.equal(response.statusCode, 409);
+    assert.equal(response.json().error, "invalid_agent_package");
+    assert.ok(response.json().errors.some((error) => error.includes("protected tool")));
+
+    const invalidRequestResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages", payload: { packageId: "sample.invalid-request" } });
+    assert.equal(invalidRequestResponse.statusCode, 400);
+    assert.equal(invalidRequestResponse.json().error, "invalid_agent_package_request");
+
+    const invalidAuthorSourceResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages", payload: { sourceFormat: "agent_package_author_sources" } });
+    assert.equal(invalidAuthorSourceResponse.statusCode, 400);
+    assert.equal(invalidAuthorSourceResponse.json().error, "invalid_agent_package_source");
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });

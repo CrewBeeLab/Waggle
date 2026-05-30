@@ -1,4 +1,4 @@
-import type { JsonObject, PackageRef } from "@crewbeelab/waggle-sdk";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, JsonObject, PackageRef, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/waggle-sdk";
 
 export interface CreateSessionBody {
   readonly id?: string;
@@ -20,6 +20,19 @@ export interface CreateRunBody {
   readonly inputRef?: string;
   readonly input?: JsonObject;
   readonly workerId?: string;
+}
+
+export interface DisableProductIntegrationBody {
+  readonly reason?: string;
+}
+
+export interface ExplainToolPermissionBody {
+  readonly runId: string;
+  readonly toolName: string;
+  readonly packageId?: string;
+  readonly sessionId?: string;
+  readonly workspaceId?: string;
+  readonly now?: string;
 }
 
 export function parseCreateSessionBody(value: unknown): CreateSessionBody | undefined {
@@ -76,6 +89,83 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
     ...(isJsonObject(value.input) ? { input: value.input } : {}),
     ...(workerId === undefined ? {} : { workerId })
   };
+}
+
+export function parseProductIntegrationManifestBody(value: unknown): ProductIntegrationManifest | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  return value as unknown as ProductIntegrationManifest;
+}
+
+export function parseProductIntegrationPatchBody(value: unknown): Partial<ProductIntegrationManifest> | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const patch: Partial<ProductIntegrationManifest> = {};
+  for (const key of ["displayName", "version", "toolProvider", "callback", "contextProvider", "confirmationBridge", "dataBoundary"] as const) {
+    if (key in value) {
+      Object.assign(patch, { [key]: value[key] });
+    }
+  }
+  return Object.keys(patch).length === 0 ? undefined : patch;
+}
+
+export function parseDisableProductIntegrationBody(value: unknown): DisableProductIntegrationBody {
+  if (!isJsonObject(value)) {
+    return {};
+  }
+  const reason = readNonEmptyStringField(value, "reason");
+  return reason === undefined ? {} : { reason };
+}
+
+export function parseToolDefinitionValidationBody(value: unknown): ToolDefinition | readonly ToolDefinition[] | undefined {
+  if (Array.isArray(value)) {
+    return value as unknown as readonly ToolDefinition[];
+  }
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  if (Array.isArray(value.tools)) {
+    return value.tools as unknown as readonly ToolDefinition[];
+  }
+  return value as unknown as ToolDefinition;
+}
+
+export function parseExplainToolPermissionBody(value: unknown): ExplainToolPermissionBody | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const runId = readNonEmptyStringField(value, "runId");
+  const toolName = readNonEmptyStringField(value, "toolName");
+  if (runId === undefined || toolName === undefined) {
+    return undefined;
+  }
+  const packageId = readNonEmptyStringField(value, "packageId");
+  const sessionId = readNonEmptyStringField(value, "sessionId");
+  const workspaceId = readNonEmptyStringField(value, "workspaceId");
+  const now = readNonEmptyStringField(value, "now");
+  return {
+    runId,
+    toolName,
+    ...(packageId === undefined ? {} : { packageId }),
+    ...(sessionId === undefined ? {} : { sessionId }),
+    ...(workspaceId === undefined ? {} : { workspaceId }),
+    ...(now === undefined ? {} : { now })
+  };
+}
+
+export function parseAgentPackageSourceBody(value: unknown): AgentPackageManifest | AgentPackageAuthorSourceBundle | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  if (value.kind === "AgentPackage") {
+    return value as unknown as AgentPackageManifest;
+  }
+  if (value.sourceFormat === "agent_package_author_sources") {
+    return value as unknown as AgentPackageAuthorSourceBundle;
+  }
+  return undefined;
 }
 
 function isJsonObject(value: unknown): value is JsonObject {

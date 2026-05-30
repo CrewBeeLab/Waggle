@@ -20,3 +20,10 @@ export class AgentPackageVersionMismatchError extends Error {
     this.name = "AgentPackageVersionMismatchError";
   }
 }
+
+export class ProductIntegrationDisabledError extends Error {
+  constructor(readonly productId: string) {
+    super(`ProductIntegration is disabled: ${productId}`);
+    this.name = "ProductIntegrationDisabledError";
+  }
+}

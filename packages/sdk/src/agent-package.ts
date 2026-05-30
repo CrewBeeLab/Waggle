@@ -79,6 +79,7 @@ export interface AgentPackageVersion {
   packageId: string;
   version: string;
   productId?: string;
+  manifest?: AgentPackageManifest;
   manifestHash: string;
   promptHash: string;
   toolSchemaHash: string;
@@ -86,10 +87,16 @@ export interface AgentPackageVersion {
   cardSchemaHash: string;
   memoryScopeHash: string;
   evalHash: string;
-  status: "draft" | "reviewing" | "approved" | "released" | "deprecated" | "rolled_back";
+  status: "draft" | "reviewing" | "validated" | "failed_validation" | "approved" | "released" | "deprecated" | "rolled_back" | "disabled";
   createdBy: "human" | "agent_proposal" | "system";
   createdAt: string;
   releasedAt?: string;
+  validatedAt?: string;
+  evaledAt?: string;
+  deprecatedAt?: string;
+  rolledBackAt?: string;
+  validationErrors?: readonly string[];
+  evalStatus?: "not_run" | "passed" | "failed";
 }
 
 export interface AgentPackageManifestV06 {

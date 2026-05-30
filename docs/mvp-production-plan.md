@@ -34,7 +34,7 @@ This section is the current implementation-to-MVP gap backlog. It is intentional
 
 ### ProductIntegration Registry
 
-Current gap: ProductIntegration API surfaces are mostly route contract skeletons.
+Current gap: ProductIntegration API surfaces now have an executable S2 P0 registry slice for register, list, read, update, deterministic verify, disable, status/version history records, and disabled-integration run blocking. Remaining production depth is real Product Tool Provider connectivity verification, credential-manager integration, and dedicated version/audit tables beyond the current registry record history.
 
 Required closure:
 
@@ -228,7 +228,8 @@ When a slice includes mixed priorities, the implementation task must explicitly 
 | S1B | P0 minimum | Production repository adapter | `packages/core/src/storage/adapters/postgres`, repository tests | Implement Postgres connection, migrations, CRUD/list semantics, transaction behavior, and parity tests against in-memory/SQLite where applicable. | Disposable Postgres or test adapter suite; storage health; fail-closed config tests. |
 | S1C | P0 minimum, P1 retention/backup depth | Durable coordination records | `packages/core/src/storage`, `packages/core/src/workers`, `packages/core/src/runtime` | Add idempotency keys, outbox/callback deliveries, run queue, worker leases, worker heartbeats, and minimum retention metadata as P0; deeper retention automation and backup workflows are P1. | Queue/lease/idempotency tests; migration rollback notes. |
 | S2 | P0 minimum | ProductIntegration Registry | `packages/sdk/src/product-integration*`, `packages/core/src/product-integration`, `apps/control-plane/src/http`, config/tests | Implement register/read/update/verify/disable/status/version records; validate auth, callback, data boundary, and tool provider connectivity via deterministic mock client. | ProductIntegration API tests; disabled integration blocks new runs; verification evidence persisted. |
-| S3 | P0 minimum, P1 advanced release UX | Tool Registry and AgentPackage Registry / Release | `packages/core/src/registry`, `packages/sdk/src/agent-package*`, `apps/control-plane/src/http`, examples/tests | Implement CAP v0.2 ingestion, bundle compilation, validation, required eval placeholder execution, release/rollback/deprecate/disable state transitions, and release hashes as P0; package diff, approval workflow, canary, and signing are P1. | Package API tests; bad package validation failures; rollback preserves historical run refs. |
+| S3A | P0 minimum | Tool Registry | `packages/core/src/registry`, `packages/sdk/src/tool*`, `apps/control-plane/src/http`, config/tests | Implement usable Tool Registry read, validation, and permission explain APIs backed by persisted ToolDefinition records. | Tool API tests; bad tool validation failures; permission explain uses stored RunPermissionBoundary and ToolDefinition. |
+| S3B | P0 minimum, P1 advanced release UX | AgentPackage Registry / Release | `packages/core/src/registry`, `packages/sdk/src/agent-package*`, `apps/control-plane/src/http`, examples/tests | Executable JSON/parsed-source register, version, validate, deterministic eval placeholder, release, rollback, deprecate, and release hashes are implemented as the P0 control-plane registry boundary; raw CAP multipart upload/YAML parsing, package diff, approval workflow, canary, and signing are P1/future. | Package API tests; bad package validation failures; rollback preserves historical run refs. |
 | S4 | P0 minimum | AgentSession and AgentRun lifecycle | `packages/core/src/sessions`, `packages/core/src/runtime`, `apps/control-plane/src/http` | Extend run creation beyond `permission_boundary_compiled` into context packing and scheduling-ready states; add idempotencyKey, cancel, timeout metadata, sanitized errors, and terminal state writes without real worker execution yet. | Run lifecycle API tests; idempotent create tests; cancel/timeout state tests; trace sequence assertions. |
 | S5 | P0 minimum, P1 signed portable boundary | RunPermissionBoundary compiler / explain | `packages/core/src/permissions`, `packages/core/src/sessions`, `packages/core/src/sandbox`, `packages/core/src/registry` | Replace package-only boundary compilation with policy intersection from global policy, ProductIntegration, package, tools, user/workspace/session, environment, sandbox, request context, and confirmation rules as P0; signed/portable remote verification may be P1 if central validation is sufficient for pilot deployment. | Boundary matrix tests; allow/ask/deny explain tests; expired/revoked boundary denial tests. |
 | S6 | P0 minimum | Tool Proxy execution path | `packages/core/src/tools`, `packages/core/src/permissions`, `packages/core/src/trace`, `packages/core/src/product-integration` | Implement `ToolProxy.callTool`, schema validation, Permission Guard, confirmation gate, idempotency/rate-limit hooks, mock Product Tool Provider client, redaction, and trace/audit writes. | allow/ask/deny integration tests; unknown/expired/schema-invalid fail closed; trace/audit persistence required. |
@@ -247,7 +248,7 @@ Recommended implementation order:
 ```text
 S0
   -> S1A -> S1B -> S1C
-  -> S2 -> S3
+  -> S2 -> S3A -> S3B
   -> S4 -> S5 -> S6 -> S7
   -> S8 -> S9
   -> S10 -> S11

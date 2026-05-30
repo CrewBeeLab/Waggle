@@ -3,7 +3,7 @@ import type {
   AgentPackageVersion,
   AgentRunRecord,
   AgentSessionRecord,
-  ProductIntegrationManifest,
+  ProductIntegrationRegistryRecord,
   RunTraceEvent,
   ToolDefinition
 } from "@crewbeelab/waggle-sdk";
@@ -17,10 +17,12 @@ import type {
   RunPermissionBoundaryStorageRecord,
   RunQueueRecord,
   ToolCallRecord,
-  WaggleRepositories,
-  WaggleRepository,
   WorkerHeartbeatRecord,
   WorkerLeaseRecord
+} from "./repository-records.js";
+import type {
+  WaggleRepositories,
+  WaggleRepository
 } from "./repositories.js";
 
 export type RepositoryKeyOf<TEntity> = (entity: TEntity) => string;
@@ -31,7 +33,7 @@ export interface RepositorySetFactory {
 
 export function createRepositorySetWithFactory(factory: RepositorySetFactory): WaggleRepositories {
   return {
-    productIntegrations: factory.create<ProductIntegrationManifest>("product_integrations", (integration) => integration.productId),
+    productIntegrations: factory.create<ProductIntegrationRegistryRecord>("product_integrations", (integration) => integration.productId),
     agentPackages: factory.create<AgentPackageManifest>("agent_packages", (manifest) => manifest.packageId),
     agentPackageVersions: factory.create<AgentPackageVersion>("agent_package_versions", (version) => version.id),
     toolDefinitions: factory.create<ToolDefinition>("tool_definitions", (tool) => tool.name),

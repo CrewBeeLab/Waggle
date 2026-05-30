@@ -27,7 +27,7 @@ export type { ExplainRuleRef, PermissionExplainResult, RunPermissionBoundaryExpl
 export type { ReleaseRecord, ReleaseRequest } from "./release.js";
 export type { WaggleProfile, StorageCapabilities, StorageCapabilityLevel, StorageCoordinationMode, StorageDriver, StorageHealth, StorageMigrationInput, StorageMigrationResult, StorageProfileInfo } from "./storage.js";
 export { memoryStorageCapabilities, postgresServerStorageCapabilities, sqliteLocalStorageCapabilities } from "./storage.js";
-export type { BusinessEffectType, ProductCallbackProtocol, ProductIntegrationAuth, ProductIntegrationManifest, ProductIntegrationManifestV06, ProductToolProviderProtocol, RedactionPolicy, RetryPolicy } from "./product-integration.js";
+export type { BusinessEffectType, ProductCallbackProtocol, ProductIntegrationAuth, ProductIntegrationManifest, ProductIntegrationManifestV06, ProductIntegrationRegistryRecord, ProductIntegrationStatus, ProductIntegrationVerificationCheck, ProductIntegrationVerificationRecord, ProductIntegrationVerificationStatus, ProductIntegrationVersionRecord, ProductToolProviderProtocol, RedactionPolicy, RetryPolicy } from "./product-integration.js";
 export { productIntegrationV06Contract } from "./product-integration.js";
 export type { MountPolicy, SandboxProfile, SandboxRule, SandboxScope } from "./sandbox-profile.js";
 export type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef, NativeRuntimeSessionRef, PackageRef, SandboxInstanceRef, SessionContext, TraceRef } from "./session.js";

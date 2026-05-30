@@ -1,55 +1,31 @@
-export type PostgresColumnType = "text" | "integer" | "boolean" | "jsonb" | "timestamptz";
+import {
+  defineJsonbColumn,
+  definePostgresColumn,
+  defineTextColumn,
+  defineTimestampColumn,
+  renderPostgresMigrationSql,
+  type PostgresIndexDefinition,
+  type PostgresTableDefinition
+} from "./postgres-schema-definition.js";
 
-export interface PostgresColumnDefinition {
-  readonly name: string;
-  readonly type: PostgresColumnType;
-  readonly nullable: boolean;
-  readonly defaultSql?: string;
-}
+export type * from "./postgres-schema-definition.js";
 
-export interface PostgresIndexDefinition {
-  readonly name: string;
-  readonly table: string;
-  readonly columns: readonly string[];
-  readonly unique?: boolean;
-}
-
-export interface PostgresTableDefinition {
-  readonly name: string;
-  readonly primaryKey: readonly string[];
-  readonly columns: readonly PostgresColumnDefinition[];
-  readonly jsonColumns: readonly string[];
-  readonly ownsBusinessData: false;
-}
-
-function textColumn(name: string, nullable = false, defaultSql?: string): PostgresColumnDefinition {
-  return column(name, "text", nullable, defaultSql);
-}
-
-function jsonbColumn(name: string, nullable = false, defaultSql?: string): PostgresColumnDefinition {
-  return column(name, "jsonb", nullable, defaultSql ?? (nullable ? undefined : "'{}'::jsonb"));
-}
-
-function timestampColumn(name: string, nullable = false, defaultSql?: string): PostgresColumnDefinition {
-  return column(name, "timestamptz", nullable, defaultSql ?? (nullable ? undefined : "now()"));
-}
-
-function column(name: string, type: PostgresColumnType, nullable = false, defaultSql?: string): PostgresColumnDefinition {
-  return { name, type, nullable, ...(defaultSql === undefined ? {} : { defaultSql }) };
-}
+const textColumn = defineTextColumn;
+const jsonbColumn = defineJsonbColumn;
+const timestampColumn = defineTimestampColumn;
 
 export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition[] = [
   {
     name: "product_integrations",
     primaryKey: ["product_id"],
     columns: [
-      textColumn("product_id"),
-      textColumn("status", false, "'registered'"),
-      column("version", "integer", false, "1"),
-      jsonbColumn("manifest"),
-      jsonbColumn("verification", false),
-      timestampColumn("created_at"),
-      timestampColumn("updated_at")
+      defineTextColumn("product_id"),
+      defineTextColumn("status", false, "'registered'"),
+      definePostgresColumn("version", "integer", false, "1"),
+      defineJsonbColumn("manifest"),
+      defineJsonbColumn("verification", false),
+      defineTimestampColumn("created_at"),
+      defineTimestampColumn("updated_at")
     ],
     jsonColumns: ["manifest", "verification"],
     ownsBusinessData: false
@@ -144,7 +120,7 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
       jsonbColumn("ask_tools", false, "'[]'::jsonb"),
       jsonbColumn("confirmation_rules", false, "'[]'::jsonb"),
       jsonbColumn("sandbox_rules", false, "'[]'::jsonb"),
-      column("audit_required", "boolean", false, "true"),
+      definePostgresColumn("audit_required", "boolean", false, "true"),
       textColumn("policy_hash"),
       textColumn("tool_schema_hash", true),
       textColumn("package_hash", true),
@@ -167,8 +143,8 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
       textColumn("version"),
       textColumn("risk_level"),
       textColumn("effect"),
-      column("direct_business_write", "boolean", false, "false"),
-      column("confirmation_required", "boolean", false, "false"),
+      definePostgresColumn("direct_business_write", "boolean", false, "false"),
+      definePostgresColumn("confirmation_required", "boolean", false, "false"),
       jsonbColumn("definition"),
       timestampColumn("created_at"),
       timestampColumn("updated_at")
@@ -217,7 +193,7 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
       textColumn("id"),
       textColumn("run_id"),
       textColumn("type"),
-      column("sequence", "integer"),
+      definePostgresColumn("sequence", "integer"),
       textColumn("actor"),
       jsonbColumn("payload"),
       textColumn("redaction_level"),
@@ -269,10 +245,10 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
       textColumn("workspace_id"),
       textColumn("worker_profile"),
       textColumn("status", false, "'queued'"),
-      column("priority", "integer", false, "0"),
+      definePostgresColumn("priority", "integer", false, "0"),
       timestampColumn("available_at"),
       textColumn("lease_id", true),
-      column("attempts", "integer", false, "0"),
+      definePostgresColumn("attempts", "integer", false, "0"),
       timestampColumn("created_at"),
       timestampColumn("updated_at")
     ],
@@ -322,7 +298,7 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
       jsonbColumn("payload"),
       textColumn("status", false, "'pending'"),
       timestampColumn("available_at"),
-      column("attempts", "integer", false, "0"),
+      definePostgresColumn("attempts", "integer", false, "0"),
       timestampColumn("created_at"),
       timestampColumn("updated_at")
     ],
@@ -340,7 +316,7 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
       textColumn("callback_url", true),
       textColumn("status", false, "'pending'"),
       textColumn("idempotency_key"),
-      column("attempts", "integer", false, "0"),
+      definePostgresColumn("attempts", "integer", false, "0"),
       timestampColumn("next_attempt_at"),
       timestampColumn("created_at"),
       timestampColumn("updated_at"),
@@ -401,28 +377,8 @@ export const waggleMvpPostgresIndexDefinitions: readonly PostgresIndexDefinition
 
 export const waggleMvpPostgresRequiredIndexNames = waggleMvpPostgresIndexDefinitions.map((index) => index.name);
 
-function renderColumnSql(columnDefinition: PostgresColumnDefinition): string {
-  const nullableSql = columnDefinition.nullable ? "" : " NOT NULL";
-  const defaultSql = columnDefinition.defaultSql === undefined ? "" : ` DEFAULT ${columnDefinition.defaultSql}`;
-  return `  ${columnDefinition.name} ${columnDefinition.type}${nullableSql}${defaultSql}`;
-}
-
-function renderTableSql(tableDefinition: PostgresTableDefinition): string {
-  const columnSql = tableDefinition.columns.map(renderColumnSql);
-  const primaryKeySql = `  PRIMARY KEY (${tableDefinition.primaryKey.join(", ")})`;
-  return `CREATE TABLE IF NOT EXISTS ${tableDefinition.name} (\n${[...columnSql, primaryKeySql].join(",\n")}\n);`;
-}
-
-function renderIndexSql(indexDefinition: PostgresIndexDefinition): string {
-  const uniqueSql = indexDefinition.unique === true ? "UNIQUE " : "";
-  return `CREATE ${uniqueSql}INDEX IF NOT EXISTS ${indexDefinition.name} ON ${indexDefinition.table} (${indexDefinition.columns.join(", ")});`;
-}
-
 export function createWaggleMvpPostgresInitialMigrationSql(): string {
-  return [
-    ...waggleMvpPostgresTableDefinitions.map(renderTableSql),
-    ...waggleMvpPostgresIndexDefinitions.map(renderIndexSql)
-  ].join("\n\n");
+  return renderPostgresMigrationSql(waggleMvpPostgresTableDefinitions, waggleMvpPostgresIndexDefinitions);
 }
 
 export const waggleMvpPostgresInitialMigrationSql = createWaggleMvpPostgresInitialMigrationSql();

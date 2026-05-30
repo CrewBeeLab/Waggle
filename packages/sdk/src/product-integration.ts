@@ -10,6 +10,32 @@ export type ProductCallbackProtocol = "webhook" | "sse" | "polling" | "none";
 
 export type ProductIntegrationAuth = "hmac" | "mTLS" | "service_token" | "none";
 
+export type ProductIntegrationStatus = "draft" | "registered" | "verified" | "disabled" | "deprecated";
+
+export type ProductIntegrationVerificationStatus = "not_verified" | "verified" | "failed";
+
+export interface ProductIntegrationVerificationCheck {
+  readonly name: "manifest" | "tool_provider" | "callback" | "data_boundary";
+  readonly status: "passed" | "failed";
+  readonly message: string;
+}
+
+export interface ProductIntegrationVerificationRecord {
+  readonly status: ProductIntegrationVerificationStatus;
+  readonly checkedAt?: string;
+  readonly checks: readonly ProductIntegrationVerificationCheck[];
+  readonly errors: readonly string[];
+}
+
+export interface ProductIntegrationVersionRecord {
+  readonly revision: number;
+  readonly manifestVersion?: string;
+  readonly status: ProductIntegrationStatus;
+  readonly changedAt: string;
+  readonly changedBy: string;
+  readonly reason: "registered" | "updated" | "verified" | "verification_failed" | "disabled";
+}
+
 export interface ProductIntegrationManifestV06 {
   readonly schemaVersion?: "waggle.product-integration.v0.6" | "waggle.product-integration.v1";
   readonly productId: string;
@@ -51,6 +77,22 @@ export interface ProductIntegrationManifestV06 {
 }
 
 export type ProductIntegrationManifest = ProductIntegrationManifestV06;
+
+export interface ProductIntegrationRegistryRecord {
+  readonly kind: "ProductIntegrationRegistryRecord";
+  readonly productId: string;
+  readonly manifest: ProductIntegrationManifest;
+  readonly status: ProductIntegrationStatus;
+  readonly registryVersion: number;
+  readonly verification: ProductIntegrationVerificationRecord;
+  readonly versions: readonly ProductIntegrationVersionRecord[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly createdBy: string;
+  readonly updatedBy: string;
+  readonly disabledAt?: string;
+  readonly disabledReason?: string;
+}
 
 export const productIntegrationV06Contract = {
   schemaVersion: "waggle.product-integration.v0.6",
