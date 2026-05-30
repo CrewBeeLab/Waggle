@@ -1,6 +1,6 @@
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentSessionNotFoundError, ProductIntegrationDisabledError } from "@crewbeelab/waggle-core";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "@crewbeelab/waggle-core";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { parseCreateRunBody, type CreateRunBody } from "../request-parsers.js";
+import { parseCancelRunBody, parseCreateRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
 
 interface RegisterAgentRunHttpRoutesInput {
@@ -31,6 +31,15 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
     return run;
+  });
+
+  app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/cancel", async (request, reply) => {
+    const body = parseCancelRunBody(request.body);
+    try {
+      return await services.runs.cancel(request.params.runId, body.reason);
+    } catch (error) {
+      return sendRunMutationError(error, reply);
+    }
   });
 
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/run-permission-boundary", async (request, reply) => {
@@ -105,6 +114,19 @@ async function createRunResponse(services: ControlPlaneServices, body: CreateRun
     if (error instanceof ProductIntegrationDisabledError) {
       return reply.code(409).send({ error: "product_integration_disabled", productId: error.productId });
     }
+    if (error instanceof IdempotencyConflictError) {
+      return reply.code(409).send({ error: "idempotency_conflict", scope: error.scope, key: error.key });
+    }
     throw error;
   }
+}
+
+function sendRunMutationError(error: unknown, reply: FastifyReply): unknown {
+  if (error instanceof AgentRunNotFoundError) {
+    return reply.code(404).send({ error: "run_not_found", runId: error.runId });
+  }
+  if (error instanceof AgentRunAlreadyTerminalError) {
+    return reply.code(409).send({ error: "run_already_terminal", runId: error.runId, status: error.status });
+  }
+  throw error;
 }

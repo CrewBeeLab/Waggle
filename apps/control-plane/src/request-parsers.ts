@@ -8,6 +8,7 @@ export interface CreateSessionBody {
   readonly actorUserId: string;
   readonly packageRef: PackageRef;
   readonly environmentId?: string;
+  readonly metadata?: JsonObject;
 }
 
 export interface CreateRunBody {
@@ -19,7 +20,16 @@ export interface CreateRunBody {
   readonly packageRef?: PackageRef;
   readonly inputRef?: string;
   readonly input?: JsonObject;
-  readonly workerId?: string;
+  readonly contextPatch?: JsonObject;
+  readonly idempotencyKey?: string;
+}
+
+export interface UpdateSessionBody {
+  readonly metadata?: JsonObject;
+}
+
+export interface CancelRunBody {
+  readonly reason?: string;
 }
 
 export interface DisableProductIntegrationBody {
@@ -56,8 +66,24 @@ export function parseCreateSessionBody(value: unknown): CreateSessionBody | unde
     actorUserId,
     packageRef,
     ...(id === undefined ? {} : { id }),
-    ...(environmentId === undefined ? {} : { environmentId })
+    ...(environmentId === undefined ? {} : { environmentId }),
+    ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {})
   };
+}
+
+export function parseUpdateSessionBody(value: unknown): UpdateSessionBody | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  return isJsonObject(value.metadata) ? { metadata: value.metadata } : undefined;
+}
+
+export function parseCancelRunBody(value: unknown): CancelRunBody {
+  if (!isJsonObject(value)) {
+    return {};
+  }
+  const reason = readNonEmptyStringField(value, "reason");
+  return reason === undefined ? {} : { reason };
 }
 
 export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): CreateRunBody | undefined {
@@ -77,7 +103,10 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
   const workspaceId = readNonEmptyStringField(value, "workspaceId");
   const actorUserId = readNonEmptyStringField(value, "actorUserId");
   const inputRef = readNonEmptyStringField(value, "inputRef");
-  const workerId = readNonEmptyStringField(value, "workerId");
+  const idempotencyKey = readNonEmptyStringField(value, "idempotencyKey") ?? (isJsonObject(value.runOptions) ? readNonEmptyStringField(value.runOptions, "idempotencyKey") : undefined);
+  if ("workerId" in value) {
+    return undefined;
+  }
   return {
     sessionId,
     ...(id === undefined ? {} : { id }),
@@ -87,7 +116,8 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
     ...(packageRef === undefined ? {} : { packageRef }),
     ...(inputRef === undefined ? {} : { inputRef }),
     ...(isJsonObject(value.input) ? { input: value.input } : {}),
-    ...(workerId === undefined ? {} : { workerId })
+    ...(isJsonObject(value.contextPatch) ? { contextPatch: value.contextPatch } : {}),
+    ...(idempotencyKey === undefined ? {} : { idempotencyKey })
   };
 }
 

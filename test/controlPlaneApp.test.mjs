@@ -69,7 +69,8 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
         productSessionId: "product_session_http_1",
         workspaceId: "workspace_http_1",
         actorUserId: "user_http_1",
-        packageRef: { id: "sample.assistant", version: "0.7.0" }
+        packageRef: { id: "sample.assistant", version: "0.7.0" },
+        metadata: { messages: [{ role: "user", content: "Create a safe run" }] }
       }
     });
     assert.equal(createSessionResponse.statusCode, 201);
@@ -84,13 +85,45 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
       url: "/waggle/v1/sessions/session_test_http_1/runs",
       payload: {
         id: "run_test_http_1",
-        inputRef: "input_ref_http_1"
+        inputRef: "input_ref_http_1",
+        idempotencyKey: "idem_run_test_http_1",
+        input: { type: "message", message: "Create a safe run" },
+        contextPatch: { currentRoute: "/test" }
       }
     });
     assert.equal(createRunResponse.statusCode, 201);
     assert.equal(createRunResponse.json().sessionId, "session_test_http_1");
-    assert.equal(createRunResponse.json().status, "permission_boundary_compiled");
+    assert.equal(createRunResponse.json().status, "worker_scheduled");
+    assert.equal(createRunResponse.json().idempotencyKey, "idem_run_test_http_1");
+    assert.equal(createRunResponse.json().metadata.contextPacked, true);
     assert.ok(createRunResponse.json().runPermissionBoundaryId.startsWith("rpb_"));
+
+    const duplicateIdempotentRunResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_test_http_1/runs",
+      payload: {
+        id: "run_test_http_duplicate_not_used",
+        inputRef: "input_ref_http_1",
+        idempotencyKey: "idem_run_test_http_1",
+        input: { type: "message", message: "Create a safe run" },
+        contextPatch: { currentRoute: "/test" }
+      }
+    });
+    assert.equal(duplicateIdempotentRunResponse.statusCode, 201);
+    assert.equal(duplicateIdempotentRunResponse.json().id, "run_test_http_1");
+
+    const conflictingIdempotentRunResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_test_http_1/runs",
+      payload: {
+        id: "run_test_http_conflict",
+        inputRef: "input_ref_http_changed",
+        idempotencyKey: "idem_run_test_http_1",
+        input: { type: "message", message: "Different request" }
+      }
+    });
+    assert.equal(conflictingIdempotentRunResponse.statusCode, 409);
+    assert.equal(conflictingIdempotentRunResponse.json().error, "idempotency_conflict");
 
     const readRunResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1" });
     assert.equal(readRunResponse.statusCode, 200);
@@ -109,14 +142,53 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
       "run.created",
       "run.session_resolved",
       "run.package_loaded",
-      "run.permission_boundary_compiled"
+      "run.permission_boundary_compiled",
+      "run.context_packed",
+      "run.worker_scheduled"
     ]);
     assert.equal(eventsResponse.json().events[0].payload.productBusinessObjectsStored, undefined);
+    assert.deepEqual(eventsResponse.json().events.map((event) => event.sequence), [1, 2, 3, 4, 5, 6]);
 
     const traceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/trace" });
     assert.equal(traceResponse.statusCode, 200);
-    assert.equal(traceResponse.json().events.length, 4);
+    assert.equal(traceResponse.json().events.length, 6);
     assert.equal(traceResponse.json().events[3].payload.runPermissionBoundaryId, createRunResponse.json().runPermissionBoundaryId);
+
+    const sessionRunsResponse = await app.inject({ method: "GET", url: "/waggle/v1/sessions/session_test_http_1/runs" });
+    assert.equal(sessionRunsResponse.statusCode, 200);
+    assert.deepEqual(sessionRunsResponse.json().runs.map((run) => run.id), ["run_test_http_1"]);
+
+    const sessionWorldResponse = await app.inject({ method: "GET", url: "/waggle/v1/sessions/session_test_http_1/session-world" });
+    assert.equal(sessionWorldResponse.statusCode, 200);
+    assert.equal(sessionWorldResponse.json().environment.type, "product_api");
+    assert.ok(sessionWorldResponse.json().permissionState.activeRunPermissionBoundaryIds.includes(createRunResponse.json().runPermissionBoundaryId));
+    assert.ok(sessionWorldResponse.json().availableTools.some((tool) => tool.name === "sample.read"));
+
+    const compactResponse = await app.inject({ method: "POST", url: "/waggle/v1/sessions/session_test_http_1/compact" });
+    assert.equal(compactResponse.statusCode, 200);
+    assert.equal(compactResponse.json().metadata.sessionSummary.runCount, 1);
+
+    const messagesResponse = await app.inject({ method: "GET", url: "/waggle/v1/sessions/session_test_http_1/messages" });
+    assert.equal(messagesResponse.statusCode, 200);
+    assert.deepEqual(messagesResponse.json().messages, [{ role: "user", content: "Create a safe run" }]);
+
+    const cancelResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/cancel", payload: { reason: "user_cancelled" } });
+    assert.equal(cancelResponse.statusCode, 200);
+    assert.equal(cancelResponse.json().status, "cancelled");
+    assert.equal(cancelResponse.json().failure.reason, "user_cancelled");
+
+    const cancelAgainResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/cancel" });
+    assert.equal(cancelAgainResponse.statusCode, 409);
+    assert.equal(cancelAgainResponse.json().error, "run_already_terminal");
+
+    const cancelledTraceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/trace" });
+    assert.equal(cancelledTraceResponse.statusCode, 200);
+    assert.deepEqual(cancelledTraceResponse.json().events.map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7]);
+    assert.equal(cancelledTraceResponse.json().events[6].type, "run.cancelled");
+
+    const closeResponse = await app.inject({ method: "POST", url: "/waggle/v1/sessions/session_test_http_1/close" });
+    assert.equal(closeResponse.statusCode, 200);
+    assert.equal(closeResponse.json().status, "closed");
 
     const auditResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/audit" });
     assert.equal(auditResponse.statusCode, 200);
@@ -142,6 +214,17 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     });
     assert.equal(productSubmittedBoundaryResponse.statusCode, 400);
     assert.equal(productSubmittedBoundaryResponse.json().error, "invalid_run_request");
+
+    const productSubmittedWorkerResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_test_http_1/runs",
+      payload: {
+        id: "run_test_http_rejected_worker",
+        workerId: "worker_spoofed_by_product"
+      }
+    });
+    assert.equal(productSubmittedWorkerResponse.statusCode, 400);
+    assert.equal(productSubmittedWorkerResponse.json().error, "invalid_run_request");
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });

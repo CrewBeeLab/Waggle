@@ -1,0 +1,150 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { AgentRunRepositoryService, AgentSessionRepositoryService, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
+
+function readJson(path) {
+  return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
+}
+
+const manifest = readJson("../examples/sample-agent-package/agent.package.json");
+const productIntegrationManifest = readJson("../config/product-integration.sample.json");
+const toolRegistry = readJson("../config/tool-registry.sample.json");
+
+async function createLifecycleServices(now = () => "2026-05-30T00:00:00.000Z") {
+  const repositories = createInMemoryWaggleRepositories();
+  await repositories.agentPackages.upsert(manifest);
+  for (const tool of toolRegistry.tools) {
+    await repositories.toolDefinitions.upsert(tool);
+  }
+  await repositories.productIntegrations.upsert({
+    kind: "ProductIntegrationRegistryRecord",
+    productId: productIntegrationManifest.productId,
+    manifest: productIntegrationManifest,
+    status: "verified",
+    registryVersion: 1,
+    verification: { status: "verified", checkedAt: now(), checks: [], errors: [] },
+    versions: [],
+    createdAt: now(),
+    updatedAt: now(),
+    createdBy: "system",
+    updatedBy: "system"
+  });
+  return {
+    repositories,
+    sessions: new AgentSessionRepositoryService(repositories, now),
+    runs: new AgentRunRepositoryService(repositories, now)
+  };
+}
+
+test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, and monotonic trace", async () => {
+  const { repositories, sessions, runs } = await createLifecycleServices();
+  await sessions.create({
+    id: "session_lifecycle_unit_1",
+    productId: "sample-product",
+    productSessionId: "product_session_lifecycle_unit_1",
+    workspaceId: "workspace_lifecycle_unit_1",
+    actorUserId: "user_lifecycle_unit_1",
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+
+  const run = await runs.create({
+    id: "run_lifecycle_unit_1",
+    sessionId: "session_lifecycle_unit_1",
+    inputRef: "input_lifecycle_unit_1",
+    input: { type: "message", message: "unit lifecycle" },
+    contextPatch: { currentRoute: "/unit" },
+    idempotencyKey: "idem_lifecycle_unit_1"
+  });
+
+  assert.equal(run.status, "worker_scheduled");
+  assert.equal(run.metadata.contextPacked, true);
+  assert.equal((await repositories.runQueue.get("run_queue_run_lifecycle_unit_1")).status, "queued");
+  assert.equal((await repositories.idempotencyKeys.get("create_run:session_lifecycle_unit_1:idem_lifecycle_unit_1")).resultRef, "run_lifecycle_unit_1");
+  assert.deepEqual((await repositories.traceEvents.list()).filter((event) => event.runId === run.id).map((event) => event.sequence), [1, 2, 3, 4, 5, 6]);
+
+  const duplicate = await runs.create({
+    id: "run_lifecycle_unit_duplicate_not_used",
+    sessionId: "session_lifecycle_unit_1",
+    inputRef: "input_lifecycle_unit_1",
+    input: { type: "message", message: "unit lifecycle" },
+    contextPatch: { currentRoute: "/unit" },
+    idempotencyKey: "idem_lifecycle_unit_1"
+  });
+  assert.equal(duplicate.id, "run_lifecycle_unit_1");
+  assert.equal((await repositories.agentRuns.list()).length, 1);
+
+  await assert.rejects(
+    () => runs.create({ sessionId: "session_lifecycle_unit_1", inputRef: "different", idempotencyKey: "idem_lifecycle_unit_1" }),
+    { name: "IdempotencyConflictError" }
+  );
+});
+
+test("AgentRun cancellation and failure paths are terminal and sanitize evidence", async () => {
+  const { repositories, sessions, runs } = await createLifecycleServices(() => "2026-05-30T00:00:00.000Z");
+  await sessions.create({
+    id: "session_lifecycle_unit_2",
+    productId: "sample-product",
+    productSessionId: "product_session_lifecycle_unit_2",
+    workspaceId: "workspace_lifecycle_unit_2",
+    actorUserId: "user_lifecycle_unit_2",
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+  await runs.create({ id: "run_lifecycle_unit_2", sessionId: "session_lifecycle_unit_2" });
+
+  const failed = await runs.fail("run_lifecycle_unit_2", "provider token=secret-value failed", true);
+  assert.equal(failed.status, "failed");
+  assert.equal(failed.failure.reason, "provider token=[redacted] failed");
+  assert.equal((await repositories.runQueue.get("run_queue_run_lifecycle_unit_2")).status, "failed");
+  assert.equal((await repositories.traceEvents.list()).find((event) => event.type === "run.failed").sequence, 7);
+  await assert.rejects(() => runs.cancel("run_lifecycle_unit_2"), { name: "AgentRunAlreadyTerminalError" });
+
+  await sessions.create({
+    id: "session_lifecycle_unit_3",
+    productId: "sample-product",
+    productSessionId: "product_session_lifecycle_unit_3",
+    workspaceId: "workspace_lifecycle_unit_3",
+    actorUserId: "user_lifecycle_unit_3",
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+  await runs.create({ id: "run_lifecycle_unit_3", sessionId: "session_lifecycle_unit_3" });
+  const cancelled = await runs.cancel("run_lifecycle_unit_3", "user provided secret=my-secret-value");
+  assert.equal(cancelled.failure.reason, "user provided secret=[redacted]");
+
+  await sessions.create({
+    id: "session_lifecycle_unit_4",
+    productId: "sample-product",
+    productSessionId: "product_session_lifecycle_unit_4",
+    workspaceId: "workspace_lifecycle_unit_4",
+    actorUserId: "user_lifecycle_unit_4",
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+  await runs.create({ id: "run_lifecycle_unit_4", sessionId: "session_lifecycle_unit_4" });
+  const expired = await runs.expire("run_lifecycle_unit_4", "timeout with password=plain-text");
+  assert.equal(expired.failure.reason, "timeout with password=[redacted]");
+});
+
+test("SessionWorld exposes active boundaries, available tools, and compaction without deleting trace", async () => {
+  const { repositories, sessions, runs } = await createLifecycleServices();
+  await sessions.create({
+    id: "session_world_unit_1",
+    productId: "sample-product",
+    productSessionId: "product_session_world_unit_1",
+    workspaceId: "workspace_world_unit_1",
+    actorUserId: "user_world_unit_1",
+    packageRef: { id: "sample.assistant", version: "0.7.0" },
+    metadata: { messages: [{ role: "user", content: "hello" }] }
+  });
+  const run = await runs.create({ id: "run_world_unit_1", sessionId: "session_world_unit_1" });
+
+  const beforeTraceCount = (await repositories.traceEvents.list()).length;
+  const compacted = await sessions.compact("session_world_unit_1");
+  assert.equal(compacted.metadata.sessionSummary.runCount, 1);
+  assert.equal((await repositories.traceEvents.list()).length, beforeTraceCount);
+
+  const sessionWorld = await sessions.sessionWorld("session_world_unit_1");
+  assert.equal(sessionWorld.environment.type, "product_api");
+  assert.ok(sessionWorld.permissionState.activeRunPermissionBoundaryIds.includes(run.runPermissionBoundaryId));
+  assert.ok(sessionWorld.availableTools.some((tool) => tool.name === "sample.read"));
+  assert.deepEqual(sessionWorld.context.messages, [{ role: "user", content: "hello" }]);
+});

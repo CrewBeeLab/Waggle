@@ -99,4 +99,6 @@ export interface AgentRunRecord {
     readonly reason: string;
     readonly retryable: boolean;
   };
+  readonly resultSummary?: JsonObject;
+  readonly metadata?: JsonObject;
 }

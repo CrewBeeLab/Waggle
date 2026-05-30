@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, JsonObject, PackageRef, RunPermissionBoundary, RunTraceEvent } from "@crewbeelab/waggle-sdk";
+import type { AgentPackageManifest, AgentRunRecord, JsonObject, PackageRef, RunPermissionBoundary, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-sdk";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
-import type { AuditRecord, RunPermissionBoundaryStorageRecord, WaggleRepositories } from "../storage/repositories.js";
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentSessionNotFoundError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
+import type { AuditRecord, IdempotencyKeyRecord, RunPermissionBoundaryStorageRecord, RunQueueRecord, WaggleRepositories } from "../storage/repositories.js";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
 
 export interface CreateAgentRunInput {
   readonly id?: string;
@@ -12,13 +12,21 @@ export interface CreateAgentRunInput {
   readonly actorUserId?: string;
   readonly packageRef?: PackageRef;
   readonly inputRef?: string;
+  readonly input?: JsonObject;
+  readonly contextPatch?: JsonObject;
+  readonly idempotencyKey?: string;
   readonly workerId?: string;
 }
 
 export class AgentRunRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "productIntegrations" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "productIntegrations" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
+    const idempotency = await this.resolveIdempotentCreate(input);
+    if (idempotency !== undefined) {
+      return idempotency;
+    }
+
     const session = await this.repositories.agentSessions.get(input.sessionId);
     if (session === undefined) {
       throw new AgentSessionNotFoundError(input.sessionId);
@@ -54,21 +62,121 @@ export class AgentRunRepositoryService {
       workspaceId,
       actorUserId,
       packageRef,
-      status: "permission_boundary_compiled",
+      status: "worker_scheduled",
       inputRef: input.inputRef ?? `input_ref_${runId}`,
       runPermissionBoundaryId: boundary.boundaryId,
+      environmentId: session.environmentId,
       createdAt: timestamp,
+      updatedAt: timestamp,
+      metadata: {
+        contextPacked: true,
+        scheduler: {
+          queueId: `run_queue_${runId}`,
+          workerProfile: workerProfileForManifest(manifest),
+          reason: "s4_scheduling_ready_without_worker_execution"
+        },
+        ...(input.input === undefined ? {} : { input: input.input }),
+        ...(input.contextPatch === undefined ? {} : { contextPatch: input.contextPatch })
+      },
+      ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
       ...(input.workerId === undefined ? {} : { workerId: input.workerId })
     };
 
     await this.repositories.runPermissionBoundaries.create(toRunPermissionBoundaryStorageRecord({ boundary, manifest }));
     await this.repositories.agentRuns.create(record);
+    await this.repositories.runQueue.create(createRunQueueRecord({ record, manifest, timestamp }));
     await this.persistRunCreationEvidence({ record, manifest, policyHash: boundary.policyHash, timestamp });
+    await this.persistIdempotencyCompletion(input, record, timestamp);
     return record;
   }
 
   async get(runId: string): Promise<AgentRunRecord | undefined> {
     return this.repositories.agentRuns.get(runId);
+  }
+
+  async cancel(runId: string, reason = "cancelled_by_request"): Promise<AgentRunRecord> {
+    return this.transitionToTerminalStatus(runId, "cancelled", { code: "run_cancelled", reason: sanitizeFailureReason(reason), retryable: false }, "run.cancelled");
+  }
+
+  async expire(runId: string, reason = "run_timeout_expired"): Promise<AgentRunRecord> {
+    return this.transitionToTerminalStatus(runId, "expired", { code: "run_expired", reason: sanitizeFailureReason(reason), retryable: true }, "run.expired");
+  }
+
+  async fail(runId: string, reason = "run_failed", retryable = false): Promise<AgentRunRecord> {
+    return this.transitionToTerminalStatus(runId, "failed", { code: "run_failed", reason: sanitizeFailureReason(reason), retryable }, "run.failed");
+  }
+
+  private async transitionToTerminalStatus(runId: string, status: Extract<RunStatus, "cancelled" | "expired" | "failed">, failure: NonNullable<AgentRunRecord["failure"]>, eventType: string): Promise<AgentRunRecord> {
+    const record = await this.get(runId);
+    if (record === undefined) {
+      throw new AgentRunNotFoundError(runId);
+    }
+    if (isTerminalStatus(record.status)) {
+      throw new AgentRunAlreadyTerminalError(runId, record.status);
+    }
+    const timestamp = this.now();
+    const updated: AgentRunRecord = { ...record, status, failure, completedAt: timestamp, updatedAt: timestamp };
+    await this.repositories.agentRuns.upsert(updated);
+    await this.repositories.traceEvents.create(createRunTraceEvent(runId, await this.nextTraceSequence(runId), eventType, "system", timestamp, { reason: failure.reason, retryable: failure.retryable }));
+    await this.repositories.auditRecords.create({
+      id: `audit_${runId}_${status}`,
+      runId,
+      actor: "control_plane",
+      action: `run.${status}`,
+      subject: { runId, status },
+      details: { reason: failure.reason, retryable: failure.retryable, sanitized: true },
+      createdAt: timestamp
+    });
+    await this.updateRunQueueStatus(updated, status, timestamp);
+    return updated;
+  }
+
+  private async resolveIdempotentCreate(input: CreateAgentRunInput): Promise<AgentRunRecord | undefined> {
+    if (input.idempotencyKey === undefined) {
+      return undefined;
+    }
+    const id = createRunIdempotencyRecordId(input.sessionId, input.idempotencyKey);
+    const existing = await this.repositories.idempotencyKeys.get(id);
+    if (existing === undefined) {
+      return undefined;
+    }
+    const requestHash = stableHash(createIdempotencyComparableRequest(input));
+    if (existing.requestHash !== requestHash) {
+      throw new IdempotencyConflictError("create_run", input.idempotencyKey);
+    }
+    return existing.resultRef === undefined ? undefined : this.repositories.agentRuns.get(existing.resultRef);
+  }
+
+  private async persistIdempotencyCompletion(input: CreateAgentRunInput, record: AgentRunRecord, timestamp: string): Promise<void> {
+    if (input.idempotencyKey === undefined) {
+      return;
+    }
+    const idempotencyRecord: IdempotencyKeyRecord = {
+      id: createRunIdempotencyRecordId(input.sessionId, input.idempotencyKey),
+      scope: "create_run",
+      key: input.idempotencyKey,
+      requestHash: stableHash(createIdempotencyComparableRequest(input)),
+      status: "completed",
+      resultRef: record.id,
+      expiresAt: new Date(Date.parse(timestamp) + 24 * 60 * 60 * 1000).toISOString(),
+      createdAt: timestamp,
+      updatedAt: timestamp
+    };
+    await this.repositories.idempotencyKeys.upsert(idempotencyRecord);
+  }
+
+  private async nextTraceSequence(runId: string): Promise<number> {
+    const events = await this.repositories.traceEvents.list();
+    return events.filter((event) => event.runId === runId).reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
+  }
+
+  private async updateRunQueueStatus(record: AgentRunRecord, status: "cancelled" | "expired" | "failed", timestamp: string): Promise<void> {
+    const queueRecords = await this.repositories.runQueue.list();
+    const queueRecord = queueRecords.find((candidate) => candidate.runId === record.id);
+    if (queueRecord === undefined) {
+      return;
+    }
+    await this.repositories.runQueue.upsert({ ...queueRecord, status, updatedAt: timestamp });
   }
 
   private async loadPackageManifest(packageRef: PackageRef): Promise<AgentPackageManifest> {
@@ -135,6 +243,17 @@ function createRunCreationTraceEvents({ record, manifest, policyHash, timestamp 
       ...basePayload,
       runPermissionBoundaryId: record.runPermissionBoundaryId ?? "",
       policyHash
+    }),
+    createRunTraceEvent(record.id, 5, "run.context_packed", "system", timestamp, {
+      ...basePayload,
+      contextPatchIncluded: record.metadata !== undefined && "contextPatch" in record.metadata,
+      productBusinessObjectsStored: false
+    }),
+    createRunTraceEvent(record.id, 6, "run.worker_scheduled", "system", timestamp, {
+      ...basePayload,
+      queueId: `run_queue_${record.id}`,
+      workerProfile: workerProfileForManifest(manifest),
+      workerExecutionStarted: false
     })
   ];
 }
@@ -186,6 +305,52 @@ function confirmationRulesForManifest(manifest: AgentPackageManifest) {
 
 function stableHash(value: unknown): string {
   return `sha256:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
+}
+
+function createIdempotencyComparableRequest(input: CreateAgentRunInput): JsonObject {
+  return {
+    sessionId: input.sessionId,
+    productId: input.productId ?? "",
+    workspaceId: input.workspaceId ?? "",
+    actorUserId: input.actorUserId ?? "",
+    packageRef: input.packageRef ?? {},
+    inputRef: input.inputRef ?? "",
+    input: input.input ?? {},
+    contextPatch: input.contextPatch ?? {}
+  };
+}
+
+function createRunIdempotencyRecordId(sessionId: string, key: string): string {
+  return `create_run:${sessionId}:${key}`;
+}
+
+function workerProfileForManifest(manifest: AgentPackageManifest): RunQueueRecord["workerProfile"] {
+  return manifest.runtime.workerProfile ?? "product_api";
+}
+
+function createRunQueueRecord({ record, manifest, timestamp }: { readonly record: AgentRunRecord; readonly manifest: AgentPackageManifest; readonly timestamp: string }): RunQueueRecord {
+  return {
+    id: `run_queue_${record.id}`,
+    runId: record.id,
+    sessionId: record.sessionId,
+    productId: record.productId,
+    workspaceId: record.workspaceId,
+    workerProfile: workerProfileForManifest(manifest),
+    status: "queued",
+    priority: 0,
+    availableAt: timestamp,
+    attempts: 0,
+    createdAt: timestamp,
+    updatedAt: timestamp
+  };
+}
+
+function isTerminalStatus(status: RunStatus): boolean {
+  return status === "succeeded" || status === "failed" || status === "cancelled" || status === "expired";
+}
+
+function sanitizeFailureReason(reason: string): string {
+  return reason.replace(/(token|secret|password|key)=([^\s]+)/gi, "$1=[redacted]");
 }
 
 interface RunPermissionBoundaryStorageRecordInput {

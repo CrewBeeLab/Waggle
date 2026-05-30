@@ -70,7 +70,7 @@ Required closure:
 
 ### AgentRun lifecycle
 
-Current gap: the executable slice currently stops at `permission_boundary_compiled`.
+Current gap: the executable slice now advances run creation through `context_packed` and `worker_scheduled`, records run queue metadata, supports create-run idempotency, terminal cancel/fail/expire transitions, and exposes session-world/compact/close/read APIs. It still stops before a real worker claims the run, starts model/runtime execution, performs Tool Proxy calls, or delivers terminal callbacks.
 
 Required closure:
 
