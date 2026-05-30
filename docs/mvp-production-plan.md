@@ -92,16 +92,16 @@ Required closure:
 
 ### Tool Proxy execution path
 
-Current gap: Tool Proxy is currently a pipeline contract, not a complete execution implementation.
+Current gap: RuntimeToolExecutor now has a deterministic Tool Proxy evidence path for allow/ask/deny, input/output schema checks, tool-call idempotency, redaction, persisted `tool_calls`, `permission_decisions`, trace, and audit records, plus a mock Product Tool Provider client for local execution. Remaining production gaps are a concrete network Product Tool Provider client, credential-manager injection, rate-limit/quota enforcement, timeout/retry depth, and wiring into a real RunnerWorker/runtime loop.
 
 Required closure:
 
 - Implement `ToolProxy.callTool` as the only tool execution path.
-- Add runtime input and output schema validation.
+- Add runtime input and output schema validation. [P0 deterministic path implemented]
 - Implement Product Tool Provider HTTP client, timeout, retry, structured ToolResult, and sanitized errors.
 - Inject product credentials only inside the Tool Proxy / credential boundary.
-- Enforce idempotency, rate limits, quotas, confirmation gate, and result redaction.
-- Persist tool calls, permission decisions, trace events, and audit records.
+- Enforce idempotency, rate limits, quotas, confirmation gate, and result redaction. [idempotency, confirmation ask, and redaction implemented; rate/quotas remain]
+- Persist tool calls, permission decisions, trace events, and audit records. [P0 deterministic path implemented]
 - Fail closed when tool schema, boundary, policy, trace, or audit cannot be verified or persisted.
 
 ### RunnerWorker and Scheduler
@@ -232,7 +232,7 @@ When a slice includes mixed priorities, the implementation task must explicitly 
 | S3B | P0 minimum, P1 advanced release UX | AgentPackage Registry / Release | `packages/core/src/registry`, `packages/sdk/src/agent-package*`, `apps/control-plane/src/http`, examples/tests | Executable JSON/parsed-source register, version, validate, deterministic eval placeholder, release, rollback, deprecate, and release hashes are implemented as the P0 control-plane registry boundary; raw CAP multipart upload/YAML parsing, package diff, approval workflow, canary, and signing are P1/future. | Package API tests; bad package validation failures; rollback preserves historical run refs. |
 | S4 | P0 minimum | AgentSession and AgentRun lifecycle | `packages/core/src/sessions`, `packages/core/src/runtime`, `apps/control-plane/src/http` | Extend run creation beyond `permission_boundary_compiled` into context packing and scheduling-ready states; add idempotencyKey, cancel, timeout metadata, sanitized errors, and terminal state writes without real worker execution yet. | Run lifecycle API tests; idempotent create tests; cancel/timeout state tests; trace sequence assertions. |
 | S5 | P0 minimum, P1 signed portable boundary | RunPermissionBoundary compiler / explain | `packages/core/src/permissions`, `packages/core/src/sessions`, `packages/core/src/sandbox`, `packages/core/src/registry` | Replace package-only boundary compilation with policy intersection from global policy, ProductIntegration, package, tools, user/workspace/session, environment, sandbox, request context, and confirmation rules as P0; signed/portable remote verification may be P1 if central validation is sufficient for pilot deployment. | Boundary matrix tests; allow/ask/deny explain tests; expired/revoked boundary denial tests. |
-| S6 | P0 minimum | Tool Proxy execution path | `packages/core/src/tools`, `packages/core/src/permissions`, `packages/core/src/trace`, `packages/core/src/product-integration` | Implement `ToolProxy.callTool`, schema validation, Permission Guard, confirmation gate, idempotency/rate-limit hooks, mock Product Tool Provider client, redaction, and trace/audit writes. | allow/ask/deny integration tests; unknown/expired/schema-invalid fail closed; trace/audit persistence required. |
+| S6 | P0 minimum | Tool Proxy execution path | `packages/core/src/tools`, `packages/core/src/permissions`, `packages/core/src/trace`, `packages/core/src/product-integration` | Deterministic RuntimeToolExecutor/Tool Proxy path now covers schema validation, Permission Guard, confirmation ask, tool-call idempotency, mock Product Tool Provider client, redaction, and trace/audit writes; remaining production depth is network Product Tool Provider client, credential injection, rate/quotas, and runner/runtime wiring. | allow/ask/deny/idempotency/schema tests; trace/audit persistence evidence; future network client tests. |
 | S7 | P0 minimum, P1 transport breadth | Events, callbacks, proposals, and confirmation | `packages/core/src/proposals`, `packages/core/src/trace`, `apps/control-plane/src/http`, callback delivery storage | Implement one production event transport plus polling fallback, callback retry/idempotency, BusinessEffectProposal creation, confirmation result recording, and run resume/finish hooks as P0; supporting every transport equally is P1. | Callback delivery tests; confirmation audit tests; duplicate callback/result dedupe tests. |
 | S8 | P0 minimum | RunnerWorker / Scheduler with MockRuntime | `packages/core/src/workers`, `packages/core/src/runtime`, `apps/runner`, worker storage | Implement long-running runner-product-api semantics with run claim, heartbeat, lease, draining, session affinity, abort propagation, timeout enforcement, and deterministic MockRuntime terminal runs. | Create run -> worker executes -> terminal status; crash/lease tests; scheduler explain tests. |
 | S9 | P0 minimum | PiCoreAdapter runtime execution | `packages/runtime-pi`, `apps/runner`, `packages/core/src/runtime` | Turn PiCoreAdapter from execution plan into real `agentLoopContinue` execution; bridge PI messages/events/tool calls/model gateway/abort/resume through Waggle-owned boundaries. | PiCore adapter integration tests; built-in tools disabled; all tool calls hit RuntimeToolExecutor. |
