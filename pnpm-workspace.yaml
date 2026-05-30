@@ -1,9 +1,6 @@
 packages:
-  - "waggle/apps/*"
-  - "waggle/packages/*"
-  - "waggle/examples/*"
-  - "wagge-ai-sdk/packages/*"
-  - "wagge-ai-sdk/examples/*"
+  - "apps/*"
+  - "packages/*"
 allowBuilds:
   '@google/genai': false
   koffi: false

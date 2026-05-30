@@ -1,15 +1,11 @@
 node_modules/
-**/node_modules/
 dist/
-**/dist/
 coverage/
-**/coverage/
 docs/project-view/
 .env
 .env.*
 !.env.example
 *.log
 *.tsbuildinfo
-**/*.tsbuildinfo
 .DS_Store
 Thumbs.db
