@@ -6,7 +6,7 @@ export const runEvents = [
   "run.context_packed",
   "run.worker_scheduled",
   "run.started",
-  "run.waiting_product_confirmation",
+  "run.waiting_for_confirmation",
   "run.succeeded",
   "run.failed",
   "run.cancelled",

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, JsonObject, PackageRef, RunTraceEvent } from "@crewbeelab/waggle-sdk";
+import type { AgentPackageManifest, AgentRunRecord, JsonObject, PackageRef, RunPermissionBoundary, RunTraceEvent } from "@crewbeelab/waggle-sdk";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
-import type { AuditRecord, WaggleRepositories } from "../storage/repositories.js";
+import type { AuditRecord, RunPermissionBoundaryStorageRecord, WaggleRepositories } from "../storage/repositories.js";
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentSessionNotFoundError } from "./agent-run-errors.js";
 
 export interface CreateAgentRunInput {
@@ -60,7 +60,7 @@ export class AgentRunRepositoryService {
       ...(input.workerId === undefined ? {} : { workerId: input.workerId })
     };
 
-    await this.repositories.runPermissionBoundaries.create(boundary);
+    await this.repositories.runPermissionBoundaries.create(toRunPermissionBoundaryStorageRecord({ boundary, manifest }));
     await this.repositories.agentRuns.create(record);
     await this.persistRunCreationEvidence({ record, manifest, policyHash: boundary.policyHash, timestamp });
     return record;
@@ -178,4 +178,44 @@ function confirmationRulesForManifest(manifest: AgentPackageManifest) {
 
 function stableHash(value: unknown): string {
   return `sha256:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
+}
+
+interface RunPermissionBoundaryStorageRecordInput {
+  readonly boundary: Readonly<RunPermissionBoundary>;
+  readonly manifest: AgentPackageManifest;
+}
+
+function toRunPermissionBoundaryStorageRecord({ boundary, manifest }: RunPermissionBoundaryStorageRecordInput): RunPermissionBoundaryStorageRecord {
+  const toolSchemaHash = stableHash(manifest.toolManifest ?? manifest.tools);
+  const packageHash = stableHash(manifest);
+  return {
+    kind: "RunPermissionBoundaryStorageRecord",
+    boundaryId: boundary.boundaryId,
+    runId: boundary.runId,
+    sessionId: boundary.sessionId,
+    packageId: boundary.packageId,
+    productId: boundary.productId,
+    workspaceId: boundary.workspaceId,
+    actorUserId: boundary.actorUserId,
+    packageVersion: boundary.packageVersion,
+    environmentRef: boundary.environmentRef,
+    allowedTools: boundary.allowedTools,
+    deniedTools: boundary.deniedTools,
+    askTools: boundary.askTools,
+    confirmationRules: boundary.confirmationRules.map((rule) => ({ ...rule })),
+    sandboxRules: boundary.sandboxRules.map((rule) => ({ ...rule })),
+    auditRequired: boundary.auditRequired,
+    policyHash: boundary.policyHash,
+    toolSchemaHash,
+    packageHash,
+    boundaryHash: stableHash({ boundaryId: boundary.boundaryId, policyHash: boundary.policyHash, toolSchemaHash, packageHash }),
+    verification: {
+      mode: boundary.signature === undefined ? "none" : "signed",
+      issuer: boundary.issuer ?? "control_plane",
+      audience: boundary.audience ?? "tool_proxy"
+    },
+    status: "active",
+    compiledAt: boundary.compiledAt,
+    expiresAt: boundary.expiresAt
+  };
 }

@@ -10,6 +10,7 @@ import type { WaggleRepository, WaggleRepositories } from "../../repositories.js
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
 import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../../repository-set.js";
 import { LocalWriteQueue } from "../local-write-queue.js";
+import { waggleInitialMigration } from "../../migration.js";
 
 const sqliteRepositoryRecordsSql = `
 CREATE TABLE IF NOT EXISTS waggle_repository_records (
@@ -137,14 +138,14 @@ export class SqliteStorageAdapter implements StorageAdapter {
       return { driver: "sqlite", profile: "desktop-local", status: "unavailable", details: { connected: false } };
     }
     const row = this.#database.prepare("SELECT 1 AS ok").get();
-    return { driver: "sqlite", profile: "desktop-local", status: readColumnNumber(row, "ok") === 1 ? "healthy" : "degraded", migrationVersion: "001_driver_scaffold", details: { connected: true, singleWriter: true, pendingWrites: this.writeQueue.pending } };
+    return { driver: "sqlite", profile: "desktop-local", status: readColumnNumber(row, "ok") === 1 ? "healthy" : "degraded", migrationVersion: this.readCurrentMigrationVersion(), details: { connected: true, singleWriter: true, pendingWrites: this.writeQueue.pending } };
   }
 
   async migrate(input: StorageMigrationInput = {}): Promise<StorageMigrationResult> {
     const database = this.requireDatabase();
     database.exec(sqliteMigrationHistorySql);
     database.exec(sqliteRepositoryRecordsSql);
-    const migrationId = input.targetVersion ?? "001_driver_scaffold";
+    const migrationId = input.targetVersion ?? waggleInitialMigration.id;
     const existing = database.prepare("SELECT id FROM schema_migration_history WHERE id = ?").get(migrationId);
     if (input.dryRun === true) {
       return { driver: "sqlite", profile: "desktop-local", toVersion: migrationId, appliedMigrationIds: [], status: "dry_run" };
@@ -180,6 +181,15 @@ export class SqliteStorageAdapter implements StorageAdapter {
       throw new Error("SQLite storage adapter is not connected");
     }
     return this.#database;
+  }
+
+  private readCurrentMigrationVersion(): string {
+    const migrationTable = this.requireDatabase().prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get("schema_migration_history");
+    if (migrationTable === undefined) {
+      return "not_migrated";
+    }
+    const migration = this.requireDatabase().prepare("SELECT id FROM schema_migration_history ORDER BY applied_at DESC LIMIT 1").get();
+    return readColumnText(migration, "id") ?? "not_migrated";
   }
 }
 

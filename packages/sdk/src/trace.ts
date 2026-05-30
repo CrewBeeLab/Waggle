@@ -18,7 +18,6 @@ export type RunEventType =
   | "permission.decision.recorded"
   | "artifact.created"
   | "run.waiting_for_confirmation"
-  | "run.waiting_product_confirmation"
   | "confirmation.recorded"
   | "run.completed"
   | "run.succeeded"

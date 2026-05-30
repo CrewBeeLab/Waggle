@@ -1,5 +1,6 @@
 import type { RunPermissionBoundary, RunTraceEvent } from "@crewbeelab/waggle-sdk";
 import type { AuditRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";
+import { storageRecordToRunPermissionBoundary } from "./run-permission-boundary-repository-service.js";
 
 export interface RunPermissionView {
   readonly runPermissionBoundary?: RunPermissionBoundary;
@@ -44,6 +45,7 @@ export class RunEvidenceRepositoryService {
 
   private async getBoundaryForRun(runId: string): Promise<RunPermissionBoundary | undefined> {
     const boundaries = await this.repositories.runPermissionBoundaries.list();
-    return boundaries.find((boundary) => boundary.runId === runId);
+    const record = boundaries.find((boundary) => boundary.runId === runId);
+    return record === undefined ? undefined : storageRecordToRunPermissionBoundary(record);
   }
 }

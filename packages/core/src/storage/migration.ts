@@ -1,4 +1,5 @@
 import { waggleRepositoryTables } from "./schema.js";
+import { waggleMvpPostgresInitialMigrationSql, waggleMvpPostgresRequiredIndexNames } from "./postgres-schema.js";
 
 export interface StorageMigrationContract {
   readonly id: string;
@@ -6,6 +7,8 @@ export interface StorageMigrationContract {
   readonly dialect: "sqlite" | "postgresql";
   readonly sourcePath: string;
   readonly tables: readonly string[];
+  readonly requiredIndexes: readonly string[];
+  readonly sql: string;
   readonly implementationStatus: "contract_skeleton";
 }
 
@@ -15,6 +18,8 @@ export const waggleInitialMigration: StorageMigrationContract = {
   dialect: "postgresql",
   sourcePath: "packages/core/src/storage/migrations/001_waggle_mvp.sql",
   tables: waggleRepositoryTables.map((table) => table.name),
+  requiredIndexes: waggleMvpPostgresRequiredIndexNames,
+  sql: waggleMvpPostgresInitialMigrationSql,
   implementationStatus: "contract_skeleton"
 } as const;
 

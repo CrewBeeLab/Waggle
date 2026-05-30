@@ -17,11 +17,16 @@ import {
   createSqliteStorageAdapter,
   postgresServerExtensionTables,
   postgresStorageDriverPlan,
+  runPermissionBoundariesV06TableContract,
   sqliteLocalExtensionTables,
   sqliteStorageDriverPlan,
   storageAdapterContractPlan,
   storageEnvironmentVariables,
   storageMigrationPlan,
+  waggleMvpPostgresIndexDefinitions,
+  waggleMvpPostgresInitialMigrationSql,
+  waggleMvpPostgresSchemaContract,
+  waggleMvpPostgresTableDefinitions,
   storageProfileSchemaIntentPlan,
   storageStartupValidationPlan,
   validateStorageRuntimeConfig
@@ -46,13 +51,95 @@ test("MVP Postgres schema covers required Phase 1 tables", () => {
     "tool_calls",
     "permission_decisions",
     "trace_events",
-    "audit_records"
+    "audit_records",
+    "idempotency_keys",
+    "run_queue",
+    "worker_leases",
+    "worker_heartbeats",
+    "outbox_events",
+    "callback_deliveries",
+    "retention_records"
   ]) {
     assert.ok(tableNames.includes(requiredTable), requiredTable);
   }
 
   assert.equal(waggleMvpInitialMigration.dialect, "postgresql");
   assert.equal(storageMigrationPlan.seedSource, "config/*.sample.json");
+});
+
+test("MVP Postgres schema defines concrete P0 columns and indexes", () => {
+  assert.equal(waggleMvpPostgresSchemaContract.dialect, "postgresql");
+  assert.equal(waggleMvpPostgresSchemaContract.storesProductBusinessObjects, false);
+  assert.equal(waggleMvpPostgresSchemaContract.sequenceInvariantIndex, "idx_trace_events_run_seq");
+
+  const tableDefinitionsByName = new Map(waggleMvpPostgresTableDefinitions.map((table) => [table.name, table]));
+  const boundaryTable = tableDefinitionsByName.get("run_permission_boundaries");
+  assert.ok(boundaryTable);
+  assert.deepEqual(boundaryTable.primaryKey, ["boundary_id"]);
+  assert.equal(runPermissionBoundariesV06TableContract.primaryKey, "boundary_id");
+  assert.deepEqual(runPermissionBoundariesV06TableContract.jsonColumns, ["allowed_tools", "ask_tools", "denied_tools", "confirmation_rules", "sandbox_rules", "verification"]);
+  assert.equal(runPermissionBoundariesV06TableContract.storageRecord, "RunPermissionBoundaryStorageRecord");
+  for (const requiredBoundaryColumn of ["policy_hash", "tool_schema_hash", "package_hash", "boundary_hash", "expires_at", "status"]) {
+    assert.ok(boundaryTable.columns.some((column) => column.name === requiredBoundaryColumn), requiredBoundaryColumn);
+  }
+
+  const traceTable = tableDefinitionsByName.get("trace_events");
+  assert.ok(traceTable);
+  for (const requiredTraceColumn of ["run_id", "sequence", "payload", "redaction_level", "timestamp"]) {
+    assert.ok(traceTable.columns.some((column) => column.name === requiredTraceColumn), requiredTraceColumn);
+  }
+
+  const runQueueTable = tableDefinitionsByName.get("run_queue");
+  assert.ok(runQueueTable);
+  for (const requiredRunQueueColumn of ["run_id", "worker_profile", "status", "priority", "available_at", "lease_id", "attempts"]) {
+    assert.ok(runQueueTable.columns.some((column) => column.name === requiredRunQueueColumn), requiredRunQueueColumn);
+  }
+
+  const workerLeaseTable = tableDefinitionsByName.get("worker_leases");
+  assert.ok(workerLeaseTable);
+  for (const requiredWorkerLeaseColumn of ["worker_id", "run_id", "pool_id", "status", "expires_at", "heartbeat_at", "metadata"]) {
+    assert.ok(workerLeaseTable.columns.some((column) => column.name === requiredWorkerLeaseColumn), requiredWorkerLeaseColumn);
+  }
+
+  const indexNames = waggleMvpPostgresIndexDefinitions.map((index) => index.name);
+  for (const requiredIndex of ["idx_rpb_run_id", "idx_agent_sessions_product_session", "idx_tool_calls_run_id", "idx_trace_events_run_seq", "idx_audit_records_run_id", "idx_idempotency_keys_scope_key", "idx_run_queue_status_available", "idx_worker_leases_expires_at", "idx_outbox_events_status_available", "idx_callback_deliveries_idempotency", "idx_retention_records_delete_after"]) {
+    assert.ok(indexNames.includes(requiredIndex), requiredIndex);
+  }
+
+  const traceSequenceIndex = waggleMvpPostgresIndexDefinitions.find((index) => index.name === "idx_trace_events_run_seq");
+  assert.deepEqual(traceSequenceIndex?.columns, ["run_id", "sequence"]);
+  assert.equal(traceSequenceIndex?.unique, true);
+});
+
+test("MVP Postgres initial migration SQL renders P0 schema and indexes", () => {
+  const migrationSource = readFileSync(new URL("../packages/core/src/storage/migrations/001_waggle_mvp.sql", import.meta.url), "utf8");
+
+  for (const requiredSnippet of [
+    "CREATE TABLE IF NOT EXISTS product_integrations",
+    "CREATE TABLE IF NOT EXISTS agent_runs",
+    "CREATE TABLE IF NOT EXISTS run_permission_boundaries",
+    "CREATE TABLE IF NOT EXISTS idempotency_keys",
+    "CREATE TABLE IF NOT EXISTS run_queue",
+    "CREATE TABLE IF NOT EXISTS worker_leases",
+    "CREATE TABLE IF NOT EXISTS outbox_events",
+    "CREATE TABLE IF NOT EXISTS callback_deliveries",
+    "allowed_tools jsonb NOT NULL DEFAULT '[]'::jsonb",
+    "policy_hash text NOT NULL",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_trace_events_run_seq ON trace_events (run_id, sequence);",
+    "CREATE INDEX IF NOT EXISTS idx_audit_records_run_id ON audit_records (run_id);",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_idempotency_keys_scope_key ON idempotency_keys (scope, key);",
+    "CREATE INDEX IF NOT EXISTS idx_run_queue_status_available ON run_queue (status, available_at);",
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_callback_deliveries_idempotency ON callback_deliveries (idempotency_key);"
+  ]) {
+    assert.ok(waggleMvpPostgresInitialMigrationSql.includes(requiredSnippet), requiredSnippet);
+  }
+
+  assert.equal(waggleMvpInitialMigration.sql, waggleMvpPostgresInitialMigrationSql);
+  assert.ok(waggleMvpInitialMigration.requiredIndexes.includes("idx_trace_events_run_seq"));
+  assert.ok(migrationSource.includes("Source-aligned with packages/core/src/storage/postgres-schema.ts"));
+  assert.ok(migrationSource.includes(waggleMvpPostgresInitialMigrationSql));
+  assert.ok(migrationSource.includes("CREATE UNIQUE INDEX IF NOT EXISTS idx_trace_events_run_seq ON trace_events (run_id, sequence);"));
+  assert.ok(migrationSource.includes("tool_schema_hash text"));
 });
 
 test("in-memory MVP repositories store registry and run records by stable keys", async () => {
@@ -94,7 +181,128 @@ test("in-memory MVP repositories store registry and run records by stable keys",
     createdAt: "2026-05-17T00:00:00.000Z"
   });
 
+  await repositories.runPermissionBoundaries.create({
+    kind: "RunPermissionBoundaryStorageRecord",
+    boundaryId: "rpb_test_1",
+    runId: "run_test_1",
+    sessionId: "session_test_1",
+    packageId: agentPackage.packageId,
+    productId: productIntegration.productId,
+    workspaceId: "ws_test",
+    actorUserId: "user_test",
+    packageVersion: agentPackage.version,
+    environmentRef: "env_test_1",
+    allowedTools: ["sample.read"],
+    deniedTools: [],
+    askTools: [],
+    confirmationRules: [],
+    sandboxRules: [],
+    auditRequired: true,
+    policyHash: "policy_hash_test",
+    toolSchemaHash: "tool_schema_hash_test",
+    packageHash: "package_hash_test",
+    boundaryHash: "boundary_hash_test",
+    verification: { mode: "none" },
+    status: "active",
+    compiledAt: "2026-05-17T00:00:00.000Z",
+    expiresAt: "2026-05-17T00:15:00.000Z"
+  });
+
   assert.equal((await repositories.agentRuns.get("run_test_1"))?.sessionId, "session_test_1");
+  assert.equal((await repositories.runPermissionBoundaries.get("rpb_test_1"))?.boundaryHash, "boundary_hash_test");
+});
+
+test("in-memory MVP repositories store durable coordination records by stable keys", async () => {
+  const repositories = createInMemoryMvpRepositories();
+  const now = "2026-05-17T00:00:00.000Z";
+  const later = "2026-05-17T01:00:00.000Z";
+
+  await repositories.idempotencyKeys.create({
+    id: "create_run:idem_1",
+    scope: "create_run",
+    key: "idem_1",
+    requestHash: "hash_1",
+    status: "pending",
+    expiresAt: later,
+    createdAt: now,
+    updatedAt: now
+  });
+  await repositories.runQueue.create({
+    id: "queue_run_1",
+    runId: "run_test_1",
+    sessionId: "session_test_1",
+    productId: "sample-product",
+    workspaceId: "ws_test",
+    workerProfile: "product_api",
+    status: "queued",
+    priority: 0,
+    availableAt: now,
+    attempts: 0,
+    createdAt: now,
+    updatedAt: now
+  });
+  await repositories.workerLeases.create({
+    id: "lease_1",
+    workerId: "worker_1",
+    runId: "run_test_1",
+    poolId: "runner-product-api",
+    status: "active",
+    acquiredAt: now,
+    expiresAt: later,
+    heartbeatAt: now,
+    metadata: {}
+  });
+  await repositories.workerHeartbeats.create({
+    id: "heartbeat_1",
+    workerId: "worker_1",
+    poolId: "runner-product-api",
+    status: "healthy",
+    activeRunIds: ["run_test_1"],
+    capacity: { maxConcurrentRuns: 1 },
+    observedAt: now
+  });
+  await repositories.outboxEvents.create({
+    id: "outbox_1",
+    aggregateType: "run",
+    aggregateId: "run_test_1",
+    eventType: "run.created",
+    payload: { runId: "run_test_1" },
+    status: "pending",
+    availableAt: now,
+    attempts: 0,
+    createdAt: now,
+    updatedAt: now
+  });
+  await repositories.callbackDeliveries.create({
+    id: "callback_1",
+    outboxEventId: "outbox_1",
+    productId: "sample-product",
+    runId: "run_test_1",
+    status: "pending",
+    idempotencyKey: "callback:outbox_1",
+    attempts: 0,
+    nextAttemptAt: now,
+    createdAt: now,
+    updatedAt: now
+  });
+  await repositories.retentionRecords.create({
+    id: "retention_run_1",
+    subjectType: "run",
+    subjectId: "run_test_1",
+    retentionClass: "standard",
+    deleteAfter: later,
+    status: "active",
+    createdAt: now,
+    updatedAt: now
+  });
+
+  assert.equal((await repositories.idempotencyKeys.get("create_run:idem_1"))?.requestHash, "hash_1");
+  assert.equal((await repositories.runQueue.get("queue_run_1"))?.status, "queued");
+  assert.equal((await repositories.workerLeases.get("lease_1"))?.workerId, "worker_1");
+  assert.deepEqual((await repositories.workerHeartbeats.get("heartbeat_1"))?.activeRunIds, ["run_test_1"]);
+  assert.equal((await repositories.outboxEvents.get("outbox_1"))?.eventType, "run.created");
+  assert.equal((await repositories.callbackDeliveries.get("callback_1"))?.idempotencyKey, "callback:outbox_1");
+  assert.equal((await repositories.retentionRecords.get("retention_run_1"))?.retentionClass, "standard");
 });
 
 test("storage profiles separate local SQLite and server PostgreSQL capabilities", () => {
@@ -141,7 +349,9 @@ test("storage profile contracts keep one core model with profile-specific capabi
   assert.ok(postgresServerExtensionTables.includes("worker_leases"));
   assert.ok(postgresServerExtensionTables.includes("run_queue"));
   assert.ok(postgresServerExtensionTables.includes("outbox_events"));
+  assert.ok(postgresServerExtensionTables.includes("callback_deliveries"));
   assert.ok(postgresServerExtensionTables.includes("idempotency_keys"));
+  assert.ok(postgresServerExtensionTables.includes("retention_records"));
   assert.ok(postgresServerExtensionTables.includes("tenant_settings"));
   assert.equal(storageProfileSchemaIntentPlan.sqliteJsonStrategy, "text_column_json_string");
   assert.equal(storageProfileSchemaIntentPlan.postgresJsonStrategy, "jsonb");
@@ -215,6 +425,13 @@ test("SQLite storage adapter uses real node:sqlite driver and persists repositor
 
 test("PostgreSQL storage adapter uses pg driver and fails closed without database URL", async () => {
   assert.equal(postgresStorageDriverPlan.driver, "pg");
+  assert.equal(postgresStorageDriverPlan.initialMigrationId, "001_waggle_mvp");
+  assert.equal(postgresStorageDriverPlan.migrationLock, "pg_advisory_lock");
+  assert.equal(postgresStorageDriverPlan.migrationSource, "waggleMvpPostgresInitialMigrationSql");
+  assert.equal(postgresStorageDriverPlan.implementationStatus, "p0_schema_migration_executable");
+  assert.ok(postgresStorageDriverPlan.distributedCoordination.includes("idempotency_keys"));
+  assert.ok(postgresStorageDriverPlan.distributedCoordination.includes("callback_deliveries"));
+  assert.ok(postgresStorageDriverPlan.distributedCoordination.includes("retention_records"));
   const postgresConfig = defaultServerStorageConfig.postgres;
   assert.ok(postgresConfig);
   const adapter = createPostgresStorageAdapter(postgresConfig, { env: {} });

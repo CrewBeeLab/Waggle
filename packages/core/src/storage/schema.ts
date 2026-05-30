@@ -9,7 +9,14 @@ export type WaggleRepositoryTableName =
   | "tool_calls"
   | "permission_decisions"
   | "trace_events"
-  | "audit_records";
+  | "audit_records"
+  | "idempotency_keys"
+  | "run_queue"
+  | "worker_leases"
+  | "worker_heartbeats"
+  | "outbox_events"
+  | "callback_deliveries"
+  | "retention_records";
 
 export type WaggleMvpTableName = WaggleRepositoryTableName;
 
@@ -61,6 +68,7 @@ export type WaggleStorageProfileCoreTableName =
   | "audit_retention_policies"
   | "storage_locks"
   | "idempotency_keys"
+  | "retention_records"
   | "schema_migration_history";
 
 export interface PostgresTableContract {
@@ -82,7 +90,14 @@ export const waggleRepositoryTables: readonly PostgresTableContract[] = [
   { name: "tool_calls", primaryKey: "id", jsonColumns: ["input", "output", "redactions"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "permission_decisions", primaryKey: "id", jsonColumns: ["details"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "trace_events", primaryKey: "id", jsonColumns: ["payload"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "audit_records", primaryKey: "id", jsonColumns: ["subject", "details"], ownsBusinessData: false, implementationStatus: "contract_skeleton" }
+  { name: "audit_records", primaryKey: "id", jsonColumns: ["subject", "details"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "idempotency_keys", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "run_queue", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "worker_leases", primaryKey: "id", jsonColumns: ["metadata"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "worker_heartbeats", primaryKey: "id", jsonColumns: ["active_run_ids", "capacity"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "outbox_events", primaryKey: "id", jsonColumns: ["payload"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "callback_deliveries", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "retention_records", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" }
 ] as const;
 
 export const waggleMvpPostgresTables = waggleRepositoryTables;
@@ -185,20 +200,20 @@ export const waggleV06RequiredIndexes = [
 
 export const runPermissionBoundariesV06TableContract = {
   table: "run_permission_boundaries",
-  primaryKey: "id",
+  primaryKey: "boundary_id",
   foreignKeys: ["run_id", "session_id"],
   jsonColumns: [
-    "allowed_tools_json",
-    "ask_tools_json",
-    "denied_tools_json",
-    "confirmation_rules_json",
-    "sandbox_rules_json",
-    "audit_requirements_json",
-    "data_boundary_rules_json",
-    "portable_verification_json"
+    "allowed_tools",
+    "ask_tools",
+    "denied_tools",
+    "confirmation_rules",
+    "sandbox_rules",
+    "verification"
   ],
   requiredHashes: ["policy_hash", "tool_schema_hash", "package_hash", "boundary_hash"],
-  statusValues: ["active", "expired", "revoked"]
+  statusValues: ["active", "expired", "revoked"],
+  storageRecord: "RunPermissionBoundaryStorageRecord",
+  apiProjection: "RunPermissionBoundary"
 } as const;
 
 export const sqliteLocalExtensionTables = [
@@ -225,6 +240,7 @@ export const postgresServerExtensionTables: readonly Extract<
   | "worker_leases"
   | "run_queue"
   | "outbox_events"
+  | "callback_deliveries"
   | "webhook_deliveries"
   | "tenant_settings"
   | "workspace_settings"
@@ -232,6 +248,7 @@ export const postgresServerExtensionTables: readonly Extract<
   | "audit_retention_policies"
   | "storage_locks"
   | "idempotency_keys"
+  | "retention_records"
   | "schema_migration_history"
 >[] = [
   "worker_pools",
@@ -240,6 +257,7 @@ export const postgresServerExtensionTables: readonly Extract<
   "worker_leases",
   "run_queue",
   "outbox_events",
+  "callback_deliveries",
   "webhook_deliveries",
   "tenant_settings",
   "workspace_settings",
@@ -247,6 +265,7 @@ export const postgresServerExtensionTables: readonly Extract<
   "audit_retention_policies",
   "storage_locks",
   "idempotency_keys",
+  "retention_records",
   "schema_migration_history"
 ] as const;
 

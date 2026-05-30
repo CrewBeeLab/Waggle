@@ -7,6 +7,7 @@ import { postgresServerStorageCapabilities } from "../../profile.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
 import type { WaggleRepository, WaggleRepositories } from "../../repositories.js";
 import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../../repository-set.js";
+import { waggleInitialMigration } from "../../migration.js";
 
 const { Pool: PgPool } = pg;
 
@@ -30,6 +31,8 @@ CREATE TABLE IF NOT EXISTS schema_migration_history (
   driver text NOT NULL
 );
 `;
+
+const postgresMigrationAdvisoryLockKey = 92006601;
 
 class PostgresJsonRepository<TEntity> implements WaggleRepository<TEntity> {
   constructor(readonly id: string, readonly keyOf: RepositoryKeyOf<TEntity>, private readonly queryable: () => Queryable) {}
@@ -107,23 +110,45 @@ export class PostgresStorageAdapter implements StorageAdapter {
       return { driver: "postgres", profile: "server", status: "unavailable", details: { connected: false } };
     }
     await this.#pool.query("SELECT 1 AS ok");
-    return { driver: "postgres", profile: "server", status: "healthy", migrationVersion: "001_driver_scaffold", details: { connected: true, poolMax: this.config.pool.max } };
+    const migrationVersion = await this.readCurrentMigrationVersion();
+    return { driver: "postgres", profile: "server", status: "healthy", migrationVersion, details: { connected: true, poolMax: this.config.pool.max } };
   }
 
   async migrate(input: StorageMigrationInput = {}): Promise<StorageMigrationResult> {
-    const pool = this.requirePool();
-    await pool.query(postgresMigrationHistorySql);
-    await pool.query(postgresRepositoryRecordsSql);
-    const migrationId = input.targetVersion ?? "001_driver_scaffold";
-    const existing = await pool.query("SELECT id FROM schema_migration_history WHERE id = $1", [migrationId]);
-    if (input.dryRun === true) {
-      return { driver: "postgres", profile: "server", toVersion: migrationId, appliedMigrationIds: [], status: "dry_run" };
+    const client = await this.requirePool().connect();
+    const migrationId = input.targetVersion ?? waggleInitialMigration.id;
+    let transactionStarted = false;
+    try {
+      await client.query("SELECT pg_advisory_lock($1)", [postgresMigrationAdvisoryLockKey]);
+      await client.query(postgresMigrationHistorySql);
+      const existing = await client.query("SELECT id FROM schema_migration_history WHERE id = $1", [migrationId]);
+      if (input.dryRun === true) {
+        return { driver: "postgres", profile: "server", toVersion: migrationId, appliedMigrationIds: [], status: "dry_run" };
+      }
+      if (existing.rowCount !== 0) {
+        return { driver: "postgres", profile: "server", fromVersion: migrationId, toVersion: migrationId, appliedMigrationIds: [], status: "already_current" };
+      }
+
+      await client.query("BEGIN");
+      transactionStarted = true;
+      await client.query(waggleInitialMigration.sql);
+      await client.query(postgresRepositoryRecordsSql);
+      await client.query("INSERT INTO schema_migration_history (id, applied_at, driver) VALUES ($1, now(), $2)", [migrationId, "postgres"]);
+      await client.query("COMMIT");
+      transactionStarted = false;
+      return { driver: "postgres", profile: "server", toVersion: migrationId, appliedMigrationIds: [migrationId], status: "applied" };
+    } catch (error) {
+      if (transactionStarted) {
+        await client.query("ROLLBACK");
+      }
+      throw error;
+    } finally {
+      try {
+        await client.query("SELECT pg_advisory_unlock($1)", [postgresMigrationAdvisoryLockKey]);
+      } finally {
+        client.release();
+      }
     }
-    if (existing.rowCount !== 0) {
-      return { driver: "postgres", profile: "server", fromVersion: migrationId, toVersion: migrationId, appliedMigrationIds: [], status: "already_current" };
-    }
-    await pool.query("INSERT INTO schema_migration_history (id, applied_at, driver) VALUES ($1, now(), $2)", [migrationId, "postgres"]);
-    return { driver: "postgres", profile: "server", toVersion: migrationId, appliedMigrationIds: [migrationId], status: "applied" };
   }
 
   async transaction<T>(fn: (tx: StorageTransaction) => Promise<T>, options: TransactionOptions = {}): Promise<T> {
@@ -151,6 +176,15 @@ export class PostgresStorageAdapter implements StorageAdapter {
     }
     return this.#pool;
   }
+
+  private async readCurrentMigrationVersion(): Promise<string> {
+    const migrationTable = await this.requirePool().query("SELECT to_regclass('schema_migration_history') AS table_name") as QueryResult<{ table_name: string | null }>;
+    if (migrationTable.rows[0]?.table_name === null) {
+      return "not_migrated";
+    }
+    const migration = await this.requirePool().query("SELECT id FROM schema_migration_history ORDER BY applied_at DESC LIMIT 1") as QueryResult<{ id: string }>;
+    return migration.rows[0]?.id ?? "not_migrated";
+  }
 }
 
 export function createPostgresStorageAdapter(config: PostgresStorageConfig, options: CreatePostgresStorageAdapterOptions = {}): PostgresStorageAdapter {
@@ -160,7 +194,10 @@ export function createPostgresStorageAdapter(config: PostgresStorageConfig, opti
 export const postgresStorageDriverPlan = {
   driver: "pg",
   connectionSource: "WAGGLE_DATABASE_URL",
+  initialMigrationId: waggleInitialMigration.id,
+  migrationLock: "pg_advisory_lock",
+  migrationSource: "waggleMvpPostgresInitialMigrationSql",
   storesRepositoryPayloadsAs: "jsonb",
-  distributedCoordination: ["run_queue", "worker_leases", "outbox_events"],
-  implementationStatus: "driver_scaffold"
+  distributedCoordination: ["idempotency_keys", "run_queue", "worker_leases", "worker_heartbeats", "outbox_events", "callback_deliveries", "retention_records"],
+  implementationStatus: "p0_schema_migration_executable"
 } as const;

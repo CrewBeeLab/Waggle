@@ -5,6 +5,7 @@ export * from "./adapters/postgres/postgres-storage-adapter.js";
 export * from "./adapters/sqlite/sqlite-storage-adapter.js";
 export * from "./config.js";
 export * from "./migration.js";
+export * from "./postgres-schema.js";
 export * from "./profile.js";
 export * from "./repository-set.js";
 export * from "./repositories.js";
@@ -32,7 +33,13 @@ export const storageRepositoryContracts: readonly StorageRepositoryContract[] = 
   { id: "product_integration_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
   { id: "tool_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
   { id: "run_permission_boundaries", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "run_queue", backend: "redis", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "idempotency_keys", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "run_queue", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "worker_leases", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "worker_heartbeats", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "outbox_events", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "callback_deliveries", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
+  { id: "retention_records", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
   { id: "package_bundles", backend: "object_store", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" }
 ];
 

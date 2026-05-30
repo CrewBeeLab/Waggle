@@ -34,6 +34,9 @@ const requiredFiles = [
   "apps/control-plane/src/control-plane-storage-adapter.ts",
   "apps/control-plane/src/contract-fixture-seeding.ts",
   "apps/control-plane/src/http-routes.ts",
+  "apps/control-plane/src/http/agent-run-http-routes.ts",
+  "apps/control-plane/src/http/agent-session-http-routes.ts",
+  "apps/control-plane/src/http/system-http-routes.ts",
   "apps/control-plane/src/request-parsers.ts",
   "apps/control-plane/src/routes.ts",
   "apps/control-plane/src/plugins/index.ts",
@@ -201,6 +204,7 @@ const requiredFiles = [
   "packages/core/src/storage/config.ts",
   "packages/core/src/storage/schema.ts",
   "packages/core/src/storage/migration.ts",
+  "packages/core/src/storage/postgres-schema.ts",
   "packages/core/src/storage/profile.ts",
   "packages/core/src/storage/repository-set.ts",
   "packages/core/src/storage/repositories.ts",
@@ -292,6 +296,7 @@ if (typeof packageJson.devDependencies?.typescript !== "string") {
 const workspaceManifest = readJson("workspace.manifest.json");
 const productPositioning = readText("docs/product-positioning.md");
 const mvpPrd = readText("docs/mvp-prd.md");
+const functionalFramework = readText("docs/functional-framework-implementation.md");
 for (const requiredPositioningSnippet of [
   "Waggle 产品定位书 v0.7",
   "Governed Agent Runtime / Agent Control Plane",
@@ -319,6 +324,21 @@ for (const requiredMvpPrdSnippet of [
 ]) {
   if (!mvpPrd.includes(requiredMvpPrdSnippet)) {
     errors.push(`docs/mvp-prd.md must include MVP PRD snippet: ${requiredMvpPrdSnippet}`);
+  }
+}
+
+for (const requiredFunctionalFrameworkSnippet of [
+  "Waggle 功能、框架与实现文档 v0.6",
+  "当前口径：RunPermissionBoundary 收敛版",
+  "ProductIntegration 1 ─── n AgentPackage",
+  "RunRequest 不包含 `agentId`",
+  "GET    /waggle/v1/runs/{runId}/run-permission-boundary",
+  "run_permission_boundaries",
+  "Phase 8：首个真实产品接入",
+  "代码命名迁移"
+]) {
+  if (!functionalFramework.includes(requiredFunctionalFrameworkSnippet)) {
+    errors.push(`docs/functional-framework-implementation.md must include v0.6 framework snippet: ${requiredFunctionalFrameworkSnippet}`);
   }
 }
 
@@ -560,6 +580,15 @@ if (!sqliteStorageAdapter.includes('from "node:sqlite"') || !sqliteStorageAdapte
 if (!postgresStorageAdapter.includes('from "pg"') || !postgresStorageAdapter.includes("WAGGLE_DATABASE_URL") || !postgresStorageAdapter.includes("Pool")) {
   errors.push("PostgreSQL storage adapter must use pg Pool and WAGGLE_DATABASE_URL boundary");
 }
+if (!postgresStorageAdapter.includes("waggleInitialMigration.sql") || !postgresStorageAdapter.includes("pg_advisory_lock") || !postgresStorageAdapter.includes('initialMigrationId: waggleInitialMigration.id')) {
+  errors.push("PostgreSQL storage adapter must execute the generated P0 migration SQL under an advisory migration lock");
+}
+const postgresSchema = readText("packages/core/src/storage/postgres-schema.ts");
+for (const requiredCoordinationTable of ["idempotency_keys", "run_queue", "worker_leases", "worker_heartbeats", "outbox_events", "callback_deliveries", "retention_records"]) {
+  if (!postgresSchema.includes(`name: "${requiredCoordinationTable}"`)) {
+    errors.push(`PostgreSQL schema must include S1C durable coordination table: ${requiredCoordinationTable}`);
+  }
+}
 
 const piSessionFactory = readText("packages/runtime-pi/src/pi-session-factory.ts");
 if (!piSessionFactory.includes("SessionManager.inMemory") || !piSessionFactory.includes("SettingsManager.inMemory") || !piSessionFactory.includes("customTools")) {
@@ -692,7 +721,8 @@ const forbiddenExecutionBoundaryConcepts = [
   "RunToken",
   "capability-token",
   "capabilityToken",
-  "permission_snapshots"
+  "permission_snapshots",
+  "run.waiting_product_confirmation"
 ];
 const forbiddenFormalProductIntegrationAliases = [
   "ProductBoundaryManifest",

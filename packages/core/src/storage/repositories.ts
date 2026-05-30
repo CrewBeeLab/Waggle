@@ -5,7 +5,6 @@ import type {
   AgentSessionRecord,
   JsonObject,
   ProductIntegrationManifest,
-  RunPermissionBoundary,
   RunTraceEvent,
   ToolDefinition
 } from "@crewbeelab/waggle-sdk";
@@ -58,6 +57,123 @@ export interface AuditRecord {
   readonly createdAt: string;
 }
 
+export interface RunPermissionBoundaryStorageRecord {
+  readonly kind: "RunPermissionBoundaryStorageRecord";
+  readonly boundaryId: string;
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly packageId: string;
+  readonly productId: string;
+  readonly workspaceId: string;
+  readonly actorUserId: string;
+  readonly packageVersion: string;
+  readonly environmentRef: string;
+  readonly allowedTools: readonly string[];
+  readonly deniedTools: readonly string[];
+  readonly askTools: readonly string[];
+  readonly confirmationRules: readonly JsonObject[];
+  readonly sandboxRules: readonly JsonObject[];
+  readonly auditRequired: boolean;
+  readonly policyHash: string;
+  readonly toolSchemaHash?: string;
+  readonly packageHash?: string;
+  readonly boundaryHash?: string;
+  readonly verification: JsonObject;
+  readonly status: "active" | "expired" | "revoked";
+  readonly compiledAt: string;
+  readonly expiresAt: string;
+  readonly revokedAt?: string;
+}
+
+export interface IdempotencyKeyRecord {
+  readonly id: string;
+  readonly scope: "create_session" | "create_run" | "tool_call" | "callback_delivery";
+  readonly key: string;
+  readonly requestHash: string;
+  readonly status: "pending" | "completed" | "failed";
+  readonly resultRef?: string;
+  readonly expiresAt: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface RunQueueRecord {
+  readonly id: string;
+  readonly runId: string;
+  readonly sessionId: string;
+  readonly productId: string;
+  readonly workspaceId: string;
+  readonly workerProfile: "product_api" | "coding_workspace" | "native_harness" | "sandbox_job";
+  readonly status: "queued" | "claimed" | "running" | "completed" | "failed" | "cancelled" | "expired";
+  readonly priority: number;
+  readonly availableAt: string;
+  readonly leaseId?: string;
+  readonly attempts: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface WorkerLeaseRecord {
+  readonly id: string;
+  readonly workerId: string;
+  readonly runId?: string;
+  readonly poolId: string;
+  readonly status: "active" | "released" | "expired" | "revoked";
+  readonly acquiredAt: string;
+  readonly expiresAt: string;
+  readonly heartbeatAt: string;
+  readonly metadata: JsonObject;
+}
+
+export interface WorkerHeartbeatRecord {
+  readonly id: string;
+  readonly workerId: string;
+  readonly poolId: string;
+  readonly status: "starting" | "healthy" | "draining" | "unhealthy" | "stopped";
+  readonly activeRunIds: readonly string[];
+  readonly capacity: JsonObject;
+  readonly observedAt: string;
+}
+
+export interface OutboxEventRecord {
+  readonly id: string;
+  readonly aggregateType: "run" | "tool_call" | "confirmation" | "package" | "worker";
+  readonly aggregateId: string;
+  readonly eventType: string;
+  readonly payload: JsonObject;
+  readonly status: "pending" | "delivering" | "delivered" | "failed" | "dead_letter";
+  readonly availableAt: string;
+  readonly attempts: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CallbackDeliveryRecord {
+  readonly id: string;
+  readonly outboxEventId: string;
+  readonly productId: string;
+  readonly runId?: string;
+  readonly callbackUrl?: string;
+  readonly status: "pending" | "delivering" | "delivered" | "failed" | "dead_letter";
+  readonly idempotencyKey: string;
+  readonly attempts: number;
+  readonly nextAttemptAt: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly lastError?: string;
+}
+
+export interface RetentionRecord {
+  readonly id: string;
+  readonly subjectType: "run" | "trace" | "audit" | "callback" | "package";
+  readonly subjectId: string;
+  readonly retentionClass: "standard" | "audit" | "short_lived";
+  readonly deleteAfter: string;
+  readonly status: "active" | "eligible" | "deleted" | "legal_hold";
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
 export interface RegistryRepositories {
   readonly productIntegrations: WaggleRepository<ProductIntegrationManifest>;
   readonly agentPackages: WaggleRepository<AgentPackageManifest>;
@@ -68,14 +184,24 @@ export interface RegistryRepositories {
 export interface RuntimeStateRepositories {
   readonly agentSessions: WaggleRepository<AgentSessionRecord>;
   readonly agentRuns: WaggleRepository<AgentRunRecord>;
-  readonly runPermissionBoundaries: WaggleRepository<RunPermissionBoundary>;
+  readonly runPermissionBoundaries: WaggleRepository<RunPermissionBoundaryStorageRecord>;
   readonly toolCalls: WaggleRepository<ToolCallRecord>;
   readonly permissionDecisions: WaggleRepository<PermissionDecisionRecord>;
   readonly traceEvents: WaggleRepository<RunTraceEvent>;
   readonly auditRecords: WaggleRepository<AuditRecord>;
 }
 
-export interface WaggleRepositories extends RegistryRepositories, RuntimeStateRepositories {}
+export interface CoordinationRepositories {
+  readonly idempotencyKeys: WaggleRepository<IdempotencyKeyRecord>;
+  readonly runQueue: WaggleRepository<RunQueueRecord>;
+  readonly workerLeases: WaggleRepository<WorkerLeaseRecord>;
+  readonly workerHeartbeats: WaggleRepository<WorkerHeartbeatRecord>;
+  readonly outboxEvents: WaggleRepository<OutboxEventRecord>;
+  readonly callbackDeliveries: WaggleRepository<CallbackDeliveryRecord>;
+  readonly retentionRecords: WaggleRepository<RetentionRecord>;
+}
+
+export interface WaggleRepositories extends RegistryRepositories, RuntimeStateRepositories, CoordinationRepositories {}
 
 export type WaggleMvpRepositories = WaggleRepositories;
 

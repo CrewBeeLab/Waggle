@@ -54,7 +54,7 @@ export const RequiredTraceEvents = Object.freeze([
   "tool.call.denied",
   "permission.decision.recorded",
   "artifact.created",
-  "run.waiting_product_confirmation",
+  "run.waiting_for_confirmation",
   "run.succeeded",
   "run.failed",
   "run.cancelled",
