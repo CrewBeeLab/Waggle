@@ -112,7 +112,7 @@ test("MVP Postgres schema defines concrete P0 columns and indexes", () => {
 });
 
 test("MVP Postgres initial migration SQL renders P0 schema and indexes", () => {
-  const migrationSource = readFileSync(new URL("../packages/core/src/storage/migrations/001_waggle_mvp.sql", import.meta.url), "utf8");
+  const migrationSource = readFileSync(new URL("../packages/core/src/storage/migrations/001_waggle_mvp.sql", import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
   for (const requiredSnippet of [
     "CREATE TABLE IF NOT EXISTS product_integrations",

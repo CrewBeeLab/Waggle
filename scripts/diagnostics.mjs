@@ -13,7 +13,7 @@ function readJson(relativePath) {
 }
 
 function readText(relativePath) {
-  return readFileSync(join(rootDir, relativePath), "utf8");
+  return readFileSync(join(rootDir, relativePath), "utf8").replace(/\r\n/g, "\n");
 }
 
 const requiredFiles = [
