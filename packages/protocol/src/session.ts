@@ -1,4 +1,5 @@
 import type { JsonObject } from "./json.js";
+import type { ModelSelection } from "./model.js";
 import type { ExecutionEnvironmentType } from "./agent-package.js";
 import type { RunStatus } from "./run.js";
 import type { SessionPermissionState } from "./run-permission-boundary.js";
@@ -86,6 +87,7 @@ export interface AgentRunRecord {
   readonly packageRef: PackageRef;
   readonly status: RunStatus;
   readonly inputRef: string;
+  readonly model?: ModelSelection;
   readonly runPermissionBoundaryId?: string;
   readonly workerId?: string;
   readonly environmentId?: string;

@@ -69,7 +69,7 @@ test("PiCoreAdapter executes the real PI core loop through Waggle tool boundary"
       contextDir: "/waggle/runs/run_pi_core_unit_1/context",
       filesystem: "ephemeral_readonly_root"
     },
-    model: { provider: "waggle_model_gateway", model: "local-deterministic-runtime", rawProviderKeysAvailableToRunner: false },
+    model: { gateway: "waggle_model_gateway", providerId: "local_faux", model: "local-deterministic-runtime", source: "run_request", rawProviderKeysAvailableToRunner: false },
     eventSink: {
       emit: async (event) => {
         events.push(event);

@@ -16,8 +16,10 @@ export const piAiRealImportPlan = {
 export type PiModelBridgeLayer = "pi-core" | "pi-coding-sdk";
 
 export interface PiModelBridgePlan {
-  readonly provider: RuntimeModelSelection["provider"];
+  readonly providerId: string;
   readonly model: string;
+  readonly baseUrl?: string;
+  readonly credentialRef?: RuntimeModelSelection["credentialRef"];
   readonly supportedLayers: readonly PiModelBridgeLayer[];
   readonly piAiPackage: "@earendil-works/pi-ai";
   readonly modelGatewayRegistry: "waggle_model_gateway_registry";
@@ -29,8 +31,10 @@ export interface PiModelBridgePlan {
 
 export function createPiModelBridgePlan(model: RuntimeModelSelection): PiModelBridgePlan {
   return {
-    provider: model.provider,
+    providerId: model.providerId,
     model: model.model,
+    ...(model.baseUrl === undefined ? {} : { baseUrl: model.baseUrl }),
+    ...(model.credentialRef === undefined ? {} : { credentialRef: model.credentialRef }),
     supportedLayers: ["pi-core", "pi-coding-sdk"],
     piAiPackage: "@earendil-works/pi-ai",
     modelGatewayRegistry: "waggle_model_gateway_registry",

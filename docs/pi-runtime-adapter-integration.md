@@ -8,7 +8,7 @@ Waggle should not be a wrapper around PI: PI executes the agent loop, while Wagg
 
 ## Required production implementation
 
-The adapter now has a local executable `PiCoreAdapter.execute()` path through `@earendil-works/pi-agent-core` and a faux Model Gateway provider. Production readiness still requires provider-backed execution rather than only local faux-model execution:
+The adapter now has a local executable `PiCoreAdapter.execute()` path through `@earendil-works/pi-agent-core` and a Model Gateway resolver that can bind PI to real provider models. The internal-test default is `providerId: "zai"`, `model: "glm-5.1"`, `baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4"`, with credential resolution through a non-secret env credential ref such as `ZAI_API_KEY`.
 
 1. `PiCoreAdapter` must keep invoking the real PI core agent loop for run execution. It must not regress to `createExecutionPlan()`-only or `executesPiCore: false` planning state.
 2. PI message, tool, model, and event streams must be translated into Waggle-owned records: `RunEvent`, `RunTraceEvent`, `ToolCall`, `PermissionDecision`, and audit records.
@@ -17,9 +17,9 @@ The adapter now has a local executable `PiCoreAdapter.execute()` path through `@
 
 ## Required model gateway implementation
 
-Waggle needs a real model selection and credential path before PI-backed execution can be production-used:
+Waggle's model selection and credential path now has the first executable slice:
 
-1. Control Plane config must define a default Waggle model provider/model for direct Waggle agent usage.
-2. `AgentRun` creation must accept validated per-run model selection for product integrations that need product-specific model routing, such as Honeydo / PlanBee.
-3. The Model Gateway must resolve credentials from product-owned configuration, secret store, or a scoped internal provider bridge. Raw provider API keys must never be exposed to AgentPackage code, runner process state, model context, trace payloads, or the public SDK.
-4. The PI model bridge must bind the resolved model config into PI SDK calls while preserving Waggle trace/audit and redaction boundaries.
+1. Control Plane config defines a default Waggle model provider/model for direct Waggle agent usage and can be overridden by `WAGGLE_MODEL_PROVIDER_ID`, `WAGGLE_MODEL_ID`, `WAGGLE_MODEL_BASE_URL`, `WAGGLE_MODEL_CREDENTIAL_ENV`, and `WAGGLE_MODEL_THINKING_LEVEL`.
+2. `AgentRun` creation accepts validated per-run model selection for product integrations that need product-specific model routing, such as Honeydo / PlanBee.
+3. The Model Gateway resolves credentials from non-secret refs. The current executable resolver supports env refs; secret-store and product-integration refs are explicit next hardening steps. Raw provider API keys must never be exposed to AgentPackage code, model context, trace payloads, or the public SDK, and run-create parsing rejects raw key fields.
+4. The PI model bridge binds the resolved model config into PI SDK calls while preserving Waggle trace/audit and redaction boundaries.

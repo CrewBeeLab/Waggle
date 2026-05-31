@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, JsonObject, PackageRef, RunPermissionBoundary, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageManifest, AgentRunRecord, JsonObject, ModelSelection, PackageRef, RunPermissionBoundary, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
 import type { AuditRecord, IdempotencyKeyRecord, RunPermissionBoundaryStorageRecord, RunQueueRecord, WaggleRepositories } from "../storage/repositories.js";
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
@@ -13,6 +13,7 @@ export interface CreateAgentRunInput {
   readonly inputRef?: string;
   readonly input?: JsonObject;
   readonly contextPatch?: JsonObject;
+  readonly model?: ModelSelection;
   readonly idempotencyKey?: string;
   readonly workerId?: string;
 }
@@ -63,6 +64,7 @@ export class AgentRunRepositoryService {
       packageRef,
       status: "worker_scheduled",
       inputRef: input.inputRef ?? `input_ref_${runId}`,
+      ...(input.model === undefined ? {} : { model: input.model }),
       runPermissionBoundaryId: boundary.boundaryId,
       environmentId: session.environmentId,
       createdAt: timestamp,
@@ -75,7 +77,8 @@ export class AgentRunRepositoryService {
           reason: "s4_scheduling_ready_without_worker_execution"
         },
         ...(input.input === undefined ? {} : { input: input.input }),
-        ...(input.contextPatch === undefined ? {} : { contextPatch: input.contextPatch })
+        ...(input.contextPatch === undefined ? {} : { contextPatch: input.contextPatch }),
+        ...(input.model === undefined ? {} : { modelSelection: sanitizeModelSelectionForMetadata(input.model) })
       },
       ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
       ...(input.workerId === undefined ? {} : { workerId: input.workerId })
@@ -314,7 +317,18 @@ function createIdempotencyComparableRequest(input: CreateAgentRunInput): JsonObj
     actorUserId: input.actorUserId ?? "",
     inputRef: input.inputRef ?? "",
     input: input.input ?? {},
-    contextPatch: input.contextPatch ?? {}
+    contextPatch: input.contextPatch ?? {},
+    model: input.model ?? {}
+  };
+}
+
+function sanitizeModelSelectionForMetadata(model: ModelSelection): JsonObject {
+  return {
+    providerId: model.providerId,
+    model: model.model,
+    ...(model.baseUrl === undefined ? {} : { baseUrl: model.baseUrl }),
+    ...(model.thinkingLevel === undefined ? {} : { thinkingLevel: model.thinkingLevel }),
+    ...(model.credentialRef === undefined ? {} : { credentialRef: { kind: model.credentialRef.kind, ref: model.credentialRef.ref, ...(model.credentialRef.productId === undefined ? {} : { productId: model.credentialRef.productId }) } })
   };
 }
 

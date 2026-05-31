@@ -10,6 +10,8 @@ function readJson(path) {
 }
 
 const samplePackageManifest = readJson("../examples/sample-agent-package/agent.package.json");
+const localFauxModel = { providerId: "local_faux", model: "local-deterministic-runtime" };
+const bigModelSelection = { providerId: "zai", model: "glm-5.1", baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4", credentialRef: { kind: "env", ref: "ZAI_API_KEY" }, thinkingLevel: "medium" };
 
 function createPackageManifest(packageId, version) {
   return {
@@ -114,14 +116,17 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
         inputRef: "input_ref_http_1",
         idempotencyKey: "idem_run_test_http_1",
         input: { type: "message", message: "Create a safe run" },
-        contextPatch: { currentRoute: "/test" }
+        contextPatch: { currentRoute: "/test" },
+        model: bigModelSelection
       }
     });
     assert.equal(createRunResponse.statusCode, 201);
     assert.equal(createRunResponse.json().sessionId, "session_test_http_1");
     assert.equal(createRunResponse.json().status, "worker_scheduled");
     assert.equal(createRunResponse.json().idempotencyKey, "idem_run_test_http_1");
+    assert.deepEqual(createRunResponse.json().model, bigModelSelection);
     assert.equal(createRunResponse.json().metadata.contextPacked, true);
+    assert.equal("apiKey" in createRunResponse.json().metadata.modelSelection, false);
     assert.ok(createRunResponse.json().runPermissionBoundaryId.startsWith("rpb_"));
 
     const duplicateIdempotentRunResponse = await app.inject({
@@ -132,7 +137,8 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
         inputRef: "input_ref_http_1",
         idempotencyKey: "idem_run_test_http_1",
         input: { type: "message", message: "Create a safe run" },
-        contextPatch: { currentRoute: "/test" }
+        contextPatch: { currentRoute: "/test" },
+        model: bigModelSelection
       }
     });
     assert.equal(duplicateIdempotentRunResponse.statusCode, 201);
@@ -318,6 +324,18 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     });
     assert.equal(productSubmittedWorkerResponse.statusCode, 400);
     assert.equal(productSubmittedWorkerResponse.json().error, "invalid_run_request");
+
+    const rawModelKeyResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_test_http_1/runs",
+      payload: {
+        id: "run_test_http_rejected_raw_model_key",
+        input: { type: "message", message: "Do not accept raw provider keys" },
+        model: { providerId: "zai", model: "glm-5.1", apiKey: "secret" }
+      }
+    });
+    assert.equal(rawModelKeyResponse.statusCode, 400);
+    assert.equal(rawModelKeyResponse.json().error, "invalid_run_request");
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });
@@ -331,6 +349,10 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     WAGGLE_STORAGE_DRIVER: "sqlite",
     WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
   });
+  assert.equal(config.modelGateway.defaultModel.providerId, "zai");
+  assert.equal(config.modelGateway.defaultModel.model, "glm-5.1");
+  assert.equal(config.modelGateway.defaultModel.baseUrl, "https://open.bigmodel.cn/api/coding/paas/v4");
+  assert.deepEqual(config.modelGateway.defaultModel.credentialRef, { kind: "env", ref: "ZAI_API_KEY" });
 
   const { app } = await createControlPlaneApp({ config });
   try {
@@ -353,7 +375,8 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
       url: "/waggle/v1/sessions/session_runtime_http_1/runs",
       payload: {
         id: "run_runtime_http_1",
-        input: { type: "message", message: "Search local runtime evidence" }
+        input: { type: "message", message: "Search local runtime evidence" },
+        model: localFauxModel
       }
     });
     assert.equal(createRunResponse.statusCode, 201);
@@ -439,7 +462,8 @@ test("Control Plane local RunnerWorker claims and executes next queued run", asy
       url: "/waggle/v1/sessions/session_worker_http_1/runs",
       payload: {
         id: "run_worker_http_1",
-        input: { type: "message", message: "RunnerWorker poll next queued run" }
+        input: { type: "message", message: "RunnerWorker poll next queued run" },
+        model: localFauxModel
       }
     });
     assert.equal(createRunResponse.statusCode, 201);

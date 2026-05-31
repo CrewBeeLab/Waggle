@@ -19,7 +19,7 @@ Waggle exists because Agent capabilities are becoming productized before Agent g
 
 The cross-repository product baseline lives in root `../docs/product-positioning.md`, with MVP production requirements captured in root `../docs/mvp-prd.md`. This repository keeps implementation details in focused framework, API, runtime, storage, permission, and deployment documents under local `docs/`.
 
-The files here are still contract skeletons unless a module explicitly exports executable behavior. There is no production HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, model provider integration, or Developer Console UI yet.
+The files here are still contract skeletons unless a module explicitly exports executable behavior. The current implementation includes local PI core execution and a first Model Gateway/provider selection path, but there is still no production HTTP server, Kubernetes controller, fully typed PostgreSQL repository implementation, production Tool Proxy network deployment, secret-store-backed model credential resolver, or Developer Console UI yet.
 
 ## Repository map
 

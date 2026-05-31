@@ -1,4 +1,5 @@
 export type { JsonObject, JsonSchema } from "./json.js";
+export type { ModelCredentialRef, ModelCredentialRefKind, ModelSelection, ResolvedRuntimeModelSelection } from "./model.js";
 export type { RunRequest, RunStatus } from "./run.js";
 export type {
   AgentPackageManifest,

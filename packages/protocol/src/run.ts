@@ -1,4 +1,5 @@
 import type { JsonObject } from "./json.js";
+import type { ModelSelection } from "./model.js";
 
 export type RunStatus =
   | "created"
@@ -24,6 +25,7 @@ export interface RunRequest {
   input: JsonObject;
   context?: JsonObject;
   contextPatch?: JsonObject;
+  model?: ModelSelection;
   callbackUrl?: string;
   callback?: { url: string; auth: "hmac" | "none" };
   idempotencyKey?: string;

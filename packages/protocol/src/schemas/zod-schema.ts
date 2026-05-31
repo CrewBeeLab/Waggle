@@ -9,6 +9,17 @@ export const runRequestZodSchema = z.object({
   input: z.record(z.string(), z.unknown()),
   context: z.record(z.string(), z.unknown()).optional(),
   contextPatch: z.record(z.string(), z.unknown()).optional(),
+  model: z.object({
+    providerId: z.string(),
+    model: z.string(),
+    baseUrl: z.string().optional(),
+    thinkingLevel: z.enum(["off", "minimal", "low", "medium", "high", "xhigh"]).optional(),
+    credentialRef: z.object({
+      kind: z.enum(["env", "secret_store", "product_integration"]),
+      ref: z.string(),
+      productId: z.string().optional()
+    }).strict().optional()
+  }).strict().optional(),
   callbackUrl: z.string().optional(),
   callback: z.object({ url: z.string(), auth: z.enum(["hmac", "none"]) }).optional(),
   idempotencyKey: z.string().optional()

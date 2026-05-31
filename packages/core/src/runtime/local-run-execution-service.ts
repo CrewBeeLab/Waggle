@@ -3,6 +3,7 @@ import type {
   AgentPackageManifest,
   AgentRunRecord,
   JsonObject,
+  ModelSelection,
   RuntimeAdapter,
   RuntimeAdapterHealth,
   RuntimeAdapterKind,
@@ -22,6 +23,7 @@ import { WaggleRuntimeToolExecutor, type ProductToolProviderClient } from "./run
 export interface RunExecutionServiceOptions {
   readonly runtimeAdapter?: RuntimeAdapter;
   readonly productToolProvider?: ProductToolProviderClient;
+  readonly defaultModel?: ModelSelection;
   readonly now?: () => string;
   readonly leaseTtlMs?: number;
 }
@@ -58,12 +60,14 @@ export class RunExecutionError extends Error {
 export class LocalRunExecutionService {
   private readonly runtimeAdapter: RuntimeAdapter;
   private readonly productToolProvider: ProductToolProviderClient | undefined;
+  private readonly defaultModel: ModelSelection;
   private readonly now: () => string;
   private readonly leaseTtlMs: number;
 
   constructor(private readonly repositories: WaggleRepositories, options: RunExecutionServiceOptions = {}) {
     this.runtimeAdapter = options.runtimeAdapter ?? new LocalMockRuntimeAdapter();
     this.productToolProvider = options.productToolProvider;
+    this.defaultModel = options.defaultModel ?? { providerId: "local_faux", model: "local-deterministic-runtime" };
     this.now = options.now ?? (() => new Date().toISOString());
     this.leaseTtlMs = options.leaseTtlMs ?? 60_000;
   }
@@ -200,8 +204,9 @@ export class LocalRunExecutionService {
         filesystem: "ephemeral_readonly_root"
       },
       model: {
-        provider: "waggle_model_gateway",
-        model: "local-deterministic-runtime",
+        ...resolveRuntimeModelSelection(run.model, this.defaultModel),
+        gateway: "waggle_model_gateway",
+        source: run.model === undefined ? "waggle_default" : "run_request",
         rawProviderKeysAvailableToRunner: false
       },
       eventSink: new RepositoryRuntimeEventSink(this.repositories, run.id, this.now),
@@ -410,6 +415,17 @@ function extractRunPrompt(run: AgentRunRecord): string {
     return input.query;
   }
   return run.inputRef;
+}
+
+function resolveRuntimeModelSelection(runModel: ModelSelection | undefined, defaultModel: ModelSelection): ModelSelection {
+  const selected = runModel ?? defaultModel;
+  return {
+    providerId: selected.providerId,
+    model: selected.model,
+    ...(selected.baseUrl === undefined ? {} : { baseUrl: selected.baseUrl }),
+    ...(selected.credentialRef === undefined ? {} : { credentialRef: selected.credentialRef }),
+    ...(selected.thinkingLevel === undefined ? {} : { thinkingLevel: selected.thinkingLevel })
+  };
 }
 
 function createSystemPrompt(manifest: AgentPackageManifest): string {

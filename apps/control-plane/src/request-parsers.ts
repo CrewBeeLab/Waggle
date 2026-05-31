@@ -1,4 +1,4 @@
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, JsonObject, PackageRef, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export interface CreateSessionBody {
   readonly id?: string;
@@ -20,6 +20,7 @@ export interface CreateRunBody {
   readonly inputRef?: string;
   readonly input?: JsonObject;
   readonly contextPatch?: JsonObject;
+  readonly model?: ModelSelection;
   readonly idempotencyKey?: string;
 }
 
@@ -152,6 +153,10 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
   const workspaceId = readNonEmptyStringField(value, "workspaceId");
   const actorUserId = readNonEmptyStringField(value, "actorUserId");
   const inputRef = readNonEmptyStringField(value, "inputRef");
+  const model = readModelSelection(value.model);
+  if ("model" in value && model === undefined) {
+    return undefined;
+  }
   const idempotencyKey = readNonEmptyStringField(value, "idempotencyKey") ?? (isJsonObject(value.runOptions) ? readNonEmptyStringField(value.runOptions, "idempotencyKey") : undefined);
   if ("workerId" in value) {
     return undefined;
@@ -165,8 +170,50 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
     ...(inputRef === undefined ? {} : { inputRef }),
     ...(isJsonObject(value.input) ? { input: value.input } : {}),
     ...(isJsonObject(value.contextPatch) ? { contextPatch: value.contextPatch } : {}),
+    ...(model === undefined ? {} : { model }),
     ...(idempotencyKey === undefined ? {} : { idempotencyKey })
   };
+}
+
+function readModelSelection(value: unknown): ModelSelection | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  if ("apiKey" in value || "providerApiKey" in value || "rawProviderKey" in value) {
+    return undefined;
+  }
+  const providerId = readNonEmptyStringField(value, "providerId");
+  const model = readNonEmptyStringField(value, "model");
+  if (providerId === undefined || model === undefined) {
+    return undefined;
+  }
+  const baseUrl = readNonEmptyStringField(value, "baseUrl");
+  const thinkingLevel = readThinkingLevel(value.thinkingLevel);
+  const credentialRef = readModelCredentialRef(value.credentialRef);
+  return {
+    providerId,
+    model,
+    ...(baseUrl === undefined ? {} : { baseUrl }),
+    ...(credentialRef === undefined ? {} : { credentialRef }),
+    ...(thinkingLevel === undefined ? {} : { thinkingLevel })
+  };
+}
+
+function readModelCredentialRef(value: unknown): ModelCredentialRef | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const kind = value.kind === "env" || value.kind === "secret_store" || value.kind === "product_integration" ? value.kind : undefined;
+  const ref = readNonEmptyStringField(value, "ref");
+  if (kind === undefined || ref === undefined) {
+    return undefined;
+  }
+  const productId = readNonEmptyStringField(value, "productId");
+  return { kind, ref, ...(productId === undefined ? {} : { productId }) };
+}
+
+function readThinkingLevel(value: unknown): ModelSelection["thinkingLevel"] | undefined {
+  return value === "off" || value === "minimal" || value === "low" || value === "medium" || value === "high" || value === "xhigh" ? value : undefined;
 }
 
 export function parseProductIntegrationManifestBody(value: unknown): ProductIntegrationManifest | undefined {

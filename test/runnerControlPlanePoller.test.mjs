@@ -6,6 +6,8 @@ import { test } from "node:test";
 import { createControlPlaneApp, loadControlPlaneConfigFromEnv } from "../apps/control-plane/dist/index.js";
 import { createControlPlaneRunnerConfig, runControlPlaneRunner, RunnerControlPlaneError } from "../apps/runner/dist/index.js";
 
+const localFauxModel = { providerId: "local_faux", model: "local-deterministic-runtime" };
+
 test("runner Control Plane poller calls execute-next for a local RunnerWorker", async () => {
   const calls = [];
   const responses = [
@@ -76,7 +78,8 @@ test("runner Control Plane poller executes a queued run through the Control Plan
       url: "/waggle/v1/sessions/session_runner_process_1/runs",
       payload: {
         id: "run_runner_process_1",
-        input: { type: "message", message: "Runner process executes next queued run" }
+        input: { type: "message", message: "Runner process executes next queued run" },
+        model: localFauxModel
       }
     });
     assert.equal(createRunResponse.statusCode, 201);

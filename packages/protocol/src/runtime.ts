@@ -1,4 +1,5 @@
 import type { JsonObject } from "./json.js";
+import type { ResolvedRuntimeModelSelection } from "./model.js";
 import type { RunPermissionBoundary } from "./run-permission-boundary.js";
 import type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef } from "./session.js";
 import type { RunTraceEvent } from "./trace.js";
@@ -24,12 +25,7 @@ export interface SandboxRuntimeContext {
   readonly filesystem: "ephemeral_readonly_root";
 }
 
-export interface RuntimeModelSelection {
-  readonly provider: "waggle_model_gateway";
-  readonly model: string;
-  readonly thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
-  readonly rawProviderKeysAvailableToRunner: false;
-}
+export type RuntimeModelSelection = ResolvedRuntimeModelSelection;
 
 export interface RuntimeUsageSummary {
   readonly inputTokens?: number;

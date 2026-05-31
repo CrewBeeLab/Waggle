@@ -16,6 +16,27 @@ export const runRequestJsonSchema = {
     input: { type: "object" },
     context: { type: "object" },
     contextPatch: { type: "object" },
+    model: {
+      type: "object",
+      required: ["providerId", "model"],
+      properties: {
+        providerId: { type: "string" },
+        model: { type: "string" },
+        baseUrl: { type: "string" },
+        thinkingLevel: { enum: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+        credentialRef: {
+          type: "object",
+          required: ["kind", "ref"],
+          properties: {
+            kind: { enum: ["env", "secret_store", "product_integration"] },
+            ref: { type: "string" },
+            productId: { type: "string" }
+          },
+          additionalProperties: false
+        }
+      },
+      additionalProperties: false
+    },
     callbackUrl: { type: "string" },
     idempotencyKey: { type: "string" },
     callback: {

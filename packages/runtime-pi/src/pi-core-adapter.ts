@@ -6,6 +6,7 @@ import type { JsonObject, RunTraceEvent, RuntimeExecutionInput, RuntimeExecution
 import { piEventBridgePlan, type PiEventBridgePlan } from "./pi-event-bridge.js";
 import { createPiMessageBridgePlan, type PiMessageBridgePlan } from "./pi-message-bridge.js";
 import { createPiModelBridgePlan, type PiModelBridgePlan } from "./pi-model-bridge.js";
+import { createEnvironmentPiModelGateway, type PiModelGateway, type PiModelGatewayResolvedModel } from "./pi-model-gateway.js";
 import { piToolBridgePlan, type PiToolBridgePlan } from "./pi-tool-bridge.js";
 
 export interface PiCoreImportedTypes {
@@ -118,6 +119,7 @@ export interface PiCoreAdapterDepsPlan {
   readonly eventSink: "RuntimeEventSink";
   readonly contextPackager: "Waggle Context Packager";
   readonly modelGateway: "Waggle Model Gateway";
+  readonly modelGatewayClient?: PiModelGateway;
 }
 
 export class PiCoreAdapter {
@@ -126,8 +128,11 @@ export class PiCoreAdapter {
   readonly layer = "core";
   readonly productionDefault = true;
   readonly implementationStatus = "local_executable_pi_core_loop";
+  private readonly modelGateway: PiModelGateway;
 
-  constructor(readonly deps: PiCoreAdapterDepsPlan) {}
+  constructor(readonly deps: PiCoreAdapterDepsPlan) {
+    this.modelGateway = deps.modelGatewayClient ?? createEnvironmentPiModelGateway();
+  }
 
   createExecutionPlan(input: RuntimeRunInput): PiCoreAdapterExecutionPlan {
     return {
@@ -204,7 +209,7 @@ export class PiCoreAdapter {
   }
 
   async execute(input: RuntimeExecutionInput): Promise<RuntimeExecutionResult> {
-    const modelRegistration = createLocalModelRegistration(input);
+    const modelBinding = await this.resolveModelBinding(input);
     try {
       const context: AgentContext = {
         systemPrompt: input.systemPrompt,
@@ -217,7 +222,7 @@ export class PiCoreAdapter {
         timestamp: Date.now()
       };
       let eventSequence = 0;
-      const newMessages = await runAgentLoop([prompt], context, createPiAgentLoopConfig(input, modelRegistration.model), async (event) => {
+      const newMessages = await runAgentLoop([prompt], context, createPiAgentLoopConfig(input, modelBinding), async (event) => {
         eventSequence += 1;
         await input.eventSink.emit(toWaggleTraceEvent(input.runId, event, eventSequence));
       }, input.abortSignal);
@@ -236,17 +241,29 @@ export class PiCoreAdapter {
         error: sanitizeRuntimeError(error)
       };
     } finally {
-      modelRegistration.dispose();
+      modelBinding.dispose();
     }
+  }
+
+  private async resolveModelBinding(input: RuntimeExecutionInput): Promise<PiCoreModelBinding> {
+    const resolved = await this.modelGateway.resolve(input.model);
+    if (resolved.mode === "local_faux") {
+      return createLocalModelRegistration(input);
+    }
+    return {
+      ...resolved,
+      dispose: () => undefined
+    };
   }
 }
 
-interface LocalModelRegistration {
+interface PiCoreModelBinding extends PiModelGatewayResolvedModel {
   readonly model: Model<string>;
+  readonly apiKey?: string;
   dispose(): void;
 }
 
-function createLocalModelRegistration(input: RuntimeExecutionInput): LocalModelRegistration {
+function createLocalModelRegistration(input: RuntimeExecutionInput): PiCoreModelBinding {
   const provider = registerFauxProvider({
     provider: "waggle-model-gateway-local",
     models: [{ id: input.model.model, name: input.model.model }],
@@ -264,17 +281,17 @@ function createLocalModelRegistration(input: RuntimeExecutionInput): LocalModelR
     ]);
   }
   const model = provider.getModel(input.model.model) ?? provider.getModel();
-  return { model, dispose: provider.unregister };
+  return { model, mode: "local_faux", rawProviderKeysAvailableToRunner: false, dispose: provider.unregister };
 }
 
-function createPiAgentLoopConfig(input: RuntimeExecutionInput, model: Model<string>): AgentLoopConfig {
+function createPiAgentLoopConfig(input: RuntimeExecutionInput, modelBinding: PiCoreModelBinding): AgentLoopConfig {
   return {
-    model,
+    model: modelBinding.model,
     ...(input.model.thinkingLevel === undefined || input.model.thinkingLevel === "off" ? {} : { reasoning: input.model.thinkingLevel }),
     sessionId: input.sessionId,
     toolExecution: "sequential",
     convertToLlm: (messages) => messages.flatMap((message) => isLlmMessage(message) ? [message] : []),
-    getApiKey: () => undefined,
+    getApiKey: (provider) => provider === modelBinding.model.provider ? modelBinding.apiKey : undefined,
     shouldStopAfterTurn: ({ message }) => !message.content.some((content) => content.type === "toolCall")
   };
 }

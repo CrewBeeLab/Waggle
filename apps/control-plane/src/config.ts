@@ -1,4 +1,4 @@
-import type { WaggleProfile, StorageDriver } from "@crewbeelab/waggle-protocol";
+import type { ModelSelection, WaggleProfile, StorageDriver } from "@crewbeelab/waggle-protocol";
 import type { WaggleStorageRuntimeConfig } from "@crewbeelab/waggle-core";
 import { defaultDesktopLocalStorageConfig, defaultStorageDriverForProfile, storageEnvironmentVariables } from "@crewbeelab/waggle-core";
 
@@ -22,6 +22,10 @@ export interface ControlPlaneConfig {
     readonly defaultAdapter: "pi";
     readonly sandboxRunnerImage: "sandbox_runner_image";
     readonly runnerApp: "apps/runner";
+  };
+  readonly modelGateway: {
+    readonly defaultModel: ModelSelection;
+    readonly rawProviderKeysAvailableToRunner: false;
   };
   readonly storage: WaggleStorageRuntimeConfig;
   readonly ordinaryUserHarnessUi: "not_exposed";
@@ -49,6 +53,16 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
     sandboxRunnerImage: "sandbox_runner_image",
     runnerApp: "apps/runner"
   },
+  modelGateway: {
+    defaultModel: {
+      providerId: "zai",
+      model: "glm-5.1",
+      baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
+      credentialRef: { kind: "env", ref: "ZAI_API_KEY" },
+      thinkingLevel: "medium"
+    },
+    rawProviderKeysAvailableToRunner: false
+  },
   storage: defaultDesktopLocalStorageConfig,
   ordinaryUserHarnessUi: "not_exposed",
   implementationStatus: "contract_skeleton"
@@ -61,6 +75,11 @@ export interface ControlPlaneEnvironment {
   readonly WAGGLE_DATABASE_URL?: string;
   readonly WAGGLE_HTTP_HOST?: string;
   readonly WAGGLE_HTTP_PORT?: string;
+  readonly WAGGLE_MODEL_PROVIDER_ID?: string;
+  readonly WAGGLE_MODEL_ID?: string;
+  readonly WAGGLE_MODEL_BASE_URL?: string;
+  readonly WAGGLE_MODEL_CREDENTIAL_ENV?: string;
+  readonly WAGGLE_MODEL_THINKING_LEVEL?: string;
 }
 
 const supportedWaggleProfiles: readonly WaggleProfile[] = ["desktop-local", "developer-lite", "developer-server", "server"];
@@ -126,6 +145,26 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
       host: env.WAGGLE_HTTP_HOST ?? defaultControlPlaneConfig.http.host,
       port: parsePort(env.WAGGLE_HTTP_PORT)
     },
+    modelGateway: {
+      defaultModel: parseDefaultModelSelection(env),
+      rawProviderKeysAvailableToRunner: false
+    },
     storage
   };
+}
+
+function parseDefaultModelSelection(env: ControlPlaneEnvironment): ModelSelection {
+  const defaults = defaultControlPlaneConfig.modelGateway.defaultModel;
+  const credentialRef = env.WAGGLE_MODEL_CREDENTIAL_ENV === undefined ? defaults.credentialRef : { kind: "env" as const, ref: env.WAGGLE_MODEL_CREDENTIAL_ENV };
+  return {
+    providerId: env.WAGGLE_MODEL_PROVIDER_ID ?? defaults.providerId,
+    model: env.WAGGLE_MODEL_ID ?? defaults.model,
+    ...((env.WAGGLE_MODEL_BASE_URL ?? defaults.baseUrl) === undefined ? {} : { baseUrl: env.WAGGLE_MODEL_BASE_URL ?? defaults.baseUrl }),
+    ...(credentialRef === undefined ? {} : { credentialRef }),
+    ...((parseThinkingLevel(env.WAGGLE_MODEL_THINKING_LEVEL) ?? defaults.thinkingLevel) === undefined ? {} : { thinkingLevel: parseThinkingLevel(env.WAGGLE_MODEL_THINKING_LEVEL) ?? defaults.thinkingLevel })
+  };
+}
+
+function parseThinkingLevel(value: string | undefined): ModelSelection["thinkingLevel"] | undefined {
+  return value === "off" || value === "minimal" || value === "low" || value === "medium" || value === "high" || value === "xhigh" ? value : undefined;
 }
