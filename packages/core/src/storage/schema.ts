@@ -152,7 +152,7 @@ export const waggleStorageProfileCoreTables: readonly WaggleStorageProfileCoreTa
   "diagnostic_exports"
 ] as const;
 
-export const waggleV06ControlPlaneTables = [
+export const waggleControlPlaneTables = [
   "product_integrations",
   "product_integration_versions",
   "agent_packages",
@@ -188,7 +188,7 @@ export const waggleV06ControlPlaneTables = [
   "proposal_records"
 ] as const;
 
-export const waggleV06RequiredIndexes = [
+export const waggleRequiredIndexes = [
   "idx_rpb_run_id",
   "idx_rpb_session_id",
   "idx_rpb_product_workspace",
@@ -198,7 +198,7 @@ export const waggleV06RequiredIndexes = [
   "idx_agent_sessions_product_session"
 ] as const;
 
-export const runPermissionBoundariesV06TableContract = {
+export const runPermissionBoundariesTableContract = {
   table: "run_permission_boundaries",
   primaryKey: "boundary_id",
   foreignKeys: ["run_id", "session_id"],

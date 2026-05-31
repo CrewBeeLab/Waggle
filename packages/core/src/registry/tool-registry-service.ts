@@ -70,6 +70,12 @@ export function validateToolDefinitionForRegistry(toolDefinition: unknown): stri
   if (record !== undefined && ("allowedAgents" in record || "allowedModes" in record)) {
     errors.push(`${toolName}: ToolDefinition must not contain allowedAgents or allowedModes`);
   }
+  if (record?.toolProxyRequired !== true) {
+    errors.push(`${toolName}: ToolDefinition must require Tool Proxy execution`);
+  }
+  if (typeof record?.productCredentialPolicy === "string" && !["tool_proxy_injected", "none"].includes(record.productCredentialPolicy)) {
+    errors.push(`${toolName}: productCredentialPolicy must keep credentials in Tool Proxy or product backend`);
+  }
   if (requiresIdempotency(record?.effect, record?.directBusinessWrite) && !toolDefinitionDeclaresIdempotency(record)) {
     errors.push(`${toolName}: write, destructive, system, and direct business write tools must require idempotency`);
   }

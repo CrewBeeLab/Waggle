@@ -87,7 +87,7 @@ export const WaggleModules = Object.freeze([
   "Developer Console"
 ] as const);
 
-export const WaggleV06CoreObjects = Object.freeze([
+export const WaggleCoreObjects = Object.freeze([
   "ProductIntegration",
   "AgentPackage",
   "AgentSession",
@@ -102,7 +102,7 @@ export const WaggleV06CoreObjects = Object.freeze([
   "AuditRecord"
 ] as const);
 
-export const WaggleV06ApiSurface = Object.freeze({
+export const WaggleApiSurface = Object.freeze({
   productIntegrations: [
     "POST /waggle/v1/product-integrations",
     "GET /waggle/v1/product-integrations/{productId}",
@@ -159,7 +159,7 @@ export const WaggleV06ApiSurface = Object.freeze({
   ]
 } as const);
 
-export const WaggleV06ImplementationPhases = Object.freeze([
+export const WaggleImplementationPhases = Object.freeze([
   "Contracts First",
   "Core Registry and Storage",
   "Session / Run Runtime",
@@ -172,7 +172,7 @@ export const WaggleV06ImplementationPhases = Object.freeze([
   "Multi-product and coding scenarios"
 ] as const);
 
-export const WaggleV06SecurityInvariants = Object.freeze([
+export const WaggleSecurityInvariants = Object.freeze([
   "Agent has no product service credential",
   "Agent has no direct database access",
   "Agent has no default shell",

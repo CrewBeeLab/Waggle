@@ -71,6 +71,14 @@ export function validateToolDefinition(toolDefinition: unknown): string[] {
     errors.push(`${toolNameForMessage}: direct business writes must require confirmation`);
   }
 
+  if (record?.toolProxyRequired !== true) {
+    errors.push(`${toolNameForMessage}: toolProxyRequired must be true`);
+  }
+
+  if (["product.api.call", "execute_anything", "manage_everything", "raw_sql", "http.fetch_any", "arbitrary_url_fetch"].includes(toolNameForMessage)) {
+    errors.push(`${toolNameForMessage}: forbidden broad tool pattern detected`);
+  }
+
   return errors;
 }
 

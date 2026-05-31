@@ -10,8 +10,8 @@
   "runtime": {
     "contract": "waggle-agent-runtime",
     "adapter": "pi-core",
-    "preferredAdapter": "pi",
-    "supportedAdapters": ["pi"],
+    "preferredAdapter": "pi-core",
+    "supportedAdapters": ["pi-core", "mock"],
     "workerProfile": "product_api",
     "isolationProfile": "product_api"
   },

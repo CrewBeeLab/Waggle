@@ -57,7 +57,7 @@ function isolationProfileFor(environment: ExecutionEnvironmentType | undefined):
 }
 
 function preferredAdapterFor(adapter: RuntimeAdapterId): RuntimeAdapterId {
-  return adapter === "pi-core" || adapter === "pi-coding-sdk" ? "pi" : adapter;
+  return adapter;
 }
 
 function normalizedPolicyRules(source: AgentPackageAuthorSourceBundle): AgentPackageAuthorPolicyRuleSource[] {

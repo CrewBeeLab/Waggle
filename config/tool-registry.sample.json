@@ -21,6 +21,8 @@
       "retryPolicy": { "maxAttempts": 1 },
       "effect": "read",
       "directBusinessWrite": false,
+      "toolProxyRequired": true,
+      "productCredentialPolicy": "tool_proxy_injected",
       "idempotencyRequired": false,
       "sandboxRequirement": "none"
     },
@@ -43,6 +45,8 @@
       "retryPolicy": { "maxAttempts": 1 },
       "effect": "propose",
       "directBusinessWrite": false,
+      "toolProxyRequired": true,
+      "productCredentialPolicy": "tool_proxy_injected",
       "idempotencyRequired": true,
       "sandboxRequirement": "none"
     },
@@ -65,6 +69,8 @@
       "retryPolicy": { "maxAttempts": 1 },
       "effect": "read",
       "directBusinessWrite": false,
+      "toolProxyRequired": true,
+      "productCredentialPolicy": "none",
       "idempotencyRequired": false,
       "sandboxRequirement": "none"
     },
@@ -87,6 +93,8 @@
       "retryPolicy": { "maxAttempts": 1 },
       "effect": "event",
       "directBusinessWrite": false,
+      "toolProxyRequired": true,
+      "productCredentialPolicy": "none",
       "idempotencyRequired": false,
       "sandboxRequirement": "none"
     }

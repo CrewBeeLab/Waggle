@@ -213,9 +213,10 @@ test("SDK and core skeletons expose schemas, product integration, sessions, work
   assert.ok(readText("docs/storage-profile-architecture.md").includes("Waggle Storage Profile Architecture"));
 });
 
-test("v0.6 framework contracts are encoded in SDK and core surfaces", () => {
+test("framework contracts are encoded in protocol and core surfaces", () => {
   const sdkContracts = [
     "packages/protocol/src/product-integration.ts",
+    "packages/protocol/src/product-positioning.ts",
     "packages/protocol/src/agent-package.ts",
     "packages/protocol/src/tool.ts",
     "packages/protocol/src/session.ts",
@@ -240,14 +241,19 @@ test("v0.6 framework contracts are encoded in SDK and core surfaces", () => {
   const devConsole = readText("apps/dev-console/src/index.ts");
 
   for (const expected of [
-    "ProductIntegrationManifestV06",
-    "AgentPackageManifestV06",
-    "ToolDefinitionV06",
+    "ProductIntegrationManifest",
+    "ProductIntegrationCompatibilityManifest",
+    "AgentPackageBundleManifest",
+    "RegisteredToolDefinition",
+    "waggleProductPositioning",
+    "agentPackageInvariants",
+    "productIntegrationInvariants",
+    "toolDefinitionInvariants",
     "RunPermissionBoundaryRecord",
     "ToolBoundaryRule",
     "RunEvent",
     "BusinessEffectProposal",
-    "RuntimeAdapterV06",
+    "RuntimeAdapterContract",
     "RunPermissionBoundaryExplain",
     "ToolCallExplainResult",
     "claude-code"
@@ -256,15 +262,15 @@ test("v0.6 framework contracts are encoded in SDK and core surfaces", () => {
   }
 
   for (const expected of [
-    "WaggleV06CoreObjects",
-    "WaggleV06ApiSurface",
-    "WaggleV06ImplementationPhases",
-    "WaggleV06SecurityInvariants",
-    "waggleV06ControlPlaneTables",
-    "runPermissionBoundariesV06TableContract",
-    "toolProxyV06ExecutionFlow",
+    "WaggleCoreObjects",
+    "WaggleApiSurface",
+    "WaggleImplementationPhases",
+    "WaggleSecurityInvariants",
+    "waggleControlPlaneTables",
+    "runPermissionBoundariesTableContract",
+    "toolProxyExecutionFlow",
     "createToolProxyPipeline",
-    "runtimeAdapterV06ContractPlan",
+    "runtimeAdapterExecutionContract",
     "validateRunPermissionBoundary",
     "resolveSessionWorld",
     "modelContext",
@@ -316,7 +322,13 @@ test("sample package and Product Integration preserve product/backend ownership 
   assert.equal(agentPackage.id, "sample.assistant");
   assert.equal(agentPackage.productId, productIntegration.productId);
   assert.equal(productIntegration.confirmationBridge.type, "product_owned");
+  assert.equal(productIntegration.dataBoundary.businessDatabaseOwner, "product_backend");
+  assert.equal(productIntegration.dataBoundary.finalBusinessWriteOwner, "product_backend");
+  assert.equal(productIntegration.dataBoundary.productCredentialVisibility, "tool_proxy_only");
   assert.equal(productIntegration.dataBoundary.waggleMayStoreBusinessObjects, false);
+  for (const tool of readJson("config/tool-registry.sample.json").tools) {
+    assert.equal(tool.toolProxyRequired, true);
+  }
   assert.ok(workerPools.pools.some((pool) => pool.poolId === "runner-product-api"));
   assert.ok(sandboxProfiles.profiles.some((profile) => profile.id === "product-api-no-sandbox"));
 });

@@ -56,6 +56,9 @@ export function validateProductIntegrationManifest(manifest: unknown): string[] 
   if (confirmationBridge === undefined || !["product_owned", "waggle_dev_only", "none"].includes(String(confirmationBridge.type))) {
     errors.push("ProductIntegration confirmationBridge.type must be product_owned, waggle_dev_only, or none");
   }
+  if (confirmationBridge?.type !== "product_owned") {
+    errors.push("ProductIntegration confirmationBridge.type must be product_owned for production governance baseline");
+  }
   if (!Array.isArray(confirmationBridge?.requiredForEffects)) {
     errors.push("ProductIntegration confirmationBridge.requiredForEffects must be an array");
   }
@@ -63,6 +66,15 @@ export function validateProductIntegrationManifest(manifest: unknown): string[] 
   const dataBoundary = typeof record?.dataBoundary === "object" && record.dataBoundary !== null ? record.dataBoundary as Record<string, unknown> : undefined;
   if (dataBoundary?.waggleMayStoreBusinessObjects !== false) {
     errors.push("ProductIntegration dataBoundary.waggleMayStoreBusinessObjects must be false");
+  }
+  if (dataBoundary?.businessDatabaseOwner !== "product_backend") {
+    errors.push("ProductIntegration dataBoundary.businessDatabaseOwner must be product_backend");
+  }
+  if (dataBoundary?.finalBusinessWriteOwner !== "product_backend") {
+    errors.push("ProductIntegration dataBoundary.finalBusinessWriteOwner must be product_backend");
+  }
+  if (dataBoundary?.productCredentialVisibility !== "tool_proxy_only") {
+    errors.push("ProductIntegration dataBoundary.productCredentialVisibility must be tool_proxy_only");
   }
 
   return errors;

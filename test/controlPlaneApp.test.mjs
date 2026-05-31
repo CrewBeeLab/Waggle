@@ -242,7 +242,6 @@ test("Control Plane manages ProductIntegration registry records", async () => {
   const { app } = await createControlPlaneApp({ config });
   try {
     const manifest = {
-      schemaVersion: "waggle.product-integration.v1",
       productId: "test-product",
       displayName: "Test Product",
       version: "1.0.0",
@@ -268,6 +267,9 @@ test("Control Plane manages ProductIntegration registry records", async () => {
         requiredForEffects: ["write", "destructive"]
       },
       dataBoundary: {
+        businessDatabaseOwner: "product_backend",
+        finalBusinessWriteOwner: "product_backend",
+        productCredentialVisibility: "tool_proxy_only",
         waggleMayStoreBusinessObjects: false,
         waggleMayStoreSummaries: true,
         waggleMayStoreTracePayloads: "redacted"

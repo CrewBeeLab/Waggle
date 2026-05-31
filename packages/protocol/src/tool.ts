@@ -34,11 +34,13 @@ export interface ToolDefinition<Input = unknown, Output = unknown> {
   sandboxRequirement?: "none" | "tool" | "run" | "session" | "workspace" | "environment";
   redactionPolicy?: string;
   executionMode?: ToolExecutionMode;
+  toolProxyRequired?: true;
+  productCredentialPolicy?: "tool_proxy_injected" | "none";
   readonly __input?: Input;
   readonly __output?: Output;
 }
 
-export interface ToolDefinitionV06<Input = unknown, Output = unknown> extends ToolDefinition<Input, Output> {
+export interface RegisteredToolDefinition<Input = unknown, Output = unknown> extends ToolDefinition<Input, Output> {
   version: string;
   namespace: string;
   implementationType: ToolImplementationType;
@@ -46,9 +48,17 @@ export interface ToolDefinitionV06<Input = unknown, Output = unknown> extends To
   sandboxRequirement?: "none" | "tool" | "session" | "environment";
 }
 
-export const toolDefinitionV06Invariants = [
+export const registeredToolDefinitionInvariants = [
   "ToolDefinition describes tool capability, not AgentPackage authorization",
   "ToolDefinition must not contain allowedAgents or allowedModes",
   "write and destructive tools require idempotency and confirmation policy",
   "tool execution authorization is compiled into RunPermissionBoundary and enforced by Tool Proxy"
+] as const;
+
+export const toolDefinitionInvariants = [
+  "Tool is a product or Waggle action, not an arbitrary API bucket",
+  "ToolDefinition must not contain allowedAgents or allowedModes",
+  "product.api.call, execute_anything, manage_everything, raw_sql, and arbitrary URL fetch tools are forbidden",
+  "write and destructive tools require idempotency and confirmation policy",
+  "all runtime tool calls are executed through Tool Proxy and audited"
 ] as const;

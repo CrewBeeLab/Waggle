@@ -144,7 +144,8 @@ test("RunPermissionBoundary denies tools outside the package allowance", () => {
       timeoutMs: 1000,
       retryPolicy: { maxAttempts: 1 },
       effect: "read",
-      directBusinessWrite: false
+      directBusinessWrite: false,
+      toolProxyRequired: true
     },
     request: {
       toolName: "sample.unlisted",
@@ -222,7 +223,10 @@ test("high-risk tools require confirmation and return ask when explicitly allowe
       timeoutMs: 1000,
       retryPolicy: { maxAttempts: 1 },
       effect: "write",
-      directBusinessWrite: true
+      directBusinessWrite: false,
+      idempotencyRequired: true,
+      toolProxyRequired: true,
+      productCredentialPolicy: "tool_proxy_injected"
     },
     request: {
       toolName: "sample.commit_changes",
@@ -260,7 +264,10 @@ test("high-risk tools without confirmation policy are denied", () => {
       timeoutMs: 1000,
       retryPolicy: { maxAttempts: 1 },
       effect: "write",
-      directBusinessWrite: false
+      directBusinessWrite: false,
+      idempotencyRequired: true,
+      toolProxyRequired: true,
+      productCredentialPolicy: "tool_proxy_injected"
     },
     request: {
       toolName: "sample.unsafe_commit",

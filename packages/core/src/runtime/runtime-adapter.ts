@@ -66,7 +66,7 @@ export const runtimeAdapterContractPlan: RuntimeAdapterContractPlan = {
   implementationStatus: "contract_skeleton"
 };
 
-export const runtimeAdapterV06ContractPlan = {
+export const runtimeAdapterExecutionContract = {
   executeTurnRequired: true,
   healthRequired: true,
   abortSupported: true,

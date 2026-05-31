@@ -36,8 +36,7 @@ export interface ProductIntegrationVersionRecord {
   readonly reason: "registered" | "updated" | "verified" | "verification_failed" | "disabled";
 }
 
-export interface ProductIntegrationManifestV06 {
-  readonly schemaVersion?: "waggle.product-integration.v0.6" | "waggle.product-integration.v1";
+export interface ProductIntegrationCompatibilityManifest {
   readonly productId: string;
   readonly displayName: string;
   readonly version?: string;
@@ -69,6 +68,8 @@ export interface ProductIntegrationManifestV06 {
   };
   readonly dataBoundary: {
     readonly businessDatabaseOwner?: "product_backend";
+    readonly finalBusinessWriteOwner?: "product_backend";
+    readonly productCredentialVisibility?: "tool_proxy_only" | "product_backend_only";
     readonly waggleMayStoreBusinessObjects: false;
     readonly waggleMayStoreSummaries: boolean;
     readonly waggleMayStoreTracePayloads: "none" | "redacted" | "summary";
@@ -76,7 +77,46 @@ export interface ProductIntegrationManifestV06 {
   };
 }
 
-export type ProductIntegrationManifest = ProductIntegrationManifestV06;
+export interface ProductIntegrationManifest {
+  readonly productId: string;
+  readonly displayName: string;
+  readonly version?: string;
+  readonly toolProvider: {
+    readonly protocol?: ProductToolProviderProtocol;
+    readonly baseUrl?: string;
+    readonly auth: ProductIntegrationAuth;
+    readonly allowedToolNamespaces: readonly string[];
+    readonly timeoutMs: number;
+    readonly retryPolicy: RetryPolicy;
+    readonly redactionPolicy?: RedactionPolicy;
+  };
+  readonly callback: {
+    readonly protocol: ProductCallbackProtocol;
+    readonly url?: string;
+    readonly auth: "hmac" | "mTLS" | "none";
+    readonly eventTypes?: readonly string[];
+  };
+  readonly contextProvider: {
+    readonly endpoint?: string;
+    readonly acceptedContextKeys: readonly string[];
+    readonly maxContextBytes: number;
+    readonly redactionPolicy: RedactionPolicy;
+  };
+  readonly confirmationBridge: {
+    readonly type: "product_owned";
+    readonly requiredForEffects: readonly BusinessEffectType[];
+    readonly resumeRunAfterConfirmation?: boolean;
+  };
+  readonly dataBoundary: {
+    readonly businessDatabaseOwner: "product_backend";
+    readonly finalBusinessWriteOwner: "product_backend";
+    readonly productCredentialVisibility: "tool_proxy_only";
+    readonly waggleMayStoreBusinessObjects: false;
+    readonly waggleMayStoreSummaries: boolean;
+    readonly waggleMayStoreTracePayloads: "none" | "redacted" | "summary";
+    readonly piiPolicy?: "none" | "redact" | "hash" | "product_owned";
+  };
+}
 
 export interface ProductIntegrationRegistryRecord {
   readonly kind: "ProductIntegrationRegistryRecord";
@@ -94,10 +134,18 @@ export interface ProductIntegrationRegistryRecord {
   readonly disabledReason?: string;
 }
 
-export const productIntegrationV06Contract = {
-  schemaVersion: "waggle.product-integration.v0.6",
+export const productIntegrationContract = {
+  contract: "ProductIntegration",
   ownsProductAccessContract: true,
   businessDatabaseOwner: "product_backend",
   productCredentialVisibility: "tool_proxy_only",
   requiredBoundaries: ["toolProvider", "callback", "contextProvider", "confirmationBridge", "dataBoundary"]
 } as const;
+
+export const productIntegrationInvariants = [
+  "ProductIntegration is the product access contract and is not an AgentPackage",
+  "ProductIntegration defines tool namespace, tool provider, callback, context, confirmation, and data boundary",
+  "Product Backend owns final business writes and product business data",
+  "Product credentials stay in Tool Proxy, Secret Store, ProductIntegration credential manager, or Product Backend",
+  "RunnerWorker, model, and runtime adapter must not hold product service credentials"
+] as const;

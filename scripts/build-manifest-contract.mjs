@@ -3,7 +3,7 @@ export function createBuildManifest({ workspaceManifest, securityPolicy, toolReg
     kind: "WaggleBuildManifest",
     generatedAt,
     positioning: "Waggle is a product-native Governed Agent Runtime / Agent Control Plane that runs product-specific AgentPackages within explicit RunPermissionBoundaries.",
-    positioningBaseline: "Waggle 产品定位书 v0.7",
+    positioningBaseline: "Waggle 产品定位书",
     stack: {
       language: workspaceManifest.language,
       nodeRuntime: workspaceManifest.nodeRuntime,

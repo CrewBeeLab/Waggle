@@ -31,7 +31,7 @@ export const developerConsoleAreas: DeveloperConsoleArea[] = [
   { id: "explain-tools", audience: "developer", ordinaryUserVisible: false }
 ];
 
-export const developerConsoleV06ExplainAreas = [
+export const developerConsoleExplainAreas = [
   "permission",
   "run-permission-boundary",
   "sandbox",

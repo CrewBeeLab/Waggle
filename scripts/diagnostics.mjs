@@ -141,6 +141,7 @@ const requiredFiles = [
   "packages/protocol/src/session.ts",
   "packages/protocol/src/sandbox-profile.ts",
   "packages/protocol/src/product-integration.ts",
+  "packages/protocol/src/product-positioning.ts",
   "packages/protocol/src/worker.ts",
   "packages/protocol/src/types/index.ts",
   "packages/protocol/src/agent-package-author-source.ts",
@@ -308,7 +309,7 @@ const productPositioning = readText("docs/product-positioning.md");
 const mvpPrd = readText("docs/mvp-prd.md");
 const functionalFramework = readText("docs/functional-framework-implementation.md");
 for (const requiredPositioningSnippet of [
-  "Waggle 产品定位书 v0.7",
+  "产品定位书 / 产品力母稿",
   "Governed Agent Runtime / Agent Control Plane",
   "通用受控 Agent Harness / Agent Control Plane",
   "RunPermissionBoundary 是一次 AgentRun 的最小权限边界",
@@ -319,6 +320,20 @@ for (const requiredPositioningSnippet of [
 ]) {
   if (!productPositioning.includes(requiredPositioningSnippet)) {
     errors.push(`docs/product-positioning.md must include positioning snippet: ${requiredPositioningSnippet}`);
+  }
+}
+
+const protocolProductPositioning = readText("packages/protocol/src/product-positioning.ts");
+for (const requiredProtocolPositioningSnippet of [
+  "waggleProductPositioning",
+  "Agent power, product control",
+  "Product Backend owns final business writes",
+  "Tool Proxy is the only tool-call exit",
+  "waggleForbiddenBoundaryConcepts",
+  "waggleForbiddenToolPatterns"
+]) {
+  if (!protocolProductPositioning.includes(requiredProtocolPositioningSnippet)) {
+    errors.push(`protocol product positioning module must include: ${requiredProtocolPositioningSnippet}`);
   }
 }
 
@@ -338,7 +353,7 @@ for (const requiredMvpPrdSnippet of [
 }
 
 for (const requiredFunctionalFrameworkSnippet of [
-  "Waggle 功能、框架与实现文档 v0.6",
+  "Waggle 功能、框架与实现文档",
   "当前口径：RunPermissionBoundary 收敛版",
   "ProductIntegration 1 ─── n AgentPackage",
   "RunRequest 不包含 `agentId`",
@@ -348,7 +363,7 @@ for (const requiredFunctionalFrameworkSnippet of [
   "代码命名迁移"
 ]) {
   if (!functionalFramework.includes(requiredFunctionalFrameworkSnippet)) {
-    errors.push(`docs/functional-framework-implementation.md must include v0.6 framework snippet: ${requiredFunctionalFrameworkSnippet}`);
+    errors.push(`docs/functional-framework-implementation.md must include framework snippet: ${requiredFunctionalFrameworkSnippet}`);
   }
 }
 
@@ -546,6 +561,16 @@ for (const requiredSchemaExport of ["runPermissionBoundaryJsonSchema", "productI
   if (!sdkSchemaIndex.includes(requiredSchemaExport)) {
     errors.push(`protocol schema index must export ${requiredSchemaExport}`);
   }
+}
+
+if (!readText("packages/protocol/src/schemas/agent-package-schema.ts").includes('kind: { const: "AgentPackage" }')) {
+  errors.push("AgentPackage schema must model AgentPackage by semantic kind");
+}
+if (!readText("packages/protocol/src/schemas/product-integration-schema.ts").includes("dataBoundary")) {
+  errors.push("ProductIntegration schema must model dataBoundary");
+}
+if (!readText("packages/protocol/src/schemas/tool-schema.ts").includes("toolProxyRequired")) {
+  errors.push("Tool schema must require Tool Proxy execution");
 }
 
 const piRuntimeAdapter = readText("packages/runtime-pi/src/pi-runtime-adapter.ts");

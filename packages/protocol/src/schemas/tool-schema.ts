@@ -6,7 +6,7 @@ export const toolDefinitionSchemaDescriptor = createSdkSchemaDescriptor("ToolDef
 export const toolDefinitionJsonSchema = {
   $id: toolDefinitionSchemaDescriptor.id,
   type: "object",
-  required: ["name", "description", "inputSchema", "outputSchema", "requiredScope", "riskLevel", "confirmationRequired", "resourceScopes", "implementationEndpoint", "auditPolicy", "timeoutMs", "retryPolicy", "effect", "directBusinessWrite"],
+  required: ["name", "description", "inputSchema", "outputSchema", "requiredScope", "riskLevel", "confirmationRequired", "resourceScopes", "implementationEndpoint", "auditPolicy", "timeoutMs", "retryPolicy", "effect", "directBusinessWrite", "toolProxyRequired"],
   properties: {
     name: { type: "string" },
     description: { type: "string" },
@@ -29,6 +29,8 @@ export const toolDefinitionJsonSchema = {
     effect: { enum: ["read", "propose", "draft", "event", "write", "destructive", "system"] },
     directBusinessWrite: { type: "boolean" },
     idempotencyRequired: { type: "boolean" },
-    sandboxRequirement: { enum: ["none", "tool", "run", "session", "workspace", "environment"] }
+    sandboxRequirement: { enum: ["none", "tool", "run", "session", "workspace", "environment"] },
+    toolProxyRequired: { const: true },
+    productCredentialPolicy: { enum: ["tool_proxy_injected", "none"] }
   }
 } satisfies JsonSchema;

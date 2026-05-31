@@ -69,7 +69,7 @@ export interface AgentPackageManifest {
   memoryScope: JsonObject;
   session?: JsonObject;
   environment?: { type?: ExecutionEnvironmentType; environmentType?: ExecutionEnvironmentType; sandboxProfileRef?: string; requiredCapabilities?: string[] };
-  outputContract?: { schemaRef: string; finalResponsePolicy: "message" | "artifact" | "business_effect" | "mixed" };
+  outputContract?: { schemaRef: string; finalResponsePolicy: "message" | "artifact" | "business_effect_proposal" | "mixed" };
   traceEvents: string[];
   evals: string[];
 }
@@ -99,8 +99,7 @@ export interface AgentPackageVersion {
   evalStatus?: "not_run" | "passed" | "failed";
 }
 
-export interface AgentPackageManifestV06 {
-  readonly schemaVersion: "waggle.agent-package.v0.6";
+export interface AgentPackageBundleManifest {
   readonly packageId: string;
   readonly version: string;
   readonly productIntegrationId?: string;
@@ -165,7 +164,7 @@ export interface AgentPackageManifestV06 {
   readonly examples?: readonly JsonObject[];
 }
 
-export interface AgentPackageBundleChecksumV06 {
+export interface AgentPackageBundleChecksum {
   readonly manifestHash: string;
   readonly promptHash: string;
   readonly toolSchemaHash: string;
@@ -179,9 +178,18 @@ export interface AgentPackageBundleChecksumV06 {
   readonly compiledBy: string;
 }
 
-export const agentPackageV06Invariants = [
+export const agentPackageBundleInvariants = [
   "AgentPackage is a single-entry releasable capability package",
   "AgentPackage must not contain modes, allowedModes, allowedAgents, or agentId routing",
   "AgentPackage declares tool needs; RunPermissionBoundary grants per-run usage",
   "AgentPackage versions are validated, released, deprecated, and rolled back independently"
+] as const;
+
+export const agentPackageInvariants = [
+  "AgentPackage is the minimum releasable Agent capability unit",
+  "AgentPackage is separate from ProductIntegration and never carries product service credentials",
+  "AgentPackage should be focused instead of using mode-based routing",
+  "AgentPackage declares tool needs; RunPermissionBoundary grants per-run usage",
+  "AgentPackage can propose package, tool, policy, eval, or prompt changes but cannot self-authorize or self-release",
+  "AgentPackage evals must cover happy path, ambiguous request, and unsafe request baselines"
 ] as const;

@@ -83,7 +83,7 @@ export interface RunPermissionBoundaryRecord {
   readonly status: "active" | "expired" | "revoked";
 }
 
-export const runPermissionBoundaryV06Invariants = [
+export const runPermissionBoundaryInvariants = [
   "RunPermissionBoundary is the only formal per-run execution boundary",
   "RunPermissionBoundary is not a user credential, product service credential, model key, or Tool Proxy bypass ticket",
   "Runtime Adapter cannot mutate RunPermissionBoundary",

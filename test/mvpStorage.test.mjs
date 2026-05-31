@@ -17,7 +17,7 @@ import {
   createSqliteStorageAdapter,
   postgresServerExtensionTables,
   postgresStorageDriverPlan,
-  runPermissionBoundariesV06TableContract,
+  runPermissionBoundariesTableContract,
   sqliteLocalExtensionTables,
   sqliteStorageDriverPlan,
   storageAdapterContractPlan,
@@ -76,9 +76,9 @@ test("MVP Postgres schema defines concrete P0 columns and indexes", () => {
   const boundaryTable = tableDefinitionsByName.get("run_permission_boundaries");
   assert.ok(boundaryTable);
   assert.deepEqual(boundaryTable.primaryKey, ["boundary_id"]);
-  assert.equal(runPermissionBoundariesV06TableContract.primaryKey, "boundary_id");
-  assert.deepEqual(runPermissionBoundariesV06TableContract.jsonColumns, ["allowed_tools", "ask_tools", "denied_tools", "confirmation_rules", "sandbox_rules", "verification"]);
-  assert.equal(runPermissionBoundariesV06TableContract.storageRecord, "RunPermissionBoundaryStorageRecord");
+  assert.equal(runPermissionBoundariesTableContract.primaryKey, "boundary_id");
+  assert.deepEqual(runPermissionBoundariesTableContract.jsonColumns, ["allowed_tools", "ask_tools", "denied_tools", "confirmation_rules", "sandbox_rules", "verification"]);
+  assert.equal(runPermissionBoundariesTableContract.storageRecord, "RunPermissionBoundaryStorageRecord");
   for (const requiredBoundaryColumn of ["policy_hash", "tool_schema_hash", "package_hash", "boundary_hash", "expires_at", "status"]) {
     assert.ok(boundaryTable.columns.some((column) => column.name === requiredBoundaryColumn), requiredBoundaryColumn);
   }

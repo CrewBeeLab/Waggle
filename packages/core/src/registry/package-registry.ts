@@ -40,6 +40,10 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
     errors.push("manifest.toolManifest.allowedTools must be a non-empty array");
   }
 
+  if ("agentId" in (manifestRecord ?? {}) || "mode" in (manifestRecord ?? {}) || "allowedAgents" in (manifestRecord ?? {}) || "allowedModes" in (manifestRecord ?? {})) {
+    errors.push("AgentPackage must not use agentId/mode or allowedAgents/allowedModes routing");
+  }
+
   for (const toolName of allowedTools ?? []) {
     if (isProtectedTool(toolName)) {
       errors.push(`manifest allows protected tool: ${toolName}`);
@@ -68,6 +72,14 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
 
   if (policy?.noSelfModification !== true) {
     errors.push("manifest.policy.noSelfModification must be true");
+  }
+
+  if (policy?.requiresUserConfirmationForBusinessWrites !== true) {
+    errors.push("manifest.policy.requiresUserConfirmationForBusinessWrites must be true");
+  }
+
+  if (policy?.longTermMemoryWrites !== "proposal_only") {
+    errors.push("manifest.policy.longTermMemoryWrites must be proposal_only");
   }
 
   for (const toolName of allowedTools ?? []) {

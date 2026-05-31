@@ -173,7 +173,7 @@ export interface RuntimeAdapter {
   health?(): Promise<RuntimeAdapterHealth>;
 }
 
-export interface RuntimeAdapterV06 {
+export interface RuntimeAdapterContract {
   readonly id: string;
   readonly kind: RuntimeAdapterKind;
   executeTurn(input: RuntimeTurnInput): Promise<RuntimeTurnResult>;
@@ -182,7 +182,7 @@ export interface RuntimeAdapterV06 {
   health(): Promise<RuntimeAdapterHealth>;
 }
 
-export const runtimeAdapterV06Invariants = [
+export const runtimeAdapterInvariants = [
   "Runtime Adapter can only call RuntimeToolExecutor for tools",
   "Runtime Adapter cannot directly call Product Tool Provider",
   "Runtime Adapter cannot read ProductIntegration credentials",

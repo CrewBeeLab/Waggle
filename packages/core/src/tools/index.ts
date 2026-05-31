@@ -70,7 +70,7 @@ export const toolProxyContractPlan = {
   implementationStatus: "contract_skeleton"
 } as const;
 
-export const toolProxyV06ExecutionFlow = [
+export const toolProxyExecutionFlow = [
   "RuntimeToolExecutor receives Runtime Adapter tool call",
   "Tool Proxy validates tool execution envelope",
   "Schema Validation validates input",
@@ -85,7 +85,7 @@ export const toolProxyV06ExecutionFlow = [
   "Trace and Audit are written before product-visible completion"
 ] as const;
 
-export const toolProxyV06Boundaries = {
+export const toolProxyBoundaries = {
   acceptsRuntimeDirectProductApi: false,
   acceptsAgentInstalledTools: false,
   acceptsUnregisteredTools: false,

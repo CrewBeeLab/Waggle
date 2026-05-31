@@ -23,6 +23,9 @@
     "requiredForEffects": ["write", "destructive"]
   },
   "dataBoundary": {
+    "businessDatabaseOwner": "product_backend",
+    "finalBusinessWriteOwner": "product_backend",
+    "productCredentialVisibility": "tool_proxy_only",
     "waggleMayStoreBusinessObjects": false,
     "waggleMayStoreSummaries": true,
     "waggleMayStoreTracePayloads": "redacted"

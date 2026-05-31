@@ -6,10 +6,10 @@ Waggle is CrewBeeLab's product-native Governed Agent Runtime / Agent Control Pla
 
 ## Current repository baseline
 
-This repository is a TypeScript-first monorepo framework aligned to the Waggle Product Positioning v0.7 baseline. The workspace intentionally uses a small number of package boundaries: external contracts in `sdk`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
+This repository is a TypeScript-first monorepo framework aligned to the Waggle Product Positioning v0.7 baseline. The workspace intentionally uses a small number of package boundaries: canonical public contracts in `protocol`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
 
 - product and architecture docs that fix Waggle's boundaries;
-- JSON contracts for a sample AgentPackage, sample ProductIntegration, sample Tool Registry, and security policy;
+- JSON contracts for a v0.7 sample AgentPackage, sample ProductIntegration, sample Tool Registry, and security policy;
 - core runtime helpers for RunPermissionBoundary compilation, unified AgentPackage author source compilation for agent/team/flow packages, package validation, tool registry validation, and Permission Guard decisions;
 - strict TypeScript typecheck, diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
 
@@ -62,8 +62,8 @@ examples/
    product-tool-provider-template/ Generic Product Tool Provider template
    mock-product-callback/          Generic Product Callback template
    mock-runtime-agent/             Generic mock runtime package fixture
-packages/
-  sdk/                            AgentPackage SDK contract types, ProductIntegration contracts, RunPermissionBoundary contract, schema descriptors, JSON Schema registry, client seam
+  packages/
+  protocol/                       Canonical public contracts: AgentPackage, ProductIntegration, ToolDefinition, RunPermissionBoundary, schema descriptors, JSON Schema registry, client seam
   core/                           Waggle core modules and pure contract logic, including unified AgentPackage author source compilation and session/worker/environment/sandbox/context/storage seams
   runtime-pi/                     PI Adapter package with real PI import boundary, production pi-core and debug pi-coding-sdk layers, message/tool/event/model bridge seams
 scripts/

@@ -107,7 +107,7 @@ test("AgentPackage author source compiles to a valid manifest", () => {
   assert.equal(result.sourceFormat, "agent_package_author_sources");
   assert.equal(result.manifest.packageId, "sample.task-assistant");
   assert.equal(result.manifest.productId, "sample-product");
-  assert.equal(result.manifest.runtime.preferredAdapter, "pi");
+  assert.equal(result.manifest.runtime.preferredAdapter, "pi-core");
   assert.ok(result.manifest.runtime.supportedAdapters.includes("openai-agents"));
   assert.deepEqual(result.manifest.toolManifest.allowedTools, ["sample.read", "sample.propose", "waggle.event.emit"]);
   assert.equal(result.manifest.policy.defaultDecision, "deny");
