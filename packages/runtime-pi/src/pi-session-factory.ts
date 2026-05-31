@@ -33,7 +33,6 @@ export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFac
       actorUserId: input.actorUserId,
       input: { prompt: input.prompt },
       context: input.packageBundle,
-      packageRef: { id: input.packageId, version: input.packageVersion },
       callbackUrl: "waggle-runtime-event-sink"
     },
     runPermissionBoundary: input.runPermissionBoundary,

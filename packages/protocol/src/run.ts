@@ -24,7 +24,6 @@ export interface RunRequest {
   input: JsonObject;
   context?: JsonObject;
   contextPatch?: JsonObject;
-  packageRef: { id: string; version: string };
   callbackUrl?: string;
   callback?: { url: string; auth: "hmac" | "none" };
   idempotencyKey?: string;

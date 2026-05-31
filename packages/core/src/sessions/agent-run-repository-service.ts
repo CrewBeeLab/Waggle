@@ -10,7 +10,6 @@ export interface CreateAgentRunInput {
   readonly productId?: string;
   readonly workspaceId?: string;
   readonly actorUserId?: string;
-  readonly packageRef?: PackageRef;
   readonly inputRef?: string;
   readonly input?: JsonObject;
   readonly contextPatch?: JsonObject;
@@ -33,7 +32,7 @@ export class AgentRunRepositoryService {
     }
 
     const runId = input.id ?? `run_${randomUUID()}`;
-    const packageRef = input.packageRef ?? session.packageRef;
+    const packageRef = session.packageRef;
     const manifest = await this.loadPackageManifest(packageRef);
     const timestamp = this.now();
     const productId = input.productId ?? session.productId;
@@ -313,7 +312,6 @@ function createIdempotencyComparableRequest(input: CreateAgentRunInput): JsonObj
     productId: input.productId ?? "",
     workspaceId: input.workspaceId ?? "",
     actorUserId: input.actorUserId ?? "",
-    packageRef: input.packageRef ?? {},
     inputRef: input.inputRef ?? "",
     input: input.input ?? {},
     contextPatch: input.contextPatch ?? {}

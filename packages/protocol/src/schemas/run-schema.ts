@@ -6,7 +6,7 @@ export const runRequestSchemaDescriptor = createSdkSchemaDescriptor("RunRequest"
 export const runRequestJsonSchema = {
   $id: runRequestSchemaDescriptor.id,
   type: "object",
-  required: ["productId", "sessionId", "workspaceId", "actorUserId", "input", "packageRef"],
+  required: ["productId", "sessionId", "workspaceId", "actorUserId", "input"],
   properties: {
     productId: { type: "string" },
     sessionId: { type: "string" },
@@ -16,14 +16,6 @@ export const runRequestJsonSchema = {
     input: { type: "object" },
     context: { type: "object" },
     contextPatch: { type: "object" },
-    packageRef: {
-      type: "object",
-      required: ["id", "version"],
-      properties: {
-        id: { type: "string" },
-        version: { type: "string" }
-      }
-    },
     callbackUrl: { type: "string" },
     idempotencyKey: { type: "string" },
     callback: {

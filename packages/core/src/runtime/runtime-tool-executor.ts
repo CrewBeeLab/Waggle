@@ -118,13 +118,21 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
 
     if (decision.decision === "ask") {
       const toolCall = await this.persistToolCall({ input, toolCallId, timestamp, status: "allowed", inputObject });
+      const proposal = createBusinessEffectProposalPayload({ input, toolCallId, timestamp, inputObject, reason: decision.reason });
+      await this.appendTraceEvent(input.runId, "artifact.created", "permission_guard", timestamp, {
+        toolCallId,
+        toolName: input.toolName,
+        artifactKind: "business_effect_proposal",
+        businessEffectProposal: proposal
+      });
       const trace = await this.appendTraceEvent(input.runId, "run.waiting_for_confirmation", "permission_guard", timestamp, {
         toolCallId,
         toolName: input.toolName,
         runPermissionBoundaryId: input.runPermissionBoundary.boundaryId,
-        reason: decision.reason
+        reason: decision.reason,
+        proposalId: proposal.id
       });
-      const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.ask", details: { reason: decision.reason, toolCallRecordId: toolCall.id } });
+      const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.ask", details: { reason: decision.reason, toolCallRecordId: toolCall.id, proposalId: proposal.id } });
       return {
         status: "ask",
         reason: decision.reason,
@@ -420,6 +428,23 @@ function toolCallIdempotencyRecordId(runId: string, key: string): string {
 
 function createToolIdempotencyComparableRequest(input: RuntimeToolCallInput, inputObject: JsonObject): JsonObject {
   return { runId: input.runId, sessionId: input.sessionId, packageId: input.packageId, workspaceId: input.workspaceId, actorUserId: input.actorUserId, toolName: input.toolName, input: inputObject };
+}
+
+function createBusinessEffectProposalPayload({ input, toolCallId, timestamp, inputObject, reason }: { readonly input: RuntimeToolCallInput; readonly toolCallId: string; readonly timestamp: string; readonly inputObject: JsonObject; readonly reason: string }): JsonObject {
+  return {
+    id: `proposal_${stableHash({ runId: input.runId, toolCallId }).slice(7, 19)}`,
+    runId: input.runId,
+    productId: input.runPermissionBoundary.productId,
+    workspaceId: input.workspaceId,
+    kind: "business_effect_proposal",
+    summary: typeof inputObject.summary === "string" ? inputObject.summary : `Confirm ${input.toolName}`,
+    actions: [{ actionType: input.toolName, summary: reason, payload: redactJsonObject(inputObject) }],
+    requiresConfirmation: true,
+    editable: true,
+    riskLevel: "medium",
+    sourceRefs: [{ type: "tool_call", id: toolCallId }],
+    createdAt: timestamp
+  };
 }
 
 function detailsToJsonObject(details: Readonly<Record<string, unknown>>): JsonObject {

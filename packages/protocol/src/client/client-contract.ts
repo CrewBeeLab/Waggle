@@ -33,10 +33,57 @@ export interface MemoryProposalResponse {
   readonly status: ChangeProposal["status"];
 }
 
+export interface ClientCompatibilityResponse {
+  readonly waggleVersion: string;
+  readonly apiVersion: string;
+  readonly protocolVersion: string;
+  readonly protocolSha?: string;
+  readonly recommendedSdk: string;
+  readonly supportedSdkRanges?: readonly string[];
+  readonly status?: "compatible" | "incompatible" | "unknown";
+}
+
+export interface CreateSessionResponse {
+  readonly sessionId: string;
+  readonly status: "active" | "idle" | "closed" | "archived";
+}
+
+export interface RunEventListResponse {
+  readonly events: readonly JsonObject[];
+}
+
+export interface ExplainResponse {
+  readonly explanation: JsonObject;
+}
+
 export interface WaggleClient {
+  getHealth(): Promise<JsonObject>;
+  getCompatibility(): Promise<ClientCompatibilityResponse>;
+  getProtocolArtifacts(): Promise<JsonObject>;
+  createProductIntegration(input: JsonObject): Promise<JsonObject>;
+  getProductIntegration(productId: string): Promise<JsonObject>;
+  verifyProductIntegration(productId: string): Promise<JsonObject>;
+  disableProductIntegration(productId: string): Promise<JsonObject>;
+  createAgentPackage(input: JsonObject): Promise<JsonObject>;
+  getAgentPackage(packageId: string): Promise<JsonObject>;
+  createAgentPackageVersion(packageId: string, input: JsonObject): Promise<JsonObject>;
+  validateAgentPackageVersion(packageId: string, version: string): Promise<JsonObject>;
+  releaseAgentPackageVersion(packageId: string, version: string, input: JsonObject): Promise<JsonObject>;
   createRun(request: RunRequest): Promise<CreateRunResponse>;
   getRun(runId: string): Promise<JsonObject>;
+  cancelRun(runId: string): Promise<JsonObject>;
+  listRunEvents(runId: string): Promise<RunEventListResponse>;
+  getRunTrace(runId: string): Promise<JsonObject>;
+  getRunAudit(runId: string): Promise<JsonObject>;
+  getRunPermissionBoundary(runId: string): Promise<JsonObject>;
+  confirmRun(runId: string, input: JsonObject): Promise<JsonObject>;
+  createSession(input: JsonObject): Promise<CreateSessionResponse>;
+  getSession(sessionId: string): Promise<JsonObject>;
+  getSessionWorld(sessionId: string): Promise<JsonObject>;
   listAgentPackages(): Promise<AgentPackageListResponse>;
   listTools(): Promise<ToolListResponse>;
+  getTool(toolName: string): Promise<ToolDefinition>;
+  validateTool(input: JsonObject): Promise<JsonObject>;
+  explainPermission(input: JsonObject): Promise<ExplainResponse>;
   proposeMemoryWrite(input: JsonObject): Promise<MemoryProposalResponse>;
 }

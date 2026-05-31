@@ -142,7 +142,11 @@ test("RuntimeToolExecutor returns ask without provider execution when boundary r
   assert.equal(result.terminateTurn, true);
   assert.equal((await repositories.toolCalls.get("tool_call_ask_1")).status, "allowed");
   assert.equal((await repositories.permissionDecisions.get("permission_decision_tool_call_ask_1")).decision, "ask");
-  assert.ok((await repositories.traceEvents.list()).some((event) => event.type === "run.waiting_for_confirmation"));
+  const traceEvents = await repositories.traceEvents.list();
+  const artifactEvent = traceEvents.find((event) => event.type === "artifact.created");
+  assert.ok(artifactEvent);
+  assert.equal(artifactEvent.payload.businessEffectProposal.kind, "business_effect_proposal");
+  assert.ok(traceEvents.some((event) => event.type === "run.waiting_for_confirmation" && event.payload.proposalId === artifactEvent.payload.businessEffectProposal.id));
 });
 
 test("RuntimeToolExecutor enforces tool-call idempotency for proposal tools", async () => {

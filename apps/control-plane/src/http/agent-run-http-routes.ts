@@ -1,6 +1,6 @@
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "@crewbeelab/waggle-core";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { parseCancelRunBody, parseCreateRunBody, type CreateRunBody } from "../request-parsers.js";
+import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
 
 interface RegisterAgentRunHttpRoutesInput {
@@ -90,6 +90,17 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
     return { decisions: await services.runEvidence.listPermissionDecisions(request.params.runId) };
+  });
+
+  app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/confirmations", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    const body = parseConfirmRunBody(request.body);
+    if (body === undefined) {
+      return reply.code(400).send({ error: "invalid_confirmation_request" });
+    }
+    return reply.code(201).send(await services.runEvidence.recordConfirmation(request.params.runId, body));
   });
 }
 

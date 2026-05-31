@@ -36,7 +36,7 @@ export function describeRunnerPayload(payload: RunnerPayload): Pick<RunRequest, 
   return {
     runId: payload.runId,
     sessionId: payload.runRequest.sessionId,
-    packageId: payload.runRequest.packageRef.id,
+    packageId: payload.runPermissionBoundary.packageId,
     workspaceId: payload.runRequest.workspaceId,
     runPermissionBoundaryId: payload.runPermissionBoundary.boundaryId
   };

@@ -49,7 +49,7 @@ export interface ContextPackager {
 export function createContextPackPlan(input: ContextPackInput): ContextPackPlan {
   return {
     sessionId: input.runRequest.sessionId,
-    packageId: input.runRequest.packageRef.id,
+    packageId: typeof input.productContext.packageId === "string" ? input.productContext.packageId : "session.packageRef",
     workspaceId: input.runRequest.workspaceId,
     orderedSections: contextPackOrder,
     memoryRecordIds: input.memoryRecords.map((memoryRecord) => memoryRecord.id),

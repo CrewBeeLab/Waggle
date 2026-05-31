@@ -172,6 +172,24 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(messagesResponse.statusCode, 200);
     assert.deepEqual(messagesResponse.json().messages, [{ role: "user", content: "Create a safe run" }]);
 
+    const confirmationResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/runs/run_test_http_1/confirmations",
+      payload: {
+        proposalId: "proposal_http_1",
+        decision: "confirmed",
+        confirmedBy: "user_http_1",
+        productExecution: { status: "executed", businessEffectIds: ["business_effect_1"] }
+      }
+    });
+    assert.equal(confirmationResponse.statusCode, 201);
+    assert.equal(confirmationResponse.json().confirmation.proposalId, "proposal_http_1");
+    assert.equal(confirmationResponse.json().traceRef, "trace_run_test_http_1_7");
+
+    const invalidConfirmationResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/confirmations", payload: { decision: "confirmed" } });
+    assert.equal(invalidConfirmationResponse.statusCode, 400);
+    assert.equal(invalidConfirmationResponse.json().error, "invalid_confirmation_request");
+
     const cancelResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/cancel", payload: { reason: "user_cancelled" } });
     assert.equal(cancelResponse.statusCode, 200);
     assert.equal(cancelResponse.json().status, "cancelled");
@@ -183,8 +201,9 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
 
     const cancelledTraceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/trace" });
     assert.equal(cancelledTraceResponse.statusCode, 200);
-    assert.deepEqual(cancelledTraceResponse.json().events.map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7]);
-    assert.equal(cancelledTraceResponse.json().events[6].type, "run.cancelled");
+    assert.deepEqual(cancelledTraceResponse.json().events.map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.equal(cancelledTraceResponse.json().events[6].type, "confirmation.recorded");
+    assert.equal(cancelledTraceResponse.json().events[7].type, "run.cancelled");
 
     const closeResponse = await app.inject({ method: "POST", url: "/waggle/v1/sessions/session_test_http_1/close" });
     assert.equal(closeResponse.statusCode, 200);
@@ -214,6 +233,17 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     });
     assert.equal(productSubmittedBoundaryResponse.statusCode, 400);
     assert.equal(productSubmittedBoundaryResponse.json().error, "invalid_run_request");
+
+    const productSubmittedPackageRefResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_test_http_1/runs",
+      payload: {
+        id: "run_test_http_rejected_package_ref",
+        packageRef: { id: "sample.other", version: "0.7.0" }
+      }
+    });
+    assert.equal(productSubmittedPackageRefResponse.statusCode, 400);
+    assert.equal(productSubmittedPackageRefResponse.json().error, "invalid_run_request");
 
     const productSubmittedWorkerResponse = await app.inject({
       method: "POST",

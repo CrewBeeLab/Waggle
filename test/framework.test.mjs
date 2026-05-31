@@ -202,6 +202,7 @@ test("SDK and core skeletons expose schemas, product integration, sessions, work
   assert.ok(readText("packages/protocol/src/runtime.ts").includes("RuntimeTurnInput"));
   assert.ok(readText("packages/protocol/src/runtime.ts").includes("RuntimeExecutionInput"));
   assert.ok(readText("packages/protocol/src/run-permission-boundary.ts").includes("RunPermissionBoundary"));
+  assert.ok(!readText("packages/protocol/src/schemas/zod-schema.ts").includes("packageRef: z.object"));
   assert.ok(readText("packages/core/src/workers/index.ts").includes("long_running_worker"));
   assert.ok(readText("packages/core/src/runtime/runtime-adapter.ts").includes("runtimePiDependencyAllowedInCore: false"));
   assert.ok(readText("packages/core/src/context/context-packager.ts").includes("proposal_only"));

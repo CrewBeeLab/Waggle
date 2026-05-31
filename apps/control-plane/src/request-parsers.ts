@@ -17,7 +17,6 @@ export interface CreateRunBody {
   readonly productId?: string;
   readonly workspaceId?: string;
   readonly actorUserId?: string;
-  readonly packageRef?: PackageRef;
   readonly inputRef?: string;
   readonly input?: JsonObject;
   readonly contextPatch?: JsonObject;
@@ -30,6 +29,17 @@ export interface UpdateSessionBody {
 
 export interface CancelRunBody {
   readonly reason?: string;
+}
+
+export interface ConfirmRunBody {
+  readonly proposalId: string;
+  readonly decision: "confirmed" | "rejected" | "edited" | "expired";
+  readonly confirmedBy: string;
+  readonly productExecution?: {
+    readonly status: "executed" | "skipped" | "failed";
+    readonly businessEffectIds: readonly string[];
+  };
+  readonly metadata?: JsonObject;
 }
 
 export interface DisableProductIntegrationBody {
@@ -86,6 +96,26 @@ export function parseCancelRunBody(value: unknown): CancelRunBody {
   return reason === undefined ? {} : { reason };
 }
 
+export function parseConfirmRunBody(value: unknown): ConfirmRunBody | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const proposalId = readNonEmptyStringField(value, "proposalId");
+  const confirmedBy = readNonEmptyStringField(value, "confirmedBy");
+  const decision = readConfirmationDecision(value.decision);
+  if (proposalId === undefined || confirmedBy === undefined || decision === undefined) {
+    return undefined;
+  }
+  const productExecution = readProductExecution(value.productExecution);
+  return {
+    proposalId,
+    decision,
+    confirmedBy,
+    ...(productExecution === undefined ? {} : { productExecution }),
+    ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {})
+  };
+}
+
 export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): CreateRunBody | undefined {
   if (!isJsonObject(value)) {
     return undefined;
@@ -97,7 +127,9 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
   if ("runPermissionBoundaryId" in value) {
     return undefined;
   }
-  const packageRef = readPackageRef(value.packageRef);
+  if ("packageRef" in value) {
+    return undefined;
+  }
   const id = readNonEmptyStringField(value, "id");
   const productId = readNonEmptyStringField(value, "productId");
   const workspaceId = readNonEmptyStringField(value, "workspaceId");
@@ -113,7 +145,6 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
     ...(productId === undefined ? {} : { productId }),
     ...(workspaceId === undefined ? {} : { workspaceId }),
     ...(actorUserId === undefined ? {} : { actorUserId }),
-    ...(packageRef === undefined ? {} : { packageRef }),
     ...(inputRef === undefined ? {} : { inputRef }),
     ...(isJsonObject(value.input) ? { input: value.input } : {}),
     ...(isJsonObject(value.contextPatch) ? { contextPatch: value.contextPatch } : {}),
@@ -214,4 +245,22 @@ function readPackageRef(value: unknown): PackageRef | undefined {
   const id = readNonEmptyStringField(value, "id");
   const version = readNonEmptyStringField(value, "version");
   return id === undefined || version === undefined ? undefined : { id, version };
+}
+
+function readConfirmationDecision(value: unknown): ConfirmRunBody["decision"] | undefined {
+  return value === "confirmed" || value === "rejected" || value === "edited" || value === "expired" ? value : undefined;
+}
+
+function readProductExecution(value: unknown): ConfirmRunBody["productExecution"] | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const status = value.status;
+  if (status !== "executed" && status !== "skipped" && status !== "failed") {
+    return undefined;
+  }
+  if (!Array.isArray(value.businessEffectIds) || !value.businessEffectIds.every((id) => typeof id === "string")) {
+    return undefined;
+  }
+  return { status, businessEffectIds: value.businessEffectIds };
 }

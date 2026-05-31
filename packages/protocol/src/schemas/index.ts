@@ -3,7 +3,7 @@ export { agentPackageManifestJsonSchema, agentPackageManifestSchemaDescriptor } 
 export { runPermissionBoundaryJsonSchema, runPermissionBoundarySchemaDescriptor } from "./run-permission-boundary-schema.js";
 export { memoryRecordJsonSchema, memoryRecordSchemaDescriptor } from "./memory-schema.js";
 export { permissionDecisionInputJsonSchema, permissionDecisionInputSchemaDescriptor, permissionDecisionOutputJsonSchema, permissionDecisionOutputSchemaDescriptor } from "./permission-schema.js";
-export { changeProposalJsonSchema, changeProposalSchemaDescriptor } from "./proposal-schema.js";
+export { businessEffectProposalJsonSchema, businessEffectProposalSchemaDescriptor, changeProposalJsonSchema, changeProposalSchemaDescriptor, confirmationResultJsonSchema, confirmationResultSchemaDescriptor } from "./proposal-schema.js";
 export { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./release-schema.js";
 export { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
 export { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
@@ -18,7 +18,7 @@ import { agentPackageManifestJsonSchema, agentPackageManifestSchemaDescriptor } 
 import { runPermissionBoundaryJsonSchema, runPermissionBoundarySchemaDescriptor } from "./run-permission-boundary-schema.js";
 import { memoryRecordJsonSchema, memoryRecordSchemaDescriptor } from "./memory-schema.js";
 import { permissionDecisionInputJsonSchema, permissionDecisionInputSchemaDescriptor, permissionDecisionOutputJsonSchema, permissionDecisionOutputSchemaDescriptor } from "./permission-schema.js";
-import { changeProposalJsonSchema, changeProposalSchemaDescriptor } from "./proposal-schema.js";
+import { businessEffectProposalJsonSchema, businessEffectProposalSchemaDescriptor, changeProposalJsonSchema, changeProposalSchemaDescriptor, confirmationResultJsonSchema, confirmationResultSchemaDescriptor } from "./proposal-schema.js";
 import { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./release-schema.js";
 import { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
 import { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
@@ -41,6 +41,8 @@ export const sdkSchemaDescriptors = [
   permissionDecisionOutputSchemaDescriptor,
   memoryRecordSchemaDescriptor,
   runTraceEventSchemaDescriptor,
+  businessEffectProposalSchemaDescriptor,
+  confirmationResultSchemaDescriptor,
   changeProposalSchemaDescriptor,
   releaseRequestSchemaDescriptor
 ] as const;
@@ -58,6 +60,8 @@ export const sdkJsonSchemaContracts = [
   permissionDecisionOutputJsonSchema,
   memoryRecordJsonSchema,
   runTraceEventJsonSchema,
+  businessEffectProposalJsonSchema,
+  confirmationResultJsonSchema,
   changeProposalJsonSchema,
   releaseRequestJsonSchema
 ] as const;

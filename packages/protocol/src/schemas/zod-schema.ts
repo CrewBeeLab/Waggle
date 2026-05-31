@@ -9,7 +9,6 @@ export const runRequestZodSchema = z.object({
   input: z.record(z.string(), z.unknown()),
   context: z.record(z.string(), z.unknown()).optional(),
   contextPatch: z.record(z.string(), z.unknown()).optional(),
-  packageRef: z.object({ id: z.string(), version: z.string() }),
   callbackUrl: z.string().optional(),
   callback: z.object({ url: z.string(), auth: z.enum(["hmac", "none"]) }).optional(),
   idempotencyKey: z.string().optional()

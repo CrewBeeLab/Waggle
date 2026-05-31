@@ -1,4 +1,4 @@
-import type { RunPermissionBoundary, RunTraceEvent } from "@crewbeelab/waggle-protocol";
+import type { ConfirmationResult, JsonObject, RunPermissionBoundary, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 import type { AuditRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";
 import { storageRecordToRunPermissionBoundary } from "./run-permission-boundary-repository-service.js";
 
@@ -43,9 +43,50 @@ export class RunEvidenceRepositoryService {
     };
   }
 
+  async recordConfirmation(runId: string, confirmation: ConfirmationResult, createdAt = new Date().toISOString()): Promise<{ readonly runId: string; readonly confirmation: ConfirmationResult; readonly auditRef: string; readonly traceRef: string }> {
+    const sequence = await this.nextTraceSequence(runId);
+    const traceRef = `trace_${runId}_${sequence}`;
+    const auditRef = `audit_${runId}_confirmation_${sequence}`;
+    await this.repositories.traceEvents.create({
+      id: traceRef,
+      runId,
+      sequence,
+      timestamp: createdAt,
+      type: "confirmation.recorded",
+      actor: "product",
+      payload: confirmationPayload(confirmation),
+      redactionLevel: "partial"
+    });
+    await this.repositories.auditRecords.create({
+      id: auditRef,
+      runId,
+      actor: "product_backend",
+      action: "confirmation.recorded",
+      subject: { runId, proposalId: confirmation.proposalId, decision: confirmation.decision },
+      details: confirmationPayload(confirmation),
+      createdAt
+    });
+    return { runId, confirmation, auditRef, traceRef };
+  }
+
   private async getBoundaryForRun(runId: string): Promise<RunPermissionBoundary | undefined> {
     const boundaries = await this.repositories.runPermissionBoundaries.list();
     const record = boundaries.find((boundary) => boundary.runId === runId);
     return record === undefined ? undefined : storageRecordToRunPermissionBoundary(record);
   }
+
+  private async nextTraceSequence(runId: string): Promise<number> {
+    const events = await this.listTraceEvents(runId);
+    return events.reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
+  }
+}
+
+function confirmationPayload(confirmation: ConfirmationResult): JsonObject {
+  return {
+    proposalId: confirmation.proposalId,
+    decision: confirmation.decision,
+    confirmedBy: confirmation.confirmedBy,
+    ...(confirmation.productExecution === undefined ? {} : { productExecution: { status: confirmation.productExecution.status, businessEffectIds: [...confirmation.productExecution.businessEffectIds] } }),
+    ...(confirmation.metadata === undefined ? {} : { metadata: confirmation.metadata })
+  };
 }

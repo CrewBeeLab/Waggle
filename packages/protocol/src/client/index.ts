@@ -4,28 +4,116 @@ export type {
   WaggleClientRequest,
   WaggleClientTransport,
   CreateRunResponse,
+  ClientCompatibilityResponse,
+  CreateSessionResponse,
+  ExplainResponse,
   AgentPackageListResponse,
   MemoryProposalResponse,
+  RunEventListResponse,
   ToolListResponse
 } from "./client-contract.js";
 
 import type { JsonObject } from "../json.js";
 import type { RunRequest } from "../run.js";
-import type { AgentPackageListResponse, WaggleClient, WaggleClientTransport, CreateRunResponse, MemoryProposalResponse, ToolListResponse } from "./client-contract.js";
+import type { ToolDefinition } from "../tool.js";
+import type {
+  AgentPackageListResponse,
+  ClientCompatibilityResponse,
+  CreateRunResponse,
+  CreateSessionResponse,
+  ExplainResponse,
+  MemoryProposalResponse,
+  RunEventListResponse,
+  ToolListResponse,
+  WaggleClient,
+  WaggleClientTransport
+} from "./client-contract.js";
 
 export function createWaggleClient(transport: WaggleClientTransport): WaggleClient {
   return {
+    getHealth(): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: "/waggle/v1/health" });
+    },
+    getCompatibility(): Promise<ClientCompatibilityResponse> {
+      return transport.request<ClientCompatibilityResponse>({ method: "GET", path: "/waggle/v1/compatibility" });
+    },
+    getProtocolArtifacts(): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: "/waggle/v1/protocol" });
+    },
+    createProductIntegration(input: JsonObject): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "POST", path: "/waggle/v1/product-integrations", body: input });
+    },
+    getProductIntegration(productId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/product-integrations/${productId}` });
+    },
+    verifyProductIntegration(productId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/product-integrations/${productId}/verify` });
+    },
+    disableProductIntegration(productId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/product-integrations/${productId}/disable` });
+    },
+    createAgentPackage(input: JsonObject): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "POST", path: "/waggle/v1/packages", body: input });
+    },
+    getAgentPackage(packageId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/packages/${packageId}` });
+    },
+    createAgentPackageVersion(packageId: string, input: JsonObject): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/packages/${packageId}/versions`, body: input });
+    },
+    validateAgentPackageVersion(packageId: string, version: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/packages/${packageId}/versions/${version}/validate` });
+    },
+    releaseAgentPackageVersion(packageId: string, version: string, input: JsonObject): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/packages/${packageId}/versions/${version}/release`, body: input });
+    },
     createRun(request: RunRequest): Promise<CreateRunResponse> {
       return transport.request<CreateRunResponse>({ method: "POST", path: `/waggle/v1/sessions/${request.sessionId}/runs`, body: request });
     },
     getRun(runId: string): Promise<JsonObject> {
       return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/runs/${runId}` });
     },
+    cancelRun(runId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/runs/${runId}/cancel` });
+    },
+    listRunEvents(runId: string): Promise<RunEventListResponse> {
+      return transport.request<RunEventListResponse>({ method: "GET", path: `/waggle/v1/runs/${runId}/events` });
+    },
+    getRunTrace(runId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/runs/${runId}/trace` });
+    },
+    getRunAudit(runId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/runs/${runId}/audit` });
+    },
+    getRunPermissionBoundary(runId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/runs/${runId}/run-permission-boundary` });
+    },
+    confirmRun(runId: string, input: JsonObject): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/runs/${runId}/confirmations`, body: input });
+    },
+    createSession(input: JsonObject): Promise<CreateSessionResponse> {
+      return transport.request<CreateSessionResponse>({ method: "POST", path: "/waggle/v1/sessions", body: input });
+    },
+    getSession(sessionId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/sessions/${sessionId}` });
+    },
+    getSessionWorld(sessionId: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/sessions/${sessionId}/session-world` });
+    },
     listAgentPackages(): Promise<AgentPackageListResponse> {
       return transport.request<AgentPackageListResponse>({ method: "GET", path: "/waggle/v1/packages" });
     },
     listTools(): Promise<ToolListResponse> {
       return transport.request<ToolListResponse>({ method: "GET", path: "/waggle/v1/tools" });
+    },
+    getTool(toolName: string): Promise<ToolDefinition> {
+      return transport.request<ToolDefinition>({ method: "GET", path: `/waggle/v1/tools/${toolName}` });
+    },
+    validateTool(input: JsonObject): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "POST", path: "/waggle/v1/tools/validate", body: input });
+    },
+    explainPermission(input: JsonObject): Promise<ExplainResponse> {
+      return transport.request<ExplainResponse>({ method: "POST", path: "/waggle/v1/tools/explain-permission", body: input });
     },
     proposeMemoryWrite(input: JsonObject): Promise<MemoryProposalResponse> {
       return transport.request<MemoryProposalResponse>({ method: "POST", path: "/waggle/v1/memory/propose-write", body: input });
