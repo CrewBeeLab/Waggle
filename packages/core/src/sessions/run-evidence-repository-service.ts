@@ -1,4 +1,4 @@
-import type { RunPermissionBoundary, RunTraceEvent } from "@crewbeelab/waggle-sdk";
+import type { RunPermissionBoundary, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 import type { AuditRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";
 import { storageRecordToRunPermissionBoundary } from "./run-permission-boundary-repository-service.js";
 

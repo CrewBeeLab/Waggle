@@ -1,4 +1,4 @@
-import type { RunnerSchedulingInput, RunnerWorkerPoolManifest } from "@crewbeelab/waggle-sdk";
+import type { RunnerSchedulingInput, RunnerWorkerPoolManifest } from "@crewbeelab/waggle-protocol";
 
 export const runnerWorkerProfiles = ["product_api", "coding_workspace", "native_harness", "sandbox_job"] as const;
 

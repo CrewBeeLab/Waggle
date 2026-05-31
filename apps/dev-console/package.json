@@ -5,6 +5,6 @@
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
-    "@crewbeelab/waggle-sdk": "workspace:*"
+    "@crewbeelab/waggle-protocol": "workspace:*"
   }
 }

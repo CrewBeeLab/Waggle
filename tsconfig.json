@@ -11,7 +11,7 @@
     { "path": "./apps/control-plane" },
     { "path": "./apps/runner" },
     { "path": "./apps/dev-console" },
-    { "path": "./packages/sdk" },
+    { "path": "./packages/protocol" },
     { "path": "./packages/core" },
     { "path": "./packages/runtime-pi" }
   ]

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, AgentPackageVersion } from "@crewbeelab/waggle-sdk";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, AgentPackageVersion } from "@crewbeelab/waggle-protocol";
 import { isJsonRecord } from "../json/json-contract.js";
 import type { WaggleRepositories } from "../storage/repositories.js";
 import { compileAgentPackageAuthorSource } from "./agent-package-author-source.js";

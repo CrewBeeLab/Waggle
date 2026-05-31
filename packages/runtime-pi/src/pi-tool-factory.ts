@@ -1,4 +1,4 @@
-import type { RunPermissionBoundary, ToolDefinition } from "@crewbeelab/waggle-sdk";
+import type { RunPermissionBoundary, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export interface PiToolFactoryContext {
   readonly runId: string;

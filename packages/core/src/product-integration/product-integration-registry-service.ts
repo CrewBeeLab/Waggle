@@ -8,7 +8,7 @@ import type {
   ProductIntegrationVerificationRecord,
   ProductIntegrationVersionRecord,
   ProductToolProviderProtocol
-} from "@crewbeelab/waggle-sdk";
+} from "@crewbeelab/waggle-protocol";
 import type { WaggleRepositories } from "../storage/repositories.js";
 import { validateProductIntegrationManifest } from "./product-integration-validation.js";
 

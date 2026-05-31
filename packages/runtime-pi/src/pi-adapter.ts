@@ -1,4 +1,4 @@
-import type { JsonObject, RunPermissionBoundary, RunRequest, ToolDefinition } from "@crewbeelab/waggle-sdk";
+import type { JsonObject, RunPermissionBoundary, RunRequest, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export type PiNoToolsMode = "builtin" | "all";
 

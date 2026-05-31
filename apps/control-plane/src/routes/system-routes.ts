@@ -1,4 +1,4 @@
-import type { StorageProfileInfo } from "@crewbeelab/waggle-sdk";
+import type { StorageProfileInfo } from "@crewbeelab/waggle-protocol";
 import { defaultServerStorageConfig } from "@crewbeelab/waggle-core";
 import { capabilitiesForStorageDriver, storageProfileFor } from "@crewbeelab/waggle-core";
 import type { ControlPlaneRoute } from "./route-contract.js";

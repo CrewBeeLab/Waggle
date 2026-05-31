@@ -86,8 +86,8 @@ test("PI runtime adapter denies default discovery and routes tools through Waggl
 
 test("only runtime-pi imports PI packages", () => {
   const sdkCore = [
-    "packages/sdk/src/index.ts",
-    "packages/sdk/src/runtime.ts",
+    "packages/protocol/src/index.ts",
+    "packages/protocol/src/runtime.ts",
     "packages/core/src/index.ts",
     "packages/core/src/runtime/runtime-adapter.ts",
     "packages/core/src/runtime/runtime-adapter-registry.ts"

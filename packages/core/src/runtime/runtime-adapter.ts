@@ -8,7 +8,7 @@ import type {
   RuntimeTurnInput,
   RuntimeTurnResult,
   RuntimeToolExecutor
-} from "@crewbeelab/waggle-sdk";
+} from "@crewbeelab/waggle-protocol";
 
 export type { RuntimeAdapterKind, RuntimeExecutionInput, RuntimeExecutionResult, RuntimeEventSink, RuntimeTurnInput, RuntimeTurnResult, RuntimeToolExecutor };
 

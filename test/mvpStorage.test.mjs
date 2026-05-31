@@ -31,7 +31,7 @@ import {
   storageStartupValidationPlan,
   validateStorageRuntimeConfig
 } from "../packages/core/dist/storage/index.js";
-import { postgresServerStorageCapabilities, sqliteLocalStorageCapabilities } from "../packages/sdk/dist/index.js";
+import { postgresServerStorageCapabilities, sqliteLocalStorageCapabilities } from "../packages/protocol/dist/index.js";
 
 function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));

@@ -1,5 +1,5 @@
 import { evaluateToolCall } from "@crewbeelab/waggle-core";
-import type { ExplainRuleRef, PermissionExplainResult, RunPermissionBoundary } from "@crewbeelab/waggle-sdk";
+import type { ExplainRuleRef, PermissionExplainResult, RunPermissionBoundary } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance } from "fastify";
 import { parseExplainToolPermissionBody, parseToolDefinitionValidationBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";

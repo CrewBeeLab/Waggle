@@ -13,6 +13,7 @@
     "start": "npm run build:ts && node apps/control-plane/dist/main.js",
     "diagnostics": "npm run build:ts && node scripts/diagnostics.mjs",
     "test": "npm run build:ts && node --test",
+    "test:contract": "npm run build:ts && node --test test/framework.test.mjs test/mvpStorage.test.mjs test/permissionGuard.test.mjs",
     "build:ts": "tsc -b",
     "build:contracts": "node scripts/build.mjs",
     "verify:build": "node scripts/verify-build.mjs",

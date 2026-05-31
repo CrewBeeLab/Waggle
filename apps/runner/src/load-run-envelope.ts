@@ -1,4 +1,4 @@
-import type { RuntimeRunInput } from "@crewbeelab/waggle-sdk";
+import type { RuntimeRunInput } from "@crewbeelab/waggle-protocol";
 
 export interface RunnerRunEnvelope {
   readonly kind: "WaggleRunnerRunEnvelope";

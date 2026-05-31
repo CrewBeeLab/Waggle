@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import type { Pool, PoolClient, QueryResult } from "pg";
-import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/waggle-sdk";
+import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/waggle-protocol";
 import type { PostgresStorageConfig } from "../../config.js";
 import { postgresServerStorageCapabilities } from "../../profile.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";

@@ -1,4 +1,4 @@
-import type { JsonObject, RunPermissionBoundary, RunRequest } from "@crewbeelab/waggle-sdk";
+import type { JsonObject, RunPermissionBoundary, RunRequest } from "@crewbeelab/waggle-protocol";
 
 export interface RunnerPayload {
   readonly runId: string;

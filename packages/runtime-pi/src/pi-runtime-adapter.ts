@@ -1,4 +1,4 @@
-import type { RuntimeRunInput } from "@crewbeelab/waggle-sdk";
+import type { RuntimeRunInput } from "@crewbeelab/waggle-protocol";
 import { PiCodingSdkAdapter, type PiCodingSdkAdapterExecutionPlan } from "./pi-coding-sdk-adapter.js";
 import { PiCoreAdapter, type PiCoreAdapterExecutionPlan } from "./pi-core-adapter.js";
 

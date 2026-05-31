@@ -1,4 +1,4 @@
-import type { JsonObject, RunRequest, RunStatus, RuntimeRunInput } from "@crewbeelab/waggle-sdk";
+import type { JsonObject, RunRequest, RunStatus, RuntimeRunInput } from "@crewbeelab/waggle-protocol";
 
 export const runtimeOrchestrationStages = [
   "validate product caller outside runtime adapter",

@@ -1,5 +1,5 @@
 import type { Api, Message, Model } from "@earendil-works/pi-ai";
-import type { RuntimeModelSelection } from "@crewbeelab/waggle-sdk";
+import type { RuntimeModelSelection } from "@crewbeelab/waggle-protocol";
 
 export interface PiAiImportedTypes {
   readonly model: Model<Api>;

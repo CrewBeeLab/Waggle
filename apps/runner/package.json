@@ -7,6 +7,6 @@
   "dependencies": {
     "@crewbeelab/waggle-core": "workspace:*",
     "@crewbeelab/waggle-runtime-pi": "workspace:*",
-    "@crewbeelab/waggle-sdk": "workspace:*"
+    "@crewbeelab/waggle-protocol": "workspace:*"
   }
 }

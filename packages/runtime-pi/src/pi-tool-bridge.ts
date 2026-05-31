@@ -1,5 +1,5 @@
 import type { AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import type { JsonObject, RunPermissionBoundary, RuntimeToolCallResult, ToolDefinition } from "@crewbeelab/waggle-sdk";
+import type { JsonObject, RunPermissionBoundary, RuntimeToolCallResult, ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { createPiCustomToolPlan, type PiCustomToolPlan, type PiToolFactoryContext } from "./pi-tool-factory.js";
 
 export interface PiToolBridgeImportedTypes {

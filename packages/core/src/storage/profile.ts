@@ -1,4 +1,4 @@
-import type { WaggleProfile, StorageCapabilities, StorageDriver } from "@crewbeelab/waggle-sdk";
+import type { WaggleProfile, StorageCapabilities, StorageDriver } from "@crewbeelab/waggle-protocol";
 
 export type WaggleStorageEdition = "local" | "server" | "test";
 

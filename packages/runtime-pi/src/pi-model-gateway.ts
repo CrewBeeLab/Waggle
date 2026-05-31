@@ -1,4 +1,4 @@
-import type { RuntimeModelSelection } from "@crewbeelab/waggle-sdk";
+import type { RuntimeModelSelection } from "@crewbeelab/waggle-protocol";
 
 export interface PiModelGatewayBindingPlan {
   readonly provider: RuntimeModelSelection["provider"];

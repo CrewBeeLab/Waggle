@@ -25,7 +25,7 @@
     }
   ],
   "packages": [
-    { "name": "sdk", "path": "packages/sdk", "purpose": "AgentPackage SDK contracts, ProductIntegration contracts, RunPermissionBoundary contracts, session/run/environment contracts, and external shared types" },
+    { "name": "protocol", "path": "packages/protocol", "purpose": "Canonical public protocol contracts, ProductIntegration contracts, RunPermissionBoundary contracts, session/run/environment contracts, schemas, and external shared types" },
     { "name": "core", "path": "packages/core", "purpose": "Waggle core modules: runtime, registry, sessions, workers, environments, product integration, tools, permissions, sandbox, context, storage, memory, models, events, trace, audit, evals, release, proposals" },
     { "name": "runtime-pi", "path": "packages/runtime-pi", "purpose": "PI Runtime Adapter" }
   ],
@@ -55,7 +55,7 @@
     "business writes owned by Product Backend",
     "long-term memory writes are proposal-only",
     "Agent evolution is proposal-only",
-    "workspace packages stay limited to sdk, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption",
+    "workspace packages stay limited to protocol, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption",
     "product positioning is the product baseline; files remain contract skeletons unless a module explicitly exports executable runtime behavior",
     "Waggle core, config, tests, charts, and scripts remain product-agnostic"
   ]

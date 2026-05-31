@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { AgentPackageManifest, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/waggle-sdk";
+import type { AgentPackageManifest, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { createAgentPackageVersionRecord, createProductIntegrationRegistryRecord, type StorageAdapter } from "@crewbeelab/waggle-core";
 import type { ControlPlaneConfig } from "./config.js";
 

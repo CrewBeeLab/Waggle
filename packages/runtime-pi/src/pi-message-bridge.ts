@@ -1,4 +1,4 @@
-import type { RuntimeMessage, RuntimeRunInput } from "@crewbeelab/waggle-sdk";
+import type { RuntimeMessage, RuntimeRunInput } from "@crewbeelab/waggle-protocol";
 import { contextSectionDisplayOrder } from "@crewbeelab/waggle-core";
 
 export type PiAgentMessageRole = RuntimeMessage["role"] | "toolResult";

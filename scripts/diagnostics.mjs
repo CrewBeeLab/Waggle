@@ -131,38 +131,38 @@ const requiredFiles = [
   "scripts/build-manifest-contract.mjs",
   "scripts/typecheck.mjs",
   "scripts/verify-build.mjs",
-  "packages/sdk/package.json",
-  "packages/sdk/tsconfig.json",
-  "packages/sdk/src/index.ts",
-  "packages/sdk/src/release.ts",
-  "packages/sdk/src/runtime.ts",
-  "packages/sdk/src/explain.ts",
-  "packages/sdk/src/storage.ts",
-  "packages/sdk/src/session.ts",
-  "packages/sdk/src/sandbox-profile.ts",
-  "packages/sdk/src/product-integration.ts",
-  "packages/sdk/src/worker.ts",
-  "packages/sdk/src/types/index.ts",
-  "packages/sdk/src/agent-package-author-source.ts",
-  "packages/sdk/src/client/client-contract.ts",
-  "packages/sdk/src/client/index.ts",
-  "packages/sdk/src/json-schema/index.ts",
-  "packages/sdk/src/schemas/index.ts",
-  "packages/sdk/src/schemas/schema-descriptor.ts",
-  "packages/sdk/src/schemas/agent-package-schema.ts",
-  "packages/sdk/src/schemas/run-permission-boundary-schema.ts",
-  "packages/sdk/src/schemas/run-schema.ts",
-  "packages/sdk/src/schemas/tool-schema.ts",
-  "packages/sdk/src/schemas/permission-schema.ts",
-  "packages/sdk/src/schemas/product-integration-schema.ts",
-  "packages/sdk/src/schemas/session-schema.ts",
-  "packages/sdk/src/schemas/sandbox-profile-schema.ts",
-  "packages/sdk/src/schemas/worker-pool-schema.ts",
-  "packages/sdk/src/schemas/memory-schema.ts",
-  "packages/sdk/src/schemas/trace-schema.ts",
-  "packages/sdk/src/schemas/proposal-schema.ts",
-  "packages/sdk/src/schemas/release-schema.ts",
-  "packages/sdk/src/schemas/zod-schema.ts",
+  "packages/protocol/package.json",
+  "packages/protocol/tsconfig.json",
+  "packages/protocol/src/index.ts",
+  "packages/protocol/src/release.ts",
+  "packages/protocol/src/runtime.ts",
+  "packages/protocol/src/explain.ts",
+  "packages/protocol/src/storage.ts",
+  "packages/protocol/src/session.ts",
+  "packages/protocol/src/sandbox-profile.ts",
+  "packages/protocol/src/product-integration.ts",
+  "packages/protocol/src/worker.ts",
+  "packages/protocol/src/types/index.ts",
+  "packages/protocol/src/agent-package-author-source.ts",
+  "packages/protocol/src/client/client-contract.ts",
+  "packages/protocol/src/client/index.ts",
+  "packages/protocol/src/json-schema/index.ts",
+  "packages/protocol/src/schemas/index.ts",
+  "packages/protocol/src/schemas/schema-descriptor.ts",
+  "packages/protocol/src/schemas/agent-package-schema.ts",
+  "packages/protocol/src/schemas/run-permission-boundary-schema.ts",
+  "packages/protocol/src/schemas/run-schema.ts",
+  "packages/protocol/src/schemas/tool-schema.ts",
+  "packages/protocol/src/schemas/permission-schema.ts",
+  "packages/protocol/src/schemas/product-integration-schema.ts",
+  "packages/protocol/src/schemas/session-schema.ts",
+  "packages/protocol/src/schemas/sandbox-profile-schema.ts",
+  "packages/protocol/src/schemas/worker-pool-schema.ts",
+  "packages/protocol/src/schemas/memory-schema.ts",
+  "packages/protocol/src/schemas/trace-schema.ts",
+  "packages/protocol/src/schemas/proposal-schema.ts",
+  "packages/protocol/src/schemas/release-schema.ts",
+  "packages/protocol/src/schemas/zod-schema.ts",
   "packages/core/package.json",
   "packages/core/tsconfig.json",
   "packages/core/src/index.ts",
@@ -361,8 +361,8 @@ if (workspaceManifest.apiFramework !== "Fastify") {
 }
 
 const workspacePackageNames = (workspaceManifest.packages ?? []).map((workspacePackage) => workspacePackage.name);
-if (workspacePackageNames.length !== 3 || !workspacePackageNames.includes("sdk") || !workspacePackageNames.includes("core") || !workspacePackageNames.includes("runtime-pi")) {
-  errors.push("workspace packages must stay limited to sdk, core, and runtime-pi at this stage");
+if (workspacePackageNames.length !== 3 || !workspacePackageNames.includes("protocol") || !workspacePackageNames.includes("core") || !workspacePackageNames.includes("runtime-pi")) {
+  errors.push("workspace packages must stay limited to protocol, core, and runtime-pi at this stage");
 }
 
 const appNames = (workspaceManifest.apps ?? []).map((app) => app.name);
@@ -429,9 +429,9 @@ if (typeof controlPlanePackage.dependencies?.zod !== "string") {
   errors.push("control-plane app must declare Zod dependency");
 }
 
-const sdkPackage = readJson("packages/sdk/package.json");
-if (typeof sdkPackage.dependencies?.zod !== "string") {
-  errors.push("sdk package must declare Zod dependency for runtime schema contracts");
+const protocolPackage = readJson("packages/protocol/package.json");
+if (typeof protocolPackage.dependencies?.zod !== "string") {
+  errors.push("protocol package must declare Zod dependency for runtime schema contracts");
 }
 
 const corePackage = readJson("packages/core/package.json");
@@ -511,7 +511,7 @@ if (!piAdapter.includes('toolEnabledNoTools: "builtin"') || !piAdapter.includes(
 }
 
 const controlPlaneRoutes = readText("apps/control-plane/src/routes/index.ts");
-const controlPlaneRouteSources = `${readText("apps/control-plane/src/routes/package-routes.ts")}\n${readText("apps/control-plane/src/routes/session-routes.ts")}\n${readText("apps/control-plane/src/routes/run-routes.ts")}\n${readText("apps/control-plane/src/routes/product-integration-routes.ts")}\n${readText("apps/control-plane/src/routes/tool-routes.ts")}\n${readText("apps/control-plane/src/routes/dev-routes.ts")}\n${readText("apps/control-plane/src/routes/worker-routes.ts")}\n${readText("apps/control-plane/src/http-routes.ts")}\n${readText("packages/sdk/src/client/index.ts")}`;
+const controlPlaneRouteSources = `${readText("apps/control-plane/src/routes/package-routes.ts")}\n${readText("apps/control-plane/src/routes/session-routes.ts")}\n${readText("apps/control-plane/src/routes/run-routes.ts")}\n${readText("apps/control-plane/src/routes/product-integration-routes.ts")}\n${readText("apps/control-plane/src/routes/tool-routes.ts")}\n${readText("apps/control-plane/src/routes/dev-routes.ts")}\n${readText("apps/control-plane/src/routes/worker-routes.ts")}\n${readText("apps/control-plane/src/http-routes.ts")}\n${readText("packages/protocol/src/client/index.ts")}`;
   for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "productIntegrationApiRoutes", "sessionApiRoutes", "systemApiRoutes", "workerApiRoutes", "devApiRoutes"]) {
   if (!controlPlaneRoutes.includes(requiredRouteSource)) {
     errors.push(`control-plane routes index must include ${requiredRouteSource}`);
@@ -541,10 +541,10 @@ if (controlPlaneRouteSources.includes("/waggle/v1/agent-packages") || controlPla
   errors.push("MVP PRD route surface must use /packages and session-bound run creation without /agent-packages or direct POST /runs");
 }
 
-const sdkSchemaIndex = readText("packages/sdk/src/schemas/index.ts");
+const sdkSchemaIndex = readText("packages/protocol/src/schemas/index.ts");
 for (const requiredSchemaExport of ["runPermissionBoundaryJsonSchema", "productIntegrationManifestJsonSchema", "agentSessionRecordJsonSchema", "runnerWorkerPoolManifestJsonSchema", "sandboxProfileJsonSchema", "releaseRequestJsonSchema", "runRequestZodSchema", "productIntegrationManifestZodSchema", "zodRuntimeSchemaPlan"]) {
   if (!sdkSchemaIndex.includes(requiredSchemaExport)) {
-    errors.push(`sdk schema index must export ${requiredSchemaExport}`);
+    errors.push(`protocol schema index must export ${requiredSchemaExport}`);
   }
 }
 
@@ -639,9 +639,9 @@ if (!runnerSource.includes("WAGGLE_RUN_ENVELOPE_PATH") || !runnerSource.includes
   errors.push("runner app must encode run envelope loading, production PI core, debug PI coding SDK, and shutdown/timeout seams");
 }
 
-const sdkAndCoreSource = `${readText("packages/sdk/src/index.ts")}\n${readText("packages/sdk/src/runtime.ts")}\n${readText("packages/core/src/index.ts")}\n${readText("packages/core/src/runtime/runtime-adapter.ts")}`;
+const sdkAndCoreSource = `${readText("packages/protocol/src/index.ts")}\n${readText("packages/protocol/src/runtime.ts")}\n${readText("packages/core/src/index.ts")}\n${readText("packages/core/src/runtime/runtime-adapter.ts")}`;
 if (sdkAndCoreSource.includes("@earendil-works/")) {
-  errors.push("sdk/core packages must not import or reference PI packages");
+  errors.push("protocol/core packages must not import or reference PI packages");
 }
 
 const runtimePiSource = `${readText("packages/runtime-pi/src/index.ts")}\n${piCoreAdapter}\n${piCodingSdkAdapter}\n${piToolBridge}\n${piEventBridge}\n${piMessageBridge}\n${readText("packages/runtime-pi/src/pi-model-bridge.ts")}`;

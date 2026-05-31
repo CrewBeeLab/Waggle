@@ -1,4 +1,4 @@
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, JsonObject, PackageRef, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/waggle-sdk";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, JsonObject, PackageRef, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export interface CreateSessionBody {
   readonly id?: string;

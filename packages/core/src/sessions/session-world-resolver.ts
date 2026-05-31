@@ -1,4 +1,4 @@
-import type { AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef, JsonObject, NativeRuntimeSessionRef, SandboxInstanceRef, SessionContext, SessionPermissionState } from "@crewbeelab/waggle-sdk";
+import type { AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef, JsonObject, NativeRuntimeSessionRef, SandboxInstanceRef, SessionContext, SessionPermissionState } from "@crewbeelab/waggle-protocol";
 
 export interface ResolveSessionWorldInput {
   readonly session: AgentSessionRecord;

@@ -1,4 +1,4 @@
-import type { JsonObject, PermissionDecisionOutput } from "@crewbeelab/waggle-sdk";
+import type { JsonObject, PermissionDecisionOutput } from "@crewbeelab/waggle-protocol";
 
 export const toolProxyPipeline = [
   "PI Adapter intercepts tool call",

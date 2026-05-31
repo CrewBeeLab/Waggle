@@ -6,7 +6,7 @@ import type {
   ProductIntegrationRegistryRecord,
   RunTraceEvent,
   ToolDefinition
-} from "@crewbeelab/waggle-sdk";
+} from "@crewbeelab/waggle-protocol";
 import type {
   AuditRecord,
   CallbackDeliveryRecord,

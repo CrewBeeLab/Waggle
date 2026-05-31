@@ -1,4 +1,4 @@
-import type { WaggleProfile, StorageDriver } from "@crewbeelab/waggle-sdk";
+import type { WaggleProfile, StorageDriver } from "@crewbeelab/waggle-protocol";
 import { defaultStorageDriverForProfile, validateStorageProfileSelection } from "./profile.js";
 
 export interface SqliteStorageConfig {

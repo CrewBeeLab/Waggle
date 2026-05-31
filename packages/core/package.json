@@ -5,7 +5,7 @@
   "type": "module",
   "main": "dist/index.js",
   "dependencies": {
-    "@crewbeelab/waggle-sdk": "workspace:*",
+    "@crewbeelab/waggle-protocol": "workspace:*",
     "pg": "^8.20.0"
   },
   "devDependencies": {

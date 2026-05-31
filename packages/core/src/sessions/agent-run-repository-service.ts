@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, JsonObject, PackageRef, RunPermissionBoundary, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-sdk";
+import type { AgentPackageManifest, AgentRunRecord, JsonObject, PackageRef, RunPermissionBoundary, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
 import type { AuditRecord, IdempotencyKeyRecord, RunPermissionBoundaryStorageRecord, RunQueueRecord, WaggleRepositories } from "../storage/repositories.js";
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "./agent-run-errors.js";

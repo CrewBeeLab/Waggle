@@ -1,4 +1,4 @@
-import type { JsonObject, MemoryRecord, RunRequest } from "@crewbeelab/waggle-sdk";
+import type { JsonObject, MemoryRecord, RunRequest } from "@crewbeelab/waggle-protocol";
 import { contextSectionIds } from "./context-section.js";
 
 export const contextPackOrder = contextSectionIds;

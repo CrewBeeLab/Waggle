@@ -1,5 +1,5 @@
 {
-  "name": "@crewbeelab/waggle-sdk",
+  "name": "@crewbeelab/waggle-protocol",
   "version": "0.7.0",
   "private": true,
   "type": "module",

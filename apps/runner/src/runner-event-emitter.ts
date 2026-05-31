@@ -1,4 +1,4 @@
-import type { JsonObject } from "@crewbeelab/waggle-sdk";
+import type { JsonObject } from "@crewbeelab/waggle-protocol";
 
 export type RunnerEventType = "runner.started" | "runner.payload_loaded" | "runner.pi_session_planned" | "runner.completed" | "runner.failed";
 

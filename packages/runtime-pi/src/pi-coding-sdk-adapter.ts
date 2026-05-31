@@ -1,5 +1,5 @@
 import { createAgentSession, SessionManager, SettingsManager } from "@earendil-works/pi-coding-agent";
-import type { RuntimeRunInput } from "@crewbeelab/waggle-sdk";
+import type { RuntimeRunInput } from "@crewbeelab/waggle-protocol";
 import { createPiModelGatewayBindingPlan, type PiModelGatewayBindingPlan } from "./pi-model-gateway.js";
 import { piPackageResourceLoaderPlan } from "./pi-resource-loader.js";
 import { piSettingsPlan } from "./pi-settings.js";

@@ -6,7 +6,7 @@
   "main": "dist/index.js",
   "dependencies": {
     "@crewbeelab/waggle-core": "workspace:*",
-    "@crewbeelab/waggle-sdk": "workspace:*",
+    "@crewbeelab/waggle-protocol": "workspace:*",
     "@earendil-works/pi-agent-core": "0.74.0",
     "@earendil-works/pi-ai": "0.74.0",
     "@earendil-works/pi-coding-agent": "0.74.0"

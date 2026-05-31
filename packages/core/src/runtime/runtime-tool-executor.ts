@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { JsonObject, JsonSchema, RuntimeToolCallInput, RuntimeToolCallResult, RuntimeToolExecutor, RunTraceEvent, ToolDefinition } from "@crewbeelab/waggle-sdk";
+import type { JsonObject, JsonSchema, RuntimeToolCallInput, RuntimeToolCallResult, RuntimeToolExecutor, RunTraceEvent, ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { evaluateToolCall } from "../permissions/permission-guard.js";
 import { isJsonRecord } from "../json/json-contract.js";
 import type { AuditRecord, IdempotencyKeyRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";

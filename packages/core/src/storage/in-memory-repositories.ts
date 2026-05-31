@@ -3,7 +3,7 @@ import type {
   AgentPackageVersion,
   ProductIntegrationRegistryRecord,
   ToolDefinition
-} from "@crewbeelab/waggle-sdk";
+} from "@crewbeelab/waggle-protocol";
 import { createRepositorySetWithFactory } from "./repository-set.js";
 import type {
   RegistryRepositories,

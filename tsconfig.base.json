@@ -6,7 +6,7 @@
     "moduleResolution": "NodeNext",
     "baseUrl": ".",
     "paths": {
-      "@crewbeelab/waggle-sdk": ["packages/sdk/src/index.ts"],
+      "@crewbeelab/waggle-protocol": ["packages/protocol/src/index.ts"],
       "@crewbeelab/waggle-core": ["packages/core/src/index.ts"],
       "@crewbeelab/waggle-runtime-pi": ["packages/runtime-pi/src/index.ts"]
     },

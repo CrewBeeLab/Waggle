@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/waggle-sdk";
+import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/waggle-protocol";
 import type { SqliteStorageConfig } from "../../config.js";
 import { sqliteLocalStorageCapabilities } from "../../profile.js";
 import type { WaggleRepository, WaggleRepositories } from "../../repositories.js";

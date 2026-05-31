@@ -272,7 +272,7 @@ PI 是执行底座，Waggle 是治理控制面。PI 负责 Agent loop、模型�
 
 PI 双路径：生产主路径是 `PiCoreAdapter → pi-agent-core`；开发 / Playground 路径是 `PiCodingSdkAdapter → pi-coding-agent createAgentSession()`。PiCoreAdapter 必须满足 Waggle owns messages / context packing / tools / permission / events / trace / retry / resume / environment / sandbox policy，PI owns only runtime mechanics。PiCodingSdkAdapter 只用于本地开发、Developer Console Playground、集成验证、临时 demo 和 PI 功能探索。
 
-PI 集成验收：`packages/core` 和 `packages/sdk` 不 import PI packages；`apps/control-plane` 不直接运行 PI；`packages/runtime-pi` 是唯一允许 import PI packages 的 workspace package；所有 tool call 经过 RuntimeToolExecutor；PI 内建 read/bash/edit/write 生产环境禁用；PI extension discovery、project settings、auth files 生产环境禁用或忽略。
+PI 集成验收：`packages/core` 和 `packages/protocol` 不 import PI packages；`apps/control-plane` 不直接运行 PI；`packages/runtime-pi` 是唯一允许 import PI packages 的 workspace package；所有 tool call 经过 RuntimeToolExecutor；PI 内建 read/bash/edit/write 生产环境禁用；PI extension discovery、project settings、auth files 生产环境禁用或忽略。
 
 Native harness adapter 方向：OpenCodeAdapter / OpenClawAdapter 的目标不是把 Waggle 改成对应宿主，而是在 native_harness worker 中维护宿主 server / session，把 Waggle AgentSession 映射到 native session，把 AgentPackage 投影为宿主 agent / permission / sandbox config，并将 message / tool / diff / permission / sandbox events 映射回 Waggle RunEvent / TraceEvent / AuditRecord。Waggle core 不依赖宿主 core，高风险 host operations 必须继续进入 Permission Guard / user confirmation。
 
@@ -382,7 +382,7 @@ Explain 能力包括 Permission Explain、RunPermissionBoundary Explain、Sandbo
 apps/control-plane     Fastify Control Plane API skeleton
 apps/runner            sandbox / run-envelope execution boundary skeleton
 apps/dev-console       Developer/Admin console information architecture
-packages/sdk           external contracts, schema descriptors, JSON Schema, Zod seams, client seam
+packages/protocol           external contracts, schema descriptors, JSON Schema, Zod seams, client seam
 packages/core          product-agnostic governance rules, registries, sessions, runs, permissions, runtime contracts, storage seams, trace/audit seams
 packages/runtime-pi    the only package allowed to import @earendil-works/* PI packages
 examples               product-agnostic sample AgentPackage / ProductIntegration / Tool Provider / Callback fixtures

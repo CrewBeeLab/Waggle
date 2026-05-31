@@ -1,4 +1,4 @@
-import type { ToolDefinition } from "@crewbeelab/waggle-sdk";
+import type { ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { isJsonRecord } from "../json/json-contract.js";
 import type { WaggleRepositories } from "../storage/repositories.js";
 import { validateToolDefinition, validateToolRegistry } from "./tool-registry.js";

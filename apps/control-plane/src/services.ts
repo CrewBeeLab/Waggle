@@ -1,4 +1,4 @@
-import type { StorageHealth, StorageProfileInfo } from "@crewbeelab/waggle-sdk";
+import type { StorageHealth, StorageProfileInfo } from "@crewbeelab/waggle-protocol";
 import {
   AgentRunRepositoryService,
   AgentPackageRegistryService,

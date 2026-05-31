@@ -37,7 +37,7 @@ The current repository maps the product framework to implementation layers as fo
 
 | Framework layer | Current implementation home | Current maturity |
 | --- | --- | --- |
-| SDK contracts and schema descriptors | `packages/sdk` | TypeScript contracts, JSON Schema descriptors, Zod runtime schema seams |
+| SDK contracts and schema descriptors | `packages/protocol` | TypeScript contracts, JSON Schema descriptors, Zod runtime schema seams |
 | Core policy/registry/session/runtime/storage seams | `packages/core` | Pure validators, compilers, repository contracts, storage adapter seams |
 | PI runtime integration | `packages/runtime-pi` | Real PI package import anchors and safe adapter scaffolds; not a production loop yet |
 | Product-facing Control Plane | `apps/control-plane` | Fastify app skeleton, route inventory, health/storage/session/run/product-integration seams |
@@ -159,4 +159,4 @@ Waggle engineering changes must improve clarity without turning the repository i
 
 ## Runtime validation stance
 
-TypeScript protects development-time contracts; it does not replace runtime validation. Waggle still validates external JSON contracts for Agent Package manifests, Product Integration manifests, Tool Registry entries, security policy, required RunPermissionBoundaries, and Permission Guard requests. `packages/sdk` now declares both JSON Schema contracts and an initial Zod runtime schema seam for RunRequest, RunPermissionBoundary, and ReleaseRequest; full OpenAPI/Product SDK generation remains a future milestone.
+TypeScript protects development-time contracts; it does not replace runtime validation. Waggle still validates external JSON contracts for Agent Package manifests, Product Integration manifests, Tool Registry entries, security policy, required RunPermissionBoundaries, and Permission Guard requests. `packages/protocol` now declares both JSON Schema contracts and an initial Zod runtime schema seam for RunRequest, RunPermissionBoundary, and ReleaseRequest; full OpenAPI/Product SDK generation remains a future milestone.

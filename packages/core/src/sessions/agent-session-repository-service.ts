@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentSessionRecord, JsonObject, PackageRef } from "@crewbeelab/waggle-sdk";
+import type { AgentSessionRecord, JsonObject, PackageRef } from "@crewbeelab/waggle-protocol";
 import type { WaggleRepositories } from "../storage/repositories.js";
 import { resolveSessionWorld } from "./session-world-resolver.js";
 

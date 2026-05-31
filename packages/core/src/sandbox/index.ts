@@ -1,6 +1,6 @@
 export * from "./k8s-job-builder.js";
 export * from "./network-policy-builder.js";
-import type { ExecutionEnvironmentType, RiskLevel, SandboxProfile } from "@crewbeelab/waggle-sdk";
+import type { ExecutionEnvironmentType, RiskLevel, SandboxProfile } from "@crewbeelab/waggle-protocol";
 
 export const sandboxScopes = ["none", "tool", "run", "session", "workspace", "environment"] as const;
 

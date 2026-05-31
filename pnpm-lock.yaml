@@ -20,12 +20,12 @@ importers:
       '@crewbeelab/waggle-core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@crewbeelab/waggle-protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@crewbeelab/waggle-runtime-pi':
         specifier: workspace:*
         version: link:../../packages/runtime-pi
-      '@crewbeelab/waggle-sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
       fastify:
         specifier: ^5.0.0
         version: 5.8.5
@@ -35,25 +35,25 @@ importers:
 
   apps/dev-console:
     dependencies:
-      '@crewbeelab/waggle-sdk':
+      '@crewbeelab/waggle-protocol':
         specifier: workspace:*
-        version: link:../../packages/sdk
+        version: link:../../packages/protocol
 
   apps/runner:
     dependencies:
       '@crewbeelab/waggle-core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@crewbeelab/waggle-protocol':
+        specifier: workspace:*
+        version: link:../../packages/protocol
       '@crewbeelab/waggle-runtime-pi':
         specifier: workspace:*
         version: link:../../packages/runtime-pi
-      '@crewbeelab/waggle-sdk':
-        specifier: workspace:*
-        version: link:../../packages/sdk
 
   packages/core:
     dependencies:
-      '@crewbeelab/waggle-sdk':
+      '@crewbeelab/waggle-protocol':
         specifier: workspace:*
         version: link:../sdk
       pg:
@@ -64,12 +64,18 @@ importers:
         specifier: ^8.20.0
         version: 8.20.0
 
+  packages/protocol:
+    dependencies:
+      zod:
+        specifier: ^4.0.0
+        version: 4.4.3
+
   packages/runtime-pi:
     dependencies:
       '@crewbeelab/waggle-core':
         specifier: workspace:*
         version: link:../core
-      '@crewbeelab/waggle-sdk':
+      '@crewbeelab/waggle-protocol':
         specifier: workspace:*
         version: link:../sdk
       '@earendil-works/pi-agent-core':
@@ -81,12 +87,6 @@ importers:
       '@earendil-works/pi-coding-agent':
         specifier: 0.74.0
         version: 0.74.0(ws@8.20.1)(zod@4.4.3)
-
-  packages/sdk:
-    dependencies:
-      zod:
-        specifier: ^4.0.0
-        version: 4.4.3
 
 packages:
 

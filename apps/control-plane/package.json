@@ -10,7 +10,7 @@
   "dependencies": {
     "@crewbeelab/waggle-core": "workspace:*",
     "@crewbeelab/waggle-runtime-pi": "workspace:*",
-    "@crewbeelab/waggle-sdk": "workspace:*",
+    "@crewbeelab/waggle-protocol": "workspace:*",
     "fastify": "^5.0.0",
     "zod": "^4.0.0"
   }

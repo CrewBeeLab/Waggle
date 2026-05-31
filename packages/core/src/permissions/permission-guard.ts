@@ -1,4 +1,4 @@
-import type { RunPermissionBoundary, ToolDefinition } from "@crewbeelab/waggle-sdk";
+import type { RunPermissionBoundary, ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { PermissionDecision, RiskLevel, type PermissionDecisionValue, type RiskLevelValue } from "../contracts/index.js";
 import { isJsonRecord } from "../json/json-contract.js";
 import { isProtectedTool, matchToolPattern, validateToolDefinition } from "../registry/tool-registry.js";

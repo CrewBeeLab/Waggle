@@ -51,7 +51,7 @@ test("monorepo workspaces contain required apps and packages", () => {
 
   assert.deepEqual(appNames, ["control-plane", "runner", "dev-console"]);
   for (const expectedPackage of [
-    "sdk",
+    "protocol",
     "core",
     "runtime-pi"
   ]) {
@@ -67,7 +67,7 @@ test("workspace packages are intentionally consolidated", () => {
   const manifest = readJson("workspace.manifest.json");
   const packageNames = manifest.packages.map((workspacePackage) => workspacePackage.name);
 
-  assert.deepEqual(packageNames, ["sdk", "core", "runtime-pi"]);
+  assert.deepEqual(packageNames, ["protocol", "core", "runtime-pi"]);
 });
 
 test("sample Agent Package is an example rather than a workspace package", () => {
@@ -169,15 +169,15 @@ test("runner app encodes sandbox execution boundary", () => {
 
 test("SDK and core skeletons expose schemas, product integration, sessions, workers, run permission boundaries, context, and storage seams", () => {
   for (const expectedFile of [
-    "packages/sdk/src/schemas/index.ts",
-    "packages/sdk/src/json-schema/index.ts",
-    "packages/sdk/src/client/index.ts",
-    "packages/sdk/src/types/index.ts",
-    "packages/sdk/src/runtime.ts",
-    "packages/sdk/src/session.ts",
-    "packages/sdk/src/sandbox-profile.ts",
-    "packages/sdk/src/product-integration.ts",
-    "packages/sdk/src/worker.ts",
+    "packages/protocol/src/schemas/index.ts",
+    "packages/protocol/src/json-schema/index.ts",
+    "packages/protocol/src/client/index.ts",
+    "packages/protocol/src/types/index.ts",
+    "packages/protocol/src/runtime.ts",
+    "packages/protocol/src/session.ts",
+    "packages/protocol/src/sandbox-profile.ts",
+    "packages/protocol/src/product-integration.ts",
+    "packages/protocol/src/worker.ts",
     "packages/core/src/context/index.ts",
     "packages/core/src/storage/index.ts",
     "packages/core/src/storage/adapters/local-write-queue.ts",
@@ -194,14 +194,14 @@ test("SDK and core skeletons expose schemas, product integration, sessions, work
     assert.ok(existsSync(join(rootPath, expectedFile)), expectedFile);
   }
 
-  assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("sdkSchemaDescriptors"));
-  assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("productIntegrationManifestJsonSchema"));
-  assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("runnerWorkerPoolManifestJsonSchema"));
-  assert.ok(readText("packages/sdk/src/schemas/index.ts").includes("sandboxProfileJsonSchema"));
-  assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeAdapter"));
-  assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeTurnInput"));
-  assert.ok(readText("packages/sdk/src/runtime.ts").includes("RuntimeExecutionInput"));
-  assert.ok(readText("packages/sdk/src/run-permission-boundary.ts").includes("RunPermissionBoundary"));
+  assert.ok(readText("packages/protocol/src/schemas/index.ts").includes("sdkSchemaDescriptors"));
+  assert.ok(readText("packages/protocol/src/schemas/index.ts").includes("productIntegrationManifestJsonSchema"));
+  assert.ok(readText("packages/protocol/src/schemas/index.ts").includes("runnerWorkerPoolManifestJsonSchema"));
+  assert.ok(readText("packages/protocol/src/schemas/index.ts").includes("sandboxProfileJsonSchema"));
+  assert.ok(readText("packages/protocol/src/runtime.ts").includes("RuntimeAdapter"));
+  assert.ok(readText("packages/protocol/src/runtime.ts").includes("RuntimeTurnInput"));
+  assert.ok(readText("packages/protocol/src/runtime.ts").includes("RuntimeExecutionInput"));
+  assert.ok(readText("packages/protocol/src/run-permission-boundary.ts").includes("RunPermissionBoundary"));
   assert.ok(readText("packages/core/src/workers/index.ts").includes("long_running_worker"));
   assert.ok(readText("packages/core/src/runtime/runtime-adapter.ts").includes("runtimePiDependencyAllowedInCore: false"));
   assert.ok(readText("packages/core/src/context/context-packager.ts").includes("proposal_only"));
@@ -215,16 +215,16 @@ test("SDK and core skeletons expose schemas, product integration, sessions, work
 
 test("v0.6 framework contracts are encoded in SDK and core surfaces", () => {
   const sdkContracts = [
-    "packages/sdk/src/product-integration.ts",
-    "packages/sdk/src/agent-package.ts",
-    "packages/sdk/src/tool.ts",
-    "packages/sdk/src/session.ts",
-    "packages/sdk/src/run-permission-boundary.ts",
-    "packages/sdk/src/trace.ts",
-    "packages/sdk/src/proposal.ts",
-    "packages/sdk/src/runtime.ts",
-    "packages/sdk/src/explain.ts",
-    "packages/sdk/src/index.ts"
+    "packages/protocol/src/product-integration.ts",
+    "packages/protocol/src/agent-package.ts",
+    "packages/protocol/src/tool.ts",
+    "packages/protocol/src/session.ts",
+    "packages/protocol/src/run-permission-boundary.ts",
+    "packages/protocol/src/trace.ts",
+    "packages/protocol/src/proposal.ts",
+    "packages/protocol/src/runtime.ts",
+    "packages/protocol/src/explain.ts",
+    "packages/protocol/src/index.ts"
   ].map((path) => readText(path)).join("\n");
   const coreContracts = [
     "packages/core/src/contracts/index.ts",

@@ -10,7 +10,7 @@ import type {
   IsolationProfile,
   PermissionRule,
   RuntimeAdapterId
-} from "@crewbeelab/waggle-sdk";
+} from "@crewbeelab/waggle-protocol";
 import { ProtectedToolPatterns, RequiredTraceEvents } from "../contracts/index.js";
 import { isProtectedTool } from "./tool-registry.js";
 

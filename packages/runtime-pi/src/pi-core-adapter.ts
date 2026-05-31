@@ -1,6 +1,6 @@
 import { agentLoopContinue } from "@earendil-works/pi-agent-core";
 import type { AgentContext, AgentEvent, AgentLoopConfig, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
-import type { RuntimeRunInput } from "@crewbeelab/waggle-sdk";
+import type { RuntimeRunInput } from "@crewbeelab/waggle-protocol";
 import { piEventBridgePlan, type PiEventBridgePlan } from "./pi-event-bridge.js";
 import { createPiMessageBridgePlan, type PiMessageBridgePlan } from "./pi-message-bridge.js";
 import { createPiModelBridgePlan, type PiModelBridgePlan } from "./pi-model-bridge.js";

@@ -1,4 +1,4 @@
-import type { JsonObject } from "@crewbeelab/waggle-sdk";
+import type { JsonObject } from "@crewbeelab/waggle-protocol";
 
 export interface ToolCallRecord {
   readonly id: string;

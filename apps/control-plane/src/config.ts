@@ -1,4 +1,4 @@
-import type { WaggleProfile, StorageDriver } from "@crewbeelab/waggle-sdk";
+import type { WaggleProfile, StorageDriver } from "@crewbeelab/waggle-protocol";
 import type { WaggleStorageRuntimeConfig } from "@crewbeelab/waggle-core";
 import { defaultDesktopLocalStorageConfig, defaultStorageDriverForProfile, storageEnvironmentVariables } from "@crewbeelab/waggle-core";
 

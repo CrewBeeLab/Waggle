@@ -1,4 +1,4 @@
-import type { RuntimeRunInput } from "@crewbeelab/waggle-sdk";
+import type { RuntimeRunInput } from "@crewbeelab/waggle-protocol";
 import { createPiSessionPlan, type PiNoToolsMode, type PiSessionPlan } from "./pi-adapter.js";
 import { createPiCustomToolPlans, type PiCustomToolPlan } from "./pi-tool-factory.js";
 

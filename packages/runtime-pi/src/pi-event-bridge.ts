@@ -1,4 +1,4 @@
-import type { JsonObject, RunTraceEvent } from "@crewbeelab/waggle-sdk";
+import type { JsonObject, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 
 export type PiRuntimeEventKind = "pi.session.started" | "pi.message.delta" | "pi.tool.requested" | "pi.session.completed" | "pi.session.failed";
 
