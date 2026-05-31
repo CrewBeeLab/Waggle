@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   AgentRunRepositoryService,
   AgentSessionRepositoryService,
+  HttpProductToolProviderClient,
   RunPermissionBoundaryRepositoryService,
   WaggleRuntimeToolExecutor,
   createInMemoryWaggleRepositories
@@ -17,7 +18,7 @@ const manifest = readJson("../examples/sample-agent-package/agent.package.json")
 const productIntegrationManifest = readJson("../config/product-integration.sample.json");
 const toolRegistry = readJson("../config/tool-registry.sample.json");
 
-async function createToolExecutorFixture({ packageManifest = manifest, productToolProvider, now = () => "2026-05-31T00:00:00.000Z" } = {}) {
+async function createToolExecutorFixture({ packageManifest = manifest, productIntegration = productIntegrationManifest, productToolProvider, now = () => "2026-05-31T00:00:00.000Z" } = {}) {
   const repositories = createInMemoryWaggleRepositories();
   await repositories.agentPackages.upsert(packageManifest);
   for (const tool of toolRegistry.tools) {
@@ -25,8 +26,8 @@ async function createToolExecutorFixture({ packageManifest = manifest, productTo
   }
   await repositories.productIntegrations.upsert({
     kind: "ProductIntegrationRegistryRecord",
-    productId: productIntegrationManifest.productId,
-    manifest: productIntegrationManifest,
+    productId: productIntegration.productId,
+    manifest: productIntegration,
     status: "verified",
     registryVersion: 1,
     verification: { status: "verified", checkedAt: now(), checks: [], errors: [] },
@@ -42,7 +43,7 @@ async function createToolExecutorFixture({ packageManifest = manifest, productTo
   const executor = new WaggleRuntimeToolExecutor(repositories, productToolProvider, now);
   await sessions.create({
     id: "session_tool_executor_1",
-    productId: productIntegrationManifest.productId,
+    productId: productIntegration.productId,
     productSessionId: "product_session_tool_executor_1",
     workspaceId: "workspace_tool_executor_1",
     actorUserId: "user_tool_executor_1",
@@ -92,6 +93,154 @@ test("RuntimeToolExecutor executes allowed tool through Tool Proxy evidence path
   assert.equal((await repositories.permissionDecisions.get("permission_decision_tool_call_allowed_1")).decision, "allow");
   assert.ok((await repositories.traceEvents.list()).some((event) => event.runId === run.id && event.type === "tool.call.completed"));
   assert.ok((await repositories.auditRecords.list()).some((record) => record.action === "tool_call.executed"));
+});
+
+test("HttpProductToolProviderClient calls Product Tool Provider with controlled envelope", async () => {
+  const calls = [];
+  const productToolProvider = new HttpProductToolProviderClient({
+    productIntegration: {
+      ...productIntegrationManifest,
+      toolProvider: {
+        ...productIntegrationManifest.toolProvider,
+        baseUrl: "https://provider.test/internal/waggle/tools",
+        auth: "service_token",
+        timeoutMs: 5000,
+        retryPolicy: { maxAttempts: 1 }
+      }
+    },
+    serviceToken: "provider-token",
+    fetch: async (url, init) => {
+      calls.push({ url, init, body: JSON.parse(init.body) });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "ok", output: { matches: [{ id: "match_1" }], secretToken: "token=provider-secret" } }),
+        text: async () => "ok"
+      };
+    }
+  });
+  const { executor, run, runPermissionBoundary } = await createToolExecutorFixture({ productToolProvider });
+
+  const result = await executor.execute(createRuntimeToolCallInput({
+    run,
+    runPermissionBoundary,
+    toolName: "sample.read",
+    toolCallId: "tool_call_http_provider_1",
+    input: { query: "network" }
+  }));
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(result.output.matches, [{ id: "match_1" }]);
+  assert.equal(result.output.secretToken, "[redacted]");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "https://provider.test/internal/waggle/tools");
+  assert.equal(calls[0].init.headers.authorization, "Bearer provider-token");
+  assert.equal(calls[0].init.headers["x-waggle-tool-name"], "sample.read");
+  assert.equal(calls[0].body.kind, "waggle.product_tool_call");
+  assert.equal(calls[0].body.productId, productIntegrationManifest.productId);
+  assert.equal(calls[0].body.toolName, "sample.read");
+  assert.deepEqual(calls[0].body.input, { query: "network" });
+});
+
+test("RuntimeToolExecutor sanitizes Product Tool Provider failures", async () => {
+  const productToolProvider = new HttpProductToolProviderClient({
+    productIntegration: {
+      ...productIntegrationManifest,
+      toolProvider: {
+        ...productIntegrationManifest.toolProvider,
+        baseUrl: "https://provider.test/internal/waggle/tools",
+        auth: "service_token",
+        timeoutMs: 5000,
+        retryPolicy: { maxAttempts: 1 }
+      }
+    },
+    serviceToken: "provider-token",
+    fetch: async () => ({
+      ok: false,
+      status: 503,
+      json: async () => ({ error: "provider secret token=must-not-leak" }),
+      text: async () => "provider secret token=must-not-leak"
+    })
+  });
+  const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ productToolProvider });
+
+  const result = await executor.execute(createRuntimeToolCallInput({
+    run,
+    runPermissionBoundary,
+    toolName: "sample.read",
+    toolCallId: "tool_call_http_provider_failure_1",
+    input: { query: "network" }
+  }));
+
+  assert.equal(result.status, "error");
+  assert.equal(result.reason, "product_tool_provider_http_error");
+  assert.equal((await repositories.toolCalls.get("tool_call_http_provider_failure_1")).status, "failed");
+  assert.equal((await repositories.auditRecords.list()).some((record) => JSON.stringify(record).includes("must-not-leak")), false);
+});
+
+test("RuntimeToolExecutor denies tools outside ProductIntegration namespaces before provider execution", async () => {
+  let providerCalled = false;
+  const productToolProvider = {
+    call: async () => {
+      providerCalled = true;
+      return { output: { matches: [] } };
+    }
+  };
+  const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({
+    productToolProvider,
+    productIntegration: {
+      ...productIntegrationManifest,
+      toolProvider: {
+        ...productIntegrationManifest.toolProvider,
+        allowedToolNamespaces: ["other."]
+      }
+    }
+  });
+
+  const result = await executor.execute(createRuntimeToolCallInput({
+    run,
+    runPermissionBoundary,
+    toolName: "sample.read",
+    toolCallId: "tool_call_namespace_denied_1",
+    input: { query: "blocked" }
+  }));
+
+  assert.equal(result.status, "deny");
+  assert.equal(result.reason, "tool_outside_product_integration_namespace");
+  assert.equal(providerCalled, false);
+  assert.equal((await repositories.toolCalls.get("tool_call_namespace_denied_1")).status, "denied");
+});
+
+test("RuntimeToolExecutor rejects spoofed runtime scope before provider execution", async () => {
+  let providerCalled = false;
+  const productToolProvider = {
+    call: async () => {
+      providerCalled = true;
+      return { output: { matches: [] } };
+    }
+  };
+  const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ productToolProvider });
+
+  const result = await executor.execute({
+    ...createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "sample.read",
+      toolCallId: "tool_call_spoofed_scope_1",
+      input: { query: "spoof" }
+    }),
+    sessionId: "session_spoofed",
+    workspaceId: "workspace_spoofed",
+    actorUserId: "user_spoofed",
+    runPermissionBoundary: { ...runPermissionBoundary, productId: "spoofed-product" }
+  });
+
+  assert.equal(result.status, "deny");
+  assert.equal(result.reason, "runtime_tool_call_scope_mismatch");
+  assert.equal(providerCalled, false);
+  const decision = await repositories.permissionDecisions.get("permission_decision_tool_call_spoofed_scope_1");
+  assert.ok(decision.details.mismatches.includes("input.sessionId"));
+  assert.ok(decision.details.mismatches.includes("runPermissionBoundary.productId"));
 });
 
 test("RuntimeToolExecutor denies protected or schema-invalid tool calls fail closed", async () => {

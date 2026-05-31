@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import type { JsonObject, RuntimeToolCallInput, RuntimeToolCallResult, RuntimeToolExecutor, RunTraceEvent, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, JsonObject, ProductIntegrationManifest, RuntimeToolCallInput, RuntimeToolCallResult, RuntimeToolExecutor, RunTraceEvent, ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { evaluateToolCall } from "../permissions/permission-guard.js";
 import { isJsonRecord } from "../json/json-contract.js";
+import { isToolAllowedByProductIntegration } from "../product-integration/product-integration-validation.js";
 import type { AuditRecord, IdempotencyKeyRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";
 import { createBusinessEffectProposalPayload, createToolIdempotencyComparableRequest, detailsToJsonObject, readIdempotencyKey, redactJsonObject, stableHash, toolCallIdempotencyRecordId, toolDefinitionRequiresIdempotency, validateJsonSchema } from "./runtime-tool-executor-helpers.js";
 
@@ -24,13 +25,14 @@ export const runtimeToolExecutorBoundaries = {
   returnsRawToolOutputToModel: false
 } as const;
 
-export interface RuntimeToolExecutorRepositories extends Pick<WaggleRepositories, "agentRuns" | "toolDefinitions" | "toolCalls" | "permissionDecisions" | "traceEvents" | "auditRecords" | "idempotencyKeys"> {}
+export interface RuntimeToolExecutorRepositories extends Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "toolDefinitions" | "toolCalls" | "permissionDecisions" | "traceEvents" | "auditRecords" | "idempotencyKeys"> {}
 
 export interface ProductToolProviderClient {
   call(input: ProductToolProviderCallInput): Promise<ProductToolProviderCallResult>;
 }
 
 export interface ProductToolProviderCallInput {
+  readonly productId: string;
   readonly runId: string;
   readonly sessionId: string;
   readonly workspaceId: string;
@@ -44,6 +46,220 @@ export interface ProductToolProviderCallInput {
 export interface ProductToolProviderCallResult {
   readonly output: JsonObject;
 }
+
+export type ProductToolProviderFetch = (url: string, init: ProductToolProviderFetchInit) => Promise<ProductToolProviderFetchResponse>;
+
+export interface ProductToolProviderFetchInit {
+  readonly method: "POST";
+  readonly headers: Readonly<Record<string, string>>;
+  readonly body: string;
+  readonly signal?: AbortSignal;
+}
+
+export interface ProductToolProviderFetchResponse {
+  readonly ok: boolean;
+  readonly status: number;
+  json(): Promise<unknown>;
+  text(): Promise<string>;
+}
+
+export interface HttpProductToolProviderClientOptions {
+  readonly productIntegration: ProductIntegrationManifest;
+  readonly fetch?: ProductToolProviderFetch;
+  readonly serviceToken?: string | ((input: ProductToolProviderCallInput) => string | undefined | Promise<string | undefined>);
+}
+
+export class ProductToolProviderCallError extends Error {
+  constructor(
+    readonly reason: string,
+    readonly statusCode?: number
+  ) {
+    super(statusCode === undefined ? reason : `${reason}: ${statusCode}`);
+    this.name = "ProductToolProviderCallError";
+  }
+}
+
+export class HttpProductToolProviderClient implements ProductToolProviderClient {
+  private readonly fetchImplementation: ProductToolProviderFetch;
+
+  constructor(private readonly options: HttpProductToolProviderClientOptions) {
+    this.fetchImplementation = options.fetch ?? globalFetch;
+  }
+
+  async call(input: ProductToolProviderCallInput): Promise<ProductToolProviderCallResult> {
+    const baseUrl = this.options.productIntegration.toolProvider.baseUrl;
+    if (baseUrl === undefined) {
+      throw new ProductToolProviderCallError("product_tool_provider_base_url_missing");
+    }
+    const protocol = this.options.productIntegration.toolProvider.protocol ?? "http";
+    if (protocol !== "http") {
+      throw new ProductToolProviderCallError("product_tool_provider_protocol_unsupported");
+    }
+
+    const requestBody = JSON.stringify(createProductToolProviderRequest(input));
+    const headers = await this.createHeaders(input, requestBody);
+    const timeoutMs = input.toolDefinition.timeoutMs || this.options.productIntegration.toolProvider.timeoutMs;
+    const maxAttempts = shouldRetryToolProviderCall(input) ? Math.max(1, input.toolDefinition.retryPolicy?.maxAttempts ?? this.options.productIntegration.toolProvider.retryPolicy.maxAttempts) : 1;
+    let lastError: ProductToolProviderCallError | undefined;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(new Error("product_tool_provider_timeout")), timeoutMs);
+      try {
+        const response = await this.fetchImplementation(baseUrl, {
+          method: "POST",
+          headers,
+          body: requestBody,
+          signal: controller.signal
+        });
+        clearTimeout(timeout);
+        if (!response.ok) {
+          const error = new ProductToolProviderCallError("product_tool_provider_http_error", response.status);
+          if (attempt < maxAttempts && isRetryableStatus(response.status)) {
+            lastError = error;
+            continue;
+          }
+          throw error;
+        }
+        return parseProductToolProviderResponse(await readProductToolProviderJson(response));
+      } catch (error) {
+        clearTimeout(timeout);
+        const normalized = normalizeProductToolProviderError(error);
+        if (attempt < maxAttempts && normalized.reason !== "product_tool_provider_timeout") {
+          lastError = normalized;
+          continue;
+        }
+        throw normalized;
+      }
+    }
+
+    throw lastError ?? new ProductToolProviderCallError("product_tool_provider_error");
+  }
+
+  private async createHeaders(input: ProductToolProviderCallInput, requestBody: string): Promise<Readonly<Record<string, string>>> {
+    const headers: Record<string, string> = {
+      "content-type": "application/json",
+      "x-waggle-product-id": input.productId,
+      "x-waggle-run-id": input.runId,
+      "x-waggle-session-id": input.sessionId,
+      "x-waggle-tool-call-id": input.toolCallId,
+      "x-waggle-tool-name": input.toolDefinition.name,
+      "x-waggle-request-body-sha256": stableHash(requestBody)
+    };
+    if (input.idempotencyKey !== undefined) {
+      headers["idempotency-key"] = input.idempotencyKey;
+    }
+    const auth = this.options.productIntegration.toolProvider.auth;
+    if (auth === "service_token") {
+      const token = await resolveServiceToken(this.options.serviceToken, input);
+      if (token === undefined || token.length === 0) {
+        throw new ProductToolProviderCallError("product_tool_provider_service_token_missing");
+      }
+      headers.authorization = `Bearer ${token}`;
+    } else if (auth !== "none") {
+      throw new ProductToolProviderCallError("product_tool_provider_auth_unsupported");
+    }
+    return headers;
+  }
+}
+
+function createProductToolProviderRequest(input: ProductToolProviderCallInput): JsonObject {
+  return {
+    kind: "waggle.product_tool_call",
+    productId: input.productId,
+    runId: input.runId,
+    sessionId: input.sessionId,
+    workspaceId: input.workspaceId,
+    actorUserId: input.actorUserId,
+    toolCallId: input.toolCallId,
+    toolName: input.toolDefinition.name,
+    input: input.input,
+    ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey })
+  };
+}
+
+async function resolveServiceToken(
+  serviceToken: HttpProductToolProviderClientOptions["serviceToken"],
+  input: ProductToolProviderCallInput
+): Promise<string | undefined> {
+  if (typeof serviceToken === "function") {
+    return serviceToken(input);
+  }
+  return serviceToken;
+}
+
+function shouldRetryToolProviderCall(input: ProductToolProviderCallInput): boolean {
+  return input.toolDefinition.effect === "read" || input.idempotencyKey !== undefined;
+}
+
+function isRetryableStatus(status: number): boolean {
+  return status === 408 || status === 409 || status === 429 || status >= 500;
+}
+
+async function readProductToolProviderJson(response: ProductToolProviderFetchResponse): Promise<unknown> {
+  try {
+    return await response.json();
+  } catch {
+    throw new ProductToolProviderCallError("product_tool_provider_invalid_json", response.status);
+  }
+}
+
+function parseProductToolProviderResponse(payload: unknown): ProductToolProviderCallResult {
+  if (!isJsonRecord(payload)) {
+    throw new ProductToolProviderCallError("product_tool_provider_invalid_response");
+  }
+  if (payload.status === "ok") {
+    if (!isJsonRecord(payload.output)) {
+      throw new ProductToolProviderCallError("product_tool_provider_invalid_output");
+    }
+    return { output: payload.output };
+  }
+  if ("status" in payload && payload.status !== "ok") {
+    throw new ProductToolProviderCallError("product_tool_provider_non_ok_result");
+  }
+  if (isJsonRecord(payload.output)) {
+    return { output: payload.output };
+  }
+  return { output: payload };
+}
+
+function normalizeProductToolProviderError(error: unknown): ProductToolProviderCallError {
+  if (error instanceof ProductToolProviderCallError) {
+    return error;
+  }
+  if (error instanceof Error && error.name === "AbortError") {
+    return new ProductToolProviderCallError("product_tool_provider_timeout");
+  }
+  if (error instanceof Error && error.message === "product_tool_provider_timeout") {
+    return new ProductToolProviderCallError("product_tool_provider_timeout");
+  }
+  return new ProductToolProviderCallError("product_tool_provider_error");
+}
+
+function findRuntimeToolCallScopeMismatches(input: RuntimeToolCallInput, run: AgentRunRecord): readonly string[] {
+  const mismatches: string[] = [];
+  if (input.sessionId !== run.sessionId) mismatches.push("input.sessionId");
+  if (input.packageId !== run.packageRef.id) mismatches.push("input.packageId");
+  if (input.workspaceId !== run.workspaceId) mismatches.push("input.workspaceId");
+  if (input.actorUserId !== run.actorUserId) mismatches.push("input.actorUserId");
+  if (input.runPermissionBoundary.runId !== run.id) mismatches.push("runPermissionBoundary.runId");
+  if (input.runPermissionBoundary.sessionId !== run.sessionId) mismatches.push("runPermissionBoundary.sessionId");
+  if (input.runPermissionBoundary.packageId !== run.packageRef.id) mismatches.push("runPermissionBoundary.packageId");
+  if (input.runPermissionBoundary.productId !== run.productId) mismatches.push("runPermissionBoundary.productId");
+  if (input.runPermissionBoundary.workspaceId !== run.workspaceId) mismatches.push("runPermissionBoundary.workspaceId");
+  if (input.runPermissionBoundary.actorUserId !== run.actorUserId) mismatches.push("runPermissionBoundary.actorUserId");
+  return mismatches;
+}
+
+const globalFetch: ProductToolProviderFetch = async (url, init) => {
+  const response = await fetch(url, init);
+  return {
+    ok: response.ok,
+    status: response.status,
+    json: () => response.json(),
+    text: () => response.text()
+  };
+};
 
 export class DeterministicProductToolProviderClient implements ProductToolProviderClient {
   async call(input: ProductToolProviderCallInput): Promise<ProductToolProviderCallResult> {
@@ -78,6 +294,11 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
       return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "run_not_found", details: { runId: input.runId } });
     }
 
+    const scopeMismatches = findRuntimeToolCallScopeMismatches(input, run);
+    if (scopeMismatches.length > 0) {
+      return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "runtime_tool_call_scope_mismatch", details: { mismatches: scopeMismatches } });
+    }
+
     const toolDefinition = await this.repositories.toolDefinitions.get(input.toolName);
     const decision = evaluateToolCall({
       runPermissionBoundary: input.runPermissionBoundary,
@@ -97,6 +318,17 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
 
     if (toolDefinition === undefined) {
       return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "unknown_tool_definition", details: { toolName: input.toolName } });
+    }
+
+    const productIntegration = await this.repositories.productIntegrations.get(run.productId);
+    if (productIntegration === undefined) {
+      return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "product_integration_not_found", details: { productId: run.productId } });
+    }
+    if (productIntegration.status === "disabled") {
+      return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "product_integration_disabled", details: { productId: run.productId } });
+    }
+    if (!isToolAllowedByProductIntegration(toolDefinition.name, productIntegration.manifest)) {
+      return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "tool_outside_product_integration_namespace", details: { toolName: toolDefinition.name, productId: run.productId } });
     }
 
     const inputObject = isJsonRecord(input.input) ? input.input : undefined;
@@ -146,16 +378,26 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     }
 
     const startedTrace = await this.appendTraceEvent(input.runId, "tool.call.started", "tool", timestamp, { toolCallId, toolName: input.toolName, input: redactJsonObject(inputObject) });
-    const providerResult = await this.productToolProvider.call({
-      runId: input.runId,
-      sessionId: input.sessionId,
-      workspaceId: input.workspaceId,
-      actorUserId: input.actorUserId,
-      toolCallId,
-      toolDefinition,
-      input: inputObject,
-      ...(idempotencyKey === undefined ? {} : { idempotencyKey })
-    });
+    let providerResult: ProductToolProviderCallResult;
+    try {
+      providerResult = await this.productToolProvider.call({
+        productId: run.productId,
+        runId: input.runId,
+        sessionId: run.sessionId,
+        workspaceId: run.workspaceId,
+        actorUserId: run.actorUserId,
+        toolCallId,
+        toolDefinition,
+        input: inputObject,
+        ...(idempotencyKey === undefined ? {} : { idempotencyKey })
+      });
+    } catch (error) {
+      const normalized = normalizeProductToolProviderError(error);
+      await this.persistToolCall({ input, toolCallId, timestamp, status: "failed", inputObject });
+      const trace = await this.appendTraceEvent(input.runId, "tool.call.failed", "tool", timestamp, { toolCallId, toolName: input.toolName, reason: normalized.reason, ...(normalized.statusCode === undefined ? {} : { statusCode: normalized.statusCode }) });
+      const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.failed", details: { reason: normalized.reason, ...(normalized.statusCode === undefined ? {} : { statusCode: normalized.statusCode }) } });
+      return { status: "error", reason: normalized.reason, auditRef: audit.id, traceRef: trace.id, llmSummary: "Product Tool Provider call failed before returning validated output.", redactedDetails: { toolName: input.toolName, reason: normalized.reason } };
+    }
     const outputSchemaErrors = validateJsonSchema(providerResult.output, toolDefinition.outputSchema, "output");
     if (outputSchemaErrors.length > 0) {
       await this.persistToolCall({ input, toolCallId, timestamp, status: "failed", inputObject, output: providerResult.output });
