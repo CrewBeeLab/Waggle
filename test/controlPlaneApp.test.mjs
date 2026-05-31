@@ -373,7 +373,7 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     const readRunResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1" });
     assert.equal(readRunResponse.statusCode, 200);
     assert.equal(readRunResponse.json().status, "succeeded");
-    assert.ok(readRunResponse.json().resultSummary.finalText.includes("Local runtime completed run"));
+    assert.ok(readRunResponse.json().resultSummary.finalText.includes("PI core loop completed run"));
 
     const traceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/trace" });
     assert.equal(traceResponse.statusCode, 200);

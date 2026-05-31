@@ -81,7 +81,7 @@ test("PI runtime adapter denies default discovery and routes tools through Waggl
   assert.ok(files.includes("toPiMessages"));
   assert.ok(files.includes("trace_persist_failed"));
   assert.ok(files.includes("executesPiSdk: false"));
-  assert.ok(files.includes("executesPiCore: false"));
+  assert.ok(files.includes("executesPiCore: true"));
 });
 
 test("only runtime-pi imports PI packages", () => {

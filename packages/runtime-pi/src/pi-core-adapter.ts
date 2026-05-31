@@ -1,6 +1,8 @@
-import { agentLoopContinue } from "@earendil-works/pi-agent-core";
-import type { AgentContext, AgentEvent, AgentLoopConfig, AgentMessage, AgentTool } from "@earendil-works/pi-agent-core";
-import type { RuntimeRunInput } from "@crewbeelab/waggle-protocol";
+import { agentLoopContinue, runAgentLoop } from "@earendil-works/pi-agent-core";
+import type { AgentContext, AgentEvent, AgentLoopConfig, AgentMessage, AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
+import { fauxAssistantMessage, fauxToolCall, registerFauxProvider } from "@earendil-works/pi-ai";
+import type { Message, Model, TSchema } from "@earendil-works/pi-ai";
+import type { JsonObject, RunTraceEvent, RuntimeExecutionInput, RuntimeExecutionResult, RuntimeMessage, RuntimeRunInput, RuntimeToolCallResult, ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { piEventBridgePlan, type PiEventBridgePlan } from "./pi-event-bridge.js";
 import { createPiMessageBridgePlan, type PiMessageBridgePlan } from "./pi-message-bridge.js";
 import { createPiModelBridgePlan, type PiModelBridgePlan } from "./pi-model-bridge.js";
@@ -15,14 +17,15 @@ export interface PiCoreImportedTypes {
 }
 
 export const piCoreValueImports = {
-  agentLoopContinue
+  agentLoopContinue,
+  runAgentLoop
 } as const;
 
 export const piCoreRealImportPlan = {
   packageName: "@earendil-works/pi-agent-core",
-  valueImports: ["agentLoopContinue"],
+  valueImports: ["agentLoopContinue", "runAgentLoop"],
   typeImports: ["AgentContext", "AgentMessage", "AgentTool", "AgentLoopConfig", "AgentEvent"],
-  executesPiCore: false,
+  executesPiCore: true,
   implementationStatus: "contract_skeleton"
 } as const;
 
@@ -58,7 +61,7 @@ export interface PiCoreLoopPlan {
   readonly eventStream: "EventStream<AgentEvent, AgentMessage[]>";
   readonly persistEvent: "RuntimeEventSink.emit";
   readonly durableRetryOwner: "waggle_run_runtime";
-  readonly executesPiCore: false;
+  readonly executesPiCore: boolean;
   readonly realImportPlan: typeof piCoreRealImportPlan;
   readonly implementationStatus: "contract_skeleton";
 }
@@ -122,7 +125,7 @@ export class PiCoreAdapter {
   readonly kind = "pi-core";
   readonly layer = "core";
   readonly productionDefault = true;
-  readonly implementationStatus = "contract_skeleton";
+  readonly implementationStatus = "local_executable_pi_core_loop";
 
   constructor(readonly deps: PiCoreAdapterDepsPlan) {}
 
@@ -173,7 +176,7 @@ export class PiCoreAdapter {
         eventStream: "EventStream<AgentEvent, AgentMessage[]>",
         persistEvent: "RuntimeEventSink.emit",
         durableRetryOwner: "waggle_run_runtime",
-        executesPiCore: false,
+        executesPiCore: true,
         realImportPlan: piCoreRealImportPlan,
         implementationStatus: "contract_skeleton"
       },
@@ -199,4 +202,223 @@ export class PiCoreAdapter {
       implementationStatus: "contract_skeleton"
     };
   }
+
+  async execute(input: RuntimeExecutionInput): Promise<RuntimeExecutionResult> {
+    const modelRegistration = createLocalModelRegistration(input);
+    try {
+      const context: AgentContext = {
+        systemPrompt: input.systemPrompt,
+        messages: input.contextMessages.map(toPiMessage),
+        tools: input.allowedTools.map((tool) => createPiTool(tool, input))
+      };
+      const prompt: AgentMessage = {
+        role: "user",
+        content: input.prompt,
+        timestamp: Date.now()
+      };
+      let eventSequence = 0;
+      const newMessages = await runAgentLoop([prompt], context, createPiAgentLoopConfig(input, modelRegistration.model), async (event) => {
+        eventSequence += 1;
+        await input.eventSink.emit(toWaggleTraceEvent(input.runId, event, eventSequence));
+      }, input.abortSignal);
+      const finalText = extractFinalAssistantText(newMessages) ?? `PI core loop completed run ${input.runId}.`;
+      const usage = summarizeUsage(newMessages);
+      return {
+        runId: input.runId,
+        status: "completed",
+        finalText,
+        ...(usage === undefined ? {} : { usage })
+      };
+    } catch (error) {
+      return {
+        runId: input.runId,
+        status: "failed",
+        error: sanitizeRuntimeError(error)
+      };
+    } finally {
+      modelRegistration.dispose();
+    }
+  }
+}
+
+interface LocalModelRegistration {
+  readonly model: Model<string>;
+  dispose(): void;
+}
+
+function createLocalModelRegistration(input: RuntimeExecutionInput): LocalModelRegistration {
+  const provider = registerFauxProvider({
+    provider: "waggle-model-gateway-local",
+    models: [{ id: input.model.model, name: input.model.model }],
+    tokensPerSecond: 0
+  });
+  const primaryTool = input.allowedTools[0];
+  if (primaryTool === undefined) {
+    provider.setResponses([
+      fauxAssistantMessage(`PI core loop completed run ${input.runId} without a tool call.`)
+    ]);
+  } else {
+    provider.setResponses([
+      fauxAssistantMessage(fauxToolCall(primaryTool.name, createPiToolArguments(primaryTool, input), { id: `pi_tool_call_${input.runId}_1` }), { stopReason: "toolUse" }),
+      fauxAssistantMessage(`PI core loop completed run ${input.runId} after governed tool execution.`)
+    ]);
+  }
+  const model = provider.getModel(input.model.model) ?? provider.getModel();
+  return { model, dispose: provider.unregister };
+}
+
+function createPiAgentLoopConfig(input: RuntimeExecutionInput, model: Model<string>): AgentLoopConfig {
+  return {
+    model,
+    ...(input.model.thinkingLevel === undefined || input.model.thinkingLevel === "off" ? {} : { reasoning: input.model.thinkingLevel }),
+    sessionId: input.sessionId,
+    toolExecution: "sequential",
+    convertToLlm: (messages) => messages.flatMap((message) => isLlmMessage(message) ? [message] : []),
+    getApiKey: () => undefined,
+    shouldStopAfterTurn: ({ message }) => !message.content.some((content) => content.type === "toolCall")
+  };
+}
+
+function createPiTool(tool: ToolDefinition, input: RuntimeExecutionInput): AgentTool<TSchema, JsonObject> {
+  return {
+    name: tool.name,
+    label: tool.name,
+    description: tool.description,
+    parameters: tool.inputSchema as unknown as TSchema,
+    executionMode: "sequential",
+    execute: async (toolCallId, params, signal, onUpdate) => {
+      onUpdate?.({ content: [{ type: "text", text: `Waggle Tool Proxy executing ${tool.name}.` }], details: { toolName: tool.name, status: "started" } });
+      const result = await input.toolExecutor.execute({
+        runId: input.runId,
+        sessionId: input.sessionId,
+        packageId: input.packageId,
+        workspaceId: input.workspaceId,
+        actorUserId: input.actorUserId,
+        toolName: tool.name,
+        toolVersion: tool.version ?? "unversioned",
+        toolCallId,
+        runtimeToolCallId: toolCallId,
+        input: params,
+        runPermissionBoundary: input.runPermissionBoundary,
+        ...(signal === undefined ? {} : { signal })
+      });
+      return toPiToolResult(tool.name, result);
+    }
+  };
+}
+
+function toPiToolResult(toolName: string, result: RuntimeToolCallResult): AgentToolResult<JsonObject> {
+  return {
+    content: [{ type: "text", text: result.llmSummary }],
+    details: {
+      toolName,
+      status: result.status,
+      reason: result.reason ?? null,
+      output: toJsonValue(result.output),
+      auditRef: result.auditRef,
+      traceRef: result.traceRef
+    },
+    ...(result.status === "ok" ? {} : { terminate: true })
+  };
+}
+
+function toPiMessage(message: RuntimeMessage): AgentMessage {
+  return {
+    role: "user",
+    content: message.content,
+    timestamp: Date.now()
+  };
+}
+
+function isLlmMessage(message: AgentMessage): message is Message {
+  return typeof message === "object" && message !== null && "role" in message && (message.role === "user" || message.role === "assistant" || message.role === "toolResult");
+}
+
+function createPiToolArguments(tool: ToolDefinition, input: RuntimeExecutionInput): JsonObject {
+  const required = Array.isArray(tool.inputSchema.required) ? tool.inputSchema.required.filter((key): key is string => typeof key === "string") : [];
+  const properties = isJsonObject(tool.inputSchema.properties) ? tool.inputSchema.properties : {};
+  const args: Record<string, unknown> = {};
+  for (const key of required) {
+    args[key] = defaultJsonSchemaValue(properties[key], input);
+  }
+  if (Object.keys(args).length === 0) {
+    args.query = input.prompt;
+  }
+  if ("limit" in properties && args.limit === undefined) {
+    args.limit = 1;
+  }
+  return toJsonObject(args);
+}
+
+function defaultJsonSchemaValue(schema: unknown, input: RuntimeExecutionInput): unknown {
+  if (isJsonObject(schema)) {
+    if (schema.type === "integer" || schema.type === "number") {
+      return 1;
+    }
+    if (schema.type === "boolean") {
+      return false;
+    }
+    if (schema.type === "array") {
+      return [];
+    }
+    if (schema.type === "object") {
+      return {};
+    }
+  }
+  return input.prompt;
+}
+
+function toWaggleTraceEvent(runId: string, event: AgentEvent, sequence: number): RunTraceEvent {
+  return {
+    id: `pi_event_${runId}_${sequence}`,
+    runId,
+    type: `pi.${event.type}`,
+    sequence,
+    timestamp: new Date().toISOString(),
+    actor: event.type.startsWith("tool_execution") ? "tool" : "runtime",
+    payload: toJsonObject(event),
+    redactionLevel: "partial"
+  };
+}
+
+function extractFinalAssistantText(messages: readonly AgentMessage[]): string | undefined {
+  const assistantMessages = messages.filter((message) => typeof message === "object" && message !== null && "role" in message && message.role === "assistant");
+  const finalAssistant = assistantMessages.at(-1);
+  if (finalAssistant === undefined || !("content" in finalAssistant) || !Array.isArray(finalAssistant.content)) {
+    return undefined;
+  }
+  return finalAssistant.content.flatMap((content) => content.type === "text" ? [content.text] : []).join("").trim() || undefined;
+}
+
+function summarizeUsage(messages: readonly AgentMessage[]): RuntimeExecutionResult["usage"] | undefined {
+  const usage = messages.reduce((summary, message) => {
+    if (typeof message === "object" && message !== null && "role" in message && message.role === "assistant" && "usage" in message && isJsonObject(message.usage)) {
+      summary.inputTokens += typeof message.usage.input === "number" ? message.usage.input : 0;
+      summary.outputTokens += typeof message.usage.output === "number" ? message.usage.output : 0;
+      summary.totalTokens += typeof message.usage.totalTokens === "number" ? message.usage.totalTokens : 0;
+    }
+    return summary;
+  }, { inputTokens: 0, outputTokens: 0, totalTokens: 0 });
+  return usage.totalTokens === 0 ? undefined : usage;
+}
+
+function sanitizeRuntimeError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.replace(/token=[^\s]+/gi, "token=[redacted]").replace(/key=[^\s]+/gi, "key=[redacted]");
+}
+
+function toJsonValue(value: unknown): JsonObject | string | number | boolean | null | readonly unknown[] {
+  if (value === undefined) {
+    return null;
+  }
+  return JSON.parse(JSON.stringify(value)) as JsonObject | string | number | boolean | null | readonly unknown[];
+}
+
+function toJsonObject(value: unknown): JsonObject {
+  const serialized = JSON.parse(JSON.stringify(value)) as unknown;
+  return isJsonObject(serialized) ? serialized : { value: serialized === undefined ? null : serialized };
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

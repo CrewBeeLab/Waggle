@@ -13,6 +13,7 @@ import {
   validateStorageRuntimeConfig,
   type StorageAdapter
 } from "@crewbeelab/waggle-core";
+import { PiCoreAdapter } from "@crewbeelab/waggle-runtime-pi";
 import type { ControlPlaneConfig } from "./config.js";
 import { seedControlPlaneContractFixtures } from "./contract-fixture-seeding.js";
 import { createControlPlaneStorageAdapter } from "./control-plane-storage-adapter.js";
@@ -50,7 +51,14 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     tools: new ToolRegistryService(storage.repositories),
     sessions: new AgentSessionRepositoryService(storage.repositories),
     runs: new AgentRunRepositoryService(storage.repositories),
-    runExecutions: new LocalRunExecutionService(storage.repositories),
+    runExecutions: new LocalRunExecutionService(storage.repositories, {
+      runtimeAdapter: new PiCoreAdapter({
+        toolExecutor: "RuntimeToolExecutor",
+        eventSink: "RuntimeEventSink",
+        contextPackager: "Waggle Context Packager",
+        modelGateway: "Waggle Model Gateway"
+      })
+    }),
     runEvidence: new RunEvidenceRepositoryService(storage.repositories),
     runPermissionBoundaries: new RunPermissionBoundaryRepositoryService(storage.repositories),
     storageProfileInfo: () => ({

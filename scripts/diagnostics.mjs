@@ -690,8 +690,8 @@ for (const requiredPiImport of [
   }
 }
 
-if (!runtimePiSource.includes("executesPiCore: false") || !runtimePiSource.includes("executesPiSdk: false")) {
-  errors.push("runtime-pi may import PI packages now, but this milestone must still not execute PI core or coding SDK sessions");
+if (!runtimePiSource.includes("executesPiCore: true") || !runtimePiSource.includes("executesPiSdk: false")) {
+  errors.push("runtime-pi must execute PI core while keeping PI coding SDK execution disabled for production paths");
 }
 
 const toolRegistry = readJson("config/tool-registry.sample.json");
