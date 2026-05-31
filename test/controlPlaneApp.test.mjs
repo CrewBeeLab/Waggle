@@ -324,6 +324,88 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
   }
 });
 
+test("Control Plane executes a queued AgentRun through the local runtime closure", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const createSessionResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions",
+      payload: {
+        id: "session_runtime_http_1",
+        productId: "sample-product",
+        productSessionId: "product_session_runtime_http_1",
+        workspaceId: "workspace_runtime_http_1",
+        actorUserId: "user_runtime_http_1",
+        packageRef: { id: "sample.assistant", version: "0.7.0" }
+      }
+    });
+    assert.equal(createSessionResponse.statusCode, 201);
+
+    const createRunResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_runtime_http_1/runs",
+      payload: {
+        id: "run_runtime_http_1",
+        input: { type: "message", message: "Search local runtime evidence" }
+      }
+    });
+    assert.equal(createRunResponse.statusCode, 201);
+    assert.equal(createRunResponse.json().status, "worker_scheduled");
+
+    const executeResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/runs/run_runtime_http_1/execute",
+      payload: { workerId: "worker_runtime_http_1", poolId: "pool_runtime_http_1" }
+    });
+    assert.equal(executeResponse.statusCode, 200);
+    assert.equal(executeResponse.json().run.status, "succeeded");
+    assert.equal(executeResponse.json().runtimeResult.status, "completed");
+    assert.equal(executeResponse.json().queue.status, "completed");
+    assert.equal(executeResponse.json().lease.status, "released");
+
+    const readRunResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1" });
+    assert.equal(readRunResponse.statusCode, 200);
+    assert.equal(readRunResponse.json().status, "succeeded");
+    assert.ok(readRunResponse.json().resultSummary.finalText.includes("Local runtime completed run"));
+
+    const traceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/trace" });
+    assert.equal(traceResponse.statusCode, 200);
+    assert.ok(traceResponse.json().events.some((event) => event.type === "tool.call.completed"));
+    assert.equal(traceResponse.json().events.at(-1).type, "run.succeeded");
+
+    const eventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/events" });
+    assert.deepEqual(eventsResponse.json().events.map((event) => event.type), [
+      "run.created",
+      "run.session_resolved",
+      "run.package_loaded",
+      "run.permission_boundary_compiled",
+      "run.context_packed",
+      "run.worker_scheduled",
+      "run.started",
+      "run.succeeded"
+    ]);
+
+    const toolCallsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/tool-calls" });
+    assert.equal(toolCallsResponse.statusCode, 200);
+    assert.equal(toolCallsResponse.json().toolCalls[0].toolName, "sample.read");
+    assert.equal(toolCallsResponse.json().toolCalls[0].status, "executed");
+
+    const executeAgainResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_runtime_http_1/execute" });
+    assert.equal(executeAgainResponse.statusCode, 409);
+    assert.equal(executeAgainResponse.json().error, "run_not_schedulable");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("Control Plane manages ProductIntegration registry records", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
   const config = loadControlPlaneConfigFromEnv({

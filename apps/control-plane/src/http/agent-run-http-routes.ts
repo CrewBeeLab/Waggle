@@ -1,6 +1,6 @@
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "@crewbeelab/waggle-core";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, RunExecutionError } from "@crewbeelab/waggle-core";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, type CreateRunBody } from "../request-parsers.js";
+import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
 
 interface RegisterAgentRunHttpRoutesInput {
@@ -92,6 +92,15 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     return { decisions: await services.runEvidence.listPermissionDecisions(request.params.runId) };
   });
 
+  app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/execute", async (request, reply) => {
+    const body = parseExecuteRunBody(request.body);
+    try {
+      return await services.runExecutions.executeRun({ runId: request.params.runId, ...body });
+    } catch (error) {
+      return sendRunExecutionError(error, reply);
+    }
+  });
+
   app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/confirm", async (request, reply) => recordConfirmationResponse(services, request.params.runId, request.body, reply));
 
   app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/confirmations", async (request, reply) => recordConfirmationResponse(services, request.params.runId, request.body, reply));
@@ -142,6 +151,19 @@ function sendRunMutationError(error: unknown, reply: FastifyReply): unknown {
   }
   if (error instanceof AgentRunAlreadyTerminalError) {
     return reply.code(409).send({ error: "run_already_terminal", runId: error.runId, status: error.status });
+  }
+  throw error;
+}
+
+function sendRunExecutionError(error: unknown, reply: FastifyReply): unknown {
+  if (error instanceof RunExecutionError) {
+    if (error.code === "run_not_found") {
+      return reply.code(404).send({ error: error.code, runId: error.runId });
+    }
+    if (error.code === "run_not_schedulable") {
+      return reply.code(409).send({ error: error.code, runId: error.runId, message: error.message });
+    }
+    return reply.code(404).send({ error: error.code, runId: error.runId, message: error.message });
   }
   throw error;
 }

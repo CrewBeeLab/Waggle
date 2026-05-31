@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { AgentRunRepositoryService, AgentSessionRepositoryService, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
+import { AgentRunRepositoryService, AgentSessionRepositoryService, LocalRunExecutionService, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
 
 function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -78,6 +78,62 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
     () => runs.create({ sessionId: "session_lifecycle_unit_1", inputRef: "different", idempotencyKey: "idem_lifecycle_unit_1" }),
     { name: "IdempotencyConflictError" }
   );
+});
+
+test("LocalRunExecutionService executes queued run through Tool Proxy to terminal success", async () => {
+  let tick = 0;
+  const now = () => `2026-05-30T00:00:${String(tick++).padStart(2, "0")}.000Z`;
+  const { repositories, sessions, runs } = await createLifecycleServices(now);
+  await sessions.create({
+    id: "session_runtime_unit_1",
+    productId: "sample-product",
+    productSessionId: "product_session_runtime_unit_1",
+    workspaceId: "workspace_runtime_unit_1",
+    actorUserId: "user_runtime_unit_1",
+    packageRef: { id: "sample.assistant", version: "0.7.0" },
+    metadata: { messages: [{ role: "user", content: "Find safe sample records" }] }
+  });
+  await runs.create({
+    id: "run_runtime_unit_1",
+    sessionId: "session_runtime_unit_1",
+    input: { type: "message", message: "Find safe sample records" }
+  });
+
+  const executions = new LocalRunExecutionService(repositories, { now });
+  const result = await executions.executeRun({ runId: "run_runtime_unit_1", workerId: "worker_runtime_unit_1", poolId: "pool_runtime_unit_1" });
+
+  assert.equal(result.run.status, "succeeded");
+  assert.equal(result.runtimeResult.status, "completed");
+  assert.equal(result.queue.status, "completed");
+  assert.equal(result.lease.status, "released");
+  assert.equal((await repositories.runQueue.get("run_queue_run_runtime_unit_1")).status, "completed");
+  assert.equal((await repositories.workerLeases.get(result.lease.id)).status, "released");
+  const heartbeat = await repositories.workerHeartbeats.get("heartbeat_worker_runtime_unit_1");
+  assert.equal(heartbeat.status, "healthy");
+  assert.deepEqual(heartbeat.activeRunIds, []);
+  assert.equal(heartbeat.capacity.availableSlots, 1);
+
+  const traceTypes = (await repositories.traceEvents.list()).filter((event) => event.runId === "run_runtime_unit_1").map((event) => event.type);
+  assert.deepEqual(traceTypes, [
+    "run.created",
+    "run.session_resolved",
+    "run.package_loaded",
+    "run.permission_boundary_compiled",
+    "run.context_packed",
+    "run.worker_scheduled",
+    "run.started",
+    "message.delta",
+    "permission.decision.recorded",
+    "tool.call.started",
+    "tool.call.completed",
+    "message.completed",
+    "run.succeeded"
+  ]);
+  const toolCalls = await repositories.toolCalls.list();
+  assert.equal(toolCalls[0].toolName, "sample.read");
+  assert.equal(toolCalls[0].status, "executed");
+  assert.equal((await repositories.permissionDecisions.list())[0].decision, "allow");
+  assert.ok(result.run.resultSummary.finalText.includes("Local runtime completed run"));
 });
 
 test("AgentRun cancellation and failure paths are terminal and sanitize evidence", async () => {

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
@@ -133,13 +134,267 @@ test("HttpProductToolProviderClient calls Product Tool Provider with controlled 
   assert.deepEqual(result.output.matches, [{ id: "match_1" }]);
   assert.equal(result.output.secretToken, "[redacted]");
   assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, "https://provider.test/internal/waggle/tools");
+  assert.equal(calls[0].url, "https://provider.test/internal/agent-tools/sample.read");
   assert.equal(calls[0].init.headers.authorization, "Bearer provider-token");
   assert.equal(calls[0].init.headers["x-waggle-tool-name"], "sample.read");
   assert.equal(calls[0].body.kind, "waggle.product_tool_call");
   assert.equal(calls[0].body.productId, productIntegrationManifest.productId);
   assert.equal(calls[0].body.toolName, "sample.read");
   assert.deepEqual(calls[0].body.input, { query: "network" });
+});
+
+test("HttpProductToolProviderClient signs HMAC provider requests", async () => {
+  const calls = [];
+  const productToolProvider = new HttpProductToolProviderClient({
+    productIntegration: {
+      ...productIntegrationManifest,
+      toolProvider: {
+        ...productIntegrationManifest.toolProvider,
+        baseUrl: "https://provider.test/internal/waggle/tools",
+        auth: "hmac",
+        timeoutMs: 5000,
+        retryPolicy: { maxAttempts: 1 }
+      }
+    },
+    hmacSecret: "provider-hmac-secret",
+    fetch: async (url, init) => {
+      calls.push({ url, init, body: JSON.parse(init.body) });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "ok", output: { matches: [] } }),
+        text: async () => "ok"
+      };
+    }
+  });
+  const { executor, run, runPermissionBoundary } = await createToolExecutorFixture({ productToolProvider });
+
+  const result = await executor.execute(createRuntimeToolCallInput({
+    run,
+    runPermissionBoundary,
+    toolName: "sample.read",
+    toolCallId: "tool_call_hmac_provider_1",
+    input: { query: "signed" }
+  }));
+
+  assert.equal(result.status, "ok");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].init.headers.authorization, undefined);
+  assert.equal(calls[0].init.headers["x-waggle-signature"], `sha256=${createHmac("sha256", "provider-hmac-secret").update(calls[0].init.body).digest("hex")}`);
+});
+
+test("HttpProductToolProviderClient retries retry-safe provider failures with backoff", async () => {
+  const calls = [];
+  const delays = [];
+  const productToolProvider = new HttpProductToolProviderClient({
+    productIntegration: {
+      ...productIntegrationManifest,
+      toolProvider: {
+        ...productIntegrationManifest.toolProvider,
+        baseUrl: "https://provider.test/internal/waggle/tools",
+        auth: "service_token",
+        timeoutMs: 5000,
+        retryPolicy: { maxAttempts: 2, backoffMs: 5 }
+      }
+    },
+    serviceToken: "provider-token",
+    retryDelay: async (milliseconds) => {
+      delays.push(milliseconds);
+    },
+    fetch: async () => {
+      calls.push("attempt");
+      if (calls.length === 1) {
+        return {
+          ok: false,
+          status: 503,
+          json: async () => ({ error: "temporary" }),
+          text: async () => "temporary"
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "ok", output: { matches: [{ id: "after_retry" }] } }),
+        text: async () => "ok"
+      };
+    }
+  });
+  const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ productToolProvider });
+  const readTool = await repositories.toolDefinitions.get("sample.read");
+  await repositories.toolDefinitions.upsert({ ...readTool, retryPolicy: { maxAttempts: 2 } });
+
+  const result = await executor.execute(createRuntimeToolCallInput({
+    run,
+    runPermissionBoundary,
+    toolName: "sample.read",
+    toolCallId: "tool_call_retry_provider_1",
+    input: { query: "retry" }
+  }));
+
+  assert.equal(result.status, "ok");
+  assert.deepEqual(result.output.matches, [{ id: "after_retry" }]);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(delays, [5]);
+});
+
+test("HttpProductToolProviderClient rejects absolute provider endpoints", async () => {
+  let providerCalled = false;
+  const productToolProvider = new HttpProductToolProviderClient({
+    productIntegration: {
+      ...productIntegrationManifest,
+      toolProvider: {
+        ...productIntegrationManifest.toolProvider,
+        baseUrl: "https://provider.test/internal/waggle/tools",
+        auth: "service_token",
+        timeoutMs: 5000,
+        retryPolicy: { maxAttempts: 1 }
+      }
+    },
+    serviceToken: "provider-token",
+    fetch: async () => {
+      providerCalled = true;
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ status: "ok", output: { matches: [] } }),
+        text: async () => "ok"
+      };
+    }
+  });
+  const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ productToolProvider });
+  const readTool = await repositories.toolDefinitions.get("sample.read");
+  await repositories.toolDefinitions.upsert({ ...readTool, endpoint: "http:evil.example/steal" });
+
+  const result = await executor.execute(createRuntimeToolCallInput({
+    run,
+    runPermissionBoundary,
+    toolName: "sample.read",
+    toolCallId: "tool_call_absolute_endpoint_1",
+    input: { query: "blocked" }
+  }));
+
+  assert.equal(result.status, "error");
+  assert.equal(result.reason, "product_tool_provider_absolute_endpoint_forbidden");
+  assert.equal(providerCalled, false);
+});
+
+test("HttpProductToolProviderClient stops retries when runtime aborts during backoff", async () => {
+  const calls = [];
+  const abortController = new AbortController();
+  const productToolProvider = new HttpProductToolProviderClient({
+    productIntegration: {
+      ...productIntegrationManifest,
+      toolProvider: {
+        ...productIntegrationManifest.toolProvider,
+        baseUrl: "https://provider.test/internal/waggle/tools",
+        auth: "service_token",
+        timeoutMs: 5000,
+        retryPolicy: { maxAttempts: 2, backoffMs: 5 }
+      }
+    },
+    serviceToken: "provider-token",
+    retryDelay: async () => {
+      abortController.abort(new Error("cancelled_between_attempts"));
+    },
+    fetch: async () => {
+      calls.push("attempt");
+      return {
+        ok: false,
+        status: 503,
+        json: async () => ({ error: "temporary" }),
+        text: async () => "temporary"
+      };
+    }
+  });
+  const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ productToolProvider });
+  const readTool = await repositories.toolDefinitions.get("sample.read");
+  await repositories.toolDefinitions.upsert({ ...readTool, retryPolicy: { maxAttempts: 2 } });
+
+  const result = await executor.execute({
+    ...createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "sample.read",
+      toolCallId: "tool_call_abort_backoff_1",
+      input: { query: "retry-abort" }
+    }),
+    signal: abortController.signal
+  });
+
+  assert.equal(result.status, "error");
+  assert.equal(result.reason, "product_tool_provider_aborted");
+  assert.equal(calls.length, 1);
+});
+
+test("HttpProductToolProviderClient propagates runtime aborts", async () => {
+  const abortController = new AbortController();
+  abortController.abort(new Error("caller_cancelled"));
+  const productToolProvider = new HttpProductToolProviderClient({
+    productIntegration: {
+      ...productIntegrationManifest,
+      toolProvider: {
+        ...productIntegrationManifest.toolProvider,
+        baseUrl: "https://provider.test/internal/waggle/tools",
+        auth: "service_token",
+        timeoutMs: 5000,
+        retryPolicy: { maxAttempts: 1 }
+      }
+    },
+    serviceToken: "provider-token",
+    fetch: async (_url, init) => {
+      assert.equal(init.signal.aborted, true);
+      throw new Error("fetch should be normalized as abort");
+    }
+  });
+  const { executor, run, runPermissionBoundary } = await createToolExecutorFixture({ productToolProvider });
+
+  const result = await executor.execute({
+    ...createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "sample.read",
+      toolCallId: "tool_call_abort_provider_1",
+      input: { query: "abort" }
+    }),
+    signal: abortController.signal
+  });
+
+  assert.equal(result.status, "error");
+  assert.equal(result.reason, "product_tool_provider_aborted");
+});
+
+test("HttpProductToolProviderClient fails closed on non-ok provider tool results", async () => {
+  const productToolProvider = new HttpProductToolProviderClient({
+    productIntegration: {
+      ...productIntegrationManifest,
+      toolProvider: {
+        ...productIntegrationManifest.toolProvider,
+        baseUrl: "https://provider.test/internal/waggle/tools",
+        auth: "service_token",
+        timeoutMs: 5000,
+        retryPolicy: { maxAttempts: 1 }
+      }
+    },
+    serviceToken: "provider-token",
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({ status: "deny", reason: "provider-denied" }),
+      text: async () => "deny"
+    })
+  });
+  const { executor, run, runPermissionBoundary } = await createToolExecutorFixture({ productToolProvider });
+
+  const result = await executor.execute(createRuntimeToolCallInput({
+    run,
+    runPermissionBoundary,
+    toolName: "sample.read",
+    toolCallId: "tool_call_non_ok_provider_1",
+    input: { query: "non-ok" }
+  }));
+
+  assert.equal(result.status, "error");
+  assert.equal(result.reason, "product_tool_provider_non_ok_result");
 });
 
 test("RuntimeToolExecutor sanitizes Product Tool Provider failures", async () => {

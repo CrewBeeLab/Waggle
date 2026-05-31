@@ -3,6 +3,7 @@ import {
   AgentRunRepositoryService,
   AgentPackageRegistryService,
   AgentSessionRepositoryService,
+  LocalRunExecutionService,
   ProductIntegrationRegistryService,
   RunEvidenceRepositoryService,
   RunPermissionBoundaryRepositoryService,
@@ -23,6 +24,7 @@ export interface ControlPlaneServices {
   readonly tools: ToolRegistryService;
   readonly sessions: AgentSessionRepositoryService;
   readonly runs: AgentRunRepositoryService;
+  readonly runExecutions: LocalRunExecutionService;
   readonly runEvidence: RunEvidenceRepositoryService;
   readonly runPermissionBoundaries: RunPermissionBoundaryRepositoryService;
   storageProfileInfo(): StorageProfileInfo;
@@ -48,6 +50,7 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     tools: new ToolRegistryService(storage.repositories),
     sessions: new AgentSessionRepositoryService(storage.repositories),
     runs: new AgentRunRepositoryService(storage.repositories),
+    runExecutions: new LocalRunExecutionService(storage.repositories),
     runEvidence: new RunEvidenceRepositoryService(storage.repositories),
     runPermissionBoundaries: new RunPermissionBoundaryRepositoryService(storage.repositories),
     storageProfileInfo: () => ({

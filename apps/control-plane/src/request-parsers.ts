@@ -31,6 +31,11 @@ export interface CancelRunBody {
   readonly reason?: string;
 }
 
+export interface ExecuteRunBody {
+  readonly workerId?: string;
+  readonly poolId?: string;
+}
+
 export interface ConfirmRunBody {
   readonly proposalId: string;
   readonly decision: "confirmed" | "rejected" | "edited" | "expired";
@@ -94,6 +99,18 @@ export function parseCancelRunBody(value: unknown): CancelRunBody {
   }
   const reason = readNonEmptyStringField(value, "reason");
   return reason === undefined ? {} : { reason };
+}
+
+export function parseExecuteRunBody(value: unknown): ExecuteRunBody {
+  if (!isJsonObject(value)) {
+    return {};
+  }
+  const workerId = readNonEmptyStringField(value, "workerId");
+  const poolId = readNonEmptyStringField(value, "poolId");
+  return {
+    ...(workerId === undefined ? {} : { workerId }),
+    ...(poolId === undefined ? {} : { poolId })
+  };
 }
 
 export function parseConfirmRunBody(value: unknown): ConfirmRunBody | undefined {

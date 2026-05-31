@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import type { AgentRunRecord, JsonObject, ProductIntegrationManifest, RuntimeToolCallInput, RuntimeToolCallResult, RuntimeToolExecutor, RunTraceEvent, ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { evaluateToolCall } from "../permissions/permission-guard.js";
 import { isJsonRecord } from "../json/json-contract.js";
@@ -41,6 +41,7 @@ export interface ProductToolProviderCallInput {
   readonly toolDefinition: ToolDefinition;
   readonly input: JsonObject;
   readonly idempotencyKey?: string;
+  readonly signal?: AbortSignal;
 }
 
 export interface ProductToolProviderCallResult {
@@ -67,6 +68,8 @@ export interface HttpProductToolProviderClientOptions {
   readonly productIntegration: ProductIntegrationManifest;
   readonly fetch?: ProductToolProviderFetch;
   readonly serviceToken?: string | ((input: ProductToolProviderCallInput) => string | undefined | Promise<string | undefined>);
+  readonly hmacSecret?: string | ((input: ProductToolProviderCallInput) => string | undefined | Promise<string | undefined>);
+  readonly retryDelay?: (milliseconds: number, signal?: AbortSignal) => Promise<void>;
 }
 
 export class ProductToolProviderCallError extends Error {
@@ -96,6 +99,7 @@ export class HttpProductToolProviderClient implements ProductToolProviderClient 
       throw new ProductToolProviderCallError("product_tool_provider_protocol_unsupported");
     }
 
+    const requestUrl = resolveProductToolProviderUrl(baseUrl, input.toolDefinition);
     const requestBody = JSON.stringify(createProductToolProviderRequest(input));
     const headers = await this.createHeaders(input, requestBody);
     const timeoutMs = input.toolDefinition.timeoutMs || this.options.productIntegration.toolProvider.timeoutMs;
@@ -103,30 +107,31 @@ export class HttpProductToolProviderClient implements ProductToolProviderClient 
     let lastError: ProductToolProviderCallError | undefined;
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(new Error("product_tool_provider_timeout")), timeoutMs);
+      const abortScope = createProviderAbortScope(input.signal, timeoutMs);
       try {
-        const response = await this.fetchImplementation(baseUrl, {
+        const response = await this.fetchImplementation(requestUrl, {
           method: "POST",
           headers,
           body: requestBody,
-          signal: controller.signal
+          signal: abortScope.signal
         });
-        clearTimeout(timeout);
+        abortScope.dispose();
         if (!response.ok) {
           const error = new ProductToolProviderCallError("product_tool_provider_http_error", response.status);
           if (attempt < maxAttempts && isRetryableStatus(response.status)) {
             lastError = error;
+            await this.delayBeforeRetry(attempt, input.signal);
             continue;
           }
           throw error;
         }
         return parseProductToolProviderResponse(await readProductToolProviderJson(response));
       } catch (error) {
-        clearTimeout(timeout);
-        const normalized = normalizeProductToolProviderError(error);
-        if (attempt < maxAttempts && normalized.reason !== "product_tool_provider_timeout") {
+        const normalized = normalizeProductToolProviderError(error, abortScope.reason());
+        abortScope.dispose();
+        if (attempt < maxAttempts && normalized.reason !== "product_tool_provider_timeout" && normalized.reason !== "product_tool_provider_aborted") {
           lastError = normalized;
+          await this.delayBeforeRetry(attempt, input.signal);
           continue;
         }
         throw normalized;
@@ -157,10 +162,36 @@ export class HttpProductToolProviderClient implements ProductToolProviderClient 
       }
       headers.authorization = `Bearer ${token}`;
     } else if (auth !== "none") {
-      throw new ProductToolProviderCallError("product_tool_provider_auth_unsupported");
+      if (auth !== "hmac") {
+        throw new ProductToolProviderCallError("product_tool_provider_auth_unsupported");
+      }
+      const secret = await resolveHmacSecret(this.options.hmacSecret, input);
+      if (secret === undefined || secret.length === 0) {
+        throw new ProductToolProviderCallError("product_tool_provider_hmac_secret_missing");
+      }
+      headers["x-waggle-signature"] = signProductToolProviderRequest(secret, requestBody);
     }
     return headers;
   }
+
+  private async delayBeforeRetry(attempt: number, signal: AbortSignal | undefined): Promise<void> {
+    const backoffMs = Math.max(0, this.options.productIntegration.toolProvider.retryPolicy.backoffMs ?? 0) * attempt;
+    if (backoffMs === 0) {
+      return;
+    }
+    if (isAbortSignalAborted(signal)) {
+      throw new ProductToolProviderCallError("product_tool_provider_aborted");
+    }
+    const delay = this.options.retryDelay ?? defaultRetryDelay;
+    await delay(backoffMs, signal);
+    if (isAbortSignalAborted(signal)) {
+      throw new ProductToolProviderCallError("product_tool_provider_aborted");
+    }
+  }
+}
+
+function isAbortSignalAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
 }
 
 function createProductToolProviderRequest(input: ProductToolProviderCallInput): JsonObject {
@@ -186,6 +217,35 @@ async function resolveServiceToken(
     return serviceToken(input);
   }
   return serviceToken;
+}
+
+async function resolveHmacSecret(
+  hmacSecret: HttpProductToolProviderClientOptions["hmacSecret"],
+  input: ProductToolProviderCallInput
+): Promise<string | undefined> {
+  if (typeof hmacSecret === "function") {
+    return hmacSecret(input);
+  }
+  return hmacSecret;
+}
+
+function signProductToolProviderRequest(secret: string, requestBody: string): string {
+  return `sha256=${createHmac("sha256", secret).update(requestBody).digest("hex")}`;
+}
+
+function resolveProductToolProviderUrl(baseUrl: string, toolDefinition: ToolDefinition): string {
+  const endpoint = toolDefinition.endpoint;
+  if (endpoint === undefined || endpoint.length === 0) {
+    return baseUrl;
+  }
+  if (endpoint.startsWith("//") || /^[a-zA-Z][a-zA-Z\d+.-]*:/.test(endpoint)) {
+    throw new ProductToolProviderCallError("product_tool_provider_absolute_endpoint_forbidden");
+  }
+  if (endpoint.startsWith("/")) {
+    const base = new URL(baseUrl);
+    return `${base.origin}${endpoint}`;
+  }
+  return new URL(endpoint, baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`).toString();
 }
 
 function shouldRetryToolProviderCall(input: ProductToolProviderCallInput): boolean {
@@ -223,9 +283,12 @@ function parseProductToolProviderResponse(payload: unknown): ProductToolProvider
   return { output: payload };
 }
 
-function normalizeProductToolProviderError(error: unknown): ProductToolProviderCallError {
+function normalizeProductToolProviderError(error: unknown, abortReason?: ProductToolProviderCallError): ProductToolProviderCallError {
   if (error instanceof ProductToolProviderCallError) {
     return error;
+  }
+  if (abortReason !== undefined) {
+    return abortReason;
   }
   if (error instanceof Error && error.name === "AbortError") {
     return new ProductToolProviderCallError("product_tool_provider_timeout");
@@ -234,6 +297,57 @@ function normalizeProductToolProviderError(error: unknown): ProductToolProviderC
     return new ProductToolProviderCallError("product_tool_provider_timeout");
   }
   return new ProductToolProviderCallError("product_tool_provider_error");
+}
+
+function createProviderAbortScope(parentSignal: AbortSignal | undefined, timeoutMs: number): ProviderAbortScope {
+  const controller = new AbortController();
+  let reason: ProductToolProviderCallError | undefined;
+  const timeout = setTimeout(() => {
+    reason = new ProductToolProviderCallError("product_tool_provider_timeout");
+    controller.abort(reason);
+  }, timeoutMs);
+  const abortFromParent = (): void => {
+    reason = new ProductToolProviderCallError("product_tool_provider_aborted");
+    controller.abort(reason);
+  };
+  if (parentSignal?.aborted === true) {
+    abortFromParent();
+  } else {
+    parentSignal?.addEventListener("abort", abortFromParent, { once: true });
+  }
+  return {
+    signal: controller.signal,
+    reason: () => reason,
+    dispose: () => {
+      clearTimeout(timeout);
+      parentSignal?.removeEventListener("abort", abortFromParent);
+    }
+  };
+}
+
+interface ProviderAbortScope {
+  readonly signal: AbortSignal;
+  reason(): ProductToolProviderCallError | undefined;
+  dispose(): void;
+}
+
+function defaultRetryDelay(milliseconds: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted === true) {
+    return Promise.reject(new ProductToolProviderCallError("product_tool_provider_aborted"));
+  }
+  return new Promise((resolve, reject) => {
+    const cleanup = (): void => signal?.removeEventListener("abort", abort);
+    const timeout = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, milliseconds);
+    const abort = (): void => {
+      clearTimeout(timeout);
+      cleanup();
+      reject(new ProductToolProviderCallError("product_tool_provider_aborted"));
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+  });
 }
 
 function findRuntimeToolCallScopeMismatches(input: RuntimeToolCallInput, run: AgentRunRecord): readonly string[] {
@@ -389,6 +503,7 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
         toolCallId,
         toolDefinition,
         input: inputObject,
+        ...(input.signal === undefined ? {} : { signal: input.signal }),
         ...(idempotencyKey === undefined ? {} : { idempotencyKey })
       });
     } catch (error) {

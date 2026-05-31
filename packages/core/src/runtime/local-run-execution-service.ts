@@ -1,0 +1,471 @@
+import { randomUUID } from "node:crypto";
+import type {
+  AgentPackageManifest,
+  AgentRunRecord,
+  JsonObject,
+  RuntimeAdapter,
+  RuntimeAdapterHealth,
+  RuntimeAdapterKind,
+  RuntimeExecutionInput,
+  RuntimeExecutionResult,
+  RuntimeEventSink,
+  RuntimeToolCallResult,
+  RunPermissionBoundary,
+  RunStatus,
+  RunTraceEvent,
+  ToolDefinition
+} from "@crewbeelab/waggle-protocol";
+import type { AuditRecord, RunQueueRecord, WaggleRepositories, WorkerHeartbeatRecord, WorkerLeaseRecord } from "../storage/repositories.js";
+import { storageRecordToRunPermissionBoundary } from "../sessions/run-permission-boundary-repository-service.js";
+import { WaggleRuntimeToolExecutor, type ProductToolProviderClient } from "./runtime-tool-executor.js";
+
+export interface RunExecutionServiceOptions {
+  readonly runtimeAdapter?: RuntimeAdapter;
+  readonly productToolProvider?: ProductToolProviderClient;
+  readonly now?: () => string;
+  readonly leaseTtlMs?: number;
+}
+
+export interface ExecuteRunInput {
+  readonly runId: string;
+  readonly workerId?: string;
+  readonly poolId?: string;
+}
+
+export interface ExecuteNextRunInput {
+  readonly workerId?: string;
+  readonly poolId?: string;
+}
+
+export interface RunExecutionServiceResult {
+  readonly run: AgentRunRecord;
+  readonly runtimeResult: RuntimeExecutionResult;
+  readonly queue: RunQueueRecord;
+  readonly lease: WorkerLeaseRecord;
+}
+
+export class RunExecutionError extends Error {
+  constructor(
+    readonly code: "run_not_found" | "run_queue_not_found" | "run_not_schedulable" | "run_permission_boundary_not_found" | "session_not_found" | "agent_package_not_found",
+    message: string,
+    readonly runId: string
+  ) {
+    super(message);
+    this.name = "RunExecutionError";
+  }
+}
+
+export class LocalRunExecutionService {
+  private readonly runtimeAdapter: RuntimeAdapter;
+  private readonly productToolProvider: ProductToolProviderClient | undefined;
+  private readonly now: () => string;
+  private readonly leaseTtlMs: number;
+
+  constructor(private readonly repositories: WaggleRepositories, options: RunExecutionServiceOptions = {}) {
+    this.runtimeAdapter = options.runtimeAdapter ?? new LocalMockRuntimeAdapter();
+    this.productToolProvider = options.productToolProvider;
+    this.now = options.now ?? (() => new Date().toISOString());
+    this.leaseTtlMs = options.leaseTtlMs ?? 60_000;
+  }
+
+  async executeNext(input: ExecuteNextRunInput = {}): Promise<RunExecutionServiceResult | undefined> {
+    const timestamp = this.now();
+    const queued = (await this.repositories.runQueue.list())
+      .filter((record) => record.status === "queued" && record.availableAt <= timestamp)
+      .sort(compareQueueRecords)[0];
+    if (queued === undefined) {
+      return undefined;
+    }
+    return this.executeRun({ runId: queued.runId, ...(input.workerId === undefined ? {} : { workerId: input.workerId }), ...(input.poolId === undefined ? {} : { poolId: input.poolId }) });
+  }
+
+  async executeRun(input: ExecuteRunInput): Promise<RunExecutionServiceResult> {
+    const workerId = input.workerId ?? `local_worker_${randomUUID()}`;
+    const poolId = input.poolId ?? "local-product-api";
+    const claim = await this.claimRun({ runId: input.runId, workerId, poolId });
+    let runningRun: AgentRunRecord | undefined;
+    try {
+      runningRun = await this.markRunRunning({ run: claim.run, queue: claim.queue, lease: claim.lease });
+      const runtimeInput = await this.createRuntimeExecutionInput(runningRun);
+      const runtimeResult = await this.runtimeAdapter.execute(runtimeInput);
+      const completed = await this.completeRunFromRuntimeResult({ run: runningRun, queue: claim.queue, lease: claim.lease, runtimeResult });
+      return completed;
+    } catch (error) {
+      if (runningRun === undefined) {
+        await this.releaseLease(claim.lease, "revoked");
+        await this.updateQueue({ ...claim.queue, status: "failed", updatedAt: this.now() });
+        throw error;
+      }
+      const runtimeResult = runtimeFailureResult(runningRun.id, error);
+      await this.completeRunFromRuntimeResult({ run: runningRun, queue: claim.queue, lease: claim.lease, runtimeResult });
+      throw error;
+    }
+  }
+
+  private async claimRun(input: Required<ExecuteRunInput> & { readonly poolId: string }): Promise<{ readonly run: AgentRunRecord; readonly queue: RunQueueRecord; readonly lease: WorkerLeaseRecord }> {
+    const run = await this.repositories.agentRuns.get(input.runId);
+    if (run === undefined) {
+      throw new RunExecutionError("run_not_found", `AgentRun not found: ${input.runId}`, input.runId);
+    }
+    if (isTerminalStatus(run.status) || run.status === "running" || run.status === "waiting_for_confirmation" || run.status === "waiting_for_tool") {
+      throw new RunExecutionError("run_not_schedulable", `AgentRun is not schedulable from status ${run.status}: ${input.runId}`, input.runId);
+    }
+    const queue = await this.queueForRun(input.runId);
+    if (queue === undefined) {
+      throw new RunExecutionError("run_queue_not_found", `RunQueue record not found for run: ${input.runId}`, input.runId);
+    }
+    if (queue.status !== "queued") {
+      throw new RunExecutionError("run_not_schedulable", `RunQueue is not queued from status ${queue.status}: ${input.runId}`, input.runId);
+    }
+    const timestamp = this.now();
+    const lease: WorkerLeaseRecord = {
+      id: `lease_${input.runId}_${randomUUID()}`,
+      workerId: input.workerId,
+      runId: input.runId,
+      poolId: input.poolId,
+      status: "active",
+      acquiredAt: timestamp,
+      expiresAt: new Date(Date.parse(timestamp) + this.leaseTtlMs).toISOString(),
+      heartbeatAt: timestamp,
+      metadata: { runner: "local_run_execution_service" }
+    };
+    await this.repositories.workerLeases.create(lease);
+    await this.repositories.workerHeartbeats.upsert(createWorkerHeartbeat({ workerId: input.workerId, poolId: input.poolId, runId: input.runId, timestamp }));
+    const claimedQueue: RunQueueRecord = { ...queue, status: "claimed", leaseId: lease.id, attempts: queue.attempts + 1, updatedAt: timestamp };
+    await this.updateQueue(claimedQueue);
+    return { run, queue: claimedQueue, lease };
+  }
+
+  private async markRunRunning({ run, queue, lease }: { readonly run: AgentRunRecord; readonly queue: RunQueueRecord; readonly lease: WorkerLeaseRecord }): Promise<AgentRunRecord> {
+    const timestamp = this.now();
+    const running: AgentRunRecord = {
+      ...run,
+      status: "running",
+      startedAt: run.startedAt ?? timestamp,
+      updatedAt: timestamp,
+      workerId: lease.workerId,
+      metadata: {
+        ...run.metadata,
+        runner: {
+          workerId: lease.workerId,
+          leaseId: lease.id,
+          poolId: lease.poolId,
+          runtimeAdapter: this.runtimeAdapter.id
+        }
+      }
+    };
+    await this.repositories.agentRuns.upsert(running);
+    await this.updateQueue({ ...queue, status: "running", updatedAt: timestamp });
+    await this.appendTraceEvent(run.id, "run.started", "runtime", timestamp, { workerId: lease.workerId, leaseId: lease.id, runtimeAdapter: this.runtimeAdapter.id });
+    await this.persistAudit({ id: `audit_${run.id}_run_started`, runId: run.id, actor: "runner_worker", action: "run.started", subject: { runId: run.id, workerId: lease.workerId }, details: { runtimeAdapter: this.runtimeAdapter.id }, createdAt: timestamp });
+    return running;
+  }
+
+  private async createRuntimeExecutionInput(run: AgentRunRecord): Promise<RuntimeExecutionInput> {
+    const session = await this.repositories.agentSessions.get(run.sessionId);
+    if (session === undefined) {
+      throw new RunExecutionError("session_not_found", `AgentSession not found: ${run.sessionId}`, run.id);
+    }
+    const manifest = await this.repositories.agentPackages.get(run.packageRef.id);
+    if (manifest === undefined) {
+      throw new RunExecutionError("agent_package_not_found", `AgentPackage not found: ${run.packageRef.id}`, run.id);
+    }
+    const boundaryRecord = run.runPermissionBoundaryId === undefined ? undefined : await this.repositories.runPermissionBoundaries.get(run.runPermissionBoundaryId);
+    if (boundaryRecord === undefined) {
+      throw new RunExecutionError("run_permission_boundary_not_found", `RunPermissionBoundary not found for run: ${run.id}`, run.id);
+    }
+    const runPermissionBoundary = storageRecordToRunPermissionBoundary(boundaryRecord);
+    const allowedTools = await this.resolveAllowedTools(runPermissionBoundary);
+    return {
+      runId: run.id,
+      sessionId: run.sessionId,
+      packageId: run.packageRef.id,
+      packageVersion: run.packageRef.version,
+      productId: run.productId,
+      workspaceId: run.workspaceId,
+      actorUserId: run.actorUserId,
+      prompt: extractRunPrompt(run),
+      systemPrompt: createSystemPrompt(manifest),
+      contextMessages: [],
+      packageBundle: createPackageBundle(manifest),
+      allowedTools,
+      runPermissionBoundary,
+      sandbox: {
+        runRoot: `/waggle/runs/${run.id}`,
+        cwd: `/waggle/runs/${run.id}/workspace`,
+        agentDir: `/waggle/runs/${run.id}/agent`,
+        scratchDir: `/waggle/runs/${run.id}/scratch`,
+        packageDir: `/waggle/runs/${run.id}/package`,
+        contextDir: `/waggle/runs/${run.id}/context`,
+        filesystem: "ephemeral_readonly_root"
+      },
+      model: {
+        provider: "waggle_model_gateway",
+        model: "local-deterministic-runtime",
+        rawProviderKeysAvailableToRunner: false
+      },
+      eventSink: new RepositoryRuntimeEventSink(this.repositories, run.id, this.now),
+      toolExecutor: new WaggleRuntimeToolExecutor(this.repositories, this.productToolProvider, this.now)
+    };
+  }
+
+  private async resolveAllowedTools(boundary: RunPermissionBoundary): Promise<readonly ToolDefinition[]> {
+    const registered = await this.repositories.toolDefinitions.list();
+    return boundary.allowedTools.flatMap((toolName) => {
+      const tool = registered.find((candidate) => candidate.name === toolName);
+      return tool === undefined ? [] : [tool];
+    });
+  }
+
+  private async completeRunFromRuntimeResult({ run, queue, lease, runtimeResult }: { readonly run: AgentRunRecord; readonly queue: RunQueueRecord; readonly lease: WorkerLeaseRecord; readonly runtimeResult: RuntimeExecutionResult }): Promise<RunExecutionServiceResult> {
+    const timestamp = this.now();
+    const status = runtimeResult.status === "completed" ? "succeeded" : runtimeResult.status;
+    const completedRun: AgentRunRecord = {
+      ...run,
+      status,
+      completedAt: timestamp,
+      updatedAt: timestamp,
+      ...(runtimeResult.status === "failed" ? { failure: { code: "runtime_failed", reason: sanitizeFailureReason(runtimeResult.error ?? "runtime_failed"), retryable: true } } : {}),
+      resultSummary: createResultSummary(runtimeResult)
+    };
+    await this.repositories.agentRuns.upsert(completedRun);
+    const queueStatus = status === "succeeded" ? "completed" : status;
+    const completedQueue = await this.updateQueue({ ...queue, status: queueStatus, updatedAt: timestamp });
+    const releasedLease = await this.releaseLease(lease, "released");
+    await this.completeWorkerHeartbeat(releasedLease);
+    await this.appendTraceEvent(run.id, status === "succeeded" ? "run.succeeded" : "run.failed", "runtime", timestamp, createTerminalTracePayload(runtimeResult, releasedLease));
+    await this.persistAudit({ id: `audit_${run.id}_run_${status}`, runId: run.id, actor: "runner_worker", action: `run.${status}`, subject: { runId: run.id, workerId: lease.workerId }, details: createResultSummary(runtimeResult), createdAt: timestamp });
+    return { run: completedRun, runtimeResult, queue: completedQueue, lease: releasedLease };
+  }
+
+  private async queueForRun(runId: string): Promise<RunQueueRecord | undefined> {
+    const queues = await this.repositories.runQueue.list();
+    return queues.find((record) => record.runId === runId);
+  }
+
+  private async updateQueue(queue: RunQueueRecord): Promise<RunQueueRecord> {
+    await this.repositories.runQueue.upsert(queue);
+    return queue;
+  }
+
+  private async releaseLease(lease: WorkerLeaseRecord, status: WorkerLeaseRecord["status"]): Promise<WorkerLeaseRecord> {
+    const released: WorkerLeaseRecord = { ...lease, status, heartbeatAt: this.now() };
+    await this.repositories.workerLeases.upsert(released);
+    return released;
+  }
+
+  private async completeWorkerHeartbeat(lease: WorkerLeaseRecord): Promise<void> {
+    const existing = await this.repositories.workerHeartbeats.get(`heartbeat_${lease.workerId}`);
+    const updated: WorkerHeartbeatRecord = {
+      id: existing?.id ?? `heartbeat_${lease.workerId}`,
+      workerId: lease.workerId,
+      poolId: lease.poolId,
+      status: existing?.status === "draining" || existing?.status === "stopped" ? existing.status : "healthy",
+      activeRunIds: (existing?.activeRunIds ?? []).filter((runId) => runId !== lease.runId),
+      capacity: { maxConcurrentRuns: 1, availableSlots: 1 },
+      observedAt: this.now()
+    };
+    await this.repositories.workerHeartbeats.upsert(updated);
+  }
+
+  private async appendTraceEvent(runId: string, type: string, actor: RunTraceEvent["actor"], timestamp: string, payload: JsonObject): Promise<RunTraceEvent> {
+    const sequence = await nextTraceSequence(this.repositories, runId);
+    const event: RunTraceEvent = {
+      id: traceEventId(runId, sequence),
+      runId,
+      type,
+      sequence,
+      timestamp,
+      actor,
+      payload,
+      redactionLevel: "partial"
+    };
+    await this.repositories.traceEvents.create(event);
+    return event;
+  }
+
+  private async persistAudit(record: AuditRecord): Promise<void> {
+    await this.repositories.auditRecords.create(record);
+  }
+}
+
+export class LocalMockRuntimeAdapter implements RuntimeAdapter {
+  readonly id = "local-mock-runtime";
+  readonly kind: RuntimeAdapterKind = "mock";
+
+  async execute(input: RuntimeExecutionInput): Promise<RuntimeExecutionResult> {
+    await input.eventSink.emit(createRuntimeAdapterEvent({ runId: input.runId, type: "message.delta", actor: "runtime", payload: { role: "assistant", content: "Local runtime started deterministic turn." } }));
+    const tool = selectLocalRuntimeTool(input.allowedTools);
+    let toolResult: RuntimeToolCallResult | undefined;
+    if (tool !== undefined) {
+      toolResult = await input.toolExecutor.execute({
+        runId: input.runId,
+        sessionId: input.sessionId,
+        packageId: input.packageId,
+        workspaceId: input.workspaceId,
+        actorUserId: input.actorUserId,
+        toolName: tool.name,
+        toolVersion: tool.version ?? "unversioned",
+        toolCallId: `tool_call_${input.runId}_local_runtime_1`,
+        input: createLocalRuntimeToolInput(tool, input),
+        runPermissionBoundary: input.runPermissionBoundary,
+        ...(input.abortSignal === undefined ? {} : { signal: input.abortSignal })
+      });
+      if (toolResult.status !== "ok") {
+        return { runId: input.runId, status: "failed", error: toolResult.reason ?? toolResult.llmSummary };
+      }
+    }
+    const finalText = toolResult === undefined
+      ? `Local runtime completed run ${input.runId} without a tool call.`
+      : `Local runtime completed run ${input.runId} after ${toolResult.llmSummary}`;
+    await input.eventSink.emit(createRuntimeAdapterEvent({ runId: input.runId, type: "message.completed", actor: "runtime", payload: { role: "assistant", content: finalText } }));
+    return {
+      runId: input.runId,
+      status: "completed",
+      finalText,
+      usage: { inputTokens: input.prompt.length, outputTokens: finalText.length, totalTokens: input.prompt.length + finalText.length }
+    };
+  }
+
+  async health(): Promise<RuntimeAdapterHealth> {
+    return { id: this.id, healthy: true, metadata: { deterministic: true, toolBoundary: "RuntimeToolExecutor" } };
+  }
+}
+
+class RepositoryRuntimeEventSink implements RuntimeEventSink {
+  constructor(private readonly repositories: WaggleRepositories, private readonly runId: string, private readonly now: () => string) {}
+
+  async emit(event: RunTraceEvent): Promise<void> {
+    const sequence = await nextTraceSequence(this.repositories, this.runId);
+    await this.repositories.traceEvents.create({
+      id: traceEventId(this.runId, sequence),
+      runId: this.runId,
+      type: event.type,
+      sequence,
+      timestamp: this.now(),
+      actor: event.actor,
+      payload: event.payload,
+      redactionLevel: event.redactionLevel
+    });
+  }
+}
+
+function compareQueueRecords(left: RunQueueRecord, right: RunQueueRecord): number {
+  if (left.priority !== right.priority) {
+    return right.priority - left.priority;
+  }
+  return left.availableAt.localeCompare(right.availableAt);
+}
+
+async function nextTraceSequence(repositories: Pick<WaggleRepositories, "traceEvents">, runId: string): Promise<number> {
+  const events = await repositories.traceEvents.list();
+  return events.filter((event) => event.runId === runId).reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
+}
+
+function traceEventId(runId: string, sequence: number): string {
+  return `trace_${runId}_${sequence.toString().padStart(4, "0")}`;
+}
+
+function createWorkerHeartbeat(input: { readonly workerId: string; readonly poolId: string; readonly runId: string; readonly timestamp: string }): WorkerHeartbeatRecord {
+  return {
+    id: `heartbeat_${input.workerId}`,
+    workerId: input.workerId,
+    poolId: input.poolId,
+    status: "healthy",
+    activeRunIds: [input.runId],
+    capacity: { maxConcurrentRuns: 1, availableSlots: 0 },
+    observedAt: input.timestamp
+  };
+}
+
+function runtimeFailureResult(runId: string, error: unknown): RuntimeExecutionResult {
+  const message = error instanceof Error ? error.message : String(error);
+  return { runId, status: "failed", error: sanitizeFailureReason(message) };
+}
+
+function createResultSummary(result: RuntimeExecutionResult): JsonObject {
+  return {
+    runtimeStatus: result.status,
+    ...(result.finalText === undefined ? {} : { finalText: result.finalText }),
+    ...(result.error === undefined ? {} : { error: sanitizeFailureReason(result.error) }),
+    ...(result.usage === undefined ? {} : { usage: { ...result.usage } })
+  };
+}
+
+function createTerminalTracePayload(result: RuntimeExecutionResult, lease: WorkerLeaseRecord): JsonObject {
+  return {
+    ...createResultSummary(result),
+    workerId: lease.workerId,
+    leaseId: lease.id,
+    leaseStatus: lease.status
+  };
+}
+
+function extractRunPrompt(run: AgentRunRecord): string {
+  const input = isJsonObject(run.metadata?.input) ? run.metadata.input : undefined;
+  if (typeof input?.message === "string") {
+    return input.message;
+  }
+  if (typeof input?.query === "string") {
+    return input.query;
+  }
+  return run.inputRef;
+}
+
+function createSystemPrompt(manifest: AgentPackageManifest): string {
+  const instructions = manifest.profile.instructions ?? [];
+  return [manifest.profile.role, manifest.profile.mission, ...instructions].filter((value) => value.length > 0).join("\n");
+}
+
+function createPackageBundle(manifest: AgentPackageManifest): JsonObject {
+  return {
+    packageId: manifest.packageId,
+    version: manifest.version,
+    displayName: manifest.displayName,
+    packageKind: manifest.packageKind ?? "agent",
+    runtime: {
+      adapter: manifest.runtime.adapter ?? manifest.runtime.preferredAdapter,
+      preferredAdapter: manifest.runtime.preferredAdapter,
+      workerProfile: manifest.runtime.workerProfile ?? "product_api"
+    }
+  };
+}
+
+function selectLocalRuntimeTool(tools: readonly ToolDefinition[]): ToolDefinition | undefined {
+  return tools.find((tool) => tool.name === "sample.read") ?? tools.find((tool) => tool.name === "waggle.memory.recall");
+}
+
+function createLocalRuntimeToolInput(tool: ToolDefinition, input: RuntimeExecutionInput): JsonObject {
+  if (tool.name === "sample.read") {
+    return { query: input.prompt.length > 0 ? input.prompt : input.runId, limit: 5 };
+  }
+  if (tool.name === "waggle.memory.recall") {
+    return { query: input.prompt.length > 0 ? input.prompt : input.runId, scope: "session" };
+  }
+  return {};
+}
+
+function createRuntimeAdapterEvent(input: { readonly runId: string; readonly type: string; readonly actor: RunTraceEvent["actor"]; readonly payload: JsonObject }): RunTraceEvent {
+  return {
+    id: `runtime_event_${input.runId}_${input.type}`,
+    runId: input.runId,
+    type: input.type,
+    sequence: 0,
+    timestamp: new Date(0).toISOString(),
+    actor: input.actor,
+    payload: input.payload,
+    redactionLevel: "partial"
+  };
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isTerminalStatus(status: RunStatus): boolean {
+  return status === "succeeded" || status === "failed" || status === "cancelled" || status === "expired";
+}
+
+function sanitizeFailureReason(reason: string): string {
+  return reason.replace(/(token|secret|password|key)=([^\s]+)/gi, "$1=[redacted]");
+}

@@ -47,6 +47,7 @@ POST   /waggle/v1/sessions/:sessionId/close
 
 GET    /waggle/v1/runs/:runId
 POST   /waggle/v1/runs/:runId/cancel
+POST   /waggle/v1/runs/:runId/execute
 GET    /waggle/v1/runs/:runId/events
 GET    /waggle/v1/runs/:runId/trace
 GET    /waggle/v1/runs/:runId/audit
