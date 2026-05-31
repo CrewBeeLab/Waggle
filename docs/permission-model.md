@@ -4,7 +4,7 @@ Waggle decisions are `allow`, `ask`, or `deny`. The default is always `deny`.
 
 ## Decision flow
 
-The v0.7 target decision order is:
+The target decision order is:
 
 ```text
 validate run exists and is not expired

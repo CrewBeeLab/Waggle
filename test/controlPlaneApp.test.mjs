@@ -258,6 +258,30 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(permissionsResponse.json().runPermissionBoundary.boundaryId, createRunResponse.json().runPermissionBoundaryId);
     assert.deepEqual(permissionsResponse.json().permissionDecisions, []);
 
+    const explainPermissionResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/explain/permission",
+      payload: { runId: "run_test_http_1", toolName: "sample.read" }
+    });
+    assert.equal(explainPermissionResponse.statusCode, 200);
+    assert.equal(explainPermissionResponse.json().decision, "allow");
+
+    const explainBoundaryResponse = await app.inject({ method: "POST", url: "/waggle/v1/explain/run-permission-boundary", payload: { runId: "run_test_http_1" } });
+    assert.equal(explainBoundaryResponse.statusCode, 200);
+    assert.equal(explainBoundaryResponse.json().boundaryId, createRunResponse.json().runPermissionBoundaryId);
+
+    const explainSessionWorldResponse = await app.inject({ method: "POST", url: "/waggle/v1/explain/session-world", payload: { sessionId: "session_test_http_1" } });
+    assert.equal(explainSessionWorldResponse.statusCode, 200);
+    assert.equal(explainSessionWorldResponse.json().sessionId, "session_test_http_1");
+
+    const legacyExplainToolCallResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/dev/explain/tool-call",
+      payload: { runId: "run_test_http_1", toolName: "sample.read" }
+    });
+    assert.equal(legacyExplainToolCallResponse.statusCode, 200);
+    assert.equal(legacyExplainToolCallResponse.json().permission.decision, "allow");
+
     const missingEventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_missing/events" });
     assert.equal(missingEventsResponse.statusCode, 404);
     assert.equal(missingEventsResponse.json().error, "run_not_found");

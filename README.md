@@ -6,18 +6,18 @@ Waggle is CrewBeeLab's product-native Governed Agent Runtime / Agent Control Pla
 
 ## Current repository baseline
 
-This repository is a TypeScript-first monorepo framework aligned to the Waggle Product Positioning v0.7 baseline. The workspace intentionally uses a small number of package boundaries: canonical public contracts in `protocol`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
+This repository is a TypeScript-first monorepo implementation aligned to the root Waggle product and MVP docs. The workspace intentionally uses a small number of package boundaries: canonical public contracts in `protocol`, internal harness logic in `core`, and the PI runtime adapter in `runtime-pi`.
 
 - product and architecture docs that fix Waggle's boundaries;
-- JSON contracts for a v0.7 sample AgentPackage, sample ProductIntegration, sample Tool Registry, and security policy;
+- JSON contracts for a sample AgentPackage, sample ProductIntegration, sample Tool Registry, and security policy;
 - core runtime helpers for RunPermissionBoundary compilation, unified AgentPackage author source compilation for agent/team/flow packages, package validation, tool registry validation, and Permission Guard decisions;
 - strict TypeScript typecheck, diagnostics, tests, and build scripts that enforce the non-negotiable security constraints from the product positioning.
 
-## v0.7 product positioning stance
+## Product positioning stance
 
 Waggle exists because Agent capabilities are becoming productized before Agent governance has become productized. Its product stance is governance-first, not automation-first: product backends keep business data, user confirmation, deterministic writes, and end-user UX; Waggle controls Agent execution governance, tool authorization, traceable decisions, per-run RunPermissionBoundary boundaries, sandbox policy, ProductIntegration/package/tool contracts, Trace/Audit, Eval, Release, and runtime adapter hosting.
 
-The product baseline is now a full positioning book in `docs/product-positioning.md`, with MVP production requirements captured in `docs/mvp-prd.md`. Engineering docs should treat those as the 产品力母稿 and MVP PRD baseline, keeping implementation details in framework, API, runtime, CAP, and integration documents.
+The cross-repository product baseline lives in root `../docs/product-positioning.md`, with MVP production requirements captured in root `../docs/mvp-prd.md`. This repository keeps implementation details in focused framework, API, runtime, storage, permission, and deployment documents under local `docs/`.
 
 The files here are still contract skeletons unless a module explicitly exports executable behavior. There is no production HTTP server, PI SDK session, database repository, Kubernetes controller, Tool Proxy network call, model provider integration, or Developer Console UI yet.
 
@@ -39,24 +39,17 @@ config/
    sandbox-profiles.sample.json    SandboxProfile policy seed
 docs/
   architecture.md                 Runtime/control-plane architecture
-  mvp-prd.md                      MVP Production PRD v1.0
-  functional-framework-implementation.md v0.6 functional, framework, and implementation design baseline
   current-implementation.md       Current code-level implementation baseline
-  mvp-production-plan.md          Stepwise plan from v0.7 positioning-aligned skeleton to production-usable MVP
   api-contract.md                 Control Plane API surface
-  saaa-package-contract.md        SaaA package bundle contract
   permission-model.md             Permission Guard model
   sandbox-runtime.md              Kubernetes sandbox model
   memory-plane.md                 Managed memory model
   tool-registry.md                Tool Registry and Tool Proxy model
   pi-adapter.md                   PI Adapter boundary
-  pi-runtime-adapter-integration.md PI Runtime v0.7 dual-layer integration contract and milestones
+  pi-runtime-adapter-integration.md PI Runtime dual-layer integration contract and milestones
   data-model.md                   Waggle-owned infrastructure tables
   observability.md                OpenTelemetry/metrics baseline
   engineering-framework.md        TypeScript-first engineering framework
-  product-positioning.md          v0.7 product positioning book / 产品力母稿
-  security-boundaries.md          Non-negotiable safety boundaries
-  mvp-scope.md                    MVP scope and roadmap guardrails
 examples/
    sample-agent-package/           Generic external Agent Package example
    product-tool-provider-template/ Generic Product Tool Provider template

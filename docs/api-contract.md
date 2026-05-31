@@ -1,10 +1,10 @@
 # API Contract
 
-Waggle exposes product-facing and admin-facing APIs under `/waggle/v1`. Core API groups are sessions, runs, packages, ProductIntegrations, tools, RunPermissionBoundaries, memory, traces, proposals, releases, worker/runtime health, and developer diagnostics. `docs/mvp-prd.md` is the canonical MVP API source.
+This document is self-contained for the Waggle Control Plane API implementation. It describes product-facing and admin-facing APIs under `/waggle/v1`, including route inventory, route-registration expectations, canonical paths, and compatibility aliases.
 
 Product callers create sessions/runs through Run API and receive idempotent callbacks through their Product Callback endpoint. Product tools are never called directly by runtime adapters; Tool Proxy calls the Product Tool Provider only after ProductIntegration, RunPermissionBoundary, Permission Guard, confirmation, and audit checks.
 
-v0.7 keeps first-class `ProductIntegration`, `AgentSession`, `AgentPackage`, `RunnerWorkerPool`, `SandboxProfile`, and Dev Explain route seams. AgentPackage registry routes are canonical under `/waggle/v1/packages`. Unified AgentPackage author sources (`package.yaml`, `agent.md` or `team.yaml`, optional `flow.yaml`, `policy.yaml`, optional `tools.yaml`/`context.yaml`/`skills`/`resources`/`prompts`) are supported at the core compiler boundary after an upload adapter or CLI parses them into the SDK `AgentPackageAuthorSourceBundle`; the compiler accepts `agent`, `team`, and `flow` package kinds and emits an `AgentPackageManifest` for existing registry validation. Runs are created inside sessions through `/waggle/v1/sessions/:sessionId/runs`; direct `/runs` creation is not a stable MVP contract surface. RunPermissionBoundary APIs expose `/run-permission-boundary` and an aggregate `/permissions` view; product-owned confirmation results are represented by `/runs/:runId/confirmations`.
+The current MVP keeps first-class `ProductIntegration`, `AgentSession`, `AgentPackage`, `RunnerWorkerPool`, `SandboxProfile`, Protocol artifacts, and Explain route seams. AgentPackage registry routes are canonical under `/waggle/v1/packages`. Runs are created inside sessions through `/waggle/v1/sessions/:sessionId/runs`; direct `/runs` creation is not a stable MVP contract surface. RunPermissionBoundary APIs expose `/run-permission-boundary` and an aggregate `/permissions` view. Product-owned confirmation results use canonical `/runs/:runId/confirm`; `/confirmations` remains a legacy compatibility alias only.
 
 ## MVP canonical route inventory
 
@@ -16,6 +16,12 @@ PATCH  /waggle/v1/product-integrations/:productId
 POST   /waggle/v1/product-integrations/:productId/verify
 GET    /waggle/v1/product-integrations/:productId/tools
 POST   /waggle/v1/product-integrations/:productId/disable
+
+GET    /waggle/v1/health
+GET    /waggle/v1/compatibility
+GET    /waggle/v1/protocol
+GET    /waggle/v1/openapi.json
+GET    /waggle/v1/schemas/:schemaName.json
 
 POST   /waggle/v1/packages
 GET    /waggle/v1/packages
@@ -47,18 +53,20 @@ GET    /waggle/v1/runs/:runId/audit
 GET    /waggle/v1/runs/:runId/tool-calls
 GET    /waggle/v1/runs/:runId/permission-decisions
 GET    /waggle/v1/runs/:runId/run-permission-boundary
-POST   /waggle/v1/runs/:runId/confirmations
+GET    /waggle/v1/runs/:runId/permissions
+POST   /waggle/v1/runs/:runId/confirm
 
 GET    /waggle/v1/tools
 GET    /waggle/v1/tools/:toolName
 POST   /waggle/v1/tools/validate
 POST   /waggle/v1/tools/explain-permission
 
-POST   /waggle/v1/dev/explain/permission
-POST   /waggle/v1/dev/explain/sandbox
-POST   /waggle/v1/dev/explain/scheduler
-POST   /waggle/v1/dev/explain/session-world
-POST   /waggle/v1/dev/explain/run-permission-boundary
+POST   /waggle/v1/explain/permission
+POST   /waggle/v1/explain/sandbox
+POST   /waggle/v1/explain/scheduler
+POST   /waggle/v1/explain/session-world
+POST   /waggle/v1/explain/run-permission-boundary
+POST   /waggle/v1/explain/tool-call
 
 GET    /waggle/v1/worker-pools
 GET    /waggle/v1/worker-pools/:poolId

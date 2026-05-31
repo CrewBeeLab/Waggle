@@ -33,6 +33,8 @@ export { productIntegrationContract, productIntegrationInvariants } from "./prod
 export type { MountPolicy, SandboxProfile, SandboxRule, SandboxScope } from "./sandbox-profile.js";
 export type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef, NativeRuntimeSessionRef, PackageRef, SandboxInstanceRef, SessionContext, TraceRef } from "./session.js";
 export type { RunnerSchedulingInput, RunnerWorkerPoolManifest, RunnerWorkerRecord } from "./worker.js";
+export type { WaggleErrorCode, WaggleErrorCodeCategory, WaggleErrorCodeDefinition } from "./error-codes.js";
+export { waggleErrorCodeRegistry } from "./error-codes.js";
 export type {
   RuntimeAdapter,
   RuntimeAdapterContract,

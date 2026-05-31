@@ -125,6 +125,8 @@ test("Control Plane exposes architecture API surface", () => {
     "/waggle/v1/runtime-adapters/:adapterId/health",
     "/waggle/v1/sandbox-profiles",
     "/waggle/v1/sessions/:sessionId/session-world",
+    "/waggle/v1/explain/run-permission-boundary",
+    "/waggle/v1/explain/tool-call",
     "/waggle/v1/dev/explain/run-permission-boundary",
     "/waggle/v1/dev/explain/tool-call",
     "/waggle/v1/memory/propose-write",
@@ -231,6 +233,7 @@ test("framework contracts are encoded in protocol and core surfaces", () => {
     "packages/protocol/src/run-permission-boundary.ts",
     "packages/protocol/src/trace.ts",
     "packages/protocol/src/proposal.ts",
+    "packages/protocol/src/error-codes.ts",
     "packages/protocol/src/runtime.ts",
     "packages/protocol/src/explain.ts",
     "packages/protocol/src/index.ts"
@@ -264,6 +267,7 @@ test("framework contracts are encoded in protocol and core surfaces", () => {
     "RuntimeAdapterContract",
     "RunPermissionBoundaryExplain",
     "ToolCallExplainResult",
+    "waggleErrorCodeRegistry",
     "claude-code"
   ]) {
     assert.ok(sdkContracts.includes(expected), expected);

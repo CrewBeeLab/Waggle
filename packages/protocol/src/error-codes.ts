@@ -1,0 +1,38 @@
+export type WaggleErrorCodeCategory = "request" | "auth" | "permission" | "not_found" | "conflict" | "rate_limit" | "runtime" | "protocol";
+
+export interface WaggleErrorCodeDefinition {
+  readonly code: string;
+  readonly category: WaggleErrorCodeCategory;
+  readonly retryable: boolean;
+  readonly description: string;
+}
+
+export const waggleErrorCodeRegistry = [
+  { code: "invalid_request", category: "request", retryable: false, description: "Request body, query, or route parameter failed protocol validation." },
+  { code: "invalid_run_request", category: "request", retryable: false, description: "RunRequest failed validation or attempted to supply server-owned execution fields." },
+  { code: "invalid_confirmation_request", category: "request", retryable: false, description: "ConfirmationResult failed validation." },
+  { code: "invalid_tool_validation_request", category: "request", retryable: false, description: "ToolDefinition validation request failed validation." },
+  { code: "invalid_tool_permission_explain_request", category: "request", retryable: false, description: "Permission explain request failed validation." },
+  { code: "unauthenticated", category: "auth", retryable: false, description: "Caller authentication is missing or invalid." },
+  { code: "permission_denied", category: "permission", retryable: false, description: "Request or tool call is outside the caller or RunPermissionBoundary authority." },
+  { code: "run_permission_boundary_not_found", category: "not_found", retryable: false, description: "RunPermissionBoundary public view was not found for the run." },
+  { code: "boundary_expired", category: "permission", retryable: false, description: "RunPermissionBoundary expired before the requested operation." },
+  { code: "session_not_found", category: "not_found", retryable: false, description: "AgentSession was not found." },
+  { code: "run_not_found", category: "not_found", retryable: false, description: "AgentRun was not found." },
+  { code: "agent_package_not_found", category: "not_found", retryable: false, description: "AgentPackage was not found." },
+  { code: "tool_not_found", category: "not_found", retryable: false, description: "ToolDefinition was not found." },
+  { code: "schema_not_found", category: "not_found", retryable: false, description: "Requested protocol JSON Schema was not found." },
+  { code: "idempotency_conflict", category: "conflict", retryable: true, description: "Idempotency key was reused with a different request body." },
+  { code: "agent_package_version_mismatch", category: "conflict", retryable: false, description: "Requested package version does not match registered package metadata." },
+  { code: "product_integration_disabled", category: "conflict", retryable: false, description: "ProductIntegration is disabled for new runs." },
+  { code: "run_already_terminal", category: "conflict", retryable: false, description: "Mutation was requested for a terminal run." },
+  { code: "rate_limited", category: "rate_limit", retryable: true, description: "Caller or tool exceeded a configured rate limit." },
+  { code: "tool_idempotency_key_required", category: "request", retryable: false, description: "A write, destructive, or system tool call is missing idempotency metadata." },
+  { code: "tool_idempotency_conflict", category: "conflict", retryable: false, description: "Tool idempotency key was reused with a different comparable request." },
+  { code: "tool_input_schema_invalid", category: "request", retryable: false, description: "Tool input failed JSON Schema validation." },
+  { code: "tool_output_schema_invalid", category: "runtime", retryable: false, description: "Tool provider output failed JSON Schema validation." },
+  { code: "tool_provider_unavailable", category: "runtime", retryable: true, description: "Product Tool Provider could not be reached or timed out." },
+  { code: "protocol_drift_detected", category: "protocol", retryable: false, description: "Protocol, OpenAPI, server, SDK, or fixtures drifted from the shared contract." }
+] as const satisfies readonly WaggleErrorCodeDefinition[];
+
+export type WaggleErrorCode = typeof waggleErrorCodeRegistry[number]["code"];

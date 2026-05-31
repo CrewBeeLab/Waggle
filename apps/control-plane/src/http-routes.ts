@@ -3,6 +3,7 @@ import type { ControlPlaneConfig } from "./config.js";
 import { registerAgentPackageHttpRoutes } from "./http/agent-package-http-routes.js";
 import { registerAgentRunHttpRoutes } from "./http/agent-run-http-routes.js";
 import { registerAgentSessionHttpRoutes } from "./http/agent-session-http-routes.js";
+import { registerExplainHttpRoutes } from "./http/explain-http-routes.js";
 import { registerProductIntegrationHttpRoutes } from "./http/product-integration-http-routes.js";
 import { registerSystemHttpRoutes } from "./http/system-http-routes.js";
 import { registerToolHttpRoutes } from "./http/tool-http-routes.js";
@@ -21,4 +22,5 @@ export function registerControlPlaneHttpRoutes({ app, config, services }: Regist
   registerToolHttpRoutes({ app, services });
   registerAgentSessionHttpRoutes({ app, services });
   registerAgentRunHttpRoutes({ app, services });
+  registerExplainHttpRoutes({ app, services });
 }

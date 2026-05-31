@@ -1,6 +1,6 @@
 # Waggle Control Plane MVP Plan
 
-This plan moves Waggle from contract skeletons toward a minimum runnable local Control Plane while preserving the v0.7 product positioning baseline.
+This plan moves Waggle from contract skeletons toward a minimum runnable local Control Plane while preserving the product-governance baseline.
 
 ## 1. Minimum runnable Control Plane
 

@@ -90,13 +90,9 @@ const requiredFiles = [
   "charts/waggle/values.yaml",
   "charts/waggle/templates/runner-job.yaml",
   "charts/waggle/templates/networkpolicy-sandbox.yaml",
-  "docs/product-positioning.md",
-  "docs/mvp-prd.md",
   "docs/architecture.md",
-  "docs/functional-framework-implementation.md",
   "docs/current-implementation.md",
   "docs/api-contract.md",
-  "docs/saaa-package-contract.md",
   "docs/permission-model.md",
   "docs/sandbox-runtime.md",
   "docs/memory-plane.md",
@@ -109,9 +105,6 @@ const requiredFiles = [
   "docs/observability.md",
   "docs/engineering-framework.md",
   "docs/testing-strategy.md",
-  "docs/security-boundaries.md",
-  "docs/mvp-scope.md",
-  "docs/mvp-production-plan.md",
   "docs/control-plane-mvp-plan.md",
   "examples/sample-agent-package/agent.package.json",
   "examples/sample-product-integration/README.md",
@@ -257,12 +250,30 @@ const requiredFiles = [
   "test/framework.test.mjs"
 ];
 
+const requiredWorkspaceDocs = [
+  "../docs/README.md",
+  "../docs/doc-structure.md",
+  "../docs/product-positioning.md",
+  "../docs/mvp-prd.md",
+  "../docs/mvp-production-plan.md",
+  "../docs/security-boundaries.md",
+  "../docs/agent-package-contract.md",
+  "../docs/external-product-integration.md",
+  "../docs/public-api-contract.md"
+];
+
 const errors = [];
 const packageJson = readJson("package.json");
 
 for (const filePath of requiredFiles) {
   if (!existsSync(join(rootDir, filePath))) {
     errors.push(`missing required file: ${filePath}`);
+  }
+}
+
+for (const filePath of requiredWorkspaceDocs) {
+  if (!existsSync(join(rootDir, filePath))) {
+    errors.push(`missing required workspace doc: ${filePath}`);
   }
 }
 
@@ -305,21 +316,20 @@ if (typeof packageJson.devDependencies?.typescript !== "string") {
 }
 
 const workspaceManifest = readJson("workspace.manifest.json");
-const productPositioning = readText("docs/product-positioning.md");
-const mvpPrd = readText("docs/mvp-prd.md");
-const functionalFramework = readText("docs/functional-framework-implementation.md");
+const productPositioning = readText("../docs/product-positioning.md");
+const mvpPrd = readText("../docs/mvp-prd.md");
+const engineeringFramework = readText("docs/engineering-framework.md");
 for (const requiredPositioningSnippet of [
-  "产品定位书 / 产品力母稿",
-  "Governed Agent Runtime / Agent Control Plane",
-  "通用受控 Agent Harness / Agent Control Plane",
-  "RunPermissionBoundary 是一次 AgentRun 的最小权限边界",
-  "Tool Proxy 是 Waggle 中所有工具调用的唯一出口",
-  "Governance-first, Not Automation-first",
-  "PI 是执行底座，Waggle 是治理控制面",
-  "Waggle 不是让 Agent 拥有系统，而是让系统安全地拥有 Agent"
+  "Waggle Product Positioning",
+  "governed Agent Harness / Agent Control Plane",
+  "explicit RunPermissionBoundaries",
+  "Product Backend owns business data",
+  "Waggle owns runtime governance",
+  "Tool Proxy",
+  "Agent power, product control"
 ]) {
   if (!productPositioning.includes(requiredPositioningSnippet)) {
-    errors.push(`docs/product-positioning.md must include positioning snippet: ${requiredPositioningSnippet}`);
+    errors.push(`../docs/product-positioning.md must include positioning snippet: ${requiredPositioningSnippet}`);
   }
 }
 
@@ -338,32 +348,32 @@ for (const requiredProtocolPositioningSnippet of [
 }
 
 for (const requiredMvpPrdSnippet of [
-  "Waggle MVP PRD v1.0",
-  "能装载一个可发布的 `AgentPackage`",
-  "能为每次 `AgentRun` 编译 `RunPermissionBoundary`",
-  "AgentPackage registry 的 canonical path 是 `/packages`",
-  "POST   /waggle/v1/sessions/{sessionId}/runs",
-  "GET    /waggle/v1/runs/{runId}/run-permission-boundary",
-  "created\nsession_resolved\npackage_loaded\npermission_boundary_compiled\ncontext_packed\nworker_scheduled",
-  "Waggle 不让 Agent 拥有系统；Waggle 让系统安全地拥有 Agent"
+  "Waggle MVP PRD v1.1",
+  "Load a releasable `AgentPackage`",
+  "Compile a `RunPermissionBoundary` for every `AgentRun`",
+  "Route every tool call through Tool Proxy",
+  "canonical Explain APIs under `/waggle/v1/explain/*`",
+  "Canonical product-owned confirmation is `/waggle/v1/runs/{runId}/confirm`",
+  "`@waggle-ai/sdk` builds and all subpath exports import",
+  "Route drift, schema drift, error-code drift, SDK export drift"
 ]) {
   if (!mvpPrd.includes(requiredMvpPrdSnippet)) {
-    errors.push(`docs/mvp-prd.md must include MVP PRD snippet: ${requiredMvpPrdSnippet}`);
+    errors.push(`../docs/mvp-prd.md must include MVP PRD snippet: ${requiredMvpPrdSnippet}`);
   }
 }
 
-for (const requiredFunctionalFrameworkSnippet of [
-  "Waggle 功能、框架与实现文档",
-  "当前口径：RunPermissionBoundary 收敛版",
-  "ProductIntegration 1 ─── n AgentPackage",
-  "RunRequest 不包含 `agentId`",
-  "GET    /waggle/v1/runs/{runId}/run-permission-boundary",
+for (const requiredEngineeringFrameworkSnippet of [
+  "Engineering Framework",
+  "Waggle repository implementation alignment layer",
+  "RunPermissionBoundary",
+  "Tool Proxy",
+  "AgentPackage registry routes are canonical under `/waggle/v1/packages`",
+  "Run boundary inspection uses `/waggle/v1/runs/:runId/run-permission-boundary`",
   "run_permission_boundaries",
-  "Phase 8：首个真实产品接入",
-  "代码命名迁移"
+  "Protocol / SDK-first MVP baseline"
 ]) {
-  if (!functionalFramework.includes(requiredFunctionalFrameworkSnippet)) {
-    errors.push(`docs/functional-framework-implementation.md must include framework snippet: ${requiredFunctionalFrameworkSnippet}`);
+  if (!engineeringFramework.includes(requiredEngineeringFrameworkSnippet)) {
+    errors.push(`docs/engineering-framework.md must include framework snippet: ${requiredEngineeringFrameworkSnippet}`);
   }
 }
 
@@ -544,7 +554,7 @@ for (const requiredMvpRoute of [
   "/waggle/v1/tools/validate",
   "/waggle/v1/tools/explain-permission",
   "/waggle/v1/product-integrations/:productId/disable",
-  "/waggle/v1/dev/explain/run-permission-boundary",
+  "/waggle/v1/explain/run-permission-boundary",
   "/waggle/v1/workers",
   "/waggle/v1/runtime-adapters/:adapterId/health"
 ]) {
@@ -831,5 +841,5 @@ if (errors.length > 0) {
   }
   process.exitCode = 1;
 } else {
-  console.log(`Waggle diagnostics passed: ${requiredFiles.length} files, ${workspaceManifest.apps.length} apps, ${workspaceManifest.packages.length} packages, ${toolRegistry.tools.length} tools, ${packageRegistry.packages.length} registered packages, ProductIntegration ${productIntegration.productId}.`);
+  console.log(`Waggle diagnostics passed: ${requiredFiles.length} files, ${requiredWorkspaceDocs.length} workspace docs, ${workspaceManifest.apps.length} apps, ${workspaceManifest.packages.length} packages, ${toolRegistry.tools.length} tools, ${packageRegistry.packages.length} registered packages, ProductIntegration ${productIntegration.productId}.`);
 }
