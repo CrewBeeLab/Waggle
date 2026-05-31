@@ -92,16 +92,20 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     return { decisions: await services.runEvidence.listPermissionDecisions(request.params.runId) };
   });
 
-  app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/confirmations", async (request, reply) => {
-    if (!await runExists(services, request.params.runId)) {
-      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
-    }
-    const body = parseConfirmRunBody(request.body);
-    if (body === undefined) {
-      return reply.code(400).send({ error: "invalid_confirmation_request" });
-    }
-    return reply.code(201).send(await services.runEvidence.recordConfirmation(request.params.runId, body));
-  });
+  app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/confirm", async (request, reply) => recordConfirmationResponse(services, request.params.runId, request.body, reply));
+
+  app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/confirmations", async (request, reply) => recordConfirmationResponse(services, request.params.runId, request.body, reply));
+}
+
+async function recordConfirmationResponse(services: ControlPlaneServices, runId: string, requestBody: unknown, reply: FastifyReply): Promise<unknown> {
+  if (!await runExists(services, runId)) {
+    return reply.code(404).send({ error: "run_not_found", runId });
+  }
+  const body = parseConfirmRunBody(requestBody);
+  if (body === undefined) {
+    return reply.code(400).send({ error: "invalid_confirmation_request" });
+  }
+  return reply.code(201).send(await services.runEvidence.recordConfirmation(runId, body));
 }
 
 async function runExists(services: ControlPlaneServices, runId: string): Promise<boolean> {

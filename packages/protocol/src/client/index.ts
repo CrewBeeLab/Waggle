@@ -40,6 +40,9 @@ export function createWaggleClient(transport: WaggleClientTransport): WaggleClie
     getProtocolArtifacts(): Promise<JsonObject> {
       return transport.request<JsonObject>({ method: "GET", path: "/waggle/v1/protocol" });
     },
+    getProtocolSchema(schemaName: string): Promise<JsonObject> {
+      return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/schemas/${schemaName}.json` });
+    },
     createProductIntegration(input: JsonObject): Promise<JsonObject> {
       return transport.request<JsonObject>({ method: "POST", path: "/waggle/v1/product-integrations", body: input });
     },
@@ -89,7 +92,7 @@ export function createWaggleClient(transport: WaggleClientTransport): WaggleClie
       return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/runs/${runId}/run-permission-boundary` });
     },
     confirmRun(runId: string, input: JsonObject): Promise<JsonObject> {
-      return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/runs/${runId}/confirmations`, body: input });
+      return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/runs/${runId}/confirm`, body: input });
     },
     createSession(input: JsonObject): Promise<CreateSessionResponse> {
       return transport.request<CreateSessionResponse>({ method: "POST", path: "/waggle/v1/sessions", body: input });

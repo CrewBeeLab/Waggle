@@ -60,6 +60,7 @@ export interface WaggleClient {
   getHealth(): Promise<JsonObject>;
   getCompatibility(): Promise<ClientCompatibilityResponse>;
   getProtocolArtifacts(): Promise<JsonObject>;
+  getProtocolSchema(schemaName: string): Promise<JsonObject>;
   createProductIntegration(input: JsonObject): Promise<JsonObject>;
   getProductIntegration(productId: string): Promise<JsonObject>;
   verifyProductIntegration(productId: string): Promise<JsonObject>;

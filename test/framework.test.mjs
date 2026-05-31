@@ -105,6 +105,7 @@ test("Control Plane exposes architecture API surface", () => {
     "/waggle/v1/runs/:runId/trace",
     "/waggle/v1/runs/:runId/run-permission-boundary",
     "/waggle/v1/runs/:runId/permissions",
+    "/waggle/v1/runs/:runId/confirm",
     "/waggle/v1/runs/:runId/confirmations",
     "/waggle/v1/runs/:runId/audit",
     "/waggle/v1/runs/:runId/tool-calls",
@@ -135,6 +136,10 @@ test("Control Plane exposes architecture API surface", () => {
   assert.ok(server.includes("fastify"));
   assert.ok(server.includes("contract_skeleton"));
   assert.ok(routes.includes("/waggle/v1/system/storage"));
+  assert.ok(routes.includes("/waggle/v1/compatibility"));
+  assert.ok(routes.includes("/waggle/v1/protocol"));
+  assert.ok(routes.includes("/waggle/v1/openapi.json"));
+  assert.ok(routes.includes("/waggle/v1/schemas/:schemaName.json"));
   assert.ok(!routes.includes("/waggle/v1/agent-packages"));
   assert.ok(!routes.includes('path: "/waggle/v1/runs"'));
   assert.ok(plugins.includes("securityPolicyPluginPlan"));
@@ -196,6 +201,8 @@ test("SDK and core skeletons expose schemas, product integration, sessions, work
 
   assert.ok(readText("packages/protocol/src/schemas/index.ts").includes("sdkSchemaDescriptors"));
   assert.ok(readText("packages/protocol/src/schemas/index.ts").includes("productIntegrationManifestJsonSchema"));
+  assert.ok(readText("packages/protocol/src/json-schema/index.ts").includes("businessEffectProposalJsonSchema"));
+  assert.ok(readText("packages/protocol/src/json-schema/index.ts").includes("confirmationResultJsonSchema"));
   assert.ok(readText("packages/protocol/src/schemas/index.ts").includes("runnerWorkerPoolManifestJsonSchema"));
   assert.ok(readText("packages/protocol/src/schemas/index.ts").includes("sandboxProfileJsonSchema"));
   assert.ok(readText("packages/protocol/src/runtime.ts").includes("RuntimeAdapter"));

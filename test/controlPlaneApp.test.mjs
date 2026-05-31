@@ -37,6 +37,32 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.equal(health.status, "ok");
     assert.equal(health.storage.status, "healthy");
 
+    const compatibilityResponse = await app.inject({ method: "GET", url: "/waggle/v1/compatibility" });
+    assert.equal(compatibilityResponse.statusCode, 200);
+    const compatibility = compatibilityResponse.json();
+    assert.equal(compatibility.apiVersion, "waggle.v1");
+    assert.equal(compatibility.protocolVersion, "waggle.v1alpha7");
+    assert.match(compatibility.protocolSha, /^[a-f0-9]{64}$/);
+
+    const protocolResponse = await app.inject({ method: "GET", url: "/waggle/v1/protocol" });
+    assert.equal(protocolResponse.statusCode, 200);
+    assert.ok(protocolResponse.json().schemas.some((schema) => schema.typeName === "BusinessEffectProposal"));
+
+    const openApiResponse = await app.inject({ method: "GET", url: "/waggle/v1/openapi.json" });
+    assert.equal(openApiResponse.statusCode, 200);
+    assert.equal(openApiResponse.json().openapi, "3.1.0");
+    assert.ok(openApiResponse.json().paths["/waggle/v1/schemas/{schemaName}.json"]);
+    assert.ok(openApiResponse.json().paths["/waggle/v1/product-integrations"].get);
+    assert.ok(openApiResponse.json().paths["/waggle/v1/product-integrations"].post);
+
+    const schemaResponse = await app.inject({ method: "GET", url: "/waggle/v1/schemas/BusinessEffectProposal.json" });
+    assert.equal(schemaResponse.statusCode, 200);
+    assert.equal(schemaResponse.json().$id, "waggle.sdk.BusinessEffectProposal");
+
+    const missingSchemaResponse = await app.inject({ method: "GET", url: "/waggle/v1/schemas/UnknownContract.json" });
+    assert.equal(missingSchemaResponse.statusCode, 404);
+    assert.equal(missingSchemaResponse.json().error, "schema_not_found");
+
     const storageResponse = await app.inject({ method: "GET", url: "/waggle/v1/system/storage" });
     assert.equal(storageResponse.statusCode, 200);
     const storage = storageResponse.json();
@@ -174,7 +200,7 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
 
     const confirmationResponse = await app.inject({
       method: "POST",
-      url: "/waggle/v1/runs/run_test_http_1/confirmations",
+      url: "/waggle/v1/runs/run_test_http_1/confirm",
       payload: {
         proposalId: "proposal_http_1",
         decision: "confirmed",
@@ -185,6 +211,18 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(confirmationResponse.statusCode, 201);
     assert.equal(confirmationResponse.json().confirmation.proposalId, "proposal_http_1");
     assert.equal(confirmationResponse.json().traceRef, "trace_run_test_http_1_7");
+
+    const legacyConfirmationResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/runs/run_test_http_1/confirmations",
+      payload: {
+        proposalId: "proposal_http_legacy_1",
+        decision: "rejected",
+        confirmedBy: "user_http_1"
+      }
+    });
+    assert.equal(legacyConfirmationResponse.statusCode, 201);
+    assert.equal(legacyConfirmationResponse.json().confirmation.proposalId, "proposal_http_legacy_1");
 
     const invalidConfirmationResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/confirmations", payload: { decision: "confirmed" } });
     assert.equal(invalidConfirmationResponse.statusCode, 400);
@@ -201,9 +239,10 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
 
     const cancelledTraceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/trace" });
     assert.equal(cancelledTraceResponse.statusCode, 200);
-    assert.deepEqual(cancelledTraceResponse.json().events.map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7, 8]);
+    assert.deepEqual(cancelledTraceResponse.json().events.map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
     assert.equal(cancelledTraceResponse.json().events[6].type, "confirmation.recorded");
-    assert.equal(cancelledTraceResponse.json().events[7].type, "run.cancelled");
+    assert.equal(cancelledTraceResponse.json().events[7].type, "confirmation.recorded");
+    assert.equal(cancelledTraceResponse.json().events[8].type, "run.cancelled");
 
     const closeResponse = await app.inject({ method: "POST", url: "/waggle/v1/sessions/session_test_http_1/close" });
     assert.equal(closeResponse.statusCode, 200);
