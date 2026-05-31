@@ -23,3 +23,19 @@ Waggle's model selection and credential path now has the first executable slice:
 2. `AgentRun` creation accepts validated per-run model selection for product integrations that need product-specific model routing, such as Honeydo / PlanBee.
 3. The Model Gateway resolves credentials from non-secret refs. The current executable resolver supports env refs; secret-store and product-integration refs are explicit next hardening steps. Raw provider API keys must never be exposed to AgentPackage code, model context, trace payloads, or the public SDK, and run-create parsing rejects raw key fields.
 4. The PI model bridge binds the resolved model config into PI SDK calls while preserving Waggle trace/audit and redaction boundaries.
+
+## Live BigModel runloop validation
+
+During normal local iteration, live provider validation is enabled by default when a BigModel/ZAI credential is available through `ZAI_API_KEY` or an untracked `.local/zai_token` file at the workspace root. Regular `npm test` / `corepack pnpm --dir waggle check` will call the real API in that case. To run the live smoke test directly:
+
+```bash
+node --test test/piLiveBigModelRunloop.test.mjs
+```
+
+For offline CI or cost-controlled runs, explicitly skip live provider tests:
+
+```bash
+WAGGLE_SKIP_LIVE_BIGMODEL_TESTS=1 npm test
+```
+
+The live test exercises the real `PiCoreAdapter.execute()` loop with the default `zai` / `glm-5.1` model, submits system prompt plus packed context to the LLM, consumes streamed PI message events, and verifies loop completion. It also attempts a prompt-driven `sample.read` smoke path using only provider-supported `auto` tool choice semantics: Waggle sends candidate tools and instructs the model to call the governed tool, without unsupported OpenAI-style `required` or specific-function `tool_choice` values. When BigModel accepts the tool request, the test verifies that the PI tool call routes through `RuntimeToolExecutor` with the active RunPermissionBoundary, the tool result returns to the PI loop, and the loop completes. If BigModel returns the currently observed provider-side `500` / `code 1234` network error for requests containing `tools`, the test reports that provider blocker explicitly rather than claiming live tool-call completion. The `open.bigmodel.cn` ZAI-compatible binding avoids undocumented strict-function-schema fields and keeps official ZAI `tool_stream` behavior. Deterministic non-live tests cover AgentPackage setting compilation and RunPermissionBoundary allow/deny behavior; future hardening should extend toward OpenCode/PI-aligned loop semantics: context compaction, follow-up/steering messages, graceful termination, abort/resume, broader multi-turn continuation, and trace/audit completeness.

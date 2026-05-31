@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { AgentRunRepositoryService, AgentSessionRepositoryService, LocalRunExecutionService, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
+import { AgentRunRepositoryService, AgentSessionRepositoryService, LocalRunExecutionService, WaggleRuntimeToolExecutor, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
 
 function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -59,6 +59,10 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
 
   assert.equal(run.status, "worker_scheduled");
   assert.equal(run.metadata.contextPacked, true);
+  const boundary = await repositories.runPermissionBoundaries.get(run.runPermissionBoundaryId);
+  assert.deepEqual(boundary.allowedTools, manifest.toolManifest.allowedTools);
+  assert.ok(boundary.deniedTools.includes("shell.*"));
+  assert.ok(boundary.deniedTools.includes("model_provider.*"));
   assert.equal((await repositories.runQueue.get("run_queue_run_lifecycle_unit_1")).status, "queued");
   assert.equal((await repositories.idempotencyKeys.get("create_run:session_lifecycle_unit_1:idem_lifecycle_unit_1")).resultRef, "run_lifecycle_unit_1");
   assert.deepEqual((await repositories.traceEvents.list()).filter((event) => event.runId === run.id).map((event) => event.sequence), [1, 2, 3, 4, 5, 6]);
@@ -78,6 +82,57 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
     () => runs.create({ sessionId: "session_lifecycle_unit_1", inputRef: "different", idempotencyKey: "idem_lifecycle_unit_1" }),
     { name: "IdempotencyConflictError" }
   );
+});
+
+test("RunPermissionBoundary allows package tools and denies prohibited runtime tool calls", async () => {
+  const { repositories, sessions, runs } = await createLifecycleServices(() => "2026-05-30T00:00:00.000Z");
+  await sessions.create({
+    id: "session_boundary_enforcement_unit_1",
+    productId: "sample-product",
+    productSessionId: "product_session_boundary_enforcement_unit_1",
+    workspaceId: "workspace_boundary_enforcement_unit_1",
+    actorUserId: "user_boundary_enforcement_unit_1",
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+  const run = await runs.create({ id: "run_boundary_enforcement_unit_1", sessionId: "session_boundary_enforcement_unit_1", input: { type: "message", message: "verify boundary" } });
+  const boundaryRecord = await repositories.runPermissionBoundaries.get(run.runPermissionBoundaryId);
+  const runPermissionBoundary = storageBoundaryToRuntimeBoundary(boundaryRecord);
+  const executor = new WaggleRuntimeToolExecutor(repositories, undefined, () => "2026-05-30T00:01:00.000Z");
+
+  const allowed = await executor.execute({
+    runId: run.id,
+    sessionId: run.sessionId,
+    packageId: run.packageRef.id,
+    workspaceId: run.workspaceId,
+    actorUserId: run.actorUserId,
+    toolName: "sample.read",
+    toolVersion: "unversioned",
+    toolCallId: "tool_call_boundary_allowed_1",
+    input: { query: "allowed", limit: 1 },
+    runPermissionBoundary
+  });
+  assert.equal(allowed.status, "ok");
+
+  const denied = await executor.execute({
+    runId: run.id,
+    sessionId: run.sessionId,
+    packageId: run.packageRef.id,
+    workspaceId: run.workspaceId,
+    actorUserId: run.actorUserId,
+    toolName: "shell.exec",
+    toolVersion: "unversioned",
+    toolCallId: "tool_call_boundary_denied_1",
+    input: { command: "echo should-not-run" },
+    runPermissionBoundary
+  });
+  assert.equal(denied.status, "deny");
+  assert.equal(denied.reason, "protected_tool_family");
+  const toolCalls = await repositories.toolCalls.list();
+  assert.equal(toolCalls.find((toolCall) => toolCall.id === "tool_call_boundary_allowed_1")?.status, "executed");
+  assert.equal(toolCalls.find((toolCall) => toolCall.id === "tool_call_boundary_denied_1")?.status, "denied");
+  const decisions = await repositories.permissionDecisions.list();
+  assert.equal(decisions.find((decision) => decision.toolCallId === "tool_call_boundary_allowed_1")?.decision, "allow");
+  assert.equal(decisions.find((decision) => decision.toolCallId === "tool_call_boundary_denied_1")?.decision, "deny");
 });
 
 test("LocalRunExecutionService executes queued run through Tool Proxy to terminal success", async () => {
@@ -204,3 +259,27 @@ test("SessionWorld exposes active boundaries, available tools, and compaction wi
   assert.ok(sessionWorld.availableTools.some((tool) => tool.name === "sample.read"));
   assert.deepEqual(sessionWorld.context.messages, [{ role: "user", content: "hello" }]);
 });
+
+function storageBoundaryToRuntimeBoundary(record) {
+  return {
+    kind: "RunPermissionBoundary",
+    boundaryId: record.boundaryId,
+    runId: record.runId,
+    sessionId: record.sessionId,
+    packageId: record.packageId,
+    productId: record.productId,
+    workspaceId: record.workspaceId,
+    actorUserId: record.actorUserId,
+    packageVersion: record.packageVersion,
+    environmentRef: record.environmentRef,
+    allowedTools: record.allowedTools,
+    deniedTools: record.deniedTools,
+    askTools: record.askTools,
+    confirmationRules: record.confirmationRules,
+    sandboxRules: record.sandboxRules,
+    auditRequired: record.auditRequired,
+    policyHash: record.policyHash,
+    compiledAt: record.compiledAt,
+    expiresAt: record.expiresAt
+  };
+}

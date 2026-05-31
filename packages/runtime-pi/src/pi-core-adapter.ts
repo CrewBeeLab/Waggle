@@ -226,6 +226,14 @@ export class PiCoreAdapter {
         eventSequence += 1;
         await input.eventSink.emit(toWaggleTraceEvent(input.runId, event, eventSequence));
       }, input.abortSignal);
+      const assistantError = extractFinalAssistantError(newMessages);
+      if (assistantError !== undefined) {
+        return {
+          runId: input.runId,
+          status: "failed",
+          error: sanitizeRuntimeError(assistantError)
+        };
+      }
       const finalText = extractFinalAssistantText(newMessages) ?? `PI core loop completed run ${input.runId}.`;
       const usage = summarizeUsage(newMessages);
       return {
@@ -405,6 +413,15 @@ function extractFinalAssistantText(messages: readonly AgentMessage[]): string | 
     return undefined;
   }
   return finalAssistant.content.flatMap((content) => content.type === "text" ? [content.text] : []).join("").trim() || undefined;
+}
+
+function extractFinalAssistantError(messages: readonly AgentMessage[]): string | undefined {
+  const assistantMessages = messages.filter((message) => typeof message === "object" && message !== null && "role" in message && message.role === "assistant");
+  const finalAssistant = assistantMessages.at(-1);
+  if (finalAssistant === undefined || !("stopReason" in finalAssistant) || finalAssistant.stopReason !== "error") {
+    return undefined;
+  }
+  return "errorMessage" in finalAssistant && typeof finalAssistant.errorMessage === "string" && finalAssistant.errorMessage.length > 0 ? finalAssistant.errorMessage : "provider_stream_error";
 }
 
 function summarizeUsage(messages: readonly AgentMessage[]): RuntimeExecutionResult["usage"] | undefined {

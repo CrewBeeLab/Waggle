@@ -91,12 +91,13 @@ export function createEnvironmentPiModelGateway(options: EnvironmentPiModelGatew
 function resolvePiModel(selection: RuntimeModelSelection): Model<Api> {
   const knownModel = selection.providerId === "zai" ? getModels("zai").find((model) => model.id === selection.model) : undefined;
   const baseModel = knownModel ?? createOpenAICompatibleModel(selection, selection.providerId);
-  return {
+  const resolved: Model<Api> = {
     ...baseModel,
     id: selection.model,
     provider: selection.providerId,
     ...(selection.baseUrl === undefined ? {} : { baseUrl: selection.baseUrl })
   };
+  return applyBigModelCompatOverrides(resolved);
 }
 
 function createOpenAICompatibleModel(selection: RuntimeModelSelection, providerId: string): Model<Api> {
@@ -112,5 +113,21 @@ function createOpenAICompatibleModel(selection: RuntimeModelSelection, providerI
     contextWindow: 200000,
     maxTokens: 131072
   };
-  return providerId === "zai" ? { ...model, compat: { supportsDeveloperRole: false, thinkingFormat: "zai", zaiToolStream: true } } : model;
+  return applyBigModelCompatOverrides(providerId === "zai" ? { ...model, compat: { supportsDeveloperRole: false, thinkingFormat: "zai", zaiToolStream: true } } : model);
+}
+
+function applyBigModelCompatOverrides(model: Model<Api>): Model<Api> {
+  if (model.provider !== "zai" || !model.baseUrl.includes("open.bigmodel.cn")) {
+    return model;
+  }
+  return {
+    ...model,
+    compat: {
+      ...(typeof model.compat === "object" && model.compat !== null ? model.compat : {}),
+      supportsDeveloperRole: false,
+      thinkingFormat: "zai",
+      zaiToolStream: true,
+      supportsStrictMode: false
+    }
+  };
 }
