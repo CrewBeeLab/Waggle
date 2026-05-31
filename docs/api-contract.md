@@ -73,6 +73,7 @@ GET    /waggle/v1/worker-pools
 GET    /waggle/v1/worker-pools/:poolId
 GET    /waggle/v1/workers
 GET    /waggle/v1/workers/:workerId
+POST   /waggle/v1/workers/:workerId/execute-next
 GET    /waggle/v1/runtime-adapters
 GET    /waggle/v1/runtime-adapters/:adapterId/health
 ```

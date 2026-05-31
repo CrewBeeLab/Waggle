@@ -406,6 +406,86 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
   }
 });
 
+test("Control Plane local RunnerWorker claims and executes next queued run", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+
+  const { app, services } = await createControlPlaneApp({ config });
+  try {
+    const missingWorkerResponse = await app.inject({ method: "GET", url: "/waggle/v1/workers/worker_poll_http_1" });
+    assert.equal(missingWorkerResponse.statusCode, 404);
+    assert.equal(missingWorkerResponse.json().error, "worker_not_found");
+
+    const createSessionResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions",
+      payload: {
+        id: "session_worker_http_1",
+        productId: "sample-product",
+        productSessionId: "product_session_worker_http_1",
+        workspaceId: "workspace_worker_http_1",
+        actorUserId: "user_worker_http_1",
+        packageRef: { id: "sample.assistant", version: "0.7.0" }
+      }
+    });
+    assert.equal(createSessionResponse.statusCode, 201);
+
+    const createRunResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_worker_http_1/runs",
+      payload: {
+        id: "run_worker_http_1",
+        input: { type: "message", message: "RunnerWorker poll next queued run" }
+      }
+    });
+    assert.equal(createRunResponse.statusCode, 201);
+    assert.equal(createRunResponse.json().status, "worker_scheduled");
+
+    const executeNextResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/workers/worker_poll_http_1/execute-next",
+      payload: { poolId: "pool_worker_http_1" }
+    });
+    assert.equal(executeNextResponse.statusCode, 200);
+    assert.equal(executeNextResponse.json().status, "executed");
+    assert.equal(executeNextResponse.json().workerId, "worker_poll_http_1");
+    assert.equal(executeNextResponse.json().result.run.id, "run_worker_http_1");
+    assert.equal(executeNextResponse.json().result.run.status, "succeeded");
+    assert.equal(executeNextResponse.json().result.queue.status, "completed");
+
+    const workerResponse = await app.inject({ method: "GET", url: "/waggle/v1/workers/worker_poll_http_1" });
+    assert.equal(workerResponse.statusCode, 200);
+    assert.equal(workerResponse.json().heartbeat.status, "healthy");
+    assert.deepEqual(workerResponse.json().heartbeat.activeRunIds, []);
+    assert.equal(workerResponse.json().heartbeat.capacity.availableSlots, 1);
+    assert.equal(workerResponse.json().leases[0].status, "released");
+
+    const workersResponse = await app.inject({ method: "GET", url: "/waggle/v1/workers" });
+    assert.equal(workersResponse.statusCode, 200);
+    assert.ok(workersResponse.json().workers.some((worker) => worker.workerId === "worker_poll_http_1"));
+
+    const idleResponse = await app.inject({ method: "POST", url: "/waggle/v1/workers/worker_poll_http_1/execute-next" });
+    assert.equal(idleResponse.statusCode, 200);
+    assert.equal(idleResponse.json().status, "idle");
+
+    const completedQueue = (await services.storage.repositories.runQueue.list()).find((queue) => queue.runId === "run_worker_http_1");
+    assert.ok(completedQueue);
+    await services.storage.repositories.runQueue.upsert({ ...completedQueue, status: "queued" });
+
+    const unschedulableResponse = await app.inject({ method: "POST", url: "/waggle/v1/workers/worker_poll_http_1/execute-next" });
+    assert.equal(unschedulableResponse.statusCode, 409);
+    assert.equal(unschedulableResponse.json().error, "run_not_schedulable");
+    assert.equal(unschedulableResponse.json().runId, "run_worker_http_1");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("Control Plane manages ProductIntegration registry records", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
   const config = loadControlPlaneConfigFromEnv({
