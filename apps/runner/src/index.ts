@@ -27,6 +27,7 @@ export const runnerResponsibilities = [
 ] as const;
 
 export * from "./main.js";
+export * from "./control-plane-runner.js";
 export * from "./emit-run-event.js";
 export * from "./load-run-envelope.js";
 export * from "./pi-session-runner.js";

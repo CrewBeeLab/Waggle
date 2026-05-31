@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "main": "src/index.ts",
+  "scripts": {
+    "start": "node dist/main.js"
+  },
   "dependencies": {
     "@crewbeelab/waggle-core": "workspace:*",
     "@crewbeelab/waggle-runtime-pi": "workspace:*",
