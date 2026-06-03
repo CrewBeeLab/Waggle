@@ -7,6 +7,7 @@ export type {
   ClientCompatibilityResponse,
   CreateSessionResponse,
   ExplainResponse,
+  ProjectResponse,
   AgentPackageListResponse,
   MemoryProposalResponse,
   RunEventListResponse,
@@ -23,6 +24,7 @@ import type {
   CreateSessionResponse,
   ExplainResponse,
   MemoryProposalResponse,
+  ProjectResponse,
   RunEventListResponse,
   ToolListResponse,
   WaggleClient,
@@ -55,6 +57,15 @@ export function createWaggleClient(transport: WaggleClientTransport): WaggleClie
     disableProductIntegration(productId: string): Promise<JsonObject> {
       return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/product-integrations/${productId}/disable` });
     },
+    createProject(input): Promise<ProjectResponse> {
+      return transport.request<ProjectResponse>({ method: "POST", path: "/waggle/v1/projects", body: input });
+    },
+    upsertProject(input): Promise<ProjectResponse> {
+      return transport.request<ProjectResponse>({ method: "POST", path: "/waggle/v1/projects:upsert", body: input });
+    },
+    getProject(projectId: string): Promise<ProjectResponse> {
+      return transport.request<ProjectResponse>({ method: "GET", path: `/waggle/v1/projects/${projectId}` });
+    },
     createAgentPackage(input: JsonObject): Promise<JsonObject> {
       return transport.request<JsonObject>({ method: "POST", path: "/waggle/v1/packages", body: input });
     },
@@ -72,6 +83,12 @@ export function createWaggleClient(transport: WaggleClientTransport): WaggleClie
     },
     createRun(request: RunRequest): Promise<CreateRunResponse> {
       return transport.request<CreateRunResponse>({ method: "POST", path: `/waggle/v1/sessions/${request.sessionId}/runs`, body: request });
+    },
+    createProjectRun(projectId, request): Promise<CreateRunResponse> {
+      return transport.request<CreateRunResponse>({ method: "POST", path: `/waggle/v1/projects/${projectId}/runs`, body: request });
+    },
+    createRunForProjectRef(request): Promise<CreateRunResponse> {
+      return transport.request<CreateRunResponse>({ method: "POST", path: `/waggle/v1/${"runs"}`, body: request });
     },
     getRun(runId: string): Promise<JsonObject> {
       return transport.request<JsonObject>({ method: "GET", path: `/waggle/v1/runs/${runId}` });

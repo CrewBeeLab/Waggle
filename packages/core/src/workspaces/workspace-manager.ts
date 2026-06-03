@@ -1,0 +1,164 @@
+import { mkdir, realpath, stat } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { ProjectRecord, RunWorkspaceView, WorkspacePolicy, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import { defaultWorkspacePolicy } from "@crewbeelab/waggle-protocol";
+import type { WaggleRepositories } from "../storage/repositories.js";
+
+export interface WorkspaceManagerOptions {
+  readonly repositories: WaggleRepositories;
+  readonly dataRoot?: string;
+  readonly idFactory?: (prefix: string) => string;
+  readonly clock?: () => string;
+}
+
+export interface ResolveProjectWorkspaceInput {
+  readonly projectId: string;
+  readonly purpose: "run" | "artifact" | "memory" | "debug";
+}
+
+export interface ResolveProjectWorkspaceResult {
+  readonly project: ProjectRecord;
+  readonly workspace: WorkspaceRecord;
+}
+
+export interface CreateRunWorkspaceViewInput {
+  readonly project: ProjectRecord;
+  readonly workspace: WorkspaceRecord;
+  readonly runId: string;
+}
+
+export class WorkspaceManager {
+  readonly #repositories: WaggleRepositories;
+  readonly #dataRoot: string;
+  readonly #idFactory: (prefix: string) => string;
+  readonly #clock: () => string;
+
+  constructor(options: WorkspaceManagerOptions) {
+    this.#repositories = options.repositories;
+    this.#dataRoot = options.dataRoot ?? path.join(os.homedir(), ".waggle", "projects");
+    this.#idFactory = options.idFactory ?? ((prefix) => `${prefix}_${Date.now().toString(36)}`);
+    this.#clock = options.clock ?? (() => new Date().toISOString());
+  }
+
+  async resolveProjectWorkspace(input: ResolveProjectWorkspaceInput): Promise<ResolveProjectWorkspaceResult> {
+    const project = await this.#repositories.projects.get(input.projectId);
+    if (project === undefined) {
+      throw new Error(`project_not_found:${input.projectId}`);
+    }
+
+    if (project.defaultWorkspaceId !== undefined) {
+      const workspace = await this.#repositories.workspaces.get(project.defaultWorkspaceId);
+      if (workspace !== undefined) return { project, workspace };
+    }
+
+    const workspace = await this.createDefaultWorkspace(project);
+    const updatedProject: ProjectRecord = {
+      ...project,
+      defaultWorkspaceId: workspace.id,
+      updatedAt: this.#clock()
+    };
+    await this.#repositories.projects.upsert(updatedProject);
+    return { project: updatedProject, workspace };
+  }
+
+  async createDefaultWorkspace(project: ProjectRecord): Promise<WorkspaceRecord> {
+    const now = this.#clock();
+    const workspaceId = this.#idFactory("wsp");
+    const layout = await this.resolveWorkspaceLayout(project, workspaceId);
+    const workspace: WorkspaceRecord = {
+      id: workspaceId,
+      projectId: project.id,
+      role: "project_home",
+      backend: layout.backend,
+      rootUri: layout.rootUri,
+      ...(layout.rootPath === undefined ? {} : { rootPath: layout.rootPath }),
+      ...(layout.canonicalRoot === undefined ? {} : { canonicalRoot: layout.canonicalRoot }),
+      stateRoot: layout.stateRoot,
+      lifecycle: "persistent",
+      accessMode: project.policy.defaultAccessMode,
+      status: "active",
+      policy: compileWorkspacePolicy(project.policy.defaultAccessMode),
+      metadata: {
+        os: currentOsTag()
+      },
+      createdAt: now,
+      updatedAt: now
+    };
+    await mkdir(workspace.stateRoot, { recursive: true });
+    await this.#repositories.workspaces.create(workspace);
+    return workspace;
+  }
+
+  async createRunWorkspaceView(input: CreateRunWorkspaceViewInput): Promise<RunWorkspaceView> {
+    const now = this.#clock();
+    const runDir = path.join(input.workspace.stateRoot, "runs", input.runId);
+    const scratchDir = path.join(runDir, "scratch");
+    const artifactDir = path.join(runDir, "artifacts");
+    const patchDir = path.join(runDir, "patches");
+    const contextDir = path.join(runDir, "context");
+    await Promise.all([scratchDir, artifactDir, patchDir, contextDir].map((dir) => mkdir(dir, { recursive: true })));
+
+    const view: RunWorkspaceView = {
+      id: this.#idFactory("rwv"),
+      runId: input.runId,
+      projectId: input.project.id,
+      workspaceId: input.workspace.id,
+      rootUri: input.workspace.rootUri,
+      ...(input.workspace.rootPath === undefined ? {} : { rootPath: input.workspace.rootPath }),
+      ...(input.workspace.canonicalRoot === undefined ? {} : { canonicalRoot: input.workspace.canonicalRoot }),
+      cwdUri: input.workspace.rootUri,
+      runDir,
+      scratchDir,
+      artifactDir,
+      patchDir,
+      contextDir,
+      accessMode: input.workspace.accessMode,
+      overlayMode: input.workspace.accessMode === "staged_write" ? "staged_patch" : "none",
+      policyHash: stablePolicyHash(input.workspace.policy),
+      createdAt: now
+    };
+    await this.#repositories.runWorkspaceViews.create(view);
+    return view;
+  }
+
+  private async resolveWorkspaceLayout(project: ProjectRecord, workspaceId: string): Promise<{ readonly backend: WorkspaceRecord["backend"]; readonly rootUri: string; readonly rootPath?: string; readonly canonicalRoot?: string; readonly stateRoot: string }> {
+    if (project.source?.type === "local_fs") {
+      const stats = await stat(project.source.rootPath);
+      if (!stats.isDirectory()) throw new Error(`workspace_root_not_directory:${project.source.rootPath}`);
+      const canonicalRoot = await realpath(project.source.rootPath);
+      return {
+        backend: "local_fs",
+        rootUri: `file://${canonicalRoot}`,
+        rootPath: project.source.rootPath,
+        canonicalRoot,
+        stateRoot: path.join(canonicalRoot, ".waggle")
+      };
+    }
+
+    const projectRoot = path.join(this.#dataRoot, project.id);
+    return {
+      backend: project.source?.type === "object_store" ? "object_store" : project.source?.type === "product_api" ? "product_api" : "logical",
+      rootUri: project.source?.type === "object_store" || project.source?.type === "product_api" ? project.source.rootUri : `waggle://projects/${project.id}/home`,
+      stateRoot: path.join(projectRoot, workspaceId)
+    };
+  }
+}
+
+export function compileWorkspacePolicy(accessMode: ProjectRecord["policy"]["defaultAccessMode"]): WorkspacePolicy {
+  return {
+    ...defaultWorkspacePolicy,
+    stagedWriteRequired: accessMode === "staged_write",
+    writableGlobs: accessMode === "read_only" ? [] : defaultWorkspacePolicy.writableGlobs
+  };
+}
+
+function currentOsTag(): "darwin" | "linux" | "windows" {
+  if (process.platform === "darwin") return "darwin";
+  if (process.platform === "win32") return "windows";
+  return "linux";
+}
+
+function stablePolicyHash(policy: WorkspacePolicy): string {
+  return Buffer.from(JSON.stringify(policy)).toString("base64url").slice(0, 32);
+}

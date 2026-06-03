@@ -5,6 +5,7 @@ import { resolveSessionWorld } from "./session-world-resolver.js";
 
 export interface CreateAgentSessionInput {
   readonly id?: string;
+  readonly projectId?: string;
   readonly productId: string;
   readonly productSessionId: string;
   readonly workspaceId: string;
@@ -26,6 +27,7 @@ export class AgentSessionRepositoryService {
     const timestamp = this.now();
     const record: AgentSessionRecord = {
       id: sessionId,
+      ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
       productId: input.productId,
       productSessionId: input.productSessionId,
       workspaceId: input.workspaceId,

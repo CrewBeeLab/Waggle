@@ -6,13 +6,14 @@ export { permissionDecisionInputJsonSchema, permissionDecisionInputSchemaDescrip
 export { businessEffectProposalJsonSchema, businessEffectProposalSchemaDescriptor, changeProposalJsonSchema, changeProposalSchemaDescriptor, confirmationResultJsonSchema, confirmationResultSchemaDescriptor } from "./proposal-schema.js";
 export { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./release-schema.js";
 export { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
+export { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, createProjectRunRequestJsonSchema, createProjectRunRequestSchemaDescriptor } from "./project-schema.js";
 export { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
 export { agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
 export { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
 export { runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
 export { toolDefinitionJsonSchema, toolDefinitionSchemaDescriptor } from "./tool-schema.js";
 export { runnerWorkerPoolManifestJsonSchema, runnerWorkerPoolManifestSchemaDescriptor } from "./worker-pool-schema.js";
-export { productIntegrationManifestZodSchema, releaseRequestZodSchema, runPermissionBoundaryZodSchema, runRequestZodSchema, zodRuntimeSchemaPlan } from "./zod-schema.js";
+export { createProjectRequestZodSchema, createProjectRunRequestZodSchema, productIntegrationManifestZodSchema, releaseRequestZodSchema, runPermissionBoundaryZodSchema, runRequestZodSchema, zodRuntimeSchemaPlan } from "./zod-schema.js";
 
 import { agentPackageManifestJsonSchema, agentPackageManifestSchemaDescriptor } from "./agent-package-schema.js";
 import { runPermissionBoundaryJsonSchema, runPermissionBoundarySchemaDescriptor } from "./run-permission-boundary-schema.js";
@@ -21,6 +22,7 @@ import { permissionDecisionInputJsonSchema, permissionDecisionInputSchemaDescrip
 import { businessEffectProposalJsonSchema, businessEffectProposalSchemaDescriptor, changeProposalJsonSchema, changeProposalSchemaDescriptor, confirmationResultJsonSchema, confirmationResultSchemaDescriptor } from "./proposal-schema.js";
 import { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./release-schema.js";
 import { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
+import { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, createProjectRunRequestJsonSchema, createProjectRunRequestSchemaDescriptor } from "./project-schema.js";
 import { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
 import { agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
 import { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
@@ -30,6 +32,8 @@ import { runnerWorkerPoolManifestJsonSchema, runnerWorkerPoolManifestSchemaDescr
 
 export const sdkSchemaDescriptors = [
   agentPackageManifestSchemaDescriptor,
+  createProjectRequestSchemaDescriptor,
+  createProjectRunRequestSchemaDescriptor,
   runRequestSchemaDescriptor,
   toolDefinitionSchemaDescriptor,
   productIntegrationManifestSchemaDescriptor,
@@ -49,6 +53,8 @@ export const sdkSchemaDescriptors = [
 
 export const sdkJsonSchemaContracts = [
   agentPackageManifestJsonSchema,
+  createProjectRequestJsonSchema,
+  createProjectRunRequestJsonSchema,
   runRequestJsonSchema,
   toolDefinitionJsonSchema,
   productIntegrationManifestJsonSchema,

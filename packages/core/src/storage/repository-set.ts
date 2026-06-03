@@ -1,11 +1,17 @@
 import type {
   AgentPackageManifest,
   AgentPackageVersion,
+  AgentPackageBinding,
   AgentRunRecord,
   AgentSessionRecord,
   ProductIntegrationRegistryRecord,
+  ProjectRecord,
+  RunWorkspaceView,
   RunTraceEvent,
-  ToolDefinition
+  ToolDefinition,
+  WorkspaceFileOperation,
+  WorkspaceRecord,
+  WorkspaceSnapshot
 } from "@crewbeelab/waggle-protocol";
 import type {
   AuditRecord,
@@ -34,6 +40,12 @@ export interface RepositorySetFactory {
 export function createRepositorySetWithFactory(factory: RepositorySetFactory): WaggleRepositories {
   return {
     productIntegrations: factory.create<ProductIntegrationRegistryRecord>("product_integrations", (integration) => integration.productId),
+    projects: factory.create<ProjectRecord>("projects", (project) => project.id),
+    projectAgentPackageBindings: factory.create<AgentPackageBinding>("project_agent_package_bindings", (binding) => binding.id),
+    workspaces: factory.create<WorkspaceRecord>("workspaces", (workspace) => workspace.id),
+    runWorkspaceViews: factory.create<RunWorkspaceView>("run_workspace_views", (view) => view.id),
+    workspaceSnapshots: factory.create<WorkspaceSnapshot>("workspace_snapshots", (snapshot) => snapshot.id),
+    workspaceFileOperations: factory.create<WorkspaceFileOperation>("workspace_file_operations", (operation) => operation.id),
     agentPackages: factory.create<AgentPackageManifest>("agent_packages", (manifest) => manifest.packageId),
     agentPackageVersions: factory.create<AgentPackageVersion>("agent_package_versions", (version) => version.id),
     toolDefinitions: factory.create<ToolDefinition>("tool_definitions", (tool) => tool.name),

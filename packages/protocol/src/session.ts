@@ -13,6 +13,7 @@ export type AgentSessionStatus = "active" | "idle" | "closed" | "archived";
 
 export interface AgentSessionRecord {
   readonly id: string;
+  readonly projectId?: string;
   readonly productId: string;
   readonly productSessionId: string;
   readonly workspaceId: string;
@@ -81,6 +82,7 @@ export interface AgentSessionWorld {
 export interface AgentRunRecord {
   readonly id: string;
   readonly sessionId: string;
+  readonly projectId?: string;
   readonly productId: string;
   readonly workspaceId: string;
   readonly actorUserId: string;
@@ -89,6 +91,7 @@ export interface AgentRunRecord {
   readonly inputRef: string;
   readonly model?: ModelSelection;
   readonly runPermissionBoundaryId?: string;
+  readonly workspaceViewId?: string;
   readonly workerId?: string;
   readonly environmentId?: string;
   readonly idempotencyKey?: string;

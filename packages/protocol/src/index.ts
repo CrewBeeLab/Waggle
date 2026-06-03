@@ -1,4 +1,8 @@
 export type { JsonObject, JsonSchema } from "./json.js";
+export type { AgentPackageBinding, CreateProjectRequest, CreateProjectRunRequest, ExternalProjectRef, ProjectKind, ProjectPolicy, ProjectRecord, ProjectRunRef, ProjectSource, ProjectStatus, UpsertProjectRequest } from "./project.js";
+export { defaultProjectPolicy } from "./project.js";
+export type { GitWorkspaceMetadata, NetworkPolicy, RunWorkspaceView, ShellPolicy, TouchedFileBefore, WorkspaceAccessMode, WorkspaceBackend, WorkspaceFileOperation, WorkspacePolicy, WorkspaceRecord, WorkspaceRole, WorkspaceSnapshot } from "./workspace.js";
+export { defaultWorkspacePolicy } from "./workspace.js";
 export type { ModelCredentialRef, ModelCredentialRefKind, ModelSelection, ResolvedRuntimeModelSelection } from "./model.js";
 export type { RunRequest, RunStatus } from "./run.js";
 export type {

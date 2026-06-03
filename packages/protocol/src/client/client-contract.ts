@@ -1,5 +1,6 @@
 import type { ChangeProposal } from "../proposal.js";
 import type { JsonObject } from "../json.js";
+import type { CreateProjectRequest, CreateProjectRunRequest, ProjectRecord, UpsertProjectRequest } from "../project.js";
 import type { RunRequest, RunStatus } from "../run.js";
 import type { ToolDefinition } from "../tool.js";
 
@@ -18,6 +19,10 @@ export interface WaggleClientTransport {
 export interface CreateRunResponse {
   readonly runId: string;
   readonly status: RunStatus;
+}
+
+export interface ProjectResponse {
+  readonly project: ProjectRecord;
 }
 
 export interface AgentPackageListResponse {
@@ -65,12 +70,17 @@ export interface WaggleClient {
   getProductIntegration(productId: string): Promise<JsonObject>;
   verifyProductIntegration(productId: string): Promise<JsonObject>;
   disableProductIntegration(productId: string): Promise<JsonObject>;
+  createProject(input: CreateProjectRequest): Promise<ProjectResponse>;
+  upsertProject(input: UpsertProjectRequest): Promise<ProjectResponse>;
+  getProject(projectId: string): Promise<ProjectResponse>;
   createAgentPackage(input: JsonObject): Promise<JsonObject>;
   getAgentPackage(packageId: string): Promise<JsonObject>;
   createAgentPackageVersion(packageId: string, input: JsonObject): Promise<JsonObject>;
   validateAgentPackageVersion(packageId: string, version: string): Promise<JsonObject>;
   releaseAgentPackageVersion(packageId: string, version: string, input: JsonObject): Promise<JsonObject>;
   createRun(request: RunRequest): Promise<CreateRunResponse>;
+  createProjectRun(projectId: string, request: CreateProjectRunRequest): Promise<CreateRunResponse>;
+  createRunForProjectRef(request: CreateProjectRunRequest): Promise<CreateRunResponse>;
   getRun(runId: string): Promise<JsonObject>;
   cancelRun(runId: string): Promise<JsonObject>;
   listRunEvents(runId: string): Promise<RunEventListResponse>;

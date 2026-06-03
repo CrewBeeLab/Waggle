@@ -9,6 +9,7 @@ export const agentSessionRecordJsonSchema = {
   required: ["id", "productId", "productSessionId", "workspaceId", "actorUserId", "packageRef", "status", "environmentId", "createdAt", "updatedAt"],
   properties: {
     id: { type: "string" },
+    projectId: { type: "string" },
     productId: { type: "string" },
     productSessionId: { type: "string" },
     workspaceId: { type: "string" },

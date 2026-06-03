@@ -1,5 +1,11 @@
 export type WaggleRepositoryTableName =
   | "product_integrations"
+  | "projects"
+  | "project_agent_package_bindings"
+  | "workspaces"
+  | "run_workspace_views"
+  | "workspace_snapshots"
+  | "workspace_file_operations"
   | "agent_packages"
   | "agent_package_versions"
   | "agent_sessions"
@@ -81,6 +87,12 @@ export interface PostgresTableContract {
 
 export const waggleRepositoryTables: readonly PostgresTableContract[] = [
   { name: "product_integrations", primaryKey: "product_id", jsonColumns: ["manifest"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "projects", primaryKey: "id", jsonColumns: ["external", "source", "policy"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "project_agent_package_bindings", primaryKey: "id", jsonColumns: ["default_for", "policy_override"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "workspaces", primaryKey: "id", jsonColumns: ["policy", "metadata"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "run_workspace_views", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "workspace_snapshots", primaryKey: "id", jsonColumns: ["touched_files_before"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "workspace_file_operations", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "agent_packages", primaryKey: "package_id", jsonColumns: ["latest_manifest"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "agent_package_versions", primaryKey: "id", jsonColumns: ["manifest", "hashes"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "agent_sessions", primaryKey: "id", jsonColumns: ["package_ref", "metadata"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },

@@ -1,12 +1,18 @@
 import type {
   AgentPackageManifest,
   AgentPackageVersion,
+  AgentPackageBinding,
   AgentRunRecord,
   AgentSessionRecord,
   ProductIntegrationManifest,
   ProductIntegrationRegistryRecord,
+  ProjectRecord,
+  RunWorkspaceView,
   RunTraceEvent,
-  ToolDefinition
+  ToolDefinition,
+  WorkspaceFileOperation,
+  WorkspaceRecord,
+  WorkspaceSnapshot
 } from "@crewbeelab/waggle-protocol";
 import type {
   AuditRecord,
@@ -52,6 +58,15 @@ export interface RegistryRepositories {
   readonly toolDefinitions: WaggleRepository<ToolDefinition>;
 }
 
+export interface ProjectWorkspaceRepositories {
+  readonly projects: WaggleRepository<ProjectRecord>;
+  readonly projectAgentPackageBindings: WaggleRepository<AgentPackageBinding>;
+  readonly workspaces: WaggleRepository<WorkspaceRecord>;
+  readonly runWorkspaceViews: WaggleRepository<RunWorkspaceView>;
+  readonly workspaceSnapshots: WaggleRepository<WorkspaceSnapshot>;
+  readonly workspaceFileOperations: WaggleRepository<WorkspaceFileOperation>;
+}
+
 export interface RuntimeStateRepositories {
   readonly agentSessions: WaggleRepository<AgentSessionRecord>;
   readonly agentRuns: WaggleRepository<AgentRunRecord>;
@@ -72,7 +87,7 @@ export interface CoordinationRepositories {
   readonly retentionRecords: WaggleRepository<RetentionRecord>;
 }
 
-export interface WaggleRepositories extends RegistryRepositories, RuntimeStateRepositories, CoordinationRepositories {}
+export interface WaggleRepositories extends RegistryRepositories, ProjectWorkspaceRepositories, RuntimeStateRepositories, CoordinationRepositories {}
 
 export type WaggleMvpRepositories = WaggleRepositories;
 

@@ -6,6 +6,8 @@ import {
   memoryRecordJsonSchema,
   permissionDecisionInputJsonSchema,
   permissionDecisionOutputJsonSchema,
+  createProjectRequestJsonSchema,
+  createProjectRunRequestJsonSchema,
   productIntegrationManifestJsonSchema,
   releaseRequestJsonSchema,
   runRequestJsonSchema,
@@ -26,6 +28,8 @@ export {
   memoryRecordJsonSchema,
   permissionDecisionInputJsonSchema,
   permissionDecisionOutputJsonSchema,
+  createProjectRequestJsonSchema,
+  createProjectRunRequestJsonSchema,
   productIntegrationManifestJsonSchema,
   releaseRequestJsonSchema,
   runRequestJsonSchema,
@@ -40,6 +44,8 @@ export {
 
 export const waggleJsonSchemaRegistry = Object.freeze({
   [agentPackageManifestJsonSchema.$id]: agentPackageManifestJsonSchema,
+  [createProjectRequestJsonSchema.$id]: createProjectRequestJsonSchema,
+  [createProjectRunRequestJsonSchema.$id]: createProjectRunRequestJsonSchema,
   [runRequestJsonSchema.$id]: runRequestJsonSchema,
   [toolDefinitionJsonSchema.$id]: toolDefinitionJsonSchema,
   [productIntegrationManifestJsonSchema.$id]: productIntegrationManifestJsonSchema,

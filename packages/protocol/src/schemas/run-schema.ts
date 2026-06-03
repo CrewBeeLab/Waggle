@@ -9,10 +9,13 @@ export const runRequestJsonSchema = {
   required: ["productId", "sessionId", "workspaceId", "actorUserId", "input"],
   properties: {
     productId: { type: "string" },
+    projectId: { type: "string" },
+    project: { type: "object" },
     sessionId: { type: "string" },
     productSessionId: { type: "string" },
     workspaceId: { type: "string" },
     actorUserId: { type: "string" },
+    agentPackageId: { type: "string" },
     input: { type: "object" },
     context: { type: "object" },
     contextPatch: { type: "object" },

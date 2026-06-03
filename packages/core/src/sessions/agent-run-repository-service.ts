@@ -7,6 +7,7 @@ import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAl
 export interface CreateAgentRunInput {
   readonly id?: string;
   readonly sessionId: string;
+  readonly projectId?: string;
   readonly productId?: string;
   readonly workspaceId?: string;
   readonly actorUserId?: string;
@@ -37,6 +38,7 @@ export class AgentRunRepositoryService {
     const manifest = await this.loadPackageManifest(packageRef);
     const timestamp = this.now();
     const productId = input.productId ?? session.productId;
+    const projectId = input.projectId ?? session.projectId;
     await this.assertProductIntegrationCanCreateRun(productId);
     const workspaceId = input.workspaceId ?? session.workspaceId;
     const actorUserId = input.actorUserId ?? session.actorUserId;
@@ -58,6 +60,7 @@ export class AgentRunRepositoryService {
     const record: AgentRunRecord = {
       id: runId,
       sessionId: session.id,
+      ...(projectId === undefined ? {} : { projectId }),
       productId,
       workspaceId,
       actorUserId,

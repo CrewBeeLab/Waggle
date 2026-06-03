@@ -2,10 +2,13 @@ import { z } from "zod";
 
 export const runRequestZodSchema = z.object({
   productId: z.string(),
+  projectId: z.string().optional(),
+  project: z.record(z.string(), z.unknown()).optional(),
   sessionId: z.string(),
   productSessionId: z.string().optional(),
   workspaceId: z.string(),
   actorUserId: z.string(),
+  agentPackageId: z.string().optional(),
   input: z.record(z.string(), z.unknown()),
   context: z.record(z.string(), z.unknown()).optional(),
   contextPatch: z.record(z.string(), z.unknown()).optional(),
@@ -24,6 +27,27 @@ export const runRequestZodSchema = z.object({
   callback: z.object({ url: z.string(), auth: z.enum(["hmac", "none"]) }).optional(),
   idempotencyKey: z.string().optional()
 });
+
+export const createProjectRequestZodSchema = z.object({
+  displayName: z.string(),
+  kind: z.enum(["coding_project", "managed_project", "document_project", "case_project", "generic_project"]),
+  external: z.record(z.string(), z.unknown()).optional(),
+  source: z.record(z.string(), z.unknown()).optional(),
+  policy: z.record(z.string(), z.unknown()).optional()
+});
+
+export const createProjectRunRequestZodSchema = z.object({
+  projectId: z.string().optional(),
+  project: z.record(z.string(), z.unknown()).optional(),
+  agentPackageId: z.string(),
+  actorRef: z.string(),
+  input: z.record(z.string(), z.unknown()),
+  contextRefs: z.array(z.string()).optional(),
+  requestedPermissions: z.array(z.record(z.string(), z.unknown())).optional(),
+  callback: z.record(z.string(), z.unknown()).optional(),
+  external: z.record(z.string(), z.unknown()).optional(),
+  idempotencyKey: z.string().optional()
+}).refine((input) => input.projectId !== undefined || input.project !== undefined, { message: "projectId or project is required" });
 
 export const runPermissionBoundaryZodSchema = z.object({
   kind: z.literal("RunPermissionBoundary"),
@@ -75,7 +99,7 @@ export const productIntegrationManifestZodSchema = z.object({
 
 export const zodRuntimeSchemaPlan = {
   runtime: "zod",
-  schemas: ["RunRequest", "RunPermissionBoundary", "ProductIntegrationManifest", "ReleaseRequest"],
+  schemas: ["RunRequest", "CreateProjectRequest", "CreateProjectRunRequest", "RunPermissionBoundary", "ProductIntegrationManifest", "ReleaseRequest"],
   externalInputsMustValidateBeforeCoreLogic: true,
   implementationStatus: "contract_skeleton"
 } as const;
