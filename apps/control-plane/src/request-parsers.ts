@@ -1,7 +1,8 @@
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, ProductIntegrationManifest, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, ProductIntegrationManifest, ProjectKind, ProjectPolicy, ProjectSource, ToolDefinition, UpsertProjectRequest } from "@crewbeelab/waggle-protocol";
 
 export interface CreateSessionBody {
   readonly id?: string;
+  readonly projectId?: string;
   readonly productId: string;
   readonly productSessionId: string;
   readonly workspaceId: string;
@@ -14,6 +15,7 @@ export interface CreateSessionBody {
 export interface CreateRunBody {
   readonly id?: string;
   readonly sessionId: string;
+  readonly projectId?: string;
   readonly productId?: string;
   readonly workspaceId?: string;
   readonly actorUserId?: string;
@@ -66,6 +68,7 @@ export function parseCreateSessionBody(value: unknown): CreateSessionBody | unde
     return undefined;
   }
   const productId = readNonEmptyStringField(value, "productId");
+  const projectId = readNonEmptyStringField(value, "projectId");
   const productSessionId = readNonEmptyStringField(value, "productSessionId");
   const workspaceId = readNonEmptyStringField(value, "workspaceId");
   const actorUserId = readNonEmptyStringField(value, "actorUserId");
@@ -75,7 +78,8 @@ export function parseCreateSessionBody(value: unknown): CreateSessionBody | unde
   if (productId === undefined || productSessionId === undefined || workspaceId === undefined || actorUserId === undefined || packageRef === undefined) {
     return undefined;
   }
-  return {
+  const parsed: CreateSessionBody = {
+    ...(projectId === undefined ? {} : { projectId }),
     productId,
     productSessionId,
     workspaceId,
@@ -85,6 +89,7 @@ export function parseCreateSessionBody(value: unknown): CreateSessionBody | unde
     ...(environmentId === undefined ? {} : { environmentId }),
     ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {})
   };
+  return parsed;
 }
 
 export function parseUpdateSessionBody(value: unknown): UpdateSessionBody | undefined {
@@ -149,6 +154,7 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
     return undefined;
   }
   const id = readNonEmptyStringField(value, "id");
+  const projectId = readNonEmptyStringField(value, "projectId");
   const productId = readNonEmptyStringField(value, "productId");
   const workspaceId = readNonEmptyStringField(value, "workspaceId");
   const actorUserId = readNonEmptyStringField(value, "actorUserId");
@@ -164,6 +170,7 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
   return {
     sessionId,
     ...(id === undefined ? {} : { id }),
+    ...(projectId === undefined ? {} : { projectId }),
     ...(productId === undefined ? {} : { productId }),
     ...(workspaceId === undefined ? {} : { workspaceId }),
     ...(actorUserId === undefined ? {} : { actorUserId }),
@@ -171,6 +178,64 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
     ...(isJsonObject(value.input) ? { input: value.input } : {}),
     ...(isJsonObject(value.contextPatch) ? { contextPatch: value.contextPatch } : {}),
     ...(model === undefined ? {} : { model }),
+    ...(idempotencyKey === undefined ? {} : { idempotencyKey })
+  };
+}
+
+export function parseCreateProjectBody(value: unknown): CreateProjectRequest | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const displayName = readNonEmptyStringField(value, "displayName");
+  const kind = readProjectKind(value.kind);
+  if (displayName === undefined || kind === undefined) {
+    return undefined;
+  }
+  const source = readProjectSource(value.source);
+  if ("source" in value && source === undefined) {
+    return undefined;
+  }
+  return {
+    displayName,
+    kind,
+    ...(isJsonObject(value.external) ? { external: value.external } : {}),
+    ...(source === undefined ? {} : { source }),
+    ...(isJsonObject(value.policy) ? { policy: value.policy as Partial<ProjectPolicy> } : {})
+  };
+}
+
+export function parseUpsertProjectBody(value: unknown): UpsertProjectRequest | undefined {
+  const create = parseCreateProjectBody(value);
+  if (create === undefined || !isJsonObject(value)) {
+    return undefined;
+  }
+  const externalRef = readNonEmptyStringField(value, "externalRef") ?? (isJsonObject(value.external) ? readNonEmptyStringField(value.external, "externalRef") : undefined);
+  return externalRef === undefined ? undefined : { ...create, externalRef };
+}
+
+export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: string): CreateProjectRunRequest | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const projectId = projectIdFromPath ?? readNonEmptyStringField(value, "projectId");
+  const project = readProjectRunProjectRef(value.project);
+  const agentPackageId = readNonEmptyStringField(value, "agentPackageId");
+  const actorRef = readNonEmptyStringField(value, "actorRef");
+  if ((projectId === undefined && project === undefined) || agentPackageId === undefined || actorRef === undefined || !isJsonObject(value.input)) {
+    return undefined;
+  }
+  const contextRefs = readStringArray(value.contextRefs);
+  const idempotencyKey = readNonEmptyStringField(value, "idempotencyKey");
+  return {
+    ...(projectId === undefined ? {} : { projectId }),
+    ...(project === undefined ? {} : { project }),
+    agentPackageId,
+    actorRef,
+    input: value.input,
+    ...(contextRefs === undefined ? {} : { contextRefs }),
+    ...(Array.isArray(value.requestedPermissions) && value.requestedPermissions.every(isJsonObject) ? { requestedPermissions: value.requestedPermissions } : {}),
+    ...(isJsonObject(value.callback) ? { callback: value.callback } : {}),
+    ...(isJsonObject(value.external) ? { external: readProjectRunExternal(value.external) } : {}),
     ...(idempotencyKey === undefined ? {} : { idempotencyKey })
   };
 }
@@ -309,6 +374,63 @@ function readPackageRef(value: unknown): PackageRef | undefined {
   const id = readNonEmptyStringField(value, "id");
   const version = readNonEmptyStringField(value, "version");
   return id === undefined || version === undefined ? undefined : { id, version };
+}
+
+function readProjectKind(value: unknown): ProjectKind | undefined {
+  return value === "coding_project" || value === "managed_project" || value === "document_project" || value === "case_project" || value === "generic_project" ? value : undefined;
+}
+
+function readProjectSource(value: unknown): ProjectSource | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  if (value.type === "local_fs") {
+    const rootPath = readNonEmptyStringField(value, "rootPath");
+    return rootPath === undefined ? undefined : { type: "local_fs", rootPath };
+  }
+  if (value.type === "object_store") {
+    const rootUri = readNonEmptyStringField(value, "rootUri");
+    return rootUri === undefined ? undefined : { type: "object_store", rootUri };
+  }
+  if (value.type === "product_api") {
+    const rootUri = readNonEmptyStringField(value, "rootUri");
+    return rootUri === undefined ? undefined : { type: "product_api", rootUri };
+  }
+  return value.type === "managed" ? { type: "managed" } : undefined;
+}
+
+function readProjectRunProjectRef(value: unknown): NonNullable<CreateProjectRunRequest["project"]> | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const externalRef = readNonEmptyStringField(value, "externalRef");
+  const displayName = readNonEmptyStringField(value, "displayName");
+  const kind = readProjectKind(value.kind);
+  if (externalRef === undefined && displayName === undefined) {
+    return undefined;
+  }
+  return {
+    ...(externalRef === undefined ? {} : { externalRef }),
+    ...(displayName === undefined ? {} : { displayName }),
+    ...(kind === undefined ? {} : { kind }),
+    ...(isJsonObject(value.external) ? { external: value.external } : {}),
+    ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {})
+  };
+}
+
+function readProjectRunExternal(value: JsonObject): NonNullable<CreateProjectRunRequest["external"]> {
+  const labels = readStringArray(value.labels);
+  const requestRef = readNonEmptyStringField(value, "requestRef");
+  const featureArea = readNonEmptyStringField(value, "featureArea");
+  return {
+    ...(requestRef === undefined ? {} : { requestRef }),
+    ...(featureArea === undefined ? {} : { featureArea }),
+    ...(labels === undefined ? {} : { labels })
+  };
+}
+
+function readStringArray(value: unknown): readonly string[] | undefined {
+  return Array.isArray(value) && value.every((item) => typeof item === "string") ? value : undefined;
 }
 
 function readConfirmationDecision(value: unknown): ConfirmRunBody["decision"] | undefined {

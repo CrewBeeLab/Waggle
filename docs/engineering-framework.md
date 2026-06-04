@@ -50,11 +50,14 @@ The repository does not yet claim production database persistence, a full runtim
 
 ## Control Plane and route alignment
 
-Control Plane implementation follows the product model but exposes only stable skeleton routes at this stage:
+Control Plane implementation now exposes the Project-first MVP route set while keeping lower-level session-bound run routes available for migration and integration testing:
 
 - AgentPackage registry routes are canonical under `/waggle/v1/packages`.
-- Runs are session-bound through `/waggle/v1/sessions/:sessionId/runs`.
-- Direct run creation under `/waggle/v1/runs` is not a canonical MVP API surface.
+- Projects are product-facing work units under `/waggle/v1/projects`; Workspaces remain internal execution state.
+- Project-first run creation is canonical under `/waggle/v1/projects/:projectId/runs`.
+- Direct run creation under `/waggle/v1/runs` is implemented for requests carrying `projectId` or `project.externalRef`.
+- Session-bound run creation through `/waggle/v1/sessions/:sessionId/runs` remains available as a lower-level compatibility path.
+- Internal Workspace debug endpoints live under `/waggle/internal/v1/*` and are not ordinary product-facing APIs.
 - Run boundary inspection uses `/waggle/v1/runs/:runId/run-permission-boundary` and aggregate permission views use `/waggle/v1/runs/:runId/permissions`.
 - Product-owned confirmation results use canonical `/waggle/v1/runs/:runId/confirm`; `/confirmations` is a legacy compatibility alias only.
 - Explain routes are canonical under `/waggle/v1/explain/*`; `/waggle/v1/dev/explain/*` remains a legacy Developer Console alias.
@@ -69,20 +72,20 @@ Runtime adapters are execution mechanics only. They must not define AgentPackage
 
 The runtime tool path remains:
 
-```text
-Runtime Adapter
-  -> RuntimeToolExecutor
-  -> Tool Proxy
-  -> Schema Validation
-  -> RunPermissionBoundary Validation
-  -> Permission Guard
-  -> Confirmation Gate
-  -> Rate Limit / Quota / Idempotency
-  -> Product Credential Injection
-  -> Product Tool Provider / Builtin Tool / Native Harness Tool
-  -> Result Redaction
-  -> Trace / Audit
-  -> Runtime Adapter
+```mermaid
+flowchart LR
+  RuntimeAdapter[Runtime Adapter] --> RuntimeToolExecutor[RuntimeToolExecutor]
+  RuntimeToolExecutor --> ToolProxy[Tool Proxy]
+  ToolProxy --> SchemaValidation[Schema Validation]
+  SchemaValidation --> BoundaryValidation[RunPermissionBoundary Validation]
+  BoundaryValidation --> PermissionGuard[Permission Guard]
+  PermissionGuard --> ConfirmationGate[Confirmation Gate]
+  ConfirmationGate --> Idempotency[Rate Limit / Quota / Idempotency]
+  Idempotency --> CredentialInjection[Product Credential Injection]
+  CredentialInjection --> ToolProvider[Product Tool Provider / Builtin Tool / Native Harness Tool]
+  ToolProvider --> Redaction[Result Redaction]
+  Redaction --> TraceAudit[Trace / Audit]
+  TraceAudit --> RuntimeAdapter
 ```
 
 Production PI integration defaults to `PiCoreAdapter`. `PiCodingSdkAdapter` is reserved for local development, playground, integration validation, and temporary demos. PI resource discovery, project settings, auth files, extension discovery, and built-in host tools remain disabled or replaced by Waggle-controlled in-memory/model/tool boundaries.

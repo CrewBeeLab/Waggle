@@ -17,6 +17,7 @@ export interface CreateAgentRunInput {
   readonly model?: ModelSelection;
   readonly idempotencyKey?: string;
   readonly workerId?: string;
+  readonly workspaceViewId?: string;
 }
 
 export class AgentRunRepositoryService {
@@ -69,6 +70,7 @@ export class AgentRunRepositoryService {
       inputRef: input.inputRef ?? `input_ref_${runId}`,
       ...(input.model === undefined ? {} : { model: input.model }),
       runPermissionBoundaryId: boundary.boundaryId,
+      ...(input.workspaceViewId === undefined ? {} : { workspaceViewId: input.workspaceViewId }),
       environmentId: session.environmentId,
       createdAt: timestamp,
       updatedAt: timestamp,
@@ -223,6 +225,7 @@ interface RunCreationEvidenceInput extends PersistRunCreationEvidenceInput {}
 function createRunCreationTraceEvents({ record, manifest, policyHash, timestamp }: RunCreationEvidenceInput): readonly RunTraceEvent[] {
   const basePayload: JsonObject = {
     sessionId: record.sessionId,
+    ...(record.projectId === undefined ? {} : { projectId: record.projectId }),
     productId: record.productId,
     workspaceId: record.workspaceId,
     actorUserId: record.actorUserId,
@@ -230,6 +233,7 @@ function createRunCreationTraceEvents({ record, manifest, policyHash, timestamp 
     packageVersion: record.packageRef.version
   };
 
+  const workspaceViewOffset = record.workspaceViewId === undefined ? 0 : 1;
   return [
     createRunTraceEvent(record.id, 1, "run.created", "system", timestamp, {
       ...basePayload,
@@ -239,22 +243,26 @@ function createRunCreationTraceEvents({ record, manifest, policyHash, timestamp 
       ...basePayload,
       environmentType: manifest.environment?.type ?? manifest.environment?.environmentType ?? "product_api"
     }),
-    createRunTraceEvent(record.id, 3, "run.package_loaded", "runtime", timestamp, {
+    ...(record.workspaceViewId === undefined ? [] : [createRunTraceEvent(record.id, 3, "run.workspace_view_created", "system", timestamp, {
+      ...basePayload,
+      workspaceViewId: record.workspaceViewId
+    })]),
+    createRunTraceEvent(record.id, 3 + workspaceViewOffset, "run.package_loaded", "runtime", timestamp, {
       ...basePayload,
       packageDisplayName: manifest.displayName,
       runtimeAdapter: manifest.runtime.adapter ?? manifest.runtime.preferredAdapter
     }),
-    createRunTraceEvent(record.id, 4, "run.permission_boundary_compiled", "permission_guard", timestamp, {
+    createRunTraceEvent(record.id, 4 + workspaceViewOffset, "run.permission_boundary_compiled", "permission_guard", timestamp, {
       ...basePayload,
       runPermissionBoundaryId: record.runPermissionBoundaryId ?? "",
       policyHash
     }),
-    createRunTraceEvent(record.id, 5, "run.context_packed", "system", timestamp, {
+    createRunTraceEvent(record.id, 5 + workspaceViewOffset, "run.context_packed", "system", timestamp, {
       ...basePayload,
       contextPatchIncluded: record.metadata !== undefined && "contextPatch" in record.metadata,
       productBusinessObjectsStored: false
     }),
-    createRunTraceEvent(record.id, 6, "run.worker_scheduled", "system", timestamp, {
+    createRunTraceEvent(record.id, 6 + workspaceViewOffset, "run.worker_scheduled", "system", timestamp, {
       ...basePayload,
       queueId: `run_queue_${record.id}`,
       workerProfile: workerProfileForManifest(manifest),
@@ -285,11 +293,13 @@ function createRunCreationAuditRecord({ record, manifest, policyHash, timestamp 
     subject: {
       runId: record.id,
       sessionId: record.sessionId,
+      ...(record.projectId === undefined ? {} : { projectId: record.projectId }),
       boundaryId: record.runPermissionBoundaryId ?? ""
     },
     details: {
       packageId: record.packageRef.id,
       packageVersion: record.packageRef.version,
+      ...(record.workspaceViewId === undefined ? {} : { workspaceViewId: record.workspaceViewId }),
       allowedToolCount: manifest.tools?.length ?? 0,
       policyHash,
       productBusinessObjectsStored: false
@@ -317,6 +327,7 @@ function createIdempotencyComparableRequest(input: CreateAgentRunInput): JsonObj
     sessionId: input.sessionId,
     productId: input.productId ?? "",
     workspaceId: input.workspaceId ?? "",
+    workspaceViewId: input.workspaceViewId ?? "",
     actorUserId: input.actorUserId ?? "",
     inputRef: input.inputRef ?? "",
     input: input.input ?? {},

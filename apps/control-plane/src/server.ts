@@ -13,7 +13,7 @@ export interface ControlPlaneServerPlan {
   readonly pluginIds: readonly string[];
   readonly routeCount: number;
   readonly routePrefixes: readonly ["/waggle/v1"];
-  readonly implementationStatus: "contract_skeleton";
+  readonly implementationStatus: ControlPlaneConfig["implementationStatus"];
 }
 
 export function createControlPlaneServerPlan(config: ControlPlaneConfig = defaultControlPlaneConfig): ControlPlaneServerPlan {

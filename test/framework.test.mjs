@@ -87,6 +87,7 @@ test("Control Plane exposes architecture API surface", () => {
     "apps/control-plane/src/routes/run-routes.ts",
     "apps/control-plane/src/routes/package-routes.ts",
     "apps/control-plane/src/routes/product-integration-routes.ts",
+    "apps/control-plane/src/routes/project-routes.ts",
     "apps/control-plane/src/routes/session-routes.ts",
     "apps/control-plane/src/routes/system-routes.ts",
     "apps/control-plane/src/routes/tool-routes.ts",
@@ -110,6 +111,14 @@ test("Control Plane exposes architecture API surface", () => {
     "/waggle/v1/runs/:runId/audit",
     "/waggle/v1/runs/:runId/tool-calls",
     "/waggle/v1/runs/:runId/permission-decisions",
+    "/waggle/v1/projects",
+    "/waggle/v1/projects:upsert",
+    "/waggle/v1/projects/:projectId",
+    "/waggle/v1/projects/:projectId/runs",
+    "/waggle/v1/runs",
+    "/waggle/internal/v1/projects/:projectId/workspaces",
+    "/waggle/internal/v1/workspaces/:workspaceId",
+    "/waggle/internal/v1/runs/:runId/workspace-view",
     "/waggle/v1/packages",
     "/waggle/v1/packages/:packageId/versions/:version/eval",
     "/waggle/v1/packages/:packageId/versions/:version/deprecate",
@@ -136,14 +145,14 @@ test("Control Plane exposes architecture API surface", () => {
   }
 
   assert.ok(server.includes("fastify"));
-  assert.ok(server.includes("contract_skeleton"));
+  assert.ok(server.includes("implementationStatus: ControlPlaneConfig"));
   assert.ok(routes.includes("/waggle/v1/system/storage"));
   assert.ok(routes.includes("/waggle/v1/compatibility"));
   assert.ok(routes.includes("/waggle/v1/protocol"));
   assert.ok(routes.includes("/waggle/v1/openapi.json"));
   assert.ok(routes.includes("/waggle/v1/schemas/:schemaName.json"));
   assert.ok(!routes.includes("/waggle/v1/agent-packages"));
-  assert.ok(!routes.includes('path: "/waggle/v1/runs"'));
+  assert.ok(routes.includes('path: "/waggle/v1/runs"'));
   assert.ok(plugins.includes("securityPolicyPluginPlan"));
   assert.ok(plugins.includes("schemaPluginPlan"));
 });

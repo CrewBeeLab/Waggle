@@ -9,7 +9,7 @@ export interface ControlPlaneBootstrapPlan {
   plugins: number;
   defaultPermissionDecision: "deny";
   ordinaryUserUi: "not_exposed";
-  implementationStatus: "contract_skeleton";
+  implementationStatus: typeof defaultControlPlaneConfig.implementationStatus;
 }
 
 export const controlPlaneBootstrapPlan: ControlPlaneBootstrapPlan = {
@@ -19,7 +19,7 @@ export const controlPlaneBootstrapPlan: ControlPlaneBootstrapPlan = {
   plugins: controlPlanePlugins.length,
   defaultPermissionDecision: "deny",
   ordinaryUserUi: defaultControlPlaneConfig.ordinaryUserHarnessUi,
-  implementationStatus: "contract_skeleton"
+  implementationStatus: defaultControlPlaneConfig.implementationStatus
 };
 
 export * from "./config.js";

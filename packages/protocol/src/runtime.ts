@@ -4,6 +4,7 @@ import type { RunPermissionBoundary } from "./run-permission-boundary.js";
 import type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef } from "./session.js";
 import type { RunTraceEvent } from "./trace.js";
 import type { ToolDefinition } from "./tool.js";
+import type { RunWorkspaceView } from "./workspace.js";
 
 export type RuntimeStatus = "completed" | "failed" | "cancelled";
 
@@ -22,7 +23,7 @@ export interface SandboxRuntimeContext {
   readonly scratchDir: string;
   readonly packageDir: string;
   readonly contextDir: string;
-  readonly filesystem: "ephemeral_readonly_root";
+  readonly filesystem: "ephemeral_readonly_root" | "read_only" | "read_write" | "staged_write";
 }
 
 export type RuntimeModelSelection = ResolvedRuntimeModelSelection;
@@ -94,6 +95,7 @@ export interface RuntimeRunInput {
   readonly packageBundle: JsonObject;
   readonly allowedTools: readonly ToolDefinition[];
   readonly runPermissionBoundary: RunPermissionBoundary;
+  readonly workspace?: RunWorkspaceView;
   readonly sandbox: SandboxRuntimeContext;
   readonly model: RuntimeModelSelection;
   readonly eventSink: RuntimeEventSink;

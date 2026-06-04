@@ -4,10 +4,12 @@ import {
   AgentPackageRegistryService,
   AgentSessionRepositoryService,
   LocalRunExecutionService,
+  ProjectService,
   ProductIntegrationRegistryService,
   RunEvidenceRepositoryService,
   RunPermissionBoundaryRepositoryService,
   ToolRegistryService,
+  WorkspaceManager,
   capabilitiesForStorageDriver,
   storageProfileFor,
   validateStorageRuntimeConfig,
@@ -21,6 +23,8 @@ import { createControlPlaneStorageAdapter } from "./control-plane-storage-adapte
 export interface ControlPlaneServices {
   readonly storage: StorageAdapter;
   readonly productIntegrations: ProductIntegrationRegistryService;
+  readonly projects: ProjectService;
+  readonly workspaces: WorkspaceManager;
   readonly agentPackages: AgentPackageRegistryService;
   readonly tools: ToolRegistryService;
   readonly sessions: AgentSessionRepositoryService;
@@ -47,6 +51,8 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
   return {
     storage,
     productIntegrations: new ProductIntegrationRegistryService(storage.repositories),
+    projects: new ProjectService({ repositories: storage.repositories }),
+    workspaces: new WorkspaceManager({ repositories: storage.repositories }),
     agentPackages: new AgentPackageRegistryService(storage.repositories),
     tools: new ToolRegistryService(storage.repositories),
     sessions: new AgentSessionRepositoryService(storage.repositories),

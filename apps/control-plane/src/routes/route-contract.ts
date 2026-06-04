@@ -8,5 +8,5 @@ export interface ControlPlaneRoute {
   readonly ownerModule: string;
   readonly description: string;
   readonly audience: ControlPlaneRouteAudience;
-  readonly implementationStatus: "contract_skeleton";
+  readonly implementationStatus: "implemented" | "contract_skeleton";
 }

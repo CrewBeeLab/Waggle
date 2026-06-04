@@ -180,6 +180,24 @@ export class LocalRunExecutionService {
     }
     const runPermissionBoundary = storageRecordToRunPermissionBoundary(boundaryRecord);
     const allowedTools = await this.resolveAllowedTools(runPermissionBoundary);
+    const workspaceView = run.workspaceViewId === undefined ? undefined : await this.repositories.runWorkspaceViews.get(run.workspaceViewId);
+    const sandbox = workspaceView === undefined ? {
+      runRoot: `/waggle/runs/${run.id}`,
+      cwd: `/waggle/runs/${run.id}/workspace`,
+      agentDir: `/waggle/runs/${run.id}/agent`,
+      scratchDir: `/waggle/runs/${run.id}/scratch`,
+      packageDir: `/waggle/runs/${run.id}/package`,
+      contextDir: `/waggle/runs/${run.id}/context`,
+      filesystem: "ephemeral_readonly_root" as const
+    } : {
+      runRoot: workspaceView.runDir,
+      cwd: workspaceView.rootPath ?? workspaceView.cwdUri,
+      agentDir: workspaceView.patchDir,
+      scratchDir: workspaceView.scratchDir,
+      packageDir: workspaceView.contextDir,
+      contextDir: workspaceView.contextDir,
+      filesystem: workspaceView.accessMode
+    };
     return {
       runId: run.id,
       sessionId: run.sessionId,
@@ -194,15 +212,8 @@ export class LocalRunExecutionService {
       packageBundle: createPackageBundle(manifest),
       allowedTools,
       runPermissionBoundary,
-      sandbox: {
-        runRoot: `/waggle/runs/${run.id}`,
-        cwd: `/waggle/runs/${run.id}/workspace`,
-        agentDir: `/waggle/runs/${run.id}/agent`,
-        scratchDir: `/waggle/runs/${run.id}/scratch`,
-        packageDir: `/waggle/runs/${run.id}/package`,
-        contextDir: `/waggle/runs/${run.id}/context`,
-        filesystem: "ephemeral_readonly_root"
-      },
+      ...(workspaceView === undefined ? {} : { workspace: workspaceView }),
+      sandbox,
       model: {
         ...resolveRuntimeModelSelection(run.model, this.defaultModel),
         gateway: "waggle_model_gateway",

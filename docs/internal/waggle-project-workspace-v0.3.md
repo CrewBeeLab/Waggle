@@ -1,7 +1,7 @@
 # Waggle Project / Workspace 极简框架与实现设计 v0.3
 
 > 文档类型：Project / Workspace 产品定义、架构框架与最小工程实现方案
-> 当前状态：已对齐最新 Project-first 设计；代码侧已加入兼容式 protocol/core framework skeleton
+> 当前状态：已对齐最新 Project-first 设计；代码侧已接通 Project API、Project -> Workspace 解析、Project run、RunWorkspaceView、runtime workspace view 输入与 evidence 主链
 > 版本结论：**Project 对外，Workspace 对内；MVP 先做 Project + 内部 Workspace + Tool Proxy + Workspace Guard + staged write / diff / revert，不默认引入 Docker / Kubernetes sandbox。**
 
 ## 1. 最终定义
@@ -33,16 +33,17 @@ flowchart TD
 
 ## 2. 当前仓库对齐状态
 
-当前代码已经具备 Control Plane、protocol、core、runtime-pi、runner、SDK 的主骨架，并已经有 AgentSession、AgentRun、RunPermissionBoundary、RuntimeToolExecutor、Trace/Audit 主链。此前 `workspaceId` 主要是逻辑 scope 字段，仍缺少独立 Project / Workspace 框架。
+当前代码已经具备 Control Plane、protocol、core、runtime-pi、runner、SDK 的主骨架，并已经有 AgentSession、AgentRun、RunPermissionBoundary、RuntimeToolExecutor、Trace/Audit 主链。Project-first 主链已接通到 Control Plane：外部可创建或 upsert Project，Project 会解析或创建默认 Workspace，Project run 会创建或复用 AgentSession、创建 AgentRun、持久化 RunWorkspaceView，并在 trace/audit/runtime input 中携带 workspace view evidence。
 
-本次对齐引入的最小框架：
+本次对齐引入并接通的最小实现：
 
 - `packages/protocol/src/project.ts`：ProjectRecord、ProjectPolicy、ProjectSource、AgentPackageBinding、ProjectRunRef。
 - `packages/protocol/src/workspace.ts`：WorkspaceRecord、WorkspacePolicy、RunWorkspaceView、WorkspaceSnapshot、WorkspaceFileOperation。
-- `packages/core/src/projects`：ProjectService 与 Project-first framework plan。
-- `packages/core/src/workspaces`：WorkspaceManager、RunWorkspaceView 创建、PathGuard 与 framework plan。
+- `apps/control-plane/src/http/project-http-routes.ts`：`/projects`、`/projects:upsert`、`/projects/{projectId}/runs`、`/runs` 与 internal workspace debug endpoints。
+- `packages/core/src/projects`：ProjectService 与 externalRef 幂等 upsert。
+- `packages/core/src/workspaces`：WorkspaceManager、default Workspace 创建、RunWorkspaceView 创建、PathGuard。
 - `packages/core/src/storage`：新增 projects/workspaces/run workspace views/snapshots/file operations 仓储 seams。
-- `RunRequest`、`AgentSessionRecord`、`AgentRunRecord` 增加 project-first 兼容字段，同时保留旧 `productId/workspaceId` 迁移字段。
+- `RunRequest`、`AgentSessionRecord`、`AgentRunRecord` 增加 project-first 字段；Project run 不要求外部传 `workspaceId`，内部由 ProjectWorkspaceResolver 解析。
 
 ## 3. 对外模型
 

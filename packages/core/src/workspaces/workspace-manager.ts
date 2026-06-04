@@ -23,6 +23,7 @@ export interface ResolveProjectWorkspaceResult {
 }
 
 export interface CreateRunWorkspaceViewInput {
+  readonly id?: string;
   readonly project: ProjectRecord;
   readonly workspace: WorkspaceRecord;
   readonly runId: string;
@@ -100,7 +101,7 @@ export class WorkspaceManager {
     await Promise.all([scratchDir, artifactDir, patchDir, contextDir].map((dir) => mkdir(dir, { recursive: true })));
 
     const view: RunWorkspaceView = {
-      id: this.#idFactory("rwv"),
+      id: input.id ?? this.#idFactory("rwv"),
       runId: input.runId,
       projectId: input.project.id,
       workspaceId: input.workspace.id,

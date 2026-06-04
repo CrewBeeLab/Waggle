@@ -5,6 +5,7 @@ import { memoryApiRoutes } from "./memory-routes.js";
 import { packageApiRoutes } from "./package-routes.js";
 import { proposalApiRoutes } from "./proposal-routes.js";
 import { productIntegrationApiRoutes } from "./product-integration-routes.js";
+import { projectApiRoutes } from "./project-routes.js";
 import { releaseApiRoutes } from "./release-routes.js";
 import { runApiRoutes } from "./run-routes.js";
 import { sessionApiRoutes } from "./session-routes.js";
@@ -20,6 +21,7 @@ export {
   packageApiRoutes,
   proposalApiRoutes,
   productIntegrationApiRoutes,
+  projectApiRoutes,
   releaseApiRoutes,
   runApiRoutes,
   sessionApiRoutes,
@@ -32,6 +34,7 @@ export {
 export const controlPlaneRoutes = [
   ...healthApiRoutes,
   ...sessionApiRoutes,
+  ...projectApiRoutes,
   ...runApiRoutes,
   ...packageApiRoutes,
   ...toolApiRoutes,
