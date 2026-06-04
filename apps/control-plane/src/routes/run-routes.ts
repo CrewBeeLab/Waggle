@@ -6,8 +6,12 @@ export const runApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "POST", path: "/waggle/v1/runs/:runId/execute", ownerModule: "runtime", description: "Execute a queued run through the local RunnerWorker runtime closure", audience: "developer_console" },
   { method: "POST", path: "/waggle/v1/runs/:runId/confirm", ownerModule: "permissions", description: "Record product-owned confirmation result for a run", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/runs/:runId/confirmations", ownerModule: "permissions", description: "Record product-owned confirmation result for a run", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/runs/:runId/confirmations", ownerModule: "permissions", description: "List pending and recorded confirmation requests for a run", audience: "developer_console" },
+  { method: "POST", path: "/waggle/v1/runs/:runId/confirmations/:confirmationId/decide", ownerModule: "permissions", description: "Decide a run confirmation request using product-owned confirmation semantics", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/runs/:runId/events", ownerModule: "events", description: "Stream product-facing run events", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/runs/:runId/events/stream", ownerModule: "events", description: "Read run events as an HTTP SSE stream with sequence resume", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/runs/:runId/trace", ownerModule: "trace", description: "Read developer trace for a run", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/runs/:runId/permissions", ownerModule: "permissions", description: "Read aggregate permission view for a run", audience: "developer_console" },
+  { method: "POST", path: "/waggle/v1/runs/:runId/permissions/explain", ownerModule: "permissions", description: "Explain a permission decision in the context of one run", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/runs/:runId/run-permission-boundary", ownerModule: "permissions", description: "Read RunPermissionBoundary for a run", audience: "developer_console" }
 ];

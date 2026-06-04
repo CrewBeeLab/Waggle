@@ -1,0 +1,24 @@
+{
+  "name": "@crewbeelab/waggle-cli",
+  "version": "0.7.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "waggle": "dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check": "npm run typecheck && npm run build && npm test",
+    "test": "node --test test/*.test.mjs",
+    "dev": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@waggle-ai/client-core": "file:../../../waggle-ai-client-core",
+    "@waggle-ai/sdk": "file:../../../waggle-ai-sdk"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

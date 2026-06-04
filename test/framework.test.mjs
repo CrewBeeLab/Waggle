@@ -49,7 +49,7 @@ test("monorepo workspaces contain required apps and packages", () => {
   const appNames = manifest.apps.map((app) => app.name);
   const packageNames = manifest.packages.map((workspacePackage) => workspacePackage.name);
 
-  assert.deepEqual(appNames, ["control-plane", "runner", "dev-console"]);
+  assert.deepEqual(appNames, ["control-plane", "runner", "dev-console", "cli"]);
   for (const expectedPackage of [
     "protocol",
     "core",
@@ -103,11 +103,13 @@ test("Control Plane exposes architecture API surface", () => {
   for (const expectedRoute of [
     "/waggle/v1/sessions/:sessionId/runs",
     "/waggle/v1/runs/:runId/events",
+    "/waggle/v1/runs/:runId/events/stream",
     "/waggle/v1/runs/:runId/trace",
     "/waggle/v1/runs/:runId/run-permission-boundary",
     "/waggle/v1/runs/:runId/permissions",
     "/waggle/v1/runs/:runId/confirm",
     "/waggle/v1/runs/:runId/confirmations",
+    "/waggle/v1/runs/:runId/confirmations/:confirmationId/decide",
     "/waggle/v1/runs/:runId/audit",
     "/waggle/v1/runs/:runId/tool-calls",
     "/waggle/v1/runs/:runId/permission-decisions",
@@ -147,6 +149,8 @@ test("Control Plane exposes architecture API surface", () => {
   assert.ok(server.includes("routePrefixes"));
   assert.ok(routes.includes("/waggle/v1/system/storage"));
   assert.ok(routes.includes("/waggle/v1/compatibility"));
+  assert.ok(routes.includes("/waggle/v1/client/bootstrap"));
+  assert.ok(routes.includes("/waggle/v1/client/compatibility"));
   assert.ok(routes.includes("/waggle/v1/protocol"));
   assert.ok(routes.includes("/waggle/v1/openapi.json"));
   assert.ok(routes.includes("/waggle/v1/schemas/:schemaName.json"));

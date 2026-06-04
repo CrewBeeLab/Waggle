@@ -395,6 +395,9 @@ const appNames = (workspaceManifest.apps ?? []).map((app) => app.name);
 if (!appNames.includes("runner")) {
   errors.push("workspace apps must include runner as the sandbox execution boundary");
 }
+if (!appNames.includes("cli")) {
+  errors.push("workspace apps must include cli as the HTTP-first Client Surface entrypoint");
+}
 
 if (workspaceManifest.contractFiles?.securityPolicy !== "config/security.policy.json") {
   errors.push("workspace manifest must point at canonical security policy");
@@ -537,7 +540,7 @@ if (!piAdapter.includes('toolEnabledNoTools: "builtin"') || !piAdapter.includes(
 }
 
 const controlPlaneRoutes = readText("apps/control-plane/src/routes/index.ts");
-const controlPlaneRouteSources = `${readText("apps/control-plane/src/routes/package-routes.ts")}\n${readText("apps/control-plane/src/routes/project-routes.ts")}\n${readText("apps/control-plane/src/routes/session-routes.ts")}\n${readText("apps/control-plane/src/routes/run-routes.ts")}\n${readText("apps/control-plane/src/routes/product-integration-routes.ts")}\n${readText("apps/control-plane/src/routes/tool-routes.ts")}\n${readText("apps/control-plane/src/routes/dev-routes.ts")}\n${readText("apps/control-plane/src/routes/worker-routes.ts")}\n${readText("apps/control-plane/src/http-routes.ts")}\n${readText("packages/protocol/src/client/index.ts")}`;
+const controlPlaneRouteSources = `${readText("apps/control-plane/src/routes/package-routes.ts")}\n${readText("apps/control-plane/src/routes/project-routes.ts")}\n${readText("apps/control-plane/src/routes/session-routes.ts")}\n${readText("apps/control-plane/src/routes/run-routes.ts")}\n${readText("apps/control-plane/src/routes/product-integration-routes.ts")}\n${readText("apps/control-plane/src/routes/tool-routes.ts")}\n${readText("apps/control-plane/src/routes/system-routes.ts")}\n${readText("apps/control-plane/src/routes/dev-routes.ts")}\n${readText("apps/control-plane/src/routes/worker-routes.ts")}\n${readText("apps/control-plane/src/http-routes.ts")}\n${readText("packages/protocol/src/client/index.ts")}`;
   for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "productIntegrationApiRoutes", "sessionApiRoutes", "systemApiRoutes", "workerApiRoutes", "devApiRoutes"]) {
   if (!controlPlaneRoutes.includes(requiredRouteSource)) {
     errors.push(`control-plane routes index must include ${requiredRouteSource}`);
@@ -553,7 +556,11 @@ for (const requiredMvpRoute of [
   "/waggle/v1/projects",
   "/waggle/v1/projects/:projectId/runs",
   "/waggle/v1/runs",
+  "/waggle/v1/client/bootstrap",
+  "/waggle/v1/client/compatibility",
   "/waggle/v1/sessions/:sessionId/runs",
+  "/waggle/v1/runs/:runId/events/stream",
+  "/waggle/v1/runs/:runId/confirmations/:confirmationId/decide",
   "/waggle/v1/sessions/:sessionId/session-world",
   "/waggle/v1/tools/validate",
   "/waggle/v1/tools/explain-permission",

@@ -20,7 +20,7 @@ The adapter now has a local executable `PiCoreAdapter.execute()` path through `@
 Waggle's model selection and credential path now has the first executable slice:
 
 1. Control Plane config defines a default Waggle model provider/model for direct Waggle agent usage and can be overridden by `WAGGLE_MODEL_PROVIDER_ID`, `WAGGLE_MODEL_ID`, `WAGGLE_MODEL_BASE_URL`, `WAGGLE_MODEL_CREDENTIAL_ENV`, and `WAGGLE_MODEL_THINKING_LEVEL`.
-2. `AgentRun` creation accepts validated per-run model selection for product integrations that need product-specific model routing, such as Honeydo / PlanBee.
+2. `AgentRun` creation accepts validated per-run model selection for product integrations that need product-specific model routing, such as Honeydo or another external product.
 3. The Model Gateway resolves credentials from non-secret refs. The current executable resolver supports env refs; secret-store and product-integration refs are explicit next hardening steps. Raw provider API keys must never be exposed to AgentPackage code, model context, trace payloads, or the public SDK, and run-create parsing rejects raw key fields.
 4. The PI model bridge binds the resolved model config into PI SDK calls while preserving Waggle trace/audit and redaction boundaries.
 

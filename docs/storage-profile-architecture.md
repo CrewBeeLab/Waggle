@@ -1,6 +1,6 @@
 # Waggle Storage Profile Architecture
 
-Waggle supports SQLite and PostgreSQL as first-class storage backends. SQLite is used for CrewBeeStudio Desktop, Developer Local, and single-machine Local Control Plane. PostgreSQL is used for PlanBee, external product integration, private deployment, and Server Control Plane. Both backends share the core Waggle object model, Repository Contract, API semantics, and runtime chain, but deployment, concurrency, multi-instance, and enterprise operations capabilities are separated by Storage Capability Level rather than promised as identical.
+Waggle supports SQLite and PostgreSQL as first-class storage backends. SQLite is used for CrewBeeStudio Desktop, Developer Local, and single-machine Local Control Plane. PostgreSQL is used for Honeydo-style external product integration, private deployment, and Server Control Plane. Both backends share the core Waggle object model, Repository Contract, API semantics, and runtime chain, but deployment, concurrency, multi-instance, and enterprise operations capabilities are separated by Storage Capability Level rather than promised as identical.
 
 ## 1. Final decision
 

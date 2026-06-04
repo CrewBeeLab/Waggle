@@ -162,10 +162,10 @@ flowchart TD
 | `sessions` | AgentSession / AgentRun 创建、状态、session-world、run evidence、boundary repository | 已有可执行主链 |
 | `permissions` | RunPermissionBoundary 编译、Permission Guard 决策 | 已有可执行主链 |
 | `runtime` | LocalRunExecutionService、RuntimeToolExecutor、runtime adapter contract | 已有本地 run 执行主链 |
-| `context` | context packager contract、context section order | 当前主要是 plan/skeleton |
+| `context` | context packager contract、context section order、OpenCode-like session/project history 进入 runloop 的目标链 | 当前主要是 plan；session metadata/messages 已有但尚未完整接入 runtime input |
 | `storage` | repository contracts、memory/sqlite/postgres adapter seams | memory/sqlite/postgres scaffold，repository 语义统一 |
-| `workers` | RunnerWorker pool selection contract | 当前主要是 plan/skeleton |
-| `sandbox` | SandboxProfile resolution、K8s Job/NetworkPolicy builder plan | 当前主要是 plan/skeleton |
+| `workers` | RunnerWorker pool selection、run queue、heartbeat/lease、真实 runloop 执行边界 | 已有本地 execute-next 与 Control Plane-local runloop；完整独立 worker recovery/resume 尚未完成 |
+| `sandbox` | Workspace/file-tree guard、SandboxProfile resolution、K8s Job/NetworkPolicy builder plan | MVP 文件树 workspace sandbox/guard 已有基础；process/K8s sandbox lifecycle 仍是后续增强 |
 
 ### 3.3 `packages/runtime-pi`: PI runtime adapter
 
@@ -227,7 +227,7 @@ RunnerWorker 的 `execute-next` 也会回到 Control Plane，由 Control Plane �
 - `tool-provider`: 帮产品侧实现 Product Tool Provider，解析 `waggle.product_tool_call` envelope，校验 hmac/service token，调用业务工具 handler。
 - `events`: `createRunEventReducer()`，帮助客户端消费 run event 流或轮询结果并做状态归并。
 
-当前 SDK client 可调用已有 Control Plane HTTP API；但完整 CLI/Desktop/Honeydo 交互 UX 不在当前仓库中实现。
+当前 SDK client 可调用已有 Control Plane HTTP API；但完整 CLI/Desktop/外部产品 UI 交互 UX 不在当前仓库中实现。Honeydo 等外部产品接入可以验证 Waggle 的 SDK-first 能力，但不应成为 Waggle 仓库自身的阻塞性计划。
 
 ## 3.7 模块依赖与调用关系图
 
@@ -1352,35 +1352,38 @@ flowchart TD
 
 ## 10. 当前实现的关键缺口
 
-### 10.1 Context packer 尚未完整接入 runloop
+### 10.1 OpenCode-like context history 尚未完整接入 runloop
 
 已有：
 
 - `ContextPackInput` / `PackedContext` / `ContextPackager` contract。
 - context section order。
 - session metadata messages 与 sessionWorld。
+- AgentSession messages/summary routes、trace/events/tool-call records、memory proposal records。
 
 缺口：
 
 - 没有在 `LocalRunExecutionService.createRuntimeExecutionInput()` 调用 context packer。
-- `contextMessages` 当前固定为空。
+- `contextMessages` 当前固定为空，尚未把 user messages、assistant messages、tool calls/results、summaries、compaction 结果和 project/session resume 输入按 OpenCode-like 历史模型组装进 runloop。
 - 没有 product context provider 调用链。
-- 没有 memory records/tool history/business effects 进入 model context 的可执行链。
+- 没有 memory records/tool history/business effects 进入 model context 的可执行链。这里的 MVP Memory 首先指完整 project/session 过程记录与恢复；长期记忆写入仍应走 proposal-only 治理路径。
 
-### 10.2 Runner / sandbox 独立执行闭环尚未完成
+### 10.2 Real runloop worker 尚未达到 OpenCode-like 成熟度
 
 已有：
 
 - `apps/runner` poller 调用 Control Plane `execute-next`。
-- sandbox profile、K8s Job、NetworkPolicy 模板和 plan。
+- `PiCoreAdapter.execute()` 已真实调用 PI core runloop。
+- run queue、worker heartbeat/lease records、worker execute-next API。
+- Workspace Guard 与 `workspace.*` 工具为文件树 workspace sandbox 提供 MVP 基础。
 
 缺口：
 
-- 未看到动态创建 per-run sandbox Job/Pod 的控制器。
-- 未看到 runner 下载 prepared RunEnvelope 并本地执行的完整闭环。
-- 当前 `/workers/:workerId/execute-next` 仍让 Control Plane 内部执行 run。
+- 当前 `/workers/:workerId/execute-next` 仍让 Control Plane 内部执行 run，独立 runner 下载 prepared RunEnvelope 并本地执行的闭环尚未完成。
+- worker 成熟度应按真实 runloop 能否持续执行、stream、cancel、timeout、recover/resume、保持 Tool Proxy 边界来判断，而不只是 registry/heartbeat 是否存在。
+- process/docker/K8s sandbox lifecycle 仍未完成；但这不是文件树 workspace MVP 的前置阻塞，完整容器/Pod 隔离应作为高风险场景增强。
 
-### 10.3 Streaming / callback fanout 尚未实现
+### 10.3 SSE streaming / callback fanout 尚未实现生产闭环
 
 已有：
 
@@ -1390,9 +1393,9 @@ flowchart TD
 
 缺口：
 
-- 没有 SSE/WebSocket route。
-- 没有 outbox/callback delivery 完整执行链。
-- ProductIntegration.callback contract 尚未成为 terminal fanout 的可执行实现。
+- 没有 SSE route 与基于 sequence 的断线恢复/reconnect 语义。
+- 没有 outbox/callback delivery 完整执行链、retry、dead-letter 和 terminal-result callback。
+- ProductIntegration.callback contract 尚未成为 terminal fanout 的可执行实现，product-visible 与 internal event 的分层 enforcement 仍需补齐。
 
 ### 10.4 Model Gateway 仍是第一切片
 
@@ -1414,31 +1417,30 @@ flowchart TD
 
 如果要把目标 runloop 完整产品化，建议按以下顺序推进：
 
-1. **Workspace service 与 filesystem workspace 第一切片**
-   - 增加 `WorkspaceRecord`、workspace repository/service、session-level rootPath 和 run-level scratch/context 目录。
-   - 将 `workspaceId` 从逻辑作用域升级为可解析的 workspace view，同时保持 Tool Proxy 作为 fs/shell 能力出口。
+1. **OpenCode-like session/project context history 第一切片**
+   - 将 user messages、assistant messages、tool calls/results、summaries、compaction 与 project/session resume 输入纳入可查询、可重放、可进入 runloop 的历史模型。
+   - 明确 Memory 在 MVP 中首先是 project/session 过程记录；长期记忆写入继续走 proposal-only 治理。
 
 2. **Context packer 接入 runtime input**
-   - 将 session metadata messages、contextPatch、product context refs、memory records、tool history 组装为 `contextMessages`。
+   - 将 session/project history、contextPatch、product context refs、memory records、tool history 组装为 `contextMessages`。
    - 明确 token budget、redaction、UI-only/LLM-visible 分层。
 
-3. **事件 stream fanout**
-   - 在 traceEvents 之上增加 SSE 或 WebSocket endpoint。
-   - SDK 增加 stream helper。
-   - 保持 polling fallback。
+3. **SSE stream fanout 与 callback delivery**
+   - 在 traceEvents 之上增加 SSE endpoint、sequence resume、reconnect 与 polling fallback。
+   - SDK 增加 stream helper，并实现 durable callback/outbox delivery、retry、dead-letter、terminal-result callback。
 
-4. **Runner 独立执行链**
+4. **OpenCode-like real runloop worker**
    - Control Plane 准备 signed RunEnvelope。
-   - Runner 拉取 envelope、本地构造 runtime input、执行 adapter、回传 event/tool requests。
+   - Runner 拉取 envelope、本地构造 runtime input、执行 adapter、回传 event/tool requests，并覆盖 cancel/timeout/recover/resume。
    - Runner 不拿 DB credential。
 
 5. **Tool Proxy 网络部署硬化**
    - 把 RuntimeToolExecutor 从本地 class 进一步明确为 Control Plane / Tool Proxy 服务边界。
    - 完成 Product Tool Provider auth、retry、timeout、mTLS/HMAC/service token 配置。
 
-6. **Sandbox/K8s job lifecycle**
-   - 将 SandboxProfile resolution 接入 scheduler。
-   - 动态创建 Job/Pod，并绑定 NetworkPolicy、securityContext、TTL。
+6. **Sandbox/K8s job lifecycle（高风险增强）**
+   - 在已有文件树 workspace sandbox/guard 基础上，将 SandboxProfile resolution 接入 scheduler。
+   - 对高风险 run/eval 动态创建 Job/Pod，并绑定 NetworkPolicy、securityContext、TTL。
 
 7. **Model Gateway production hardening**
    - secret store / product integration credential resolver。

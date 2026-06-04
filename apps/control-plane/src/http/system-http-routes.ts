@@ -13,6 +13,53 @@ interface RegisterSystemHttpRoutesInput {
 }
 
 export function registerSystemHttpRoutes({ app, config, services }: RegisterSystemHttpRoutesInput): void {
+  app.get("/waggle/v1/client/bootstrap", async () => ({
+    server: {
+      version: "0.7.0",
+      apiVersion: "waggle.v1",
+      protocolVersion: "waggle.v1alpha7"
+    },
+    capabilities: {
+      eventStream: "sse",
+      pollingEvents: true,
+      confirmation: true,
+      projects: true,
+      projectFirstRuns: true,
+      permissionExplain: true,
+      trace: true,
+      audit: true,
+      desktopSidecar: false,
+      workerPool: true,
+      sandbox: false
+    },
+    defaults: {
+      routePrefix: "/waggle/v1",
+      localMode: "http_sidecar",
+      embeddedFetch: false
+    }
+  }));
+
+  app.get("/waggle/v1/client/compatibility", async () => ({
+    compatibility: createCompatibilityMetadata(),
+    storage: {
+      ...services.storageProfileInfo(),
+      health: await services.storageHealth()
+    },
+    runtime: {
+      defaultAdapter: "pi-core",
+      toolProxyOnly: true,
+      builtinToolsDisabled: true
+    },
+    streaming: {
+      preferred: "sse",
+      fallback: "polling",
+      resumeBySequence: true
+    },
+    warnings: [
+      "Desktop sidecar lifecycle is not implemented in P0; clients connect to an existing Control Plane HTTP endpoint."
+    ]
+  }));
+
   app.get("/waggle/v1/health", async () => ({
     status: "ok",
     appName: config.appName,

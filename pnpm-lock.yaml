@@ -15,6 +15,22 @@ importers:
         specifier: ^5.9.0
         version: 5.9.3
 
+  apps/cli:
+    dependencies:
+      '@waggle-ai/client-core':
+        specifier: file:../../../waggle-ai-client-core
+        version: file:../waggle-ai-client-core
+      '@waggle-ai/sdk':
+        specifier: file:../../../waggle-ai-sdk
+        version: file:../waggle-ai-sdk
+    devDependencies:
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.12.4
+      typescript:
+        specifier: ^5.9.0
+        version: 5.9.3
+
   apps/control-plane:
     dependencies:
       '@crewbeelab/waggle-core':
@@ -55,7 +71,7 @@ importers:
     dependencies:
       '@crewbeelab/waggle-protocol':
         specifier: workspace:*
-        version: link:../sdk
+        version: link:../protocol
       pg:
         specifier: ^8.20.0
         version: 8.20.0
@@ -77,7 +93,7 @@ importers:
         version: link:../core
       '@crewbeelab/waggle-protocol':
         specifier: workspace:*
-        version: link:../sdk
+        version: link:../protocol
       '@earendil-works/pi-agent-core':
         specifier: 0.74.0
         version: 0.74.0(ws@8.20.1)(zod@4.4.3)
@@ -123,6 +139,7 @@ packages:
   '@aws-sdk/core@3.974.11':
     resolution: {integrity: sha512-QpnINq5FZH6EOaDEkmHdT7eUunbvD27pDNQypaWjFyYz7Zl1q3UCMQErBZxpmfGfI7MvI2TlK8KTkgNpv8b1ug==}
     engines: {node: '>=20.0.0'}
+    deprecated: Deprecated due to an error deserialization bug in JSON 1.0 protocol services, see https://github.com/aws/aws-sdk-js-v3/pull/8031. Newer version available.
 
   '@aws-sdk/credential-provider-env@3.972.37':
     resolution: {integrity: sha512-/jpPvEh6f7ntmIzf7dNxoNX6Q8vt8UpesCjbW6mFfk4V1NW6bIy9qxcQ6WbA8As5yQhsZOe+xeNd4xHX8kdY2Q==}
@@ -418,6 +435,12 @@ packages:
 
   '@types/yauzl@2.10.3':
     resolution: {integrity: sha512-oJoftv0LSuaDZE3Le4DbKX+KS9G36NzOeSap90UIK0yMA/NhKJhqlSGtNDORNRaIbQfzjXDrQa0ytJ6mNRGz/Q==}
+
+  '@waggle-ai/client-core@file:../waggle-ai-client-core':
+    resolution: {directory: ../waggle-ai-client-core, type: directory}
+
+  '@waggle-ai/sdk@file:../waggle-ai-sdk':
+    resolution: {directory: ../waggle-ai-sdk, type: directory}
 
   abstract-logging@2.0.1:
     resolution: {integrity: sha512-2BjRTZxTPvheOvGbBslFSYOUkr+SjPtOnrLP33f+VIWLzezQpZcqVg7ja3L4dBXmzzgwT+a029jRx5PCi3JuiA==}
@@ -1642,6 +1665,12 @@ snapshots:
     dependencies:
       '@types/node': 24.12.4
     optional: true
+
+  '@waggle-ai/client-core@file:../waggle-ai-client-core':
+    dependencies:
+      '@waggle-ai/sdk': file:../waggle-ai-sdk
+
+  '@waggle-ai/sdk@file:../waggle-ai-sdk': {}
 
   abstract-logging@2.0.1: {}
 

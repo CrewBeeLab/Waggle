@@ -1,4 +1,5 @@
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, RunExecutionError } from "@crewbeelab/waggle-core";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, RunExecutionError, evaluateToolCall } from "@crewbeelab/waggle-core";
+import type { JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -15,6 +16,14 @@ interface SessionParams {
 
 interface RunParams {
   readonly runId: string;
+}
+
+interface ConfirmationParams extends RunParams {
+  readonly confirmationId: string;
+}
+
+interface RunEventsQuery {
+  readonly after?: string;
 }
 
 export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHttpRoutesInput): void {
@@ -58,6 +67,28 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     return { events: await services.runEvidence.listProductRunEvents(request.params.runId) };
   });
 
+  app.get<{ Params: RunParams; Querystring: RunEventsQuery }>("/waggle/v1/runs/:runId/events/stream", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    const after = readAfterSequence(request.query.after);
+    const events = (await services.runEvidence.listProductRunEvents(request.params.runId)).filter((event) => event.sequence > after);
+    reply.raw.writeHead(200, {
+      "content-type": "text/event-stream; charset=utf-8",
+      "cache-control": "no-cache",
+      "connection": "keep-alive"
+    });
+    for (const event of events) {
+      reply.raw.write(`id: ${event.sequence}\n`);
+      reply.raw.write("event: run.event\n");
+      reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+    }
+    reply.raw.write("event: run.heartbeat\n");
+    reply.raw.write(`data: ${JSON.stringify({ runId: request.params.runId, after: events.at(-1)?.sequence ?? after })}\n\n`);
+    reply.raw.end();
+    return reply;
+  });
+
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/trace", async (request, reply) => {
     if (!await runExists(services, request.params.runId)) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
@@ -77,6 +108,41 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
     return services.runEvidence.getPermissionView(request.params.runId);
+  });
+
+  app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/permissions/explain", async (request, reply) => {
+    const toolName = readStringField(request.body, "toolName");
+    if (toolName === undefined) {
+      return reply.code(400).send({ error: "invalid_tool_permission_explain_request", required: ["toolName"] });
+    }
+    const run = await services.runs.get(request.params.runId);
+    if (run === undefined) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    const runPermissionBoundary = await services.runPermissionBoundaries.getForRun(request.params.runId);
+    if (runPermissionBoundary === undefined) {
+      return reply.code(404).send({ error: "run_permission_boundary_not_found", runId: request.params.runId });
+    }
+    const toolDefinition = await services.tools.get(toolName);
+    const decision = evaluateToolCall({
+      runPermissionBoundary,
+      ...(toolDefinition === undefined ? {} : { toolDefinition }),
+      request: {
+        toolName,
+        packageId: run.packageRef.id,
+        sessionId: run.sessionId,
+        workspaceId: run.workspaceId
+      },
+      now: new Date()
+    });
+    return {
+      runId: request.params.runId,
+      toolName,
+      decision: decision.decision,
+      reason: decision.reason,
+      matchedRules: [runPermissionBoundary.boundaryId],
+      sanitizedDetails: decision.details
+    };
   });
 
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/tool-calls", async (request, reply) => {
@@ -106,6 +172,60 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
   app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/confirm", async (request, reply) => recordConfirmationResponse(services, request.params.runId, request.body, reply));
 
   app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/confirmations", async (request, reply) => recordConfirmationResponse(services, request.params.runId, request.body, reply));
+
+  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/confirmations", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    return { confirmations: await listRunConfirmations(services, request.params.runId) };
+  });
+
+  app.post<{ Params: ConfirmationParams }>("/waggle/v1/runs/:runId/confirmations/:confirmationId/decide", async (request, reply) => {
+    const decision = readConfirmationDecision(request.body);
+    if (decision === undefined) {
+      return reply.code(400).send({ error: "invalid_confirmation_decision_request", required: ["decision"] });
+    }
+    const confirmedBy = readStringField(request.body, "confirmedBy") ?? readStringField(request.body, "decidedBy") ?? "waggle-client";
+    return recordConfirmationResponse(services, request.params.runId, {
+      proposalId: request.params.confirmationId,
+      decision,
+      confirmedBy,
+      metadata: readJsonObjectField(request.body, "metadata") ?? { clientDecisionRoute: true }
+    }, reply);
+  });
+}
+
+async function listRunConfirmations(services: ControlPlaneServices, runId: string): Promise<readonly JsonObject[]> {
+  const traceEvents = await services.runEvidence.listTraceEvents(runId);
+  const recorded = new Map<string, JsonObject>();
+  for (const event of traceEvents) {
+    if (event.type !== "confirmation.recorded") continue;
+    const proposalId = readStringField(event.payload, "proposalId");
+    if (proposalId !== undefined) recorded.set(proposalId, event.payload);
+  }
+
+  const confirmations: JsonObject[] = [];
+  for (const event of traceEvents) {
+    if (event.type !== "artifact.created") continue;
+    const proposal = readJsonObjectField(event.payload, "businessEffectProposal");
+    const proposalId = proposal === undefined ? undefined : readStringField(proposal, "id");
+    if (proposalId === undefined) continue;
+    const confirmation: JsonObject = {
+      id: proposalId,
+      runId,
+      type: "business_effect",
+      status: recorded.has(proposalId) ? "decided" : "pending",
+      proposal,
+      traceRef: event.id
+    };
+    const recordedPayload = recorded.get(proposalId);
+    confirmations.push(recordedPayload === undefined ? confirmation : { ...confirmation, decision: recordedPayload });
+  }
+  for (const [proposalId, recordedPayload] of recorded) {
+    if (confirmations.some((confirmation) => confirmation.id === proposalId)) continue;
+    confirmations.push({ id: proposalId, runId, type: "business_effect", status: "decided", decision: recordedPayload });
+  }
+  return confirmations;
 }
 
 async function recordConfirmationResponse(services: ControlPlaneServices, runId: string, requestBody: unknown, reply: FastifyReply): Promise<unknown> {
@@ -168,4 +288,34 @@ function sendRunExecutionError(error: unknown, reply: FastifyReply): unknown {
     return reply.code(404).send({ error: error.code, runId: error.runId, message: error.message });
   }
   throw error;
+}
+
+function readAfterSequence(value: string | undefined): number {
+  if (value === undefined) return 0;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function readConfirmationDecision(value: unknown): "confirmed" | "rejected" | "edited" | "expired" | undefined {
+  const decision = readStringField(value, "decision");
+  if (decision === "approve" || decision === "approved" || decision === "confirmed") return "confirmed";
+  if (decision === "deny" || decision === "denied" || decision === "rejected") return "rejected";
+  if (decision === "edited" || decision === "expired") return decision;
+  return undefined;
+}
+
+function readStringField(value: unknown, key: string): string | undefined {
+  if (!isJsonObject(value)) return undefined;
+  const found = value[key];
+  return typeof found === "string" && found.length > 0 ? found : undefined;
+}
+
+function readJsonObjectField(value: unknown, key: string): JsonObject | undefined {
+  if (!isJsonObject(value)) return undefined;
+  const found = value[key];
+  return isJsonObject(found) ? found : undefined;
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
