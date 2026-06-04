@@ -107,6 +107,73 @@ test("runner Control Plane poller calls execute-next for a local RunnerWorker", 
   assert.deepEqual(JSON.parse(calls[0].init.body), { poolId: "runner-product-api" });
 });
 
+test("runner Control Plane poller can recover from configured transient failures", async () => {
+  const calls = [];
+  const fetch = async (input, init) => {
+    calls.push({ input: input.toString(), init });
+    if (calls.length === 1) {
+      return {
+        ok: false,
+        status: 503,
+        async json() {
+          return { error: "temporarily_unavailable" };
+        }
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      async json() {
+        return { status: "executed", workerId: "worker_process_1", poolId: "runner-product-api", result: { run: { id: "run_process_1", status: "succeeded" } } };
+      }
+    };
+  };
+
+  const events = [];
+  const result = await runControlPlaneRunner({
+    config: {
+      controlPlaneBaseUrl: "http://control-plane.local",
+      workerId: "worker_process_1",
+      poolId: "runner-product-api",
+      pollIntervalMs: 0,
+      failureBackoffMs: 0,
+      requestTimeoutMs: 1_000,
+      maxPolls: 2,
+      maxConsecutiveFailures: 1
+    },
+    fetch,
+    onEvent: (event) => events.push(event)
+  });
+
+  assert.equal(result.polls, 2);
+  assert.equal(result.failures, 1);
+  assert.equal(result.executed, 1);
+  assert.equal(result.stopReason, "max_polls");
+  assert.deepEqual(events.map((event) => event.status), ["failure", "executed"]);
+  assert.equal(events[0].errorCode, "control_plane_http_error");
+});
+
+test("runner Control Plane poller stops cleanly when aborted", async () => {
+  const result = await runControlPlaneRunner({
+    config: {
+      controlPlaneBaseUrl: "http://control-plane.local",
+      workerId: "worker_process_1",
+      maxPolls: 2,
+      pollIntervalMs: 0,
+      requestTimeoutMs: 1_000
+    },
+    signal: AbortSignal.abort(),
+    fetch: async () => {
+      throw new Error("fetch should not be called after pre-abort");
+    }
+  });
+
+  assert.equal(result.polls, 0);
+  assert.equal(result.executed, 0);
+  assert.equal(result.failures, 0);
+  assert.equal(result.stopReason, "aborted");
+});
+
 test("runner Control Plane poller executes a queued run through the Control Plane route", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-runner-poller-"));
   const config = loadControlPlaneConfigFromEnv({

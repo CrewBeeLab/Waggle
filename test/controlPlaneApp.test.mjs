@@ -423,6 +423,10 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(project.workspace.rootPath, tempDir);
     assert.equal("defaultWorkspaceId" in project, false);
 
+    const projectPackagesResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/agent-packages` });
+    assert.equal(projectPackagesResponse.statusCode, 200);
+    assert.ok(projectPackagesResponse.json().packages.some((candidate) => candidate.packageId === "sample.assistant"));
+
     const workspacesResponse = await app.inject({ method: "GET", url: `/waggle/internal/v1/projects/${project.projectId}/workspaces` });
     assert.equal(workspacesResponse.statusCode, 200);
     assert.equal(workspacesResponse.json().workspaces.length, 1);
