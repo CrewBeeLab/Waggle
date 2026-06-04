@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
-import { createWaggleClientCore, type RunViewState } from "@waggle-ai/client-core";
 import type { JsonObject } from "@waggle-ai/sdk/contracts";
+import { createWaggleInteractiveClient } from "@waggle-ai/sdk/interactive";
+import type { RunViewState } from "@waggle-ai/sdk/view";
 
 interface CliOptions {
   readonly server: string;
@@ -41,7 +42,7 @@ async function main(argv: readonly string[]): Promise<void> {
 }
 
 async function doctor(options: CliOptions): Promise<void> {
-  const core = createWaggleClientCore({ apiBaseUrl: options.server, stream: { preferred: "polling" } });
+  const core = createWaggleInteractiveClient({ apiBaseUrl: options.server, stream: { preferred: "polling" } });
   const [bootstrap, compatibility] = await Promise.all([core.bootstrap(), core.compatibility()]);
   printJsonOrText(options.format, {
     server: options.server,
@@ -74,7 +75,7 @@ async function runTask(argv: readonly string[]): Promise<void> {
   if (agentPackageId === undefined) throw new Error("missing --package <agentPackageId> or WAGGLE_AGENT_PACKAGE_ID");
 
   const projectRoot = resolve(options.project ?? process.cwd());
-  const core = createWaggleClientCore({ apiBaseUrl: options.server, stream: { preferred: "sse", pollingIntervalMs: 750 } });
+  const core = createWaggleInteractiveClient({ apiBaseUrl: options.server, stream: { preferred: "sse", pollingIntervalMs: 750 } });
   const project = options.projectId === undefined
     ? await core.resolveProject({ displayName: basename(projectRoot), kind: "coding_project", source: { type: "local_fs", rootPath: projectRoot } })
     : await core.resolveProject({ projectId: options.projectId });
@@ -110,13 +111,13 @@ async function confirm(argv: readonly string[]): Promise<void> {
   if (proposalId === undefined) throw new Error("missing --proposal <proposalId>");
   const decision = readFlag(argv, "--decision") ?? "approve";
   if (!isDecision(decision)) throw new Error(`unsupported decision: ${decision}`);
-  const core = createWaggleClientCore({ apiBaseUrl: options.server });
+  const core = createWaggleInteractiveClient({ apiBaseUrl: options.server });
   const result = await core.decideConfirmation(runId, proposalId, { decision, confirmedBy: options.actor });
   printJsonOrText(options.format, result);
 }
 
 async function showRunEvidence(options: CliOptions, runId: string, kind: "trace" | "permission"): Promise<void> {
-  const core = createWaggleClientCore({ apiBaseUrl: options.server });
+  const core = createWaggleInteractiveClient({ apiBaseUrl: options.server });
   const evidence = await core.fetchEvidence(runId);
   printJsonOrText(options.format, kind === "trace" ? evidence.trace : { boundary: evidence.boundary, permissions: evidence.permissions, permissionDecisions: evidence.permissionDecisions, confirmations: evidence.confirmations });
 }

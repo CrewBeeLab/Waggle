@@ -558,6 +558,8 @@ for (const requiredMvpRoute of [
   "/waggle/v1/runs",
   "/waggle/v1/client/bootstrap",
   "/waggle/v1/client/compatibility",
+  "/waggle/v1/callback-deliveries",
+  "/waggle/v1/callback-deliveries/deliver-next",
   "/waggle/v1/sessions/:sessionId/runs",
   "/waggle/v1/runs/:runId/events/stream",
   "/waggle/v1/runs/:runId/confirmations/:confirmationId/decide",
@@ -575,6 +577,9 @@ for (const requiredMvpRoute of [
 }
 if (controlPlaneRouteSources.includes("/waggle/v1/agent-packages")) {
   errors.push("MVP PRD route surface must use /packages and Project-first run creation without /agent-packages");
+}
+if (controlPlaneRouteSources.includes("projects:upsert")) {
+  errors.push("Project API route surface must not reintroduce projects:upsert; external products create Projects and use projectId for runs");
 }
 
 const sdkSchemaIndex = readText("packages/protocol/src/schemas/index.ts");

@@ -1,12 +1,69 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createControlPlaneApp, loadControlPlaneConfigFromEnv } from "../apps/control-plane/dist/index.js";
-import { createControlPlaneRunnerConfig, runControlPlaneRunner, RunnerControlPlaneError } from "../apps/runner/dist/index.js";
+import { createControlPlaneRunnerConfig, loadRunEnvelopeFromPath, runControlPlaneRunner, runOnceWithEnvelope, RunnerControlPlaneError } from "../apps/runner/dist/index.js";
 
 const localFauxModel = { providerId: "local_faux", model: "local-deterministic-runtime" };
+
+test("runner run-once consumes a prepared RunEnvelope with a runtime adapter", async () => {
+  let flushed = false;
+  let capturedRunId;
+  const envelope = {
+    kind: "WaggleRunnerRunEnvelope",
+    loadedFrom: "WAGGLE_RUN_ENVELOPE_PATH",
+    runtimeInput: {
+      runId: "run_envelope_1",
+      projectId: "project_envelope_1",
+      sessionId: "session_envelope_1",
+      packageId: "sample.assistant",
+      packageVersion: "0.7.0",
+      productId: "sample-product",
+      workspaceId: "workspace_envelope_1",
+      actorUserId: "user_envelope_1",
+      prompt: "Run from envelope",
+      systemPrompt: "System prompt",
+      contextMessages: [{ role: "user", content: "Prior context" }],
+      packageBundle: { packageId: "sample.assistant" },
+      allowedTools: [],
+      runPermissionBoundary: { kind: "RunPermissionBoundary", boundaryId: "rpb_envelope_1", runId: "run_envelope_1", sessionId: "session_envelope_1", packageId: "sample.assistant", productId: "sample-product", workspaceId: "workspace_envelope_1", actorUserId: "user_envelope_1", packageVersion: "0.7.0", environmentRef: "env_envelope_1", allowedTools: [], deniedTools: ["shell.*"], askTools: [], confirmationRules: [], sandboxRules: [], auditRequired: true, policyHash: "sha256:test", compiledAt: "2026-05-30T00:00:00.000Z", expiresAt: "2026-05-30T01:00:00.000Z" },
+      sandbox: { runRoot: "/run", cwd: "/run/workspace", agentDir: "/run/agent", scratchDir: "/run/scratch", packageDir: "/run/package", contextDir: "/run/context", filesystem: "ephemeral_readonly_root" },
+      model: { providerId: "local_faux", model: "local-deterministic-runtime", gateway: "waggle_model_gateway", source: "waggle_default", rawProviderKeysAvailableToRunner: false },
+      eventSink: { emit: async () => {}, flush: async () => { flushed = true; } },
+      toolExecutor: { execute: async () => { throw new Error("no tools expected"); } }
+    }
+  };
+  const result = await runOnceWithEnvelope(envelope, {
+    adapter: {
+      id: "test-runner-adapter",
+      kind: "mock",
+      execute: async (runtimeInput) => {
+        capturedRunId = runtimeInput.runId;
+        return { runId: runtimeInput.runId, status: "completed", finalText: "ok" };
+      }
+    }
+  });
+
+  assert.equal(capturedRunId, "run_envelope_1");
+  assert.equal(result.status, "completed");
+  assert.equal(result.flushedEventSink, true);
+  assert.equal(flushed, true);
+});
+
+test("runner loads and validates a serialized RunEnvelope path", () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-run-envelope-"));
+  try {
+    const envelopePath = join(tempDir, "run-envelope.json");
+    writeFileSync(envelopePath, JSON.stringify({ kind: "WaggleRunnerRunEnvelope", runtimeInput: { runId: "run_file_1", sessionId: "session_file_1", packageId: "sample.assistant" } }), "utf8");
+    const envelope = loadRunEnvelopeFromPath(envelopePath);
+    assert.equal(envelope.runtimeInput.runId, "run_file_1");
+    assert.equal(envelope.loadedFrom, "WAGGLE_RUN_ENVELOPE_PATH");
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
 
 test("runner Control Plane poller calls execute-next for a local RunnerWorker", async () => {
   const calls = [];

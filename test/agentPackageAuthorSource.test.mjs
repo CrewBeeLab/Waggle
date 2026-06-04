@@ -94,6 +94,13 @@ function createAgentPackageAuthorSource(overrides = {}) {
     },
     resources: [{ uri: "resources/examples.md", name: "Examples", mimeType: "text/markdown", description: "Package examples." }],
     prompts: [{ id: "summarize", description: "Summarize candidate actions.", template_ref: "prompts/summarize.md" }],
+    tools: {
+      tools: [
+        { name: "sample.read", description: "Read product-scoped records.", effect: "read", risk: "low" },
+        { name: "sample.propose", description: "Create a product-owned business effect proposal.", effect: "business_effect_proposal", risk: "medium", confirmation_required: true },
+        { name: "waggle.event.emit", description: "Emit product-visible events.", effect: "event", risk: "low" }
+      ]
+    },
     ...overrides
   };
 }
@@ -118,9 +125,30 @@ test("AgentPackage author source compiles to a valid manifest", () => {
   assert.deepEqual(result.manifest.session?.releaseGate, { required: true, min_pass_rate: 0.9, required_cases: ["happy_path"] });
   assert.equal(Array.isArray(result.manifest.session?.skills), true);
   assert.equal(result.manifest.session?.modelContext?.max_tokens, 12000);
+  assert.equal(result.manifest.session?.sourceFiles.tools, "tools.yaml");
+  assert.equal(result.manifest.session?.permissionSource.owner, "agent_package");
+  assert.equal(result.manifest.session?.permissionSource.toolSourceRules, 3);
   assert.deepEqual(result.manifest.evals, ["happy_path"]);
   assert.equal(result.manifest.outputContract?.schemaRef, "schemas/output.schema.json");
   assert.deepEqual(validateAgentPackageManifest(result.manifest, toolRegistry.tools), []);
+});
+
+test("AgentPackage tools source derives package-owned permission rules", () => {
+  const base = createAgentPackageAuthorSource();
+  const source = createAgentPackageAuthorSource({
+    policy: {
+      ...base.policy,
+      tool_permissions: base.policy.tool_permissions.filter((rule) => rule.decision === "deny")
+    }
+  });
+
+  assert.deepEqual(validateAgentPackageAuthorSource(source), []);
+  const result = compileAgentPackageAuthorSource(source);
+  assert.equal(result.manifest.tools?.find((tool) => tool.name === "sample.read")?.decision, "allow");
+  assert.equal(result.manifest.tools?.find((tool) => tool.name === "sample.propose")?.decision, "ask");
+  assert.ok(result.manifest.policy.rules.some((rule) => rule.match.tool === "sample.propose" && rule.requiresHumanConfirmation === true));
+  assert.equal(result.manifest.session?.permissionSource.policyRules, 4);
+  assert.equal(result.manifest.session?.permissionSource.toolSourceRules, 3);
 });
 
 test("Team AgentPackage author source compiles leader-owned team structure", () => {

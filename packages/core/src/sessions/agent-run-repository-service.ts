@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { AgentPackageManifest, AgentRunRecord, JsonObject, ModelSelection, PackageRef, RunPermissionBoundary, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
+import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
 import type { AuditRecord, IdempotencyKeyRecord, RunPermissionBoundaryStorageRecord, RunQueueRecord, WaggleRepositories } from "../storage/repositories.js";
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
@@ -21,7 +22,7 @@ export interface CreateAgentRunInput {
 }
 
 export class AgentRunRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "productIntegrations" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "productIntegrations" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue" | "outboxEvents" | "callbackDeliveries">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
     const idempotency = await this.resolveIdempotentCreate(input);
@@ -136,6 +137,20 @@ export class AgentRunRepositoryService {
       createdAt: timestamp
     });
     await this.updateRunQueueStatus(updated, status, timestamp);
+    await scheduleDurableCallbackEvent(this.repositories, {
+      aggregateType: "run",
+      aggregateId: runId,
+      productId: record.productId,
+      runId,
+      eventType,
+      payload: {
+        runId,
+        sessionId: record.sessionId,
+        status,
+        failure: { code: failure.code, reason: failure.reason, retryable: failure.retryable }
+      },
+      now: timestamp
+    });
     return updated;
   }
 

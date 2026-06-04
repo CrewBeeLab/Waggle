@@ -44,6 +44,10 @@ export class ProjectService {
     return this.#repositories.projects.get(projectId);
   }
 
+  async list(): Promise<readonly ProjectRecord[]> {
+    return this.#repositories.projects.list();
+  }
+
   async save(project: ProjectRecord): Promise<ProjectRecord> {
     await this.#repositories.projects.upsert(project);
     return project;

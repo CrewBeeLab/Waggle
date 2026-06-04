@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { AgentRunRepositoryService, AgentSessionRepositoryService, LocalRunExecutionService, WaggleRuntimeToolExecutor, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
+import { AgentRunRepositoryService, AgentSessionRepositoryService, CallbackDeliveryService, LocalRunExecutionService, WaggleRuntimeToolExecutor, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
 
 function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -189,6 +189,72 @@ test("LocalRunExecutionService executes queued run through Tool Proxy to termina
   assert.equal(toolCalls[0].status, "executed");
   assert.equal((await repositories.permissionDecisions.list())[0].decision, "allow");
   assert.ok(result.run.resultSummary.finalText.includes("Local runtime completed run"));
+  const updatedSession = await repositories.agentSessions.get("session_runtime_unit_1");
+  assert.ok(updatedSession.metadata.messages.some((message) => message.role === "assistant" && message.metadata.runId === "run_runtime_unit_1"));
+  assert.equal((await repositories.outboxEvents.list()).find((event) => event.aggregateId === "run_runtime_unit_1")?.eventType, "run.succeeded");
+  assert.equal((await repositories.callbackDeliveries.list()).find((delivery) => delivery.runId === "run_runtime_unit_1")?.status, "pending");
+});
+
+test("LocalRunExecutionService packs OpenCode-like session and project history into runtime input", async () => {
+  let tick = 0;
+  const now = () => `2026-05-30T00:10:${String(tick++).padStart(2, "0")}.000Z`;
+  const { repositories, sessions, runs } = await createLifecycleServices(now);
+  await sessions.create({
+    id: "session_context_history_unit_1",
+    projectId: "project_context_history_unit_1",
+    productId: "sample-product",
+    productSessionId: "product_session_context_history_unit_1",
+    workspaceId: "workspace_context_history_unit_1",
+    actorUserId: "user_context_history_unit_1",
+    packageRef: { id: "sample.assistant", version: "0.7.0" },
+    metadata: { messages: [{ role: "user", content: "Original project request" }] }
+  });
+
+  await sessions.create({
+    id: "session_context_history_project_unit_1",
+    projectId: "project_context_history_unit_1",
+    productId: "sample-product",
+    productSessionId: "product_session_context_history_project_unit_1",
+    workspaceId: "workspace_context_history_unit_1",
+    actorUserId: "user_context_history_unit_1",
+    packageRef: { id: "sample.assistant", version: "0.7.0" },
+    metadata: { messages: [{ role: "user", content: "Project sibling session request" }] }
+  });
+  await runs.create({ id: "run_context_history_project_unit_1", sessionId: "session_context_history_project_unit_1", input: { type: "message", message: "Sibling session project history" } });
+  await new LocalRunExecutionService(repositories, { now }).executeRun({ runId: "run_context_history_project_unit_1", workerId: "worker_context_history_project_unit_1", poolId: "pool_context_history_unit_1" });
+
+  await runs.create({ id: "run_context_history_unit_1", sessionId: "session_context_history_unit_1", input: { type: "message", message: "First run should create tool history" } });
+  await new LocalRunExecutionService(repositories, { now }).executeRun({ runId: "run_context_history_unit_1", workerId: "worker_context_history_unit_1", poolId: "pool_context_history_unit_1" });
+  await sessions.compact("session_context_history_unit_1");
+
+  await runs.create({
+    id: "run_context_history_unit_2",
+    sessionId: "session_context_history_unit_1",
+    input: { type: "message", message: "Second run should resume context" },
+    contextPatch: { currentFile: "src/index.ts", selectedText: "resume me" }
+  });
+  let capturedContextMessages = [];
+  const capturingAdapter = {
+    id: "capturing-runtime",
+    kind: "mock",
+    execute: async (input) => {
+      capturedContextMessages = input.contextMessages;
+      return { runId: input.runId, status: "completed", finalText: "captured context" };
+    },
+    health: async () => ({ id: "capturing-runtime", healthy: true, metadata: {} })
+  };
+  await new LocalRunExecutionService(repositories, { now, runtimeAdapter: capturingAdapter }).executeRun({ runId: "run_context_history_unit_2", workerId: "worker_context_history_unit_2", poolId: "pool_context_history_unit_2" });
+
+  const contextText = capturedContextMessages.map((message) => message.content).join("\n");
+  assert.match(contextText, /Original project request/);
+  assert.match(contextText, /Session summary for resume/);
+  assert.match(contextText, /First run should create tool history/);
+  assert.match(contextText, /Project history from session session_context_history_project_unit_1/);
+  assert.match(contextText, /Sibling session project history/);
+  assert.match(contextText, /Prior tool calls\/results/);
+  assert.match(contextText, /Local runtime completed run/);
+  assert.match(contextText, /Current run context patch/);
+  assert.match(contextText, /selectedText/);
 });
 
 test("AgentRun cancellation and failure paths are terminal and sanitize evidence", async () => {
@@ -208,6 +274,8 @@ test("AgentRun cancellation and failure paths are terminal and sanitize evidence
   assert.equal(failed.failure.reason, "provider token=[redacted] failed");
   assert.equal((await repositories.runQueue.get("run_queue_run_lifecycle_unit_2")).status, "failed");
   assert.equal((await repositories.traceEvents.list()).find((event) => event.type === "run.failed").sequence, 7);
+  assert.equal((await repositories.outboxEvents.list()).find((event) => event.aggregateId === "run_lifecycle_unit_2")?.eventType, "run.failed");
+  assert.equal((await repositories.callbackDeliveries.list()).find((delivery) => delivery.runId === "run_lifecycle_unit_2")?.status, "pending");
   await assert.rejects(() => runs.cancel("run_lifecycle_unit_2"), { name: "AgentRunAlreadyTerminalError" });
 
   await sessions.create({
@@ -233,6 +301,63 @@ test("AgentRun cancellation and failure paths are terminal and sanitize evidence
   await runs.create({ id: "run_lifecycle_unit_4", sessionId: "session_lifecycle_unit_4" });
   const expired = await runs.expire("run_lifecycle_unit_4", "timeout with password=plain-text");
   assert.equal(expired.failure.reason, "timeout with password=[redacted]");
+});
+
+test("CallbackDeliveryService delivers pending callbacks and records retry evidence", async () => {
+  const { repositories, sessions, runs } = await createLifecycleServices(() => "2026-05-30T00:20:00.000Z");
+  await sessions.create({
+    id: "session_callback_delivery_unit_1",
+    productId: "sample-product",
+    productSessionId: "product_session_callback_delivery_unit_1",
+    workspaceId: "workspace_callback_delivery_unit_1",
+    actorUserId: "user_callback_delivery_unit_1",
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+  await runs.create({ id: "run_callback_delivery_unit_1", sessionId: "session_callback_delivery_unit_1" });
+  await runs.fail("run_callback_delivery_unit_1", "callback test failure", true);
+
+  const deliveredCalls = [];
+  const deliveryService = new CallbackDeliveryService(repositories, {
+    now: () => "2026-05-30T00:20:01.000Z",
+    fetch: async (url, init) => {
+      deliveredCalls.push({ url, init, body: JSON.parse(init.body) });
+      return { ok: true, status: 200, text: async () => "ok" };
+    }
+  });
+  const delivered = await deliveryService.deliverNext();
+  assert.equal(delivered.status, "delivered");
+  assert.equal(deliveredCalls[0].url, productIntegrationManifest.callback.url);
+  assert.equal(deliveredCalls[0].body.event.runId, "run_callback_delivery_unit_1");
+  assert.equal((await repositories.outboxEvents.get(delivered.outboxEventId)).status, "delivered");
+
+  await sessions.create({
+    id: "session_callback_delivery_unit_2",
+    productId: "sample-product",
+    productSessionId: "product_session_callback_delivery_unit_2",
+    workspaceId: "workspace_callback_delivery_unit_2",
+    actorUserId: "user_callback_delivery_unit_2",
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+  await runs.create({ id: "run_callback_delivery_unit_2", sessionId: "session_callback_delivery_unit_2" });
+  await runs.fail("run_callback_delivery_unit_2", "callback retry failure", true);
+  const failingDeliveryService = new CallbackDeliveryService(repositories, {
+    now: () => "2026-05-30T00:20:02.000Z",
+    fetch: async () => ({ ok: false, status: 503, text: async () => "unavailable" })
+  });
+  const failed = await failingDeliveryService.deliverNext();
+  assert.equal(failed.status, "failed");
+  assert.match(failed.lastError, /callback_http_503/);
+  const failedAgain = await new CallbackDeliveryService(repositories, {
+    now: () => "2026-05-30T00:20:05.000Z",
+    fetch: async () => ({ ok: false, status: 503, text: async () => "unavailable" })
+  }).deliverNext();
+  assert.equal(failedAgain.status, "failed");
+  const deadLetter = await new CallbackDeliveryService(repositories, {
+    now: () => "2026-05-30T00:20:10.000Z",
+    fetch: async () => ({ ok: false, status: 503, text: async () => "unavailable" })
+  }).deliverNext();
+  assert.equal(deadLetter.status, "dead_letter");
+  assert.equal((await repositories.outboxEvents.get(deadLetter.outboxEventId)).status, "dead_letter");
 });
 
 test("SessionWorld exposes active boundaries, available tools, and compaction without deleting trace", async () => {

@@ -3,6 +3,7 @@ import {
   AgentRunRepositoryService,
   AgentPackageRegistryService,
   AgentSessionRepositoryService,
+  CallbackDeliveryService,
   LocalRunExecutionService,
   ProjectService,
   ProductIntegrationRegistryService,
@@ -32,6 +33,7 @@ export interface ControlPlaneServices {
   readonly runExecutions: LocalRunExecutionService;
   readonly runEvidence: RunEvidenceRepositoryService;
   readonly runPermissionBoundaries: RunPermissionBoundaryRepositoryService;
+  readonly callbackDeliveries: CallbackDeliveryService;
   storageProfileInfo(): StorageProfileInfo;
   storageHealth(): Promise<StorageHealth>;
   close(): Promise<void>;
@@ -69,6 +71,7 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     }),
     runEvidence: new RunEvidenceRepositoryService(storage.repositories),
     runPermissionBoundaries: new RunPermissionBoundaryRepositoryService(storage.repositories),
+    callbackDeliveries: new CallbackDeliveryService(storage.repositories),
     storageProfileInfo: () => ({
       profile: config.storage.profile,
       driver: config.storage.driver,

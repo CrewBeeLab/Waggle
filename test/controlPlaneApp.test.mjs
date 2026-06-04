@@ -590,6 +590,11 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
       "run.succeeded"
     ]);
 
+    const callbackDeliveriesResponse = await app.inject({ method: "GET", url: "/waggle/v1/callback-deliveries" });
+    assert.equal(callbackDeliveriesResponse.statusCode, 200);
+    assert.ok(callbackDeliveriesResponse.json().outbox.some((event) => event.aggregateId === "run_runtime_http_1" && event.eventType === "run.succeeded"));
+    assert.ok(callbackDeliveriesResponse.json().deliveries.some((delivery) => delivery.runId === "run_runtime_http_1" && delivery.status === "pending"));
+
     const toolCallsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/tool-calls" });
     assert.equal(toolCallsResponse.statusCode, 200);
     assert.equal(toolCallsResponse.json().toolCalls[0].toolName, "sample.read");

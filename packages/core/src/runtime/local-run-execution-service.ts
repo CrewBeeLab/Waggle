@@ -9,6 +9,7 @@ import type {
   RuntimeAdapterKind,
   RuntimeExecutionInput,
   RuntimeExecutionResult,
+  RuntimeMessage,
   RuntimeEventSink,
   RuntimeToolCallResult,
   RunPermissionBoundary,
@@ -16,6 +17,7 @@ import type {
   RunTraceEvent,
   ToolDefinition
 } from "@crewbeelab/waggle-protocol";
+import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import type { AuditRecord, RunQueueRecord, WaggleRepositories, WorkerHeartbeatRecord, WorkerLeaseRecord } from "../storage/repositories.js";
 import { storageRecordToRunPermissionBoundary } from "../sessions/run-permission-boundary-repository-service.js";
 import { WaggleRuntimeToolExecutor, type ProductToolProviderClient } from "./runtime-tool-executor.js";
@@ -209,7 +211,7 @@ export class LocalRunExecutionService {
       actorUserId: run.actorUserId,
       prompt: extractRunPrompt(run),
       systemPrompt: createSystemPrompt(manifest),
-      contextMessages: [],
+      contextMessages: await this.createContextMessages(run),
       packageBundle: createPackageBundle(manifest),
       allowedTools,
       runPermissionBoundary,
@@ -252,7 +254,117 @@ export class LocalRunExecutionService {
     await this.completeWorkerHeartbeat(releasedLease);
     await this.appendTraceEvent(run.id, status === "succeeded" ? "run.succeeded" : "run.failed", "runtime", timestamp, createTerminalTracePayload(runtimeResult, releasedLease));
     await this.persistAudit({ id: `audit_${run.id}_run_${status}`, runId: run.id, actor: "runner_worker", action: `run.${status}`, subject: { runId: run.id, workerId: lease.workerId }, details: createResultSummary(runtimeResult), createdAt: timestamp });
+    await this.persistSessionHistory({ run: completedRun, runtimeResult, timestamp });
+    await scheduleDurableCallbackEvent(this.repositories, {
+      aggregateType: "run",
+      aggregateId: run.id,
+      productId: run.productId,
+      runId: run.id,
+      eventType: status === "succeeded" ? "run.succeeded" : "run.failed",
+      payload: {
+        runId: run.id,
+        sessionId: run.sessionId,
+        status,
+        resultSummary: createResultSummary(runtimeResult),
+        workerId: lease.workerId,
+        leaseId: lease.id
+      },
+      now: timestamp
+    });
     return { run: completedRun, runtimeResult, queue: completedQueue, lease: releasedLease };
+  }
+
+  private async createContextMessages(run: AgentRunRecord): Promise<readonly RuntimeMessage[]> {
+    const session = await this.repositories.agentSessions.get(run.sessionId);
+    const allRuns = await this.repositories.agentRuns.list();
+    const allToolCalls = await this.repositories.toolCalls.list();
+    const priorRuns = allRuns
+      .filter((candidate) => candidate.sessionId === run.sessionId && candidate.id !== run.id && candidate.createdAt <= run.createdAt)
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+      .slice(-8);
+    const projectRuns = run.projectId === undefined ? [] : allRuns
+      .filter((candidate) => candidate.projectId === run.projectId && candidate.sessionId !== run.sessionId && candidate.createdAt <= run.createdAt)
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+      .slice(-4);
+    const messages: RuntimeMessage[] = [];
+
+    for (const message of readSessionMessages(session?.metadata)) {
+      messages.push(message);
+    }
+
+    const summary = readJsonObject(session?.metadata, "sessionSummary");
+    if (summary !== undefined) {
+      messages.push({ role: "user", content: `Session summary for resume:\n${stringifyContext(summary)}`, metadata: { source: "session_summary", sessionId: run.sessionId } });
+    }
+
+    for (const priorRun of priorRuns) {
+      const prompt = extractRunPrompt(priorRun);
+      if (prompt.length > 0) {
+        messages.push({ role: "user", content: prompt, metadata: { source: "prior_run_input", runId: priorRun.id } });
+      }
+      const toolCalls = allToolCalls.filter((toolCall) => toolCall.runId === priorRun.id).slice(-6);
+      if (toolCalls.length > 0) {
+        messages.push({ role: "user", content: `Prior tool calls/results for ${priorRun.id}:\n${toolCalls.map(toolCallSummary).join("\n")}`, metadata: { source: "prior_tool_calls", runId: priorRun.id } });
+      }
+      const finalText = readString(priorRun.resultSummary, "finalText");
+      const error = readString(priorRun.resultSummary, "error");
+      if (finalText !== undefined) {
+        messages.push({ role: "assistant", content: finalText, metadata: { source: "prior_run_result", runId: priorRun.id } });
+      } else if (error !== undefined) {
+        messages.push({ role: "assistant", content: `Prior run ${priorRun.id} failed: ${error}`, metadata: { source: "prior_run_result", runId: priorRun.id } });
+      }
+    }
+
+    for (const projectRun of projectRuns) {
+      const prompt = extractRunPrompt(projectRun);
+      const toolCalls = allToolCalls.filter((toolCall) => toolCall.runId === projectRun.id).slice(-4);
+      const finalText = readString(projectRun.resultSummary, "finalText");
+      const error = readString(projectRun.resultSummary, "error");
+      messages.push({
+        role: "user",
+        content: [
+          `Project history from session ${projectRun.sessionId}, run ${projectRun.id}:`,
+          ...(prompt.length === 0 ? [] : [`input=${prompt}`]),
+          ...(toolCalls.length === 0 ? [] : [`toolCalls=\n${toolCalls.map(toolCallSummary).join("\n")}`]),
+          ...(finalText === undefined ? [] : [`assistant=${finalText}`]),
+          ...(error === undefined ? [] : [`error=${error}`])
+        ].join("\n"),
+        metadata: { source: "project_history", projectId: run.projectId, sessionId: projectRun.sessionId, runId: projectRun.id }
+      });
+    }
+
+    const contextPatch = readJsonObject(run.metadata, "contextPatch");
+    if (contextPatch !== undefined) {
+      messages.push({ role: "user", content: `Current run context patch:\n${stringifyContext(contextPatch)}`, metadata: { source: "current_context_patch", runId: run.id } });
+    }
+
+    return messages.slice(-40);
+  }
+
+  private async persistSessionHistory({ run, runtimeResult, timestamp }: { readonly run: AgentRunRecord; readonly runtimeResult: RuntimeExecutionResult; readonly timestamp: string }): Promise<void> {
+    const session = await this.repositories.agentSessions.get(run.sessionId);
+    if (session === undefined) return;
+    const messages = [...readSessionMessages(session.metadata)];
+    const prompt = extractRunPrompt(run);
+    if (prompt.length > 0 && !messages.some((message) => message.metadata?.runId === run.id && message.metadata.source === "run_input")) {
+      messages.push({ role: "user", content: prompt, metadata: { source: "run_input", runId: run.id, recordedAt: timestamp } });
+    }
+    const assistantText = runtimeResult.finalText ?? (runtimeResult.error === undefined ? undefined : `Run failed: ${sanitizeFailureReason(runtimeResult.error)}`);
+    if (assistantText !== undefined) {
+      messages.push({ role: "assistant", content: assistantText, metadata: { source: "run_result", runId: run.id, recordedAt: timestamp, status: runtimeResult.status } });
+    }
+    const updatedMetadata: JsonObject = {
+      ...(session.metadata ?? {}),
+      messages: messages.slice(-80).map((message) => ({ role: message.role, content: message.content, ...(message.metadata === undefined ? {} : { metadata: message.metadata }) })),
+      sessionSummary: {
+        ...(readJsonObject(session.metadata, "sessionSummary") ?? {}),
+        lastRunId: run.id,
+        lastRunStatus: runtimeResult.status,
+        updatedAt: timestamp,
+        messageCount: Math.min(messages.length, 80)
+      }
+    };
+    await this.repositories.agentSessions.upsert({ ...session, metadata: updatedMetadata, updatedAt: timestamp });
   }
 
   private async queueForRun(runId: string): Promise<RunQueueRecord | undefined> {
@@ -471,6 +583,40 @@ function createLocalRuntimeToolInput(tool: ToolDefinition, input: RuntimeExecuti
     return { query: input.prompt.length > 0 ? input.prompt : input.runId, scope: "session" };
   }
   return {};
+}
+
+function readSessionMessages(metadata: JsonObject | undefined): readonly RuntimeMessage[] {
+  const messages = metadata?.messages;
+  if (!Array.isArray(messages)) return [];
+  return messages.flatMap((message): RuntimeMessage[] => {
+    if (!isJsonObject(message)) return [];
+    const role = message.role;
+    const content = message.content;
+    if ((role !== "system" && role !== "user" && role !== "assistant" && role !== "tool") || typeof content !== "string" || content.length === 0) return [];
+    const metadataValue = isJsonObject(message.metadata) ? message.metadata : undefined;
+    return [{ role, content, ...(metadataValue === undefined ? {} : { metadata: metadataValue }) }];
+  });
+}
+
+function readJsonObject(value: unknown, key: string): JsonObject | undefined {
+  if (!isJsonObject(value)) return undefined;
+  const found = value[key];
+  return isJsonObject(found) ? found : undefined;
+}
+
+function readString(value: unknown, key: string): string | undefined {
+  if (!isJsonObject(value)) return undefined;
+  const found = value[key];
+  return typeof found === "string" && found.length > 0 ? found : undefined;
+}
+
+function stringifyContext(value: JsonObject): string {
+  return JSON.stringify(value, (_key, found) => typeof found === "string" ? sanitizeFailureReason(found) : found, 2);
+}
+
+function toolCallSummary(toolCall: { readonly toolName: string; readonly status: string; readonly output?: JsonObject }): string {
+  const output = toolCall.output === undefined ? "" : ` output=${stringifyContext(toolCall.output)}`;
+  return `- ${toolCall.toolName}: ${toolCall.status}${output}`;
 }
 
 function createRuntimeAdapterEvent(input: { readonly runId: string; readonly type: string; readonly actor: RunTraceEvent["actor"]; readonly payload: JsonObject }): RunTraceEvent {

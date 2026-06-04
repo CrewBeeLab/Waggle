@@ -17,12 +17,9 @@ importers:
 
   apps/cli:
     dependencies:
-      '@waggle-ai/client-core':
-        specifier: file:../../../waggle-ai-client-core
-        version: file:../waggle-ai-client-core
       '@waggle-ai/sdk':
-        specifier: file:../../../waggle-ai-sdk
-        version: file:../waggle-ai-sdk
+        specifier: link:../../../waggle-ai-sdk
+        version: link:../../../waggle-ai-sdk
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
@@ -435,12 +432,6 @@ packages:
 
   '@types/yauzl@2.10.3':
     resolution: {integrity: sha512-oJoftv0LSuaDZE3Le4DbKX+KS9G36NzOeSap90UIK0yMA/NhKJhqlSGtNDORNRaIbQfzjXDrQa0ytJ6mNRGz/Q==}
-
-  '@waggle-ai/client-core@file:../waggle-ai-client-core':
-    resolution: {directory: ../waggle-ai-client-core, type: directory}
-
-  '@waggle-ai/sdk@file:../waggle-ai-sdk':
-    resolution: {directory: ../waggle-ai-sdk, type: directory}
 
   abstract-logging@2.0.1:
     resolution: {integrity: sha512-2BjRTZxTPvheOvGbBslFSYOUkr+SjPtOnrLP33f+VIWLzezQpZcqVg7ja3L4dBXmzzgwT+a029jRx5PCi3JuiA==}
@@ -1665,12 +1656,6 @@ snapshots:
     dependencies:
       '@types/node': 24.12.4
     optional: true
-
-  '@waggle-ai/client-core@file:../waggle-ai-client-core':
-    dependencies:
-      '@waggle-ai/sdk': file:../waggle-ai-sdk
-
-  '@waggle-ai/sdk@file:../waggle-ai-sdk': {}
 
   abstract-logging@2.0.1: {}
 

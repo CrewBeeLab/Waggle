@@ -23,6 +23,10 @@ interface RunParams {
 }
 
 export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttpRoutesInput): void {
+  app.get("/waggle/v1/projects", async () => ({
+    projects: await Promise.all((await services.projects.list()).map(async (project) => publicProjectView(project, await defaultWorkspaceForProject(services, project))))
+  }));
+
   app.post("/waggle/v1/projects", async (request, reply) => {
     const body = parseCreateProjectBody(request.body);
     if (body === undefined) {
@@ -40,6 +44,21 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     }
     const workspace = project.defaultWorkspaceId === undefined ? undefined : await services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
     return { project: publicProjectView(project, workspace) };
+  });
+
+  app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/agent-packages", async (request, reply) => {
+    const project = await services.projects.get(request.params.projectId);
+    if (project === undefined) {
+      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    }
+    const [packages, bindings] = await Promise.all([
+      services.storage.repositories.agentPackages.list(),
+      services.storage.repositories.projectAgentPackageBindings.list()
+    ]);
+    const projectBindings = bindings.filter((binding) => binding.projectId === project.id && binding.enabled);
+    const allowedPackageIds = new Set(project.policy.allowedAgentPackages ?? projectBindings.map((binding) => binding.packageId));
+    const visiblePackages = allowedPackageIds.size === 0 ? packages : packages.filter((manifest) => allowedPackageIds.has(manifest.packageId));
+    return { projectId: project.id, packages: visiblePackages, bindings: projectBindings };
   });
 
   app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/runs", async (request, reply) => {
@@ -86,6 +105,10 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     }
     return { workspaceView: view };
   });
+}
+
+async function defaultWorkspaceForProject(services: ControlPlaneServices, project: ProjectRecord): Promise<WorkspaceRecord | undefined> {
+  return project.defaultWorkspaceId === undefined ? undefined : services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
 }
 
 async function createProjectRunResponse(services: ControlPlaneServices, request: CreateProjectRunRequest, reply: FastifyReply): Promise<unknown> {

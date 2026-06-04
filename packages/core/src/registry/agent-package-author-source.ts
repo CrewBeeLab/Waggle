@@ -3,6 +3,7 @@ import type {
   AgentPackageAuthorPolicyRuleSource,
   AgentPackageAuthorSourceBundle,
   AgentPackageAuthorTeamSource,
+  AgentPackageAuthorToolSource,
   AgentPackageManifest,
   AgentPackagePolicy,
   AgentPackageToolRef,
@@ -61,7 +62,30 @@ function preferredAdapterFor(adapter: RuntimeAdapterId): RuntimeAdapterId {
 }
 
 function normalizedPolicyRules(source: AgentPackageAuthorSourceBundle): AgentPackageAuthorPolicyRuleSource[] {
+  return [...(source.policy.permissions?.rules ?? []), ...(source.policy.tool_permissions ?? []), ...toolSourcePermissionRules(source)];
+}
+
+function explicitPolicyRules(source: AgentPackageAuthorSourceBundle): AgentPackageAuthorPolicyRuleSource[] {
   return [...(source.policy.permissions?.rules ?? []), ...(source.policy.tool_permissions ?? [])];
+}
+
+function toolSourcePermissionRules(source: AgentPackageAuthorSourceBundle): AgentPackageAuthorPolicyRuleSource[] {
+  const usedTools = new Set(source.package.tools.uses);
+  return (source.tools?.tools ?? [])
+    .filter((tool) => usedTools.has(tool.name))
+    .map((tool) => ({
+      match: tool.name,
+      effect: tool.effect,
+      ...(tool.risk === undefined && tool.risk_level === undefined ? {} : { risk: tool.risk ?? tool.risk_level }),
+      decision: toolSourceDecision(tool),
+      reason: `Declared by AgentPackage tools source for ${tool.name}.`,
+      ...(tool.confirmation_required === undefined && tool.requires_confirmation === undefined && tool.direct_business_write !== true ? {} : { confirmation_required: tool.confirmation_required ?? tool.requires_confirmation ?? tool.direct_business_write })
+    }));
+}
+
+function toolSourceDecision(tool: AgentPackageAuthorToolSource): "allow" | "ask" {
+  if (tool.confirmation_required === true || tool.requires_confirmation === true || tool.direct_business_write === true) return "ask";
+  return "allow";
 }
 
 function defaultToolDecision(source: AgentPackageAuthorSourceBundle): "deny" | undefined {
@@ -324,7 +348,21 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
       guardrails: source.policy.guardrails,
       humanReview: source.policy.human_review,
       modelContext: source.context?.model_context,
-      runtimeContext: source.context?.runtime_context
+      runtimeContext: source.context?.runtime_context,
+      sourceFiles: {
+        package: "package.yaml",
+        entrypoint: authorSourceFileForPackageKind(sourcePackage.package_kind),
+        policy: sourcePackage.policy.ref,
+        ...(source.tools === undefined ? {} : { tools: "tools.yaml" }),
+        ...(sourcePackage.context?.ref === undefined ? {} : { context: sourcePackage.context.ref }),
+        evals: sourcePackage.evals.ref
+      },
+      permissionSource: {
+        owner: "agent_package",
+        policyRules: explicitPolicyRules(source).length,
+        toolSourceRules: toolSourcePermissionRules(source).length,
+        defaultDecision: policy.defaultDecision
+      }
     },
     environment: {
       ...(environment === undefined ? {} : { type: environment, environmentType: environment }),

@@ -87,6 +87,13 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
     health: await services.storageHealth(),
     hidesSecrets: true
   }));
+
+  app.get("/waggle/v1/callback-deliveries", async () => ({
+    deliveries: await services.storage.repositories.callbackDeliveries.list(),
+    outbox: await services.storage.repositories.outboxEvents.list()
+  }));
+
+  app.post("/waggle/v1/callback-deliveries/deliver-next", async () => services.callbackDeliveries.deliverNext());
 }
 
 interface SchemaParams {

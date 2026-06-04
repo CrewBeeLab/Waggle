@@ -14,8 +14,7 @@
     "dev": "tsx src/index.ts"
   },
   "dependencies": {
-    "@waggle-ai/client-core": "file:../../../waggle-ai-client-core",
-    "@waggle-ai/sdk": "file:../../../waggle-ai-sdk"
+    "@waggle-ai/sdk": "link:../../../waggle-ai-sdk"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",
