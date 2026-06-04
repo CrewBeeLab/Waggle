@@ -72,6 +72,48 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.equal(storage.driver, "sqlite");
     assert.equal(storage.capabilities.supportsSingleWriterQueue, true);
     assert.equal(storage.hidesSecrets, true);
+
+    const schemaContractsResponse = await app.inject({ method: "GET", url: "/waggle/v1/dev/schema-contracts" });
+    assert.equal(schemaContractsResponse.statusCode, 200);
+    assert.ok(schemaContractsResponse.json().schemas.some((schema) => schema.typeName === "RunnerWorkerPoolManifest"));
+
+    const workerPoolsResponse = await app.inject({ method: "GET", url: "/waggle/v1/worker-pools" });
+    assert.equal(workerPoolsResponse.statusCode, 200);
+    const workerPools = workerPoolsResponse.json();
+    assert.equal(workerPools.plan.defaultLifecycle, "long_running_worker");
+    assert.ok(workerPools.pools.some((pool) => pool.poolId === "runner-product-api"));
+    assert.ok(workerPools.schedulingDimensions.includes("runtime_adapter"));
+
+    const workerPoolResponse = await app.inject({ method: "GET", url: "/waggle/v1/worker-pools/runner-product-api" });
+    assert.equal(workerPoolResponse.statusCode, 200);
+    assert.equal(workerPoolResponse.json().pool.workerProfile, "product_api");
+
+    const missingWorkerPoolResponse = await app.inject({ method: "GET", url: "/waggle/v1/worker-pools/missing-pool" });
+    assert.equal(missingWorkerPoolResponse.statusCode, 404);
+    assert.equal(missingWorkerPoolResponse.json().error, "worker_pool_not_found");
+
+    const runtimeAdaptersResponse = await app.inject({ method: "GET", url: "/waggle/v1/runtime-adapters" });
+    assert.equal(runtimeAdaptersResponse.statusCode, 200);
+    assert.equal(runtimeAdaptersResponse.json().contract.toolExecutorBoundary, "RuntimeToolExecutor");
+    assert.ok(runtimeAdaptersResponse.json().adapters.some((adapter) => adapter.id === "pi-core" && adapter.healthy === true));
+
+    const devRuntimeAdaptersResponse = await app.inject({ method: "GET", url: "/waggle/v1/dev/runtime-adapters" });
+    assert.equal(devRuntimeAdaptersResponse.statusCode, 200);
+    assert.equal(devRuntimeAdaptersResponse.json().adapters[0].id, runtimeAdaptersResponse.json().adapters[0].id);
+
+    const runtimeAdapterHealthResponse = await app.inject({ method: "GET", url: "/waggle/v1/runtime-adapters/pi-core/health" });
+    assert.equal(runtimeAdapterHealthResponse.statusCode, 200);
+    assert.equal(runtimeAdapterHealthResponse.json().healthy, true);
+    assert.equal(runtimeAdapterHealthResponse.json().status, "ready");
+
+    const missingRuntimeAdapterResponse = await app.inject({ method: "GET", url: "/waggle/v1/runtime-adapters/missing-adapter/health" });
+    assert.equal(missingRuntimeAdapterResponse.statusCode, 404);
+    assert.equal(missingRuntimeAdapterResponse.json().error, "runtime_adapter_not_found");
+
+    const sandboxProfilesResponse = await app.inject({ method: "GET", url: "/waggle/v1/sandbox-profiles" });
+    assert.equal(sandboxProfilesResponse.statusCode, 200);
+    assert.ok(sandboxProfilesResponse.json().profiles.some((profile) => profile.id === "coding-git-worktree-staged"));
+    assert.equal(sandboxProfilesResponse.json().defaults.sandboxIsPolicyNotRunner, true);
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });
@@ -903,6 +945,161 @@ test("Control Plane exposes usable Tool Registry APIs", async () => {
   }
 });
 
+test("Control Plane executes memory and proposal governance APIs", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+
+  const { app, services } = await createControlPlaneApp({ config });
+  try {
+    const now = "2026-05-18T00:00:00.000Z";
+    await services.storage.repositories.memoryRecords.create({
+      id: "memory_http_1",
+      scope: "user",
+      ownerUserId: "user_memory_http_1",
+      workspaceId: "workspace_memory_internal_1",
+      packageId: "sample.assistant",
+      content: "User prefers concise summaries",
+      sourceType: "manual",
+      confidence: 0.9,
+      sensitivity: "normal",
+      createdAt: now,
+      updatedAt: now,
+      accessPolicy: {}
+    });
+    await services.storage.repositories.memoryRecords.create({
+      id: "memory_http_secret_1",
+      scope: "user",
+      ownerUserId: "user_memory_http_1",
+      content: "Secret memory should not be recalled",
+      sourceType: "manual",
+      confidence: 1,
+      sensitivity: "secret",
+      createdAt: now,
+      updatedAt: now,
+      accessPolicy: {}
+    });
+
+    const createSessionResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions",
+      payload: {
+        id: "session_memory_http_1",
+        productId: "sample-product",
+        productSessionId: "product_session_memory_http_1",
+        workspaceId: "workspace_memory_internal_1",
+        actorUserId: "user_memory_http_1",
+        packageRef: { id: "sample.assistant", version: "0.7.0" }
+      }
+    });
+    assert.equal(createSessionResponse.statusCode, 201);
+
+    const createRunResponse = await app.inject({ method: "POST", url: "/waggle/v1/sessions/session_memory_http_1/runs", payload: { id: "run_memory_http_1" } });
+    assert.equal(createRunResponse.statusCode, 201);
+
+    const listMemoryResponse = await app.inject({ method: "GET", url: "/waggle/v1/memory/records" });
+    assert.equal(listMemoryResponse.statusCode, 200);
+    const listedMemory = listMemoryResponse.json().records.find((record) => record.id === "memory_http_1");
+    assert.equal(listedMemory.content, "User prefers concise summaries");
+    assert.equal("workspaceId" in listedMemory, false);
+
+    const recallResponse = await app.inject({ method: "POST", url: "/waggle/v1/memory/recall", payload: { ownerUserId: "user_memory_http_1", query: "concise", limit: 5 } });
+    assert.equal(recallResponse.statusCode, 200);
+    assert.deepEqual(recallResponse.json().records.map((record) => record.id), ["memory_http_1"]);
+    assert.equal("workspaceId" in recallResponse.json().records[0], false);
+
+    const proposeWriteResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/memory/propose-write",
+      payload: {
+        runId: "run_memory_http_1",
+        sessionId: "session_memory_http_1",
+        ownerUserId: "user_memory_http_1",
+        workspaceId: "workspace_memory_internal_1",
+        packageId: "sample.assistant",
+        content: "Remember the user's preferred summary style",
+        reason: "user_requested_memory"
+      }
+    });
+    assert.equal(proposeWriteResponse.statusCode, 201);
+    assert.equal(proposeWriteResponse.json().proposal.proposalType, "memory_write");
+    assert.equal(proposeWriteResponse.json().proposal.status, "pending");
+    assert.equal("workspaceId" in proposeWriteResponse.json().proposal, false);
+    assert.equal("workspaceId" in proposeWriteResponse.json().proposal.proposedMemory, false);
+
+    const memoryEventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_memory_http_1/memory-events" });
+    assert.equal(memoryEventsResponse.statusCode, 200);
+    assert.equal(memoryEventsResponse.json().proposals.length, 1);
+    assert.equal(memoryEventsResponse.json().proposals[0].proposalType, "memory_write");
+
+    const proposeForgetResponse = await app.inject({ method: "POST", url: "/waggle/v1/memory/propose-forget", payload: { memoryId: "memory_http_1", reason: "user_requested_forget" } });
+    assert.equal(proposeForgetResponse.statusCode, 201);
+    assert.equal(proposeForgetResponse.json().proposal.proposalType, "memory_forget");
+    assert.equal(proposeForgetResponse.json().proposal.targetMemoryId, "memory_http_1");
+
+    const deleteMemoryResponse = await app.inject({ method: "DELETE", url: "/waggle/v1/memory/records/memory_http_1" });
+    assert.equal(deleteMemoryResponse.statusCode, 202);
+    assert.equal(deleteMemoryResponse.json().proposal.proposalType, "memory_forget");
+    assert.equal(deleteMemoryResponse.json().proposal.targetMemoryId, "memory_http_1");
+    assert.equal("workspaceId" in deleteMemoryResponse.json().proposal, false);
+
+    const memoryAfterDeleteRequestResponse = await app.inject({ method: "GET", url: "/waggle/v1/memory/records" });
+    assert.equal(memoryAfterDeleteRequestResponse.statusCode, 200);
+    assert.ok(memoryAfterDeleteRequestResponse.json().records.some((record) => record.id === "memory_http_1"));
+
+    const createProposalResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/proposals",
+      payload: {
+        id: "change_proposal_http_1",
+        proposalType: "policy",
+        proposedBy: "product_backend",
+        packageId: "sample.assistant",
+        summary: "Tighten default memory policy",
+        rationale: "Limit long-term memory writes to confirmed facts",
+        diff: { policy: "confirmed_memory_only" },
+        requiredEvals: ["policy-smoke"]
+      }
+    });
+    assert.equal(createProposalResponse.statusCode, 201);
+    assert.equal(createProposalResponse.json().proposal.status, "needs_review");
+
+    const runEvalsResponse = await app.inject({ method: "POST", url: "/waggle/v1/proposals/change_proposal_http_1/run-evals" });
+    assert.equal(runEvalsResponse.statusCode, 200);
+    assert.equal(runEvalsResponse.json().evalResult.status, "passed");
+    assert.deepEqual(runEvalsResponse.json().evalResult.requiredEvals, ["policy-smoke"]);
+
+    const approveProposalResponse = await app.inject({ method: "POST", url: "/waggle/v1/proposals/change_proposal_http_1/approve" });
+    assert.equal(approveProposalResponse.statusCode, 200);
+    assert.equal(approveProposalResponse.json().proposal.status, "approved");
+
+    const createRejectedProposalResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/proposals",
+      payload: { id: "change_proposal_http_reject_1", packageId: "sample.assistant", summary: "Reject unsafe prompt change" }
+    });
+    assert.equal(createRejectedProposalResponse.statusCode, 201);
+
+    const rejectProposalResponse = await app.inject({ method: "POST", url: "/waggle/v1/proposals/change_proposal_http_reject_1/reject" });
+    assert.equal(rejectProposalResponse.statusCode, 200);
+    assert.equal(rejectProposalResponse.json().proposal.status, "rejected");
+
+    const readProposalResponse = await app.inject({ method: "GET", url: "/waggle/v1/proposals/change_proposal_http_1" });
+    assert.equal(readProposalResponse.statusCode, 200);
+    assert.equal(readProposalResponse.json().proposal.summary, "Tighten default memory policy");
+
+    const listProposalsResponse = await app.inject({ method: "GET", url: "/waggle/v1/proposals" });
+    assert.equal(listProposalsResponse.statusCode, 200);
+    assert.ok(listProposalsResponse.json().proposals.some((proposal) => proposal.id === "change_proposal_http_1"));
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("Control Plane manages AgentPackage registry release and rollback", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
   const config = loadControlPlaneConfigFromEnv({
@@ -968,6 +1165,16 @@ test("Control Plane manages AgentPackage registry release and rollback", async (
     assert.equal(readReleasedPackageResponse.statusCode, 200);
     assert.equal(readReleasedPackageResponse.json().version, "1.1.0");
 
+    const releasesResponse = await app.inject({ method: "GET", url: "/waggle/v1/releases" });
+    assert.equal(releasesResponse.statusCode, 200);
+    const releaseStatuses = new Map(releasesResponse.json().releases.map((release) => [release.id, release.status]));
+    assert.equal(releaseStatuses.get("sample.release-assistant@1.0.0"), "rolled_back");
+    assert.equal(releaseStatuses.get("sample.release-assistant@1.1.0"), "released");
+
+    const readReleaseResponse = await app.inject({ method: "GET", url: "/waggle/v1/releases/sample.release-assistant@1.1.0" });
+    assert.equal(readReleaseResponse.statusCode, 200);
+    assert.equal(readReleaseResponse.json().release.version, "1.1.0");
+
     const createSessionResponse = await app.inject({
       method: "POST",
       url: "/waggle/v1/sessions",
@@ -989,6 +1196,11 @@ test("Control Plane manages AgentPackage registry release and rollback", async (
     });
     assert.equal(createRunResponse.statusCode, 201);
     assert.equal(createRunResponse.json().packageRef.version, "1.1.0");
+
+    const releaseApiRollbackResponse = await app.inject({ method: "POST", url: "/waggle/v1/releases/sample.release-assistant@1.0.0/rollback" });
+    assert.equal(releaseApiRollbackResponse.statusCode, 200);
+    assert.equal(releaseApiRollbackResponse.json().release.status, "released");
+    assert.equal(releaseApiRollbackResponse.json().release.version, "1.0.0");
 
     const rollbackResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages/sample.release-assistant/versions/1.0.0/rollback" });
     assert.equal(rollbackResponse.statusCode, 200);

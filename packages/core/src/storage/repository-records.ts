@@ -1,4 +1,20 @@
-import type { JsonObject } from "@crewbeelab/waggle-protocol";
+import type { JsonObject, MemoryRecord } from "@crewbeelab/waggle-protocol";
+
+export interface MemoryProposalRecord {
+  readonly id: string;
+  readonly proposalType: "memory_write" | "memory_forget";
+  readonly runId?: string;
+  readonly sessionId?: string;
+  readonly packageId?: string;
+  readonly workspaceId?: string;
+  readonly ownerUserId?: string;
+  readonly targetMemoryId?: string;
+  readonly proposedMemory?: MemoryRecord;
+  readonly reason: string;
+  readonly status: "pending" | "approved" | "rejected" | "applied";
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
 
 export interface ToolCallRecord {
   readonly id: string;

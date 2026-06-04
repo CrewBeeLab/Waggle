@@ -16,6 +16,10 @@ export type WaggleRepositoryTableName =
   | "permission_decisions"
   | "trace_events"
   | "audit_records"
+  | "memory_records"
+  | "memory_proposals"
+  | "proposal_records"
+  | "release_records"
   | "idempotency_keys"
   | "run_queue"
   | "worker_leases"
@@ -82,34 +86,37 @@ export interface PostgresTableContract {
   readonly primaryKey: string;
   readonly jsonColumns: readonly string[];
   readonly ownsBusinessData: false;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const waggleRepositoryTables: readonly PostgresTableContract[] = [
-  { name: "product_integrations", primaryKey: "product_id", jsonColumns: ["manifest"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "projects", primaryKey: "id", jsonColumns: ["source", "policy"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "project_agent_package_bindings", primaryKey: "id", jsonColumns: ["default_for", "policy_override"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "workspaces", primaryKey: "id", jsonColumns: ["policy", "metadata"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "run_workspace_views", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "workspace_snapshots", primaryKey: "id", jsonColumns: ["touched_files_before"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "workspace_file_operations", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "agent_packages", primaryKey: "package_id", jsonColumns: ["latest_manifest"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "agent_package_versions", primaryKey: "id", jsonColumns: ["manifest", "hashes"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "agent_sessions", primaryKey: "id", jsonColumns: ["package_ref", "metadata"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "agent_runs", primaryKey: "id", jsonColumns: ["package_ref", "input_ref", "metadata"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "run_permission_boundaries", primaryKey: "boundary_id", jsonColumns: ["allowed_tools", "denied_tools", "ask_tools", "confirmation_rules", "sandbox_rules", "verification"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "tool_definitions", primaryKey: "name", jsonColumns: ["definition"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "tool_calls", primaryKey: "id", jsonColumns: ["input", "output", "redactions"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "permission_decisions", primaryKey: "id", jsonColumns: ["details"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "trace_events", primaryKey: "id", jsonColumns: ["payload"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "audit_records", primaryKey: "id", jsonColumns: ["subject", "details"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "idempotency_keys", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "run_queue", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "worker_leases", primaryKey: "id", jsonColumns: ["metadata"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "worker_heartbeats", primaryKey: "id", jsonColumns: ["active_run_ids", "capacity"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "outbox_events", primaryKey: "id", jsonColumns: ["payload"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "callback_deliveries", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "retention_records", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" }
+  { name: "product_integrations", primaryKey: "product_id", jsonColumns: ["manifest"], ownsBusinessData: false },
+  { name: "projects", primaryKey: "id", jsonColumns: ["source", "policy"], ownsBusinessData: false },
+  { name: "project_agent_package_bindings", primaryKey: "id", jsonColumns: ["default_for", "policy_override"], ownsBusinessData: false },
+  { name: "workspaces", primaryKey: "id", jsonColumns: ["policy", "metadata"], ownsBusinessData: false },
+  { name: "run_workspace_views", primaryKey: "id", jsonColumns: [], ownsBusinessData: false },
+  { name: "workspace_snapshots", primaryKey: "id", jsonColumns: ["touched_files_before"], ownsBusinessData: false },
+  { name: "workspace_file_operations", primaryKey: "id", jsonColumns: [], ownsBusinessData: false },
+  { name: "agent_packages", primaryKey: "package_id", jsonColumns: ["latest_manifest"], ownsBusinessData: false },
+  { name: "agent_package_versions", primaryKey: "id", jsonColumns: ["manifest", "hashes"], ownsBusinessData: false },
+  { name: "agent_sessions", primaryKey: "id", jsonColumns: ["package_ref", "metadata"], ownsBusinessData: false },
+  { name: "agent_runs", primaryKey: "id", jsonColumns: ["package_ref", "input_ref", "metadata"], ownsBusinessData: false },
+  { name: "run_permission_boundaries", primaryKey: "boundary_id", jsonColumns: ["allowed_tools", "denied_tools", "ask_tools", "confirmation_rules", "sandbox_rules", "verification"], ownsBusinessData: false },
+  { name: "tool_definitions", primaryKey: "name", jsonColumns: ["definition"], ownsBusinessData: false },
+  { name: "tool_calls", primaryKey: "id", jsonColumns: ["input", "output", "redactions"], ownsBusinessData: false },
+  { name: "permission_decisions", primaryKey: "id", jsonColumns: ["details"], ownsBusinessData: false },
+  { name: "trace_events", primaryKey: "id", jsonColumns: ["payload"], ownsBusinessData: false },
+  { name: "audit_records", primaryKey: "id", jsonColumns: ["subject", "details"], ownsBusinessData: false },
+  { name: "memory_records", primaryKey: "id", jsonColumns: ["access_policy"], ownsBusinessData: false },
+  { name: "memory_proposals", primaryKey: "id", jsonColumns: ["proposed_memory"], ownsBusinessData: false },
+  { name: "proposal_records", primaryKey: "id", jsonColumns: ["diff"], ownsBusinessData: false },
+  { name: "release_records", primaryKey: "id", jsonColumns: ["evidence"], ownsBusinessData: false },
+  { name: "idempotency_keys", primaryKey: "id", jsonColumns: [], ownsBusinessData: false },
+  { name: "run_queue", primaryKey: "id", jsonColumns: [], ownsBusinessData: false },
+  { name: "worker_leases", primaryKey: "id", jsonColumns: ["metadata"], ownsBusinessData: false },
+  { name: "worker_heartbeats", primaryKey: "id", jsonColumns: ["active_run_ids", "capacity"], ownsBusinessData: false },
+  { name: "outbox_events", primaryKey: "id", jsonColumns: ["payload"], ownsBusinessData: false },
+  { name: "callback_deliveries", primaryKey: "id", jsonColumns: [], ownsBusinessData: false },
+  { name: "retention_records", primaryKey: "id", jsonColumns: [], ownsBusinessData: false }
 ] as const;
 
 export const waggleMvpPostgresTables = waggleRepositoryTables;
@@ -290,8 +297,7 @@ export const storageProfileSchemaIntentPlan = {
     postgres: "timestamptz"
   },
   idempotencyRequiredForExternalCreateRun: true,
-  artifactRefsAreFactIndex: true,
-  implementationStatus: "contract_skeleton"
+  artifactRefsAreFactIndex: true
 } as const;
 
 export const waggleStorageInvariants = [

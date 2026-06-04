@@ -8,15 +8,13 @@ export interface ControlPlaneMainEntrypoint {
   readonly loadsConfig: "config/security.policy.json";
   readonly startsFramework: "fastify";
   readonly exposesOrdinaryUserUi: false;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const controlPlaneMainEntrypoint: ControlPlaneMainEntrypoint = {
   command: "waggle-control-plane",
   loadsConfig: defaultControlPlaneConfig.contractFiles.securityPolicy,
   startsFramework: defaultControlPlaneConfig.framework,
-  exposesOrdinaryUserUi: false,
-  implementationStatus: "contract_skeleton"
+  exposesOrdinaryUserUi: false
 };
 
 export const controlPlaneMainPlan = createControlPlaneServerPlan(defaultControlPlaneConfig);

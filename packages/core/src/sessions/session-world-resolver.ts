@@ -52,6 +52,5 @@ export function resolveSessionWorld(input: ResolveSessionWorldInput): AgentSessi
 
 export const sessionWorldResolverPlan = {
   resolves: ["SessionContext", "ExecutionEnvironmentRef", "SandboxInstanceRef", "NativeRuntimeSessionRef", "SessionPermissionState", "AvailableTools", "RecentTraceRefs"],
-  defaultDecision: "deny",
-  implementationStatus: "contract_skeleton"
+  defaultDecision: "deny"
 } as const;

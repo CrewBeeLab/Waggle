@@ -13,7 +13,6 @@ export interface RunnerPayloadLoadPlan {
   readonly requiredFields: readonly string[];
   readonly packageBundleMode: "read_only";
   readonly validatesRunPermissionBoundary: true;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const runnerPayloadRequiredFields = [
@@ -28,8 +27,7 @@ export const runnerPayloadLoadPlan: RunnerPayloadLoadPlan = {
   source: "control_plane_prepared_payload",
   requiredFields: runnerPayloadRequiredFields,
   packageBundleMode: "read_only",
-  validatesRunPermissionBoundary: true,
-  implementationStatus: "contract_skeleton"
+  validatesRunPermissionBoundary: true
 };
 
 export function describeRunnerPayload(payload: RunnerPayload): { readonly runId: string; readonly projectId: string; readonly sessionId: string; readonly packageId: string; readonly workspaceId: string; readonly runPermissionBoundaryId: string } {

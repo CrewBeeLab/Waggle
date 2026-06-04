@@ -31,6 +31,5 @@ export const localWriteQueuePlan = {
   concurrency: 1,
   requiredForDriver: "sqlite",
   rendererDirectWritesAllowed: false,
-  workerDirectWritesAllowed: false,
-  implementationStatus: "driver_scaffold"
+  workerDirectWritesAllowed: false
 } as const;

@@ -20,13 +20,11 @@ export interface NetworkPolicyBuilderPlan {
   readonly defaultEgress: "deny";
   readonly allowedEgress: typeof sandboxAllowedNetworkPolicyEgress;
   readonly deniedEgress: typeof sandboxDeniedNetworkPolicyEgress;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const networkPolicyBuilderPlan: NetworkPolicyBuilderPlan = {
   builder: "NetworkPolicyBuilder",
   defaultEgress: "deny",
   allowedEgress: sandboxAllowedNetworkPolicyEgress,
-  deniedEgress: sandboxDeniedNetworkPolicyEgress,
-  implementationStatus: "contract_skeleton"
+  deniedEgress: sandboxDeniedNetworkPolicyEgress
 };

@@ -388,6 +388,5 @@ export const waggleMvpPostgresSchemaContract = {
   tableCount: waggleMvpPostgresTableDefinitions.length,
   indexCount: waggleMvpPostgresIndexDefinitions.length,
   storesProductBusinessObjects: false,
-  sequenceInvariantIndex: "idx_trace_events_run_seq",
-  implementationStatus: "schema_contract"
+  sequenceInvariantIndex: "idx_trace_events_run_seq"
 } as const;

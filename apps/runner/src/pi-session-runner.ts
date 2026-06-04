@@ -9,7 +9,6 @@ export interface PiSessionRunnerPlan {
   readonly sandboxImage: "sandbox_runner_image";
   readonly toolBoundary: "waggle_tool_proxy";
   readonly modelBoundary: "waggle_model_gateway";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export function createPiSessionRunnerPlan(payload: RunnerPayload): PiSessionRunnerPlan {
@@ -24,7 +23,6 @@ export function createPiSessionRunnerPlan(payload: RunnerPayload): PiSessionRunn
     manager: piSessionManagerPlan,
     sandboxImage: defaultRunnerConfig.deploymentArtifact,
     toolBoundary: defaultRunnerConfig.toolProxyBoundary,
-    modelBoundary: defaultRunnerConfig.modelGatewayBoundary,
-    implementationStatus: defaultRunnerConfig.implementationStatus
+    modelBoundary: defaultRunnerConfig.modelGatewayBoundary
   };
 }

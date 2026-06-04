@@ -24,7 +24,6 @@ export interface PiSessionManagerPlan {
   readonly eventBridge: typeof piEventBridgePlan.bridge;
   readonly sessionManager: "SessionManager.inMemory";
   readonly settingsManager: "SettingsManager.inMemory";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const piSessionManagerPlan: PiSessionManagerPlan = {
@@ -34,6 +33,5 @@ export const piSessionManagerPlan: PiSessionManagerPlan = {
   toolBridge: piToolBridgePlan.bridge,
   eventBridge: piEventBridgePlan.bridge,
   sessionManager: "SessionManager.inMemory",
-  settingsManager: "SettingsManager.inMemory",
-  implementationStatus: "contract_skeleton"
+  settingsManager: "SettingsManager.inMemory"
 };

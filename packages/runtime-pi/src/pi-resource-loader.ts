@@ -7,7 +7,6 @@ export interface PiPackageResourceLoaderPlan {
   readonly discoversGlobalResources: false;
   readonly readsAgentsMdFromCwd: false;
   readonly mutablePackageFiles: false;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const piPackageResourceLoaderPlan: PiPackageResourceLoaderPlan = {
@@ -18,8 +17,7 @@ export const piPackageResourceLoaderPlan: PiPackageResourceLoaderPlan = {
   discoversProjectResources: false,
   discoversGlobalResources: false,
   readsAgentsMdFromCwd: false,
-  mutablePackageFiles: false,
-  implementationStatus: "contract_skeleton"
+  mutablePackageFiles: false
 };
 
 export const piResourceLoaderInputs = [

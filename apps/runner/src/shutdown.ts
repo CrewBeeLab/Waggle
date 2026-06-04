@@ -7,7 +7,6 @@ export interface RunnerShutdownPlan {
   readonly sandboxDeadline: "activeDeadlineSeconds";
   readonly flushesEventSink: true;
   readonly exitsNonZeroOnFailure: true;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const runnerShutdownPlan: RunnerShutdownPlan = {
@@ -18,6 +17,5 @@ export const runnerShutdownPlan: RunnerShutdownPlan = {
   idleTimeout: "required",
   sandboxDeadline: "activeDeadlineSeconds",
   flushesEventSink: true,
-  exitsNonZeroOnFailure: true,
-  implementationStatus: "contract_skeleton"
+  exitsNonZeroOnFailure: true
 };

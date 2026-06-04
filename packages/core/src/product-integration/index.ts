@@ -15,6 +15,5 @@ export const productIntegrationContractPlan = {
   ownsProductAccessContract: true,
   businessDataOwner: "product_backend",
   finalBusinessWriteOwner: "product_backend",
-  agentReceivesProductServiceCredential: false,
-  implementationStatus: "contract_skeleton"
+  agentReceivesProductServiceCredential: false
 } as const;

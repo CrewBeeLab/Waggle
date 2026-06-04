@@ -17,8 +17,7 @@ export const runnerWorkerPoolPlan = {
   defaultLifecycle: "long_running_worker",
   perRunProcessDefault: false,
   schedulesBy: runnerWorkerSchedulingDimensions,
-  profiles: runnerWorkerProfiles,
-  implementationStatus: "contract_skeleton"
+  profiles: runnerWorkerProfiles
 } as const;
 
 export const runnerWorkerPoolResponsibilities = [

@@ -212,6 +212,5 @@ export const sqliteStorageDriverPlan = {
   driver: "node:sqlite",
   nodeRuntime: "node>=24",
   singleWriterQueue: "LocalWriteQueue",
-  storesRepositoryPayloadsAs: "json_text",
-  implementationStatus: "driver_scaffold"
+  storesRepositoryPayloadsAs: "json_text"
 } as const;

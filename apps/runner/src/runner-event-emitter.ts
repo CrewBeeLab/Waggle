@@ -14,14 +14,12 @@ export interface RunnerEventEmitterPlan {
   readonly channel: "control_plane_event_stream";
   readonly transport: "sandbox_to_control_plane";
   readonly redaction: "summary_only";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const runnerEventEmitterPlan: RunnerEventEmitterPlan = {
   channel: "control_plane_event_stream",
   transport: "sandbox_to_control_plane",
-  redaction: "summary_only",
-  implementationStatus: "contract_skeleton"
+  redaction: "summary_only"
 };
 
 export function createRunnerEventEnvelope(type: RunnerEventType, runId: string, sequence: number, payload: JsonObject, emittedAt: Date | string = new Date()): RunnerEventEnvelope {

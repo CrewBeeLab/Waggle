@@ -66,8 +66,7 @@ export const toolProxyContractPlan = {
   runPermissionBoundaryIsRequiredExecutionBoundary: true,
   enforcesPermissionGuard: true,
   enforcesRateLimitAndIdempotency: true,
-  writesTraceAndAudit: true,
-  implementationStatus: "contract_skeleton"
+  writesTraceAndAudit: true
 } as const;
 
 export const toolProxyExecutionFlow = [

@@ -6,15 +6,13 @@ export interface EmitRunEventPlan {
   readonly sequence: "monotonic_per_run";
   readonly idempotency: "control_plane_callback_idempotent";
   readonly redaction: "summary_only";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const emitRunEventPlan: EmitRunEventPlan = {
   sink: "RuntimeEventSink to Control Plane",
   sequence: "monotonic_per_run",
   idempotency: "control_plane_callback_idempotent",
-  redaction: "summary_only",
-  implementationStatus: "contract_skeleton"
+  redaction: "summary_only"
 };
 
 export function createEmitRunEventEnvelope(type: RunnerEventType, runId: string, sequence: number, payload: JsonObject): RunnerEventEnvelope {

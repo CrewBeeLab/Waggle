@@ -180,7 +180,7 @@ flowchart TD
 - 将 PI tool 调用映射回 `RuntimeToolExecutor.execute()`。
 - 将 PI events 转成 Waggle `RunTraceEvent` 并写入 `RuntimeEventSink`。
 
-当前已实现真实本地 PI core loop：`PiCoreAdapter.implementationStatus = "local_executable_pi_core_loop"`。但 message bridge、event bridge、session factory 中仍有不少 plan/skeleton 元数据。
+当前已实现真实本地 PI core loop：`PiCoreAdapter.execute()` 会调用 `@earendil-works/pi-agent-core` 并通过 Waggle Tool Proxy 处理工具调用。message bridge、event bridge、session factory 的成熟度差异在本文档中说明，不再通过源码字段表达。
 
 ### 3.4 `apps/control-plane`: Control Plane HTTP 与服务组合
 

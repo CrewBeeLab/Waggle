@@ -6,7 +6,6 @@ export interface PiSettingsPlan {
   readonly retry: { readonly enabled: true; readonly maxRetries: 2 };
   readonly hotReload: "disabled";
   readonly activeToolMutationByAgent: "denied";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const piSettingsPlan: PiSettingsPlan = {
@@ -16,6 +15,5 @@ export const piSettingsPlan: PiSettingsPlan = {
   compaction: { enabled: false },
   retry: { enabled: true, maxRetries: 2 },
   hotReload: "disabled",
-  activeToolMutationByAgent: "denied",
-  implementationStatus: "contract_skeleton"
+  activeToolMutationByAgent: "denied"
 };

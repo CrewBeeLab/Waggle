@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, AgentPackageVersion } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, AgentPackageVersion, ReleaseRecord } from "@crewbeelab/waggle-protocol";
 import { isJsonRecord } from "../json/json-contract.js";
 import type { WaggleRepositories } from "../storage/repositories.js";
 import { compileAgentPackageAuthorSource } from "./agent-package-author-source.js";
@@ -33,7 +33,7 @@ export class AgentPackageRegistryError extends Error {
 }
 
 export class AgentPackageRegistryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "agentPackages" | "agentPackageVersions" | "toolDefinitions">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "agentPackages" | "agentPackageVersions" | "toolDefinitions" | "releaseRecords">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async register(input: RegisterAgentPackageInput): Promise<AgentPackageVersion> {
     const manifest = this.resolveManifest(input.source);
@@ -132,6 +132,7 @@ export class AgentPackageRegistryService {
     const released: AgentPackageVersion = { ...version, status: "released", releasedAt: timestamp, evalStatus: "passed" };
     await this.repositories.agentPackageVersions.upsert(released);
     await this.repositories.agentPackages.upsert(manifest);
+    await this.repositories.releaseRecords.upsert(createReleaseRecord(released, { createdAt: timestamp, approvedBy: "agent_package_registry", evidence: { validation: "passed", eval: "passed" } }));
     return released;
   }
 
@@ -146,6 +147,7 @@ export class AgentPackageRegistryService {
     const rolledBackRelease: AgentPackageVersion = { ...target, status: "released", releasedAt: timestamp, evalStatus: target.evalStatus ?? "passed" };
     await this.repositories.agentPackageVersions.upsert(rolledBackRelease);
     await this.repositories.agentPackages.upsert(manifest);
+    await this.repositories.releaseRecords.upsert(createReleaseRecord(rolledBackRelease, { createdAt: timestamp, approvedBy: "agent_package_registry", evidence: { rollback: true }, rollbackTarget: target.id }));
     return rolledBackRelease;
   }
 
@@ -200,6 +202,10 @@ export class AgentPackageRegistryService {
     for (const version of await this.listVersions(packageId)) {
       if (version.version !== exceptVersion && version.status === "released") {
         await this.repositories.agentPackageVersions.upsert({ ...version, status: "rolled_back", rolledBackAt: timestamp });
+        const existingRelease = await this.repositories.releaseRecords.get(releaseRecordId(version.packageId, version.version));
+        if (existingRelease !== undefined) {
+          await this.repositories.releaseRecords.upsert({ ...existingRelease, status: "rolled_back" });
+        }
       }
     }
   }
@@ -207,6 +213,23 @@ export class AgentPackageRegistryService {
 
 export function agentPackageVersionId(packageId: string, versionValue: string): string {
   return `${packageId}@${versionValue}`;
+}
+
+export function releaseRecordId(packageId: string, versionValue: string): string {
+  return agentPackageVersionId(packageId, versionValue);
+}
+
+function createReleaseRecord(version: AgentPackageVersion, options: { readonly createdAt: string; readonly approvedBy: string; readonly evidence: ReleaseRecord["evidence"]; readonly rollbackTarget?: string }): ReleaseRecord {
+  return {
+    id: releaseRecordId(version.packageId, version.version),
+    packageId: version.packageId,
+    version: version.version,
+    status: "released",
+    evidence: options.evidence,
+    approvedBy: options.approvedBy,
+    createdAt: options.createdAt,
+    ...(options.rollbackTarget === undefined ? {} : { rollbackTarget: options.rollbackTarget })
+  };
 }
 
 export function createAgentPackageVersionRecord(manifest: AgentPackageManifest, options: {

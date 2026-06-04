@@ -13,7 +13,6 @@ export interface ControlPlaneServerPlan {
   readonly pluginIds: readonly string[];
   readonly routeCount: number;
   readonly routePrefixes: readonly ["/waggle/v1"];
-  readonly implementationStatus: ControlPlaneConfig["implementationStatus"];
 }
 
 export function createControlPlaneServerPlan(config: ControlPlaneConfig = defaultControlPlaneConfig): ControlPlaneServerPlan {
@@ -23,8 +22,7 @@ export function createControlPlaneServerPlan(config: ControlPlaneConfig = defaul
     port: config.http.port,
     pluginIds: controlPlanePlugins.map((plugin) => plugin.id),
     routeCount: controlPlaneRoutes.length,
-    routePrefixes: ["/waggle/v1"],
-    implementationStatus: config.implementationStatus
+    routePrefixes: ["/waggle/v1"]
   };
 }
 

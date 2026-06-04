@@ -8,7 +8,6 @@ export interface PiAgentMessagePlan {
   readonly content: string;
   readonly source: "waggle_context" | "current_user_message" | "pi_agent_message";
   readonly llmVisible: true;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiMessageBridgePlan {
@@ -22,7 +21,6 @@ export interface PiMessageBridgePlan {
   readonly transformContextOwner: "waggle_context_packager";
   readonly contextPriority: readonly string[];
   readonly messageCount: number;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const piContextPriority = contextSectionDisplayOrder;
@@ -33,15 +31,13 @@ export function toPiMessages(input: Pick<RuntimeRunInput, "contextMessages" | "p
       role: message.role,
       content: message.content,
       source: "waggle_context",
-      llmVisible: true,
-      implementationStatus: "contract_skeleton"
+      llmVisible: true
     })),
     {
       role: "user",
       content: input.prompt,
       source: "current_user_message",
-      llmVisible: true,
-      implementationStatus: "contract_skeleton"
+      llmVisible: true
     }
   ];
 }
@@ -65,7 +61,6 @@ export function createPiMessageBridgePlan(input: Pick<RuntimeRunInput, "contextM
     convertToLlmOwner: "waggle_message_bridge",
     transformContextOwner: "waggle_context_packager",
     contextPriority: piContextPriority,
-    messageCount: toPiMessages(input).length,
-    implementationStatus: "contract_skeleton"
+    messageCount: toPiMessages(input).length
   };
 }

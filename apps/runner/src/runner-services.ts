@@ -5,7 +5,6 @@ export interface RunnerServicesPlan {
   readonly modelGateway: "waggle_model_gateway";
   readonly directProductApiAccess: false;
   readonly directDatabaseAccess: false;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const runnerServicesPlan: RunnerServicesPlan = {
@@ -14,6 +13,5 @@ export const runnerServicesPlan: RunnerServicesPlan = {
   packageLoader: "read_only_package_bundle",
   modelGateway: "waggle_model_gateway",
   directProductApiAccess: false,
-  directDatabaseAccess: false,
-  implementationStatus: "contract_skeleton"
+  directDatabaseAccess: false
 };

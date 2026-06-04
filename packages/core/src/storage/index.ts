@@ -20,27 +20,26 @@ export interface StorageRepositoryContract {
   readonly backend: StorageBackend;
   readonly ownsBusinessData: false;
   readonly accessFromSandbox: "denied";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const storageRepositoryContracts: readonly StorageRepositoryContract[] = [
-  { id: "runs", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "events", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "trace", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "audit", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "memory", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "package_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "product_integration_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "tool_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "run_permission_boundaries", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "idempotency_keys", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "run_queue", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "worker_leases", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "worker_heartbeats", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "outbox_events", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "callback_deliveries", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "retention_records", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" },
-  { id: "package_bundles", backend: "object_store", ownsBusinessData: false, accessFromSandbox: "denied", implementationStatus: "contract_skeleton" }
+  { id: "runs", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "events", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "trace", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "audit", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "memory", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "package_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "product_integration_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "tool_registry", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "run_permission_boundaries", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "idempotency_keys", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "run_queue", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "worker_leases", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "worker_heartbeats", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "outbox_events", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "callback_deliveries", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "retention_records", backend: "postgresql", ownsBusinessData: false, accessFromSandbox: "denied" },
+  { id: "package_bundles", backend: "object_store", ownsBusinessData: false, accessFromSandbox: "denied" }
 ];
 
 export const storageBoundaryInvariants = [
@@ -63,6 +62,5 @@ export const repositoryImplementationPlan = {
   repositoryImplementationOwnsSqlitePostgresRedisClients: true,
   testsUseInMemoryRepositories: true,
   controlPlaneWiresRepositoriesByDependencyInjection: true,
-  storageProfileArchitecture: "sqlite_local_postgres_server",
-  implementationStatus: "contract_skeleton"
+  storageProfileArchitecture: "sqlite_local_postgres_server"
 } as const;

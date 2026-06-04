@@ -28,7 +28,6 @@ export interface PiEventBridgePlan {
   readonly ordering: "monotonic_sequence_per_run";
   readonly durableMessageEvent: "message_end";
   readonly toolEventNames: readonly PiCoreEventName[];
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const piEventBridgePlan: PiEventBridgePlan = {
@@ -37,8 +36,7 @@ export const piEventBridgePlan: PiEventBridgePlan = {
   productStream: "Control Plane events endpoint",
   ordering: "monotonic_sequence_per_run",
   durableMessageEvent: "message_end",
-  toolEventNames: ["tool_execution_start", "tool_execution_update", "tool_execution_end"],
-  implementationStatus: "contract_skeleton"
+  toolEventNames: ["tool_execution_start", "tool_execution_update", "tool_execution_end"]
 };
 
 export const piCoreEventToWaggleEvent = {

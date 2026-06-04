@@ -13,7 +13,6 @@ export interface PiToolBridgePlan {
   readonly forwardsRunPermissionBoundary: true;
   readonly builtinTools: "disabled";
   readonly arbitraryToolExecution: "denied";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const piToolBridgePlan: PiToolBridgePlan = {
@@ -21,8 +20,7 @@ export const piToolBridgePlan: PiToolBridgePlan = {
   intercepts: "all_pi_tool_calls",
   forwardsRunPermissionBoundary: true,
   builtinTools: "disabled",
-  arbitraryToolExecution: "denied",
-  implementationStatus: "contract_skeleton"
+  arbitraryToolExecution: "denied"
 };
 
 export const piToolBridgeDecisionPoints = [
@@ -46,7 +44,6 @@ export interface PiAgentToolPlan {
   readonly authoritativeToolBoundary: "RuntimeToolExecutor";
   readonly forwardsRunPermissionBoundary: true;
   readonly runId: string;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiToolResultShapePlan {
@@ -68,8 +65,7 @@ export function toPiAgentTool(definition: ToolDefinition, runPermissionBoundary:
     executePath: "RuntimeToolExecutor.execute",
     authoritativeToolBoundary: "RuntimeToolExecutor",
     forwardsRunPermissionBoundary: true,
-    runId: runPermissionBoundary.runId,
-    implementationStatus: "contract_skeleton"
+    runId: runPermissionBoundary.runId
   };
 }
 

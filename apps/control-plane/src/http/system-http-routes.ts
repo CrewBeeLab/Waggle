@@ -22,11 +22,8 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
 
   app.get("/waggle/v1/compatibility", async () => createCompatibilityMetadata());
 
-  app.get("/waggle/v1/protocol", async () => ({
-    ...createCompatibilityMetadata(),
-    schemas: sdkSchemaDescriptors,
-    jsonSchemas: sdkJsonSchemaContracts.map((schema) => ({ id: schema.$id, schema }))
-  }));
+  app.get("/waggle/v1/protocol", async () => createSchemaContractsDocument());
+  app.get("/waggle/v1/dev/schema-contracts", async () => createSchemaContractsDocument());
 
   app.get("/waggle/v1/openapi.json", async () => createOpenApiDocument());
 
@@ -59,6 +56,14 @@ function createCompatibilityMetadata(): JsonObject {
     supportedSdkRanges: ["^0.7.0"],
     status: "compatible",
     generatedAt: "2026-05-31T00:00:00.000Z"
+  };
+}
+
+function createSchemaContractsDocument(): JsonObject {
+  return {
+    ...createCompatibilityMetadata(),
+    schemas: sdkSchemaDescriptors,
+    jsonSchemas: sdkJsonSchemaContracts.map((schema) => ({ id: schema.$id, schema }))
   };
 }
 

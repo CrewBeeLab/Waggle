@@ -144,7 +144,7 @@ test("Control Plane exposes architecture API surface", () => {
   }
 
   assert.ok(server.includes("fastify"));
-  assert.ok(server.includes("implementationStatus: ControlPlaneConfig"));
+  assert.ok(server.includes("routePrefixes"));
   assert.ok(routes.includes("/waggle/v1/system/storage"));
   assert.ok(routes.includes("/waggle/v1/compatibility"));
   assert.ok(routes.includes("/waggle/v1/protocol"));

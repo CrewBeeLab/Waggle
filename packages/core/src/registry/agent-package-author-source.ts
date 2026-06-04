@@ -348,6 +348,5 @@ export const agentPackageAuthorSourceSupportPlan = {
   supportedTopLevelPackageKinds: ["agent", "team", "flow"],
   yamlParsingOwner: "control_plane_upload_adapter_or_cli",
   registryValidationOwner: "validateAgentPackageManifest",
-  projectionOwner: "runtime_projector_future_phase",
-  implementationStatus: "compiler_contract"
+  projectionOwner: "runtime_projector_future_phase"
 } as const;

@@ -54,16 +54,14 @@ export interface RuntimeAdapterContractPlan {
   readonly toolExecutorBoundary: "RuntimeToolExecutor";
   readonly eventSinkBoundary: "RuntimeEventSink";
   readonly runtimePiDependencyAllowedInCore: false;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const runtimeAdapterContractPlan: RuntimeAdapterContractPlan = {
   owner: "waggle_core",
-    adapterKinds: ["pi-core", "pi-coding-sdk", "openai-agents", "opencode", "openclaw", "codex", "claude-code", "mock", "custom"],
+  adapterKinds: ["pi-core", "pi-coding-sdk", "openai-agents", "opencode", "openclaw", "codex", "claude-code", "mock", "custom"],
   toolExecutorBoundary: "RuntimeToolExecutor",
   eventSinkBoundary: "RuntimeEventSink",
-  runtimePiDependencyAllowedInCore: false,
-  implementationStatus: "contract_skeleton"
+  runtimePiDependencyAllowedInCore: false
 };
 
 export const runtimeAdapterExecutionContract = {
@@ -74,6 +72,5 @@ export const runtimeAdapterExecutionContract = {
   runtimeAdapterDirectProductApiAccess: false,
   runtimeAdapterDirectProductCredentialAccess: false,
   runtimeAdapterMayMutateRunPermissionBoundary: false,
-  toolCallBoundary: "RuntimeToolExecutor -> Tool Proxy",
-  implementationStatus: "contract_skeleton"
+  toolCallBoundary: "RuntimeToolExecutor -> Tool Proxy"
 } as const;

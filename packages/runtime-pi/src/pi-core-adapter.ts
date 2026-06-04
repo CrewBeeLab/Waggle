@@ -26,8 +26,7 @@ export const piCoreRealImportPlan = {
   packageName: "@earendil-works/pi-agent-core",
   valueImports: ["agentLoopContinue", "runAgentLoop"],
   typeImports: ["AgentContext", "AgentMessage", "AgentTool", "AgentLoopConfig", "AgentEvent"],
-  executesPiCore: true,
-  implementationStatus: "contract_skeleton"
+  executesPiCore: true
 } as const;
 
 export interface PiCoreAgentContextPlan {
@@ -37,7 +36,6 @@ export interface PiCoreAgentContextPlan {
   readonly contextSource: "RuntimeRunInput";
   readonly contextPackingOwner: "waggle_context_packager";
   readonly memoryOwner: "waggle_memory_service";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiCoreToolPlan {
@@ -46,7 +44,6 @@ export interface PiCoreToolPlan {
   readonly toolRegistryOwner: "waggle_tool_registry";
   readonly executionPath: "RuntimeToolExecutor.execute";
   readonly permissionOwner: "waggle_permission_guard";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiCoreLoopPlan {
@@ -64,7 +61,6 @@ export interface PiCoreLoopPlan {
   readonly durableRetryOwner: "waggle_run_runtime";
   readonly executesPiCore: boolean;
   readonly realImportPlan: typeof piCoreRealImportPlan;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiCoreInitialStatePlan {
@@ -73,7 +69,6 @@ export interface PiCoreInitialStatePlan {
   readonly toolsSource: "ResolvedToolDefinition[]";
   readonly modelSource: "Waggle Model Gateway";
   readonly thinkingLevelSource: "ResolvedModelConfig";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiCoreHookPlan {
@@ -81,7 +76,6 @@ export interface PiCoreHookPlan {
   readonly afterToolCall: "sanitize_and_trace_tool_result";
   readonly authoritativePermissionDecision: "RuntimeToolExecutor.execute";
   readonly shouldStopAfterTurnOwner: "waggle_run_runtime";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiCoreDurableTurnPlan {
@@ -90,7 +84,6 @@ export interface PiCoreDurableTurnPlan {
   readonly turnEndPersistence: "append turn summary";
   readonly resumeSource: "Waggle durable run_trace_events and agent_messages";
   readonly piSessionJsonlIsDurabilitySource: false;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiCoreAdapterExecutionPlan {
@@ -111,7 +104,6 @@ export interface PiCoreAdapterExecutionPlan {
   readonly waggleOwnsLifecycle: true;
   readonly waggleOwnsMessages: true;
   readonly waggleOwnsRetryAndResume: true;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiCoreAdapterDepsPlan {
@@ -127,7 +119,6 @@ export class PiCoreAdapter {
   readonly kind = "pi-core";
   readonly layer = "core";
   readonly productionDefault = true;
-  readonly implementationStatus = "local_executable_pi_core_loop";
   private readonly modelGateway: PiModelGateway;
 
   constructor(readonly deps: PiCoreAdapterDepsPlan) {
@@ -146,24 +137,21 @@ export class PiCoreAdapter {
         messageCount: input.contextMessages.length + 1,
         contextSource: "RuntimeRunInput",
         contextPackingOwner: "waggle_context_packager",
-        memoryOwner: "waggle_memory_service",
-        implementationStatus: "contract_skeleton"
+        memoryOwner: "waggle_memory_service"
       },
       initialState: {
         systemPromptSource: "LoadedAgentPackageBundle.systemPrompt",
         messagesSource: "PackedRunContext",
         toolsSource: "ResolvedToolDefinition[]",
         modelSource: "Waggle Model Gateway",
-        thinkingLevelSource: "ResolvedModelConfig",
-        implementationStatus: "contract_skeleton"
+        thinkingLevelSource: "ResolvedModelConfig"
       },
       tools: {
         toolType: "AgentTool",
         activeToolNames: input.allowedTools.map((tool) => tool.name),
         toolRegistryOwner: "waggle_tool_registry",
         executionPath: "RuntimeToolExecutor.execute",
-        permissionOwner: "waggle_permission_guard",
-        implementationStatus: "contract_skeleton"
+        permissionOwner: "waggle_permission_guard"
       },
       toolBridge: piToolBridgePlan,
       messageBridge: createPiMessageBridgePlan(input),
@@ -182,29 +170,25 @@ export class PiCoreAdapter {
         persistEvent: "RuntimeEventSink.emit",
         durableRetryOwner: "waggle_run_runtime",
         executesPiCore: true,
-        realImportPlan: piCoreRealImportPlan,
-        implementationStatus: "contract_skeleton"
+        realImportPlan: piCoreRealImportPlan
       },
       hooks: {
         beforeToolCall: "early_reject_and_trace_preflight",
         afterToolCall: "sanitize_and_trace_tool_result",
         authoritativePermissionDecision: "RuntimeToolExecutor.execute",
-        shouldStopAfterTurnOwner: "waggle_run_runtime",
-        implementationStatus: "contract_skeleton"
+        shouldStopAfterTurnOwner: "waggle_run_runtime"
       },
       durableTurns: {
         messageEndPersistence: "append Waggle durable message event",
         toolEventPersistence: "append Waggle tool trace event",
         turnEndPersistence: "append turn summary",
         resumeSource: "Waggle durable run_trace_events and agent_messages",
-        piSessionJsonlIsDurabilitySource: false,
-        implementationStatus: "contract_skeleton"
+        piSessionJsonlIsDurabilitySource: false
       },
       modelBridge: createPiModelBridgePlan(input.model),
       waggleOwnsLifecycle: true,
       waggleOwnsMessages: true,
-      waggleOwnsRetryAndResume: true,
-      implementationStatus: "contract_skeleton"
+      waggleOwnsRetryAndResume: true
     };
   }
 

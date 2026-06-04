@@ -31,7 +31,6 @@ export interface ContextPackPlan {
   readonly memoryRecordIds: readonly string[];
   readonly tokenBudget: number;
   readonly longTermMemoryWriteMode: "proposal_only";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PackedContext {
@@ -54,7 +53,6 @@ export function createContextPackPlan(input: ContextPackInput): ContextPackPlan 
     orderedSections: contextPackOrder,
     memoryRecordIds: input.memoryRecords.map((memoryRecord) => memoryRecord.id),
     tokenBudget: input.tokenBudget,
-    longTermMemoryWriteMode: "proposal_only",
-    implementationStatus: "contract_skeleton"
+    longTermMemoryWriteMode: "proposal_only"
   };
 }

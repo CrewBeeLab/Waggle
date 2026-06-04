@@ -10,7 +10,6 @@ export interface RunOncePlan {
   readonly debugAdapterLayer: "pi-coding-sdk";
   readonly flushesEventSink: true;
   readonly exitsNonZeroOnFailure: true;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const runOncePlan: RunOncePlan = {
@@ -20,8 +19,7 @@ export const runOncePlan: RunOncePlan = {
   productionAdapterLayer: "pi-core",
   debugAdapterLayer: "pi-coding-sdk",
   flushesEventSink: true,
-  exitsNonZeroOnFailure: true,
-  implementationStatus: "contract_skeleton"
+  exitsNonZeroOnFailure: true
 };
 
 export function createRunnerPiAdapterPlan(_envelope: RunnerRunEnvelope): PiCoreAdapter {

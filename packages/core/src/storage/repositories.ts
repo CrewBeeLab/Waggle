@@ -4,8 +4,11 @@ import type {
   AgentPackageBinding,
   AgentRunRecord,
   AgentSessionRecord,
+  ChangeProposal,
+  MemoryRecord,
   ProductIntegrationManifest,
   ProductIntegrationRegistryRecord,
+  ReleaseRecord,
   ProjectRecord,
   RunWorkspaceView,
   RunTraceEvent,
@@ -18,6 +21,7 @@ import type {
   AuditRecord,
   CallbackDeliveryRecord,
   IdempotencyKeyRecord,
+  MemoryProposalRecord,
   OutboxEventRecord,
   PermissionDecisionRecord,
   RetentionRecord,
@@ -77,6 +81,13 @@ export interface RuntimeStateRepositories {
   readonly auditRecords: WaggleRepository<AuditRecord>;
 }
 
+export interface GovernanceRepositories {
+  readonly memoryRecords: WaggleRepository<MemoryRecord>;
+  readonly memoryProposals: WaggleRepository<MemoryProposalRecord>;
+  readonly changeProposals: WaggleRepository<ChangeProposal>;
+  readonly releaseRecords: WaggleRepository<ReleaseRecord>;
+}
+
 export interface CoordinationRepositories {
   readonly idempotencyKeys: WaggleRepository<IdempotencyKeyRecord>;
   readonly runQueue: WaggleRepository<RunQueueRecord>;
@@ -87,7 +98,7 @@ export interface CoordinationRepositories {
   readonly retentionRecords: WaggleRepository<RetentionRecord>;
 }
 
-export interface WaggleRepositories extends RegistryRepositories, ProjectWorkspaceRepositories, RuntimeStateRepositories, CoordinationRepositories {}
+export interface WaggleRepositories extends RegistryRepositories, ProjectWorkspaceRepositories, RuntimeStateRepositories, GovernanceRepositories, CoordinationRepositories {}
 
 export type WaggleMvpRepositories = WaggleRepositories;
 
@@ -95,6 +106,5 @@ export const repositoryMvpImplementationPlan = {
   productionBackend: "postgresql",
   testBackend: "in_memory_repository_contract",
   dependencyInjectionOwner: "control_plane_composition_root",
-  runnerDirectStorageAccess: false,
-  implementationStatus: "contract_skeleton"
+  runnerDirectStorageAccess: false
 } as const;

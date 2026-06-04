@@ -67,7 +67,6 @@ export interface PiSessionPlan {
   readonly sessionManager: "in_memory";
   readonly settingsManager: "in_memory";
   readonly eventBridge: "waggle_event_bridge";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export function selectPiNoToolsMode(activeToolNames: readonly string[]): PiNoToolsMode {
@@ -90,7 +89,6 @@ export function createPiSessionPlan({ runId, runRequest, runPermissionBoundary, 
     resourceLoader: "locked_waggle_resource_loader",
     sessionManager: "in_memory",
     settingsManager: "in_memory",
-    eventBridge: "waggle_event_bridge",
-    implementationStatus: "contract_skeleton"
+    eventBridge: "waggle_event_bridge"
   };
 }

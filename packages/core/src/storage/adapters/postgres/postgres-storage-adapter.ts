@@ -198,6 +198,5 @@ export const postgresStorageDriverPlan = {
   migrationLock: "pg_advisory_lock",
   migrationSource: "waggleMvpPostgresInitialMigrationSql",
   storesRepositoryPayloadsAs: "jsonb",
-  distributedCoordination: ["idempotency_keys", "run_queue", "worker_leases", "worker_heartbeats", "outbox_events", "callback_deliveries", "retention_records"],
-  implementationStatus: "p0_schema_migration_executable"
+  distributedCoordination: ["idempotency_keys", "run_queue", "worker_leases", "worker_heartbeats", "outbox_events", "callback_deliveries", "retention_records"]
 } as const;

@@ -19,7 +19,6 @@ export interface PiRuntimeErrorMappingPlan {
   readonly failClosedOnPackagePolicyReadFailure: true;
   readonly failClosedOnTracePersistFailure: true;
   readonly sanitizedErrorForModel: true;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const piRuntimeErrorMappingPlan: PiRuntimeErrorMappingPlan = {
@@ -41,6 +40,5 @@ export const piRuntimeErrorMappingPlan: PiRuntimeErrorMappingPlan = {
   failClosedOnPermissionUnknown: true,
   failClosedOnPackagePolicyReadFailure: true,
   failClosedOnTracePersistFailure: true,
-  sanitizedErrorForModel: true,
-  implementationStatus: "contract_skeleton"
+  sanitizedErrorForModel: true
 };

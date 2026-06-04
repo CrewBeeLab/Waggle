@@ -95,6 +95,5 @@ export const productIntegrationManifestZodSchema = z.object({
 export const zodRuntimeSchemaPlan = {
   runtime: "zod",
   schemas: ["RunRequest", "CreateProjectRequest", "CreateProjectRunRequest", "RunPermissionBoundary", "ProductIntegrationManifest", "ReleaseRequest"],
-  externalInputsMustValidateBeforeCoreLogic: true,
-  implementationStatus: "contract_skeleton"
+  externalInputsMustValidateBeforeCoreLogic: true
 } as const;

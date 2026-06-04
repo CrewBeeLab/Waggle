@@ -22,7 +22,6 @@ export interface RuntimeOrchestrationPlan {
   readonly persistenceOwner: "waggle_core";
   readonly productionDefaultAdapter: "pi-core";
   readonly debugAdapter: "pi-coding-sdk";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface AgentRun {
@@ -72,7 +71,6 @@ export function createRuntimeOrchestrationPlan(input: Pick<RuntimeRunInput, "run
     permissionOwner: "waggle_core",
     persistenceOwner: "waggle_core",
     productionDefaultAdapter: "pi-core",
-    debugAdapter: "pi-coding-sdk",
-    implementationStatus: "contract_skeleton"
+    debugAdapter: "pi-coding-sdk"
   };
 }

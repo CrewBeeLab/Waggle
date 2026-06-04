@@ -29,7 +29,6 @@ export interface ControlPlaneConfig {
   };
   readonly storage: WaggleStorageRuntimeConfig;
   readonly ordinaryUserHarnessUi: "not_exposed";
-  readonly implementationStatus: "project_first_executable_mvp";
 }
 
 export const defaultControlPlaneConfig: ControlPlaneConfig = {
@@ -64,8 +63,7 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
     rawProviderKeysAvailableToRunner: false
   },
   storage: defaultDesktopLocalStorageConfig,
-  ordinaryUserHarnessUi: "not_exposed",
-  implementationStatus: "project_first_executable_mvp"
+  ordinaryUserHarnessUi: "not_exposed"
 };
 
 export interface ControlPlaneEnvironment {

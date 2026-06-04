@@ -103,8 +103,7 @@ export const runPermissionBoundaryPlan = {
   requiredForEveryRun: true,
   compiledBy: "RunPermissionBoundaryCompiler",
   validatesToolCalls: true,
-  productCredentialsVisibleToRunner: false,
-  implementationStatus: "contract_skeleton"
+  productCredentialsVisibleToRunner: false
 } as const;
 
 export function isRunPermissionBoundaryExpired(runPermissionBoundary: Pick<RunPermissionBoundary, "expiresAt">, now: Date | string = new Date()): boolean {

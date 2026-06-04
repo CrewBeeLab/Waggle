@@ -19,14 +19,12 @@ export interface PiRuntimeAdapterSelectionPlan {
   readonly defaultLayer: "core";
   readonly selectedLayer: PiRuntimeAdapterLayer;
   readonly selectedPlan: PiCoreAdapterExecutionPlan | PiCodingSdkAdapterExecutionPlan;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export class PiRuntimeAdapter {
   readonly id = "pi";
   readonly productionAdapter = "pi-core";
   readonly debugAdapter = "pi-coding-sdk";
-  readonly implementationStatus = "contract_skeleton";
 
   constructor(readonly deps: PiRuntimeAdapterDepsPlan) {}
 
@@ -51,8 +49,7 @@ export class PiRuntimeAdapter {
       debugAdapter: "pi-coding-sdk",
       defaultLayer: "core",
       selectedLayer: layer,
-      selectedPlan,
-      implementationStatus: "contract_skeleton"
+      selectedPlan
     };
   }
 }
@@ -61,16 +58,14 @@ export const defaultPiRuntimeAdapterPlan = {
   id: "pi-core",
   kind: "pi-core",
   factory: "PiCoreAdapter",
-  productionDefault: true,
-  implementationStatus: "contract_skeleton"
+  productionDefault: true
 } as const;
 
 export const devPiRuntimeAdapterPlan = {
   id: "pi-coding-sdk",
   kind: "pi-coding-sdk",
   factory: "PiCodingSdkAdapter",
-  productionDefault: false,
-  implementationStatus: "contract_skeleton"
+  productionDefault: false
 } as const;
 
 export const defaultPiRuntimeAdapter = defaultPiRuntimeAdapterPlan;

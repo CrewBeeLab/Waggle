@@ -428,7 +428,7 @@ test("PostgreSQL storage adapter uses pg driver and fails closed without databas
   assert.equal(postgresStorageDriverPlan.initialMigrationId, "001_waggle_mvp");
   assert.equal(postgresStorageDriverPlan.migrationLock, "pg_advisory_lock");
   assert.equal(postgresStorageDriverPlan.migrationSource, "waggleMvpPostgresInitialMigrationSql");
-  assert.equal(postgresStorageDriverPlan.implementationStatus, "p0_schema_migration_executable");
+  assert.equal(postgresStorageDriverPlan.storesRepositoryPayloadsAs, "jsonb");
   assert.ok(postgresStorageDriverPlan.distributedCoordination.includes("idempotency_keys"));
   assert.ok(postgresStorageDriverPlan.distributedCoordination.includes("callback_deliveries"));
   assert.ok(postgresStorageDriverPlan.distributedCoordination.includes("retention_records"));

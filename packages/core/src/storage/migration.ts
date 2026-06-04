@@ -9,7 +9,6 @@ export interface StorageMigrationContract {
   readonly tables: readonly string[];
   readonly requiredIndexes: readonly string[];
   readonly sql: string;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const waggleInitialMigration: StorageMigrationContract = {
@@ -19,8 +18,7 @@ export const waggleInitialMigration: StorageMigrationContract = {
   sourcePath: "packages/core/src/storage/migrations/001_waggle_mvp.sql",
   tables: waggleRepositoryTables.map((table) => table.name),
   requiredIndexes: waggleMvpPostgresRequiredIndexNames,
-  sql: waggleMvpPostgresInitialMigrationSql,
-  implementationStatus: "contract_skeleton"
+  sql: waggleMvpPostgresInitialMigrationSql
 } as const;
 
 export const waggleMvpInitialMigration = waggleInitialMigration;
@@ -32,6 +30,5 @@ export const storageMigrationPlan = {
   sqliteMigrationOwner: "sqlite_storage_adapter_single_writer",
   postgresMigrationOwner: "postgres_storage_adapter_advisory_lock",
   requiresRollbackPlanBeforeProduction: true,
-  seedSource: "config/*.sample.json",
-  implementationStatus: "contract_skeleton"
+  seedSource: "config/*.sample.json"
 } as const;

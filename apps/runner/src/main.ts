@@ -19,7 +19,6 @@ export interface RunnerMainEntrypoint {
   readonly productionAdapter: typeof runPiCorePlan.adapter;
   readonly debugAdapter: typeof runPiCodingSdkPlan.adapter;
   readonly shutdown: typeof runnerShutdownPlan.sandboxDeadline;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const runnerMainEntrypoint: RunnerMainEntrypoint = {
@@ -31,8 +30,7 @@ export const runnerMainEntrypoint: RunnerMainEntrypoint = {
   runOnce: runOncePlan.entrypoint,
   productionAdapter: runPiCorePlan.adapter,
   debugAdapter: runPiCodingSdkPlan.adapter,
-  shutdown: runnerShutdownPlan.sandboxDeadline,
-  implementationStatus: defaultRunnerConfig.implementationStatus
+  shutdown: runnerShutdownPlan.sandboxDeadline
 };
 
 export const runnerMainStages = [

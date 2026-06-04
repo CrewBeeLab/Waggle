@@ -51,6 +51,5 @@ export const storageAdapterContractPlan = {
     postgres: "pg"
   },
   runnerWorkerDefaultDbAccess: "denied_use_control_plane_internal_api",
-  repositoryContractTests: "same_semantic_suite_runs_against_memory_sqlite_postgres",
-  implementationStatus: "driver_scaffold"
+  repositoryContractTests: "same_semantic_suite_runs_against_memory_sqlite_postgres"
 } as const;

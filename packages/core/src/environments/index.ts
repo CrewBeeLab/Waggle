@@ -4,8 +4,7 @@ export const executionEnvironmentContractPlan = {
   unit: "ExecutionEnvironment",
   belongsTo: "AgentSession",
   processBoundary: "optional",
-  examples: executionEnvironmentTypes,
-  implementationStatus: "contract_skeleton"
+  examples: executionEnvironmentTypes
 } as const;
 
 export const executionEnvironmentResponsibilities = [

@@ -17,7 +17,6 @@ export interface PiCustomToolPlan {
   readonly executePath: "RuntimeToolExecutor.execute";
   readonly forwardsRunPermissionBoundary: true;
   readonly returnsRedactedDetailsToModel: true;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export function createPiCustomToolPlan(definition: ToolDefinition, _context: PiToolFactoryContext): PiCustomToolPlan {
@@ -28,8 +27,7 @@ export function createPiCustomToolPlan(definition: ToolDefinition, _context: PiT
     parametersSource: "waggle_tool_definition_input_schema",
     executePath: "RuntimeToolExecutor.execute",
     forwardsRunPermissionBoundary: true,
-    returnsRedactedDetailsToModel: true,
-    implementationStatus: "contract_skeleton"
+    returnsRedactedDetailsToModel: true
   };
 }
 

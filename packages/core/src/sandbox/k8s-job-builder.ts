@@ -26,12 +26,10 @@ export interface SandboxSpecBuilderPlan {
   readonly builder: "SandboxSpecBuilder";
   readonly output: "Kubernetes Job spec";
   readonly security: SandboxK8sJobSecurityPlan;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const sandboxSpecBuilderPlan: SandboxSpecBuilderPlan = {
   builder: "SandboxSpecBuilder",
   output: "Kubernetes Job spec",
-  security: sandboxK8sJobSecurityPlan,
-  implementationStatus: "contract_skeleton"
+  security: sandboxK8sJobSecurityPlan
 };

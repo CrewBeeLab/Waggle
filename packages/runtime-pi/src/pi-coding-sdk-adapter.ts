@@ -14,8 +14,7 @@ export const piCodingSdkValueImports = {
 export const piCodingSdkRealImportPlan = {
   packageName: "@earendil-works/pi-coding-agent",
   valueImports: ["createAgentSession", "SessionManager", "SettingsManager"],
-  executesPiSdk: false,
-  implementationStatus: "contract_skeleton"
+  executesPiSdk: false
 } as const;
 
 export type PiCodingSdkUseCase = "local_dev" | "debug" | "developer_console_playground" | "prototype";
@@ -43,7 +42,6 @@ export interface PiCodingSdkAdapterExecutionPlan {
   readonly modelGateway: PiModelGatewayBindingPlan;
   readonly executesPiSdk: false;
   readonly realImportPlan: typeof piCodingSdkRealImportPlan;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export class PiCodingSdkAdapter {
@@ -51,7 +49,6 @@ export class PiCodingSdkAdapter {
   readonly kind = "pi-coding-sdk";
   readonly layer = "coding_sdk";
   readonly productionDefault = false;
-  readonly implementationStatus = "contract_skeleton";
 
   constructor(readonly deps: PiCodingSdkAdapterDepsPlan) {}
 
@@ -71,8 +68,7 @@ export class PiCodingSdkAdapter {
       settings: piSettingsPlan,
       modelGateway: createPiModelGatewayBindingPlan(input.model),
       executesPiSdk: false,
-      realImportPlan: piCodingSdkRealImportPlan,
-      implementationStatus: "contract_skeleton"
+      realImportPlan: piCodingSdkRealImportPlan
     };
   }
 }

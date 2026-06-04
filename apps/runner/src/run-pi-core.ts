@@ -9,7 +9,6 @@ export interface RunPiCorePlan {
   readonly constructsAgentTools: true;
   readonly emitsEventsThrough: "RuntimeEventSink";
   readonly executesPiCore: true;
-  readonly implementationStatus: "local_executable_pi_core_loop";
 }
 
 export const runPiCorePlan: RunPiCorePlan = {
@@ -19,8 +18,7 @@ export const runPiCorePlan: RunPiCorePlan = {
   constructsAgentContext: true,
   constructsAgentTools: true,
   emitsEventsThrough: "RuntimeEventSink",
-  executesPiCore: true,
-  implementationStatus: "local_executable_pi_core_loop"
+  executesPiCore: true
 };
 
 export function createRunPiCoreExecutionPlan(envelope: RunnerRunEnvelope): PiCoreAdapterExecutionPlan {

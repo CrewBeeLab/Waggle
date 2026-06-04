@@ -8,7 +8,6 @@ export interface RunPiCodingSdkPlan {
   readonly usesCreateAgentSession: "planned_not_invoked";
   readonly noToolsPolicy: "builtin_when_custom_tools_exist_all_only_for_pure_chat";
   readonly executesPiSdk: false;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const runPiCodingSdkPlan: RunPiCodingSdkPlan = {
@@ -17,8 +16,7 @@ export const runPiCodingSdkPlan: RunPiCodingSdkPlan = {
   allowedUseCases: ["local_dev", "debug", "developer_console_playground", "prototype"],
   usesCreateAgentSession: "planned_not_invoked",
   noToolsPolicy: "builtin_when_custom_tools_exist_all_only_for_pure_chat",
-  executesPiSdk: false,
-  implementationStatus: "contract_skeleton"
+  executesPiSdk: false
 };
 
 export function createRunPiCodingSdkExecutionPlan(envelope: RunnerRunEnvelope): PiCodingSdkAdapterExecutionPlan {

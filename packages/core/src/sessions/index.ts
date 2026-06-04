@@ -20,6 +20,5 @@ export const agentSessionContractPlan = {
   packageBinding: "session.packageRef",
   processBoundary: "not_a_process",
   runCardinality: "one_session_to_many_runs",
-  contextOwner: "waggle_session_registry",
-  implementationStatus: "contract_skeleton"
+  contextOwner: "waggle_session_registry"
 } as const;

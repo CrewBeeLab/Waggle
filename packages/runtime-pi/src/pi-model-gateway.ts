@@ -11,7 +11,6 @@ export interface PiModelGatewayBindingPlan {
   readonly modelRegistry: "waggle_model_gateway_registry";
   readonly rawProviderKeysAvailableToRunner: false;
   readonly signedInternalProviderBridge: "allowed_if_signed";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export function createPiModelGatewayBindingPlan(model: RuntimeModelSelection): PiModelGatewayBindingPlan {
@@ -23,8 +22,7 @@ export function createPiModelGatewayBindingPlan(model: RuntimeModelSelection): P
     authStorage: "waggle_model_gateway_short_lived_auth",
     modelRegistry: "waggle_model_gateway_registry",
     rawProviderKeysAvailableToRunner: false,
-    signedInternalProviderBridge: "allowed_if_signed",
-    implementationStatus: "contract_skeleton"
+    signedInternalProviderBridge: "allowed_if_signed"
   };
 }
 

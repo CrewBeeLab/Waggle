@@ -9,8 +9,7 @@ export interface PiAiImportedTypes {
 export const piAiRealImportPlan = {
   packageName: "@earendil-works/pi-ai",
   typeImports: ["Model", "Message"],
-  rawProviderKeysAvailableToRunner: false,
-  implementationStatus: "contract_skeleton"
+  rawProviderKeysAvailableToRunner: false
 } as const;
 
 export type PiModelBridgeLayer = "pi-core" | "pi-coding-sdk";
@@ -26,7 +25,6 @@ export interface PiModelBridgePlan {
   readonly authStorage: "waggle_model_gateway_short_lived_auth";
   readonly rawProviderKeysAvailableToRunner: false;
   readonly realImportPlan: typeof piAiRealImportPlan;
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export function createPiModelBridgePlan(model: RuntimeModelSelection): PiModelBridgePlan {
@@ -40,7 +38,6 @@ export function createPiModelBridgePlan(model: RuntimeModelSelection): PiModelBr
     modelGatewayRegistry: "waggle_model_gateway_registry",
     authStorage: "waggle_model_gateway_short_lived_auth",
     rawProviderKeysAvailableToRunner: false,
-    realImportPlan: piAiRealImportPlan,
-    implementationStatus: "contract_skeleton"
+    realImportPlan: piAiRealImportPlan
   };
 }

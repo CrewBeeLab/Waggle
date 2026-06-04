@@ -3,5 +3,4 @@ export interface ControlPlanePluginPlan {
   readonly purpose: string;
   readonly registers: readonly string[];
   readonly guards: readonly string[];
-  readonly implementationStatus: "contract_skeleton";
 }

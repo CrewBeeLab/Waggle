@@ -13,14 +13,12 @@ export interface PiCreateAgentSessionOptionsPlan {
   readonly resourceLoader: "locked_waggle_resource_loader";
   readonly modelRegistry: "waggle_model_gateway_registry";
   readonly authStorage: "waggle_model_gateway_short_lived_auth";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export interface PiSessionFactoryPlan {
   readonly session: PiSessionPlan;
   readonly options: PiCreateAgentSessionOptionsPlan;
   readonly createAgentSessionCall: "planned_not_invoked";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFactoryPlan {
@@ -59,10 +57,8 @@ export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFac
       settingsManager: "SettingsManager.inMemory",
       resourceLoader: "locked_waggle_resource_loader",
       modelRegistry: "waggle_model_gateway_registry",
-      authStorage: "waggle_model_gateway_short_lived_auth",
-      implementationStatus: "contract_skeleton"
+      authStorage: "waggle_model_gateway_short_lived_auth"
     },
-    createAgentSessionCall: "planned_not_invoked",
-    implementationStatus: "contract_skeleton"
+    createAgentSessionCall: "planned_not_invoked"
   };
 }

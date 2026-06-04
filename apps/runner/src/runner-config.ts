@@ -6,7 +6,6 @@ export interface RunnerConfig {
   readonly modelGatewayBoundary: "waggle_model_gateway";
   readonly packageBundleMode: "read_only";
   readonly filesystemPersistence: "ephemeral_only";
-  readonly implementationStatus: "contract_skeleton";
 }
 
 export const defaultRunnerConfig: RunnerConfig = {
@@ -16,6 +15,5 @@ export const defaultRunnerConfig: RunnerConfig = {
   toolProxyBoundary: "waggle_tool_proxy",
   modelGatewayBoundary: "waggle_model_gateway",
   packageBundleMode: "read_only",
-  filesystemPersistence: "ephemeral_only",
-  implementationStatus: "contract_skeleton"
+  filesystemPersistence: "ephemeral_only"
 };

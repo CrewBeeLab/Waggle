@@ -7,6 +7,5 @@ export const workspaceFrameworkPlan = {
   defaultRole: "project_home",
   defaultCardinality: "one_project_one_default_workspace",
   actionOutlet: "tool_proxy_plus_workspace_guard",
-  sandboxIsPrerequisite: false,
-  implementationStatus: "minimal_framework"
+  sandboxIsPrerequisite: false
 } as const;

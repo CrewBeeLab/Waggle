@@ -107,6 +107,5 @@ export const storageStartupValidationPlan = {
   desktopLocalDefaultDriver: "sqlite",
   explicitOverrideRequiredForNonDefaultLocalDriver: true,
   sqliteRequiresSingleWriter: true,
-  postgresUrlSource: "WAGGLE_DATABASE_URL",
-  implementationStatus: "contract_skeleton"
+  postgresUrlSource: "WAGGLE_DATABASE_URL"
 } as const;
