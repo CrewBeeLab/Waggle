@@ -128,6 +128,8 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(createRunResponse.json().metadata.contextPacked, true);
     assert.equal("apiKey" in createRunResponse.json().metadata.modelSelection, false);
     assert.ok(createRunResponse.json().runPermissionBoundaryId.startsWith("rpb_"));
+    assert.equal("workspaceId" in createRunResponse.json(), false);
+    assert.equal("workspaceViewId" in createRunResponse.json(), false);
 
     const duplicateIdempotentRunResponse = await app.inject({
       method: "POST",
@@ -160,13 +162,15 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     const readRunResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1" });
     assert.equal(readRunResponse.statusCode, 200);
     assert.equal(readRunResponse.json().inputRef, "input_ref_http_1");
+    assert.equal("workspaceId" in readRunResponse.json(), false);
+    assert.equal("workspaceViewId" in readRunResponse.json(), false);
 
     const boundaryResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/run-permission-boundary" });
     assert.equal(boundaryResponse.statusCode, 200);
     assert.equal(boundaryResponse.json().kind, "RunPermissionBoundary");
     assert.equal(boundaryResponse.json().boundaryId, createRunResponse.json().runPermissionBoundaryId);
     assert.equal(boundaryResponse.json().runId, "run_test_http_1");
-    assert.deepEqual(boundaryResponse.json().allowedTools, ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit"]);
+    assert.deepEqual(boundaryResponse.json().allowedTools, ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create"]);
 
     const eventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/events" });
     assert.equal(eventsResponse.statusCode, 200);
@@ -189,6 +193,8 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     const sessionRunsResponse = await app.inject({ method: "GET", url: "/waggle/v1/sessions/session_test_http_1/runs" });
     assert.equal(sessionRunsResponse.statusCode, 200);
     assert.deepEqual(sessionRunsResponse.json().runs.map((run) => run.id), ["run_test_http_1"]);
+    assert.equal("workspaceId" in sessionRunsResponse.json().runs[0], false);
+    assert.equal("workspaceViewId" in sessionRunsResponse.json().runs[0], false);
 
     const sessionWorldResponse = await app.inject({ method: "GET", url: "/waggle/v1/sessions/session_test_http_1/session-world" });
     assert.equal(sessionWorldResponse.statusCode, 200);
@@ -238,6 +244,8 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(cancelResponse.statusCode, 200);
     assert.equal(cancelResponse.json().status, "cancelled");
     assert.equal(cancelResponse.json().failure.reason, "user_cancelled");
+    assert.equal("workspaceId" in cancelResponse.json(), false);
+    assert.equal("workspaceViewId" in cancelResponse.json(), false);
 
     const cancelAgainResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/cancel" });
     assert.equal(cancelAgainResponse.statusCode, 409);
@@ -357,27 +365,32 @@ test("Control Plane creates Project-first run with internal workspace view", asy
       url: "/waggle/v1/projects",
       payload: {
         displayName: "Yong Honeydo Project",
-        kind: "managed_project",
-        external: {
-          provider: "honeydo",
-          externalRef: "honeydo:user:yong:default"
+        workspace: {
+          source: {
+            type: "local_fs",
+            rootPath: tempDir
+          }
         }
       }
     });
     assert.equal(createProjectResponse.statusCode, 201);
     const project = createProjectResponse.json().project;
-    assert.match(project.id, /^prj_/);
-    assert.equal(project.defaultWorkspaceId.startsWith("wsp_"), true);
+    assert.match(project.projectId, /^prj_/);
+    assert.equal(project.displayName, "Yong Honeydo Project");
+    assert.equal(project.workspace.rootPath, tempDir);
+    assert.equal("defaultWorkspaceId" in project, false);
 
-    const workspacesResponse = await app.inject({ method: "GET", url: `/waggle/internal/v1/projects/${project.id}/workspaces` });
+    const workspacesResponse = await app.inject({ method: "GET", url: `/waggle/internal/v1/projects/${project.projectId}/workspaces` });
     assert.equal(workspacesResponse.statusCode, 200);
     assert.equal(workspacesResponse.json().workspaces.length, 1);
-    assert.equal(workspacesResponse.json().workspaces[0].projectId, project.id);
+    const internalWorkspace = workspacesResponse.json().workspaces[0];
+    assert.equal(internalWorkspace.projectId, project.projectId);
+    assert.equal(internalWorkspace.rootPath, tempDir);
     assert.equal(workspacesResponse.json().workspaces[0].role, "project_home");
 
     const createRunResponse = await app.inject({
       method: "POST",
-      url: `/waggle/v1/projects/${project.id}/runs`,
+      url: `/waggle/v1/projects/${project.projectId}/runs`,
       payload: {
         agentPackageId: "sample.assistant",
         actorRef: "user:yong",
@@ -387,17 +400,18 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     });
     assert.equal(createRunResponse.statusCode, 201);
     const run = createRunResponse.json();
-    assert.equal(run.projectId, project.id);
-    assert.equal(run.workspaceId, project.defaultWorkspaceId);
-    assert.equal(run.workspaceView.projectId, project.id);
-    assert.equal(run.workspaceView.workspaceId, project.defaultWorkspaceId);
-    assert.match(run.workspaceView.scratchDir, /scratch$/);
+    assert.equal(run.projectId, project.projectId);
+    assert.equal("workspaceId" in run, false);
+    assert.equal("workspaceViewId" in run, false);
+    assert.equal(run.workspace.rootPath, tempDir);
+    assert.match(run.workspace.scratchDir, /scratch$/);
 
-    const workspaceViewResponse = await app.inject({ method: "GET", url: `/waggle/internal/v1/runs/${run.id}/workspace-view` });
+    const workspaceViewResponse = await app.inject({ method: "GET", url: `/waggle/internal/v1/runs/${run.runId}/workspace-view` });
     assert.equal(workspaceViewResponse.statusCode, 200);
-    assert.equal(workspaceViewResponse.json().workspaceView.id, run.workspaceViewId);
+    assert.equal(workspaceViewResponse.json().workspaceView.projectId, project.projectId);
+    assert.equal(workspaceViewResponse.json().workspaceView.workspaceId, internalWorkspace.id);
 
-    const traceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${run.id}/trace` });
+    const traceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${run.runId}/trace` });
     assert.equal(traceResponse.statusCode, 200);
     assert.deepEqual(traceResponse.json().events.map((event) => event.type), [
       "run.created",
@@ -411,7 +425,7 @@ test("Control Plane creates Project-first run with internal workspace view", asy
 
     const repeatedRunResponse = await app.inject({
       method: "POST",
-      url: `/waggle/v1/projects/${project.id}/runs`,
+      url: `/waggle/v1/projects/${project.projectId}/runs`,
       payload: {
         agentPackageId: "sample.assistant",
         actorRef: "user:yong",
@@ -420,12 +434,12 @@ test("Control Plane creates Project-first run with internal workspace view", asy
       }
     });
     assert.equal(repeatedRunResponse.statusCode, 201);
-    assert.equal(repeatedRunResponse.json().id, run.id);
-    assert.equal(repeatedRunResponse.json().workspaceView.id, run.workspaceView.id);
+    assert.equal(repeatedRunResponse.json().runId, run.runId);
+    assert.equal(repeatedRunResponse.json().workspace.scratchDir, run.workspace.scratchDir);
 
     const conflictingRunResponse = await app.inject({
       method: "POST",
-      url: `/waggle/v1/projects/${project.id}/runs`,
+      url: `/waggle/v1/projects/${project.projectId}/runs`,
       payload: {
         agentPackageId: "sample.assistant",
         actorRef: "user:yong",
@@ -440,19 +454,16 @@ test("Control Plane creates Project-first run with internal workspace view", asy
       method: "POST",
       url: "/waggle/v1/runs",
       payload: {
-        project: {
-          externalRef: "honeydo:user:yong:default"
-        },
+        projectId: project.projectId,
         agentPackageId: "sample.assistant",
         actorRef: "user:yong",
-        input: { task: "Run by external project ref" },
+        input: { task: "Run by projectId" },
         idempotencyKey: "project-run-direct-001"
       }
     });
     assert.equal(directRunResponse.statusCode, 201);
-    assert.equal(directRunResponse.json().projectId, project.id);
-    assert.equal(directRunResponse.json().workspaceId, project.defaultWorkspaceId);
-    assert.equal(directRunResponse.json().workspaceView.projectId, project.id);
+    assert.equal(directRunResponse.json().projectId, project.projectId);
+    assert.equal("workspaceId" in directRunResponse.json(), false);
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });
@@ -506,6 +517,8 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     });
     assert.equal(executeResponse.statusCode, 200);
     assert.equal(executeResponse.json().run.status, "succeeded");
+    assert.equal("workspaceId" in executeResponse.json().run, false);
+    assert.equal("workspaceViewId" in executeResponse.json().run, false);
     assert.equal(executeResponse.json().runtimeResult.status, "completed");
     assert.equal(executeResponse.json().queue.status, "completed");
     assert.equal(executeResponse.json().lease.status, "released");
@@ -513,6 +526,8 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     const readRunResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1" });
     assert.equal(readRunResponse.statusCode, 200);
     assert.equal(readRunResponse.json().status, "succeeded");
+    assert.equal("workspaceId" in readRunResponse.json(), false);
+    assert.equal("workspaceViewId" in readRunResponse.json(), false);
     assert.ok(readRunResponse.json().resultSummary.finalText.includes("PI core loop completed run"));
 
     const traceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/trace" });
@@ -596,6 +611,8 @@ test("Control Plane local RunnerWorker claims and executes next queued run", asy
     assert.equal(executeNextResponse.json().workerId, "worker_poll_http_1");
     assert.equal(executeNextResponse.json().result.run.id, "run_worker_http_1");
     assert.equal(executeNextResponse.json().result.run.status, "succeeded");
+    assert.equal("workspaceId" in executeNextResponse.json().result.run, false);
+    assert.equal("workspaceViewId" in executeNextResponse.json().result.run, false);
     assert.equal(executeNextResponse.json().result.queue.status, "completed");
 
     const workerResponse = await app.inject({ method: "GET", url: "/waggle/v1/workers/worker_poll_http_1" });
@@ -984,6 +1001,8 @@ test("Control Plane manages AgentPackage registry release and rollback", async (
     const readHistoricalRunResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_package_release_1" });
     assert.equal(readHistoricalRunResponse.statusCode, 200);
     assert.equal(readHistoricalRunResponse.json().packageRef.version, "1.1.0");
+    assert.equal("workspaceId" in readHistoricalRunResponse.json(), false);
+    assert.equal("workspaceViewId" in readHistoricalRunResponse.json(), false);
 
     const versionsResponse = await app.inject({ method: "GET", url: "/waggle/v1/packages/sample.release-assistant/versions" });
     assert.equal(versionsResponse.statusCode, 200);

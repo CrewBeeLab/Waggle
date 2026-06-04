@@ -32,12 +32,13 @@ export const runnerPayloadLoadPlan: RunnerPayloadLoadPlan = {
   implementationStatus: "contract_skeleton"
 };
 
-export function describeRunnerPayload(payload: RunnerPayload): Pick<RunRequest, "sessionId" | "workspaceId"> & { readonly runId: string; readonly packageId: string; readonly runPermissionBoundaryId: string } {
+export function describeRunnerPayload(payload: RunnerPayload): { readonly runId: string; readonly projectId: string; readonly sessionId: string; readonly packageId: string; readonly workspaceId: string; readonly runPermissionBoundaryId: string } {
   return {
     runId: payload.runId,
-    sessionId: payload.runRequest.sessionId,
+    projectId: payload.runRequest.projectId,
+    sessionId: payload.runPermissionBoundary.sessionId,
     packageId: payload.runPermissionBoundary.packageId,
-    workspaceId: payload.runRequest.workspaceId,
+    workspaceId: payload.runPermissionBoundary.workspaceId,
     runPermissionBoundaryId: payload.runPermissionBoundary.boundaryId
   };
 }

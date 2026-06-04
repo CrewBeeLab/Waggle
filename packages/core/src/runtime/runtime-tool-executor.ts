@@ -4,6 +4,7 @@ import { evaluateToolCall } from "../permissions/permission-guard.js";
 import { isJsonRecord } from "../json/json-contract.js";
 import { isToolAllowedByProductIntegration } from "../product-integration/product-integration-validation.js";
 import type { AuditRecord, IdempotencyKeyRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";
+import { WorkspaceToolService } from "../workspaces/workspace-tools.js";
 import { createBusinessEffectProposalPayload, createToolIdempotencyComparableRequest, detailsToJsonObject, readIdempotencyKey, redactJsonObject, stableHash, toolCallIdempotencyRecordId, toolDefinitionRequiresIdempotency, validateJsonSchema } from "./runtime-tool-executor-helpers.js";
 
 export const runtimeToolExecutorPipeline = [
@@ -25,7 +26,7 @@ export const runtimeToolExecutorBoundaries = {
   returnsRawToolOutputToModel: false
 } as const;
 
-export interface RuntimeToolExecutorRepositories extends Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "toolDefinitions" | "toolCalls" | "permissionDecisions" | "traceEvents" | "auditRecords" | "idempotencyKeys"> {}
+export interface RuntimeToolExecutorRepositories extends Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "toolDefinitions" | "toolCalls" | "permissionDecisions" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "workspaces" | "runWorkspaceViews" | "workspaceFileOperations"> {}
 
 export interface ProductToolProviderClient {
   call(input: ProductToolProviderCallInput): Promise<ProductToolProviderCallResult>;
@@ -494,18 +495,19 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     const startedTrace = await this.appendTraceEvent(input.runId, "tool.call.started", "tool", timestamp, { toolCallId, toolName: input.toolName, input: redactJsonObject(inputObject) });
     let providerResult: ProductToolProviderCallResult;
     try {
-      providerResult = await this.productToolProvider.call({
-        productId: run.productId,
-        runId: input.runId,
-        sessionId: run.sessionId,
-        workspaceId: run.workspaceId,
-        actorUserId: run.actorUserId,
-        toolCallId,
-        toolDefinition,
-        input: inputObject,
-        ...(input.signal === undefined ? {} : { signal: input.signal }),
-        ...(idempotencyKey === undefined ? {} : { idempotencyKey })
-      });
+      const workspaceResult = await new WorkspaceToolService({ repositories: this.repositories, now: this.now }).execute({ run, toolCallId, toolName: input.toolName, input: inputObject });
+      providerResult = workspaceResult ?? await this.productToolProvider.call({
+          productId: run.productId,
+          runId: input.runId,
+          sessionId: run.sessionId,
+          workspaceId: run.workspaceId,
+          actorUserId: run.actorUserId,
+          toolCallId,
+          toolDefinition,
+          input: inputObject,
+          ...(input.signal === undefined ? {} : { signal: input.signal }),
+          ...(idempotencyKey === undefined ? {} : { idempotencyKey })
+        });
     } catch (error) {
       const normalized = normalizeProductToolProviderError(error);
       await this.persistToolCall({ input, toolCallId, timestamp, status: "failed", inputObject });

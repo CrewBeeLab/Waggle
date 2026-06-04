@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { parseCreateSessionBody, parseUpdateSessionBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
+import { publicAgentRunView } from "./public-agent-run-view.js";
 
 interface RegisterAgentSessionHttpRoutesInput {
   readonly app: FastifyInstance;
@@ -69,7 +70,8 @@ export function registerAgentSessionHttpRoutes({ app, services }: RegisterAgentS
     if (await services.sessions.get(request.params.sessionId) === undefined) {
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId });
     }
-    return { runs: await services.sessions.listRuns(request.params.sessionId) };
+    const runs = await services.sessions.listRuns(request.params.sessionId);
+    return { runs: runs.map(publicAgentRunView) };
   });
 
   app.get<{ Params: SessionParams }>("/waggle/v1/sessions/:sessionId/session-world", async (request, reply) => {

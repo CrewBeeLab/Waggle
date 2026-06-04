@@ -87,7 +87,7 @@ export interface PostgresTableContract {
 
 export const waggleRepositoryTables: readonly PostgresTableContract[] = [
   { name: "product_integrations", primaryKey: "product_id", jsonColumns: ["manifest"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
-  { name: "projects", primaryKey: "id", jsonColumns: ["external", "source", "policy"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
+  { name: "projects", primaryKey: "id", jsonColumns: ["source", "policy"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "project_agent_package_bindings", primaryKey: "id", jsonColumns: ["default_for", "policy_override"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "workspaces", primaryKey: "id", jsonColumns: ["policy", "metadata"], ownsBusinessData: false, implementationStatus: "contract_skeleton" },
   { name: "run_workspace_views", primaryKey: "id", jsonColumns: [], ownsBusinessData: false, implementationStatus: "contract_skeleton" },

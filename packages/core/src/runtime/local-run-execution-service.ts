@@ -200,6 +200,7 @@ export class LocalRunExecutionService {
     };
     return {
       runId: run.id,
+      projectId: run.projectId ?? run.sessionId,
       sessionId: run.sessionId,
       packageId: run.packageRef.id,
       packageVersion: run.packageRef.version,

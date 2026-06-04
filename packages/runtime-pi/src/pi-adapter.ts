@@ -80,7 +80,7 @@ export function createPiSessionPlan({ runId, runRequest, runPermissionBoundary, 
   return {
     runtimeAdapter: "pi",
     runId,
-    sessionId: runRequest.sessionId,
+    sessionId: runPermissionBoundary.sessionId,
     packageId: runPermissionBoundary.packageId,
     noTools: selectPiNoToolsMode(activeToolNames),
     activeToolNames,

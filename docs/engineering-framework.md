@@ -39,14 +39,14 @@ The current repository maps the product framework to implementation layers as fo
 | --- | --- | --- |
 | SDK contracts and schema descriptors | `packages/protocol` | TypeScript contracts, JSON Schema descriptors, Zod runtime schema seams |
 | Core policy/registry/session/runtime/storage seams | `packages/core` | Pure validators, compilers, repository contracts, storage adapter seams |
-| PI runtime integration | `packages/runtime-pi` | Real PI package import anchors and safe adapter scaffolds; not a production loop yet |
-| Product-facing Control Plane | `apps/control-plane` | Fastify app skeleton, route inventory, health/storage/session/run/product-integration seams |
+| PI runtime integration | `packages/runtime-pi` | Real PI core execution path plus guarded debug/playground seams; production hardening continues without giving PI governance ownership |
+| Product-facing Control Plane | `apps/control-plane` | Executable Project-first, package, product-integration, run, evidence, tool, worker, and explain route set with route inventory drift checks |
 | Runner execution boundary | `apps/runner` | Run envelope loading, PI core/debug adapter seams, sandbox/job boundaries |
 | Dev Console | `apps/dev-console` | Placeholder app boundary only |
 | Deployment hardening | `charts/waggle` | Helm values/job/network policy baseline for sandbox and adapter restrictions |
 | Samples and templates | `examples`, `config` | Product-agnostic sample AgentPackage, ProductIntegration, tools, worker pools, sandbox profiles |
 
-The repository does not yet claim production database persistence, a full runtime Agent loop, Product Tool Provider network execution, Model Gateway provider execution, memory persistence, trace/audit persistence, callback delivery, Kubernetes job lifecycle orchestration, or a Dev Console UI.
+The repository does not yet claim enterprise-grade production persistence, callback delivery, Kubernetes job lifecycle orchestration, a full Dev Console UI, or mature multi-runtime parity. Current executable pieces include local/SQLite storage, in-memory repository contracts, real PI core loop smoke coverage, Model Gateway credential-ref threading, governed RuntimeToolExecutor / Tool Proxy execution, mock and HTTP Product Tool Provider clients, and trace/audit evidence suitable for MVP validation.
 
 ## Control Plane and route alignment
 
@@ -55,8 +55,8 @@ Control Plane implementation now exposes the Project-first MVP route set while k
 - AgentPackage registry routes are canonical under `/waggle/v1/packages`.
 - Projects are product-facing work units under `/waggle/v1/projects`; Workspaces remain internal execution state.
 - Project-first run creation is canonical under `/waggle/v1/projects/:projectId/runs`.
-- Direct run creation under `/waggle/v1/runs` is implemented for requests carrying `projectId` or `project.externalRef`.
-- Session-bound run creation through `/waggle/v1/sessions/:sessionId/runs` remains available as a lower-level compatibility path.
+- Direct run creation under `/waggle/v1/runs` is implemented for requests carrying Waggle-generated `projectId`.
+- Session-bound run creation through `/waggle/v1/sessions/:sessionId/runs` remains available as an internal lower-level compatibility path; public SDK run creation is projectId-first.
 - Internal Workspace debug endpoints live under `/waggle/internal/v1/*` and are not ordinary product-facing APIs.
 - Run boundary inspection uses `/waggle/v1/runs/:runId/run-permission-boundary` and aggregate permission views use `/waggle/v1/runs/:runId/permissions`.
 - Product-owned confirmation results use canonical `/waggle/v1/runs/:runId/confirm`; `/confirmations` is a legacy compatibility alias only.

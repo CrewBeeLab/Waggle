@@ -1,15 +1,12 @@
 import { z } from "zod";
 
 export const runRequestZodSchema = z.object({
-  productId: z.string(),
-  projectId: z.string().optional(),
-  project: z.record(z.string(), z.unknown()).optional(),
-  sessionId: z.string(),
-  productSessionId: z.string().optional(),
-  workspaceId: z.string(),
-  actorUserId: z.string(),
-  agentPackageId: z.string().optional(),
+  projectId: z.string(),
+  agentPackageId: z.string(),
+  actorRef: z.string(),
   input: z.record(z.string(), z.unknown()),
+  contextRefs: z.array(z.string()).optional(),
+  requestedPermissions: z.array(z.record(z.string(), z.unknown())).optional(),
   context: z.record(z.string(), z.unknown()).optional(),
   contextPatch: z.record(z.string(), z.unknown()).optional(),
   model: z.object({
@@ -23,22 +20,20 @@ export const runRequestZodSchema = z.object({
       productId: z.string().optional()
     }).strict().optional()
   }).strict().optional(),
-  callbackUrl: z.string().optional(),
-  callback: z.object({ url: z.string(), auth: z.enum(["hmac", "none"]) }).optional(),
+  callback: z.object({ onEvent: z.string().optional(), onResult: z.string().optional(), onBusinessEffectProposal: z.string().optional() }).optional(),
+  external: z.record(z.string(), z.unknown()).optional(),
   idempotencyKey: z.string().optional()
 });
 
 export const createProjectRequestZodSchema = z.object({
   displayName: z.string(),
-  kind: z.enum(["coding_project", "managed_project", "document_project", "case_project", "generic_project"]),
-  external: z.record(z.string(), z.unknown()).optional(),
-  source: z.record(z.string(), z.unknown()).optional(),
+  kind: z.enum(["coding_project", "managed_project", "document_project", "case_project", "generic_project"]).optional(),
+  workspace: z.object({ source: z.record(z.string(), z.unknown()).optional() }).optional(),
   policy: z.record(z.string(), z.unknown()).optional()
 });
 
 export const createProjectRunRequestZodSchema = z.object({
-  projectId: z.string().optional(),
-  project: z.record(z.string(), z.unknown()).optional(),
+  projectId: z.string(),
   agentPackageId: z.string(),
   actorRef: z.string(),
   input: z.record(z.string(), z.unknown()),
@@ -47,7 +42,7 @@ export const createProjectRunRequestZodSchema = z.object({
   callback: z.record(z.string(), z.unknown()).optional(),
   external: z.record(z.string(), z.unknown()).optional(),
   idempotencyKey: z.string().optional()
-}).refine((input) => input.projectId !== undefined || input.project !== undefined, { message: "projectId or project is required" });
+});
 
 export const runPermissionBoundaryZodSchema = z.object({
   kind: z.literal("RunPermissionBoundary"),

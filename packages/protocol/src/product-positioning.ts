@@ -1,4 +1,5 @@
 export const waggleProductPositioning = {
+  version: "v0.7-product-positioning-baseline",
   positioning: "Waggle is a governed Agent Harness that runs product-specific AgentPackages within explicit RunPermissionBoundaries.",
   shortPositioning: "Waggle lets agents act within explicit RunPermissionBoundaries.",
   category: ["Governed Agent Runtime", "Agent Control Plane", "Product-native Agent Harness"],
@@ -17,6 +18,14 @@ export const waggleProductPositioning = {
   productBackendOwns: ["business data", "business object lifecycle", "final business writes", "user confirmation", "business rules", "end-user experience"],
   runtimeOwns: ["agent loop", "model call mechanics", "tool call mechanics", "streaming event surface", "execution mechanics"],
   nonGoals: ["chat backend", "model gateway", "workflow DAG engine", "MCP server", "PI wrapper", "product backend", "coding-agent runtime", "unlimited automation platform"],
+  productFacingObjects: ["Project", "AgentPackage", "AgentRun", "result", "event", "artifact", "confirmation"],
+  internalExecutionObjects: ["Workspace", "RunWorkspaceView", "RunnerWorker", "ExecutionEnvironment", "SandboxProfile"],
+  publicApiBoundary: [
+    "Product-facing run creation is Project-first",
+    "Waggle-generated projectId is the public Project identifier",
+    "Workspace identifiers are internal execution identifiers",
+    "ordinary Product APIs must not expose workspaceId, defaultWorkspaceId, or workspaceViewId"
+  ],
   principles: [
     "governance-first, not automation-first",
     "deny by default",
@@ -25,6 +34,15 @@ export const waggleProductPositioning = {
     "Product Backend owns final business writes",
     "runtime is replaceable; Waggle governance semantics are not",
     "ordinary users should see product results, not Harness internals"
+  ],
+  mvpNonNegotiables: [
+    "agents cannot directly access product databases",
+    "agents cannot directly access product service credentials",
+    "agents cannot bypass Tool Proxy",
+    "agents cannot bypass required confirmation",
+    "agents cannot modify their own AgentPackage or permissions",
+    "agents do not get shell, arbitrary file access, or arbitrary network access by default",
+    "high-impact behavior must be traceable, explainable, and auditable"
   ],
   requiredMvpProofs: [
     "load one AgentPackage",

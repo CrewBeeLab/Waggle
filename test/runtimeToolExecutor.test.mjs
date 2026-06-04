@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import {
   AgentRunRepositoryService,
   AgentSessionRepositoryService,
   HttpProductToolProviderClient,
+  ProjectService,
   RunPermissionBoundaryRepositoryService,
   WaggleRuntimeToolExecutor,
+  WorkspaceManager,
   createInMemoryWaggleRepositories
 } from "../packages/core/dist/index.js";
 
@@ -19,7 +23,7 @@ const manifest = readJson("../examples/sample-agent-package/agent.package.json")
 const productIntegrationManifest = readJson("../config/product-integration.sample.json");
 const toolRegistry = readJson("../config/tool-registry.sample.json");
 
-async function createToolExecutorFixture({ packageManifest = manifest, productIntegration = productIntegrationManifest, productToolProvider, now = () => "2026-05-31T00:00:00.000Z" } = {}) {
+async function createToolExecutorFixture({ packageManifest = manifest, productIntegration = productIntegrationManifest, productToolProvider, now = () => "2026-05-31T00:00:00.000Z", workspaceRoot } = {}) {
   const repositories = createInMemoryWaggleRepositories();
   await repositories.agentPackages.upsert(packageManifest);
   for (const tool of toolRegistry.tools) {
@@ -42,15 +46,34 @@ async function createToolExecutorFixture({ packageManifest = manifest, productIn
   const runs = new AgentRunRepositoryService(repositories, now);
   const boundaries = new RunPermissionBoundaryRepositoryService(repositories);
   const executor = new WaggleRuntimeToolExecutor(repositories, productToolProvider, now);
+  let projectId;
+  let workspaceId = "workspace_tool_executor_1";
+  if (workspaceRoot !== undefined) {
+    const projects = new ProjectService({ repositories, idFactory: () => "prj_tool_executor_1", clock: now });
+    const created = await projects.create({ displayName: "Tool Executor Workspace", workspace: { source: { type: "local_fs", rootPath: workspaceRoot } } });
+    const manager = new WorkspaceManager({ repositories, idFactory: () => "workspace_tool_executor_1", clock: now });
+    const resolved = await manager.resolveProjectWorkspace({ projectId: created.project.id, purpose: "run" });
+    projectId = resolved.project.id;
+    workspaceId = resolved.workspace.id;
+  }
   await sessions.create({
     id: "session_tool_executor_1",
+    ...(projectId === undefined ? {} : { projectId }),
     productId: productIntegration.productId,
     productSessionId: "product_session_tool_executor_1",
-    workspaceId: "workspace_tool_executor_1",
+    workspaceId,
     actorUserId: "user_tool_executor_1",
     packageRef: { id: packageManifest.packageId, version: packageManifest.version }
   });
-  const run = await runs.create({ id: "run_tool_executor_1", sessionId: "session_tool_executor_1" });
+  let run = await runs.create({ id: "run_tool_executor_1", sessionId: "session_tool_executor_1", ...(projectId === undefined ? {} : { projectId }) });
+  if (projectId !== undefined) {
+    const workspace = await repositories.workspaces.get(workspaceId);
+    assert.ok(workspace);
+    const manager = new WorkspaceManager({ repositories, idFactory: (prefix) => `${prefix}_tool_executor_1`, clock: now });
+    const view = await manager.createRunWorkspaceView({ id: "rwv_tool_executor_1", project: await repositories.projects.get(projectId), workspace, runId: run.id });
+    run = { ...run, workspaceViewId: view.id };
+    await repositories.agentRuns.upsert(run);
+  }
   const runPermissionBoundary = await boundaries.getForRun(run.id);
   assert.ok(runPermissionBoundary);
   return { repositories, executor, run, runPermissionBoundary };
@@ -94,6 +117,66 @@ test("RuntimeToolExecutor executes allowed tool through Tool Proxy evidence path
   assert.equal((await repositories.permissionDecisions.get("permission_decision_tool_call_allowed_1")).decision, "allow");
   assert.ok((await repositories.traceEvents.list()).some((event) => event.runId === run.id && event.type === "tool.call.completed"));
   assert.ok((await repositories.auditRecords.list()).some((record) => record.action === "tool_call.executed"));
+});
+
+test("RuntimeToolExecutor executes governed Workspace tools through Workspace Guard", async () => {
+  const workspaceRoot = mkdtempSync(join(tmpdir(), "waggle-workspace-tools-"));
+  try {
+    writeFileSync(join(workspaceRoot, "notes.md"), "hello workspace\nneedle line\n", "utf8");
+    writeFileSync(join(workspaceRoot, ".env"), "TOKEN=secret", "utf8");
+    const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ workspaceRoot });
+
+    const readResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.read",
+      toolCallId: "tool_call_workspace_read_1",
+      input: { path: "notes.md" }
+    }));
+    assert.equal(readResult.status, "ok");
+    assert.equal(readResult.output.path, "notes.md");
+    assert.match(readResult.output.content, /hello workspace/);
+    assert.match(readResult.output.contentHash, /^sha256:/);
+
+    const secretResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.read",
+      toolCallId: "tool_call_workspace_secret_1",
+      input: { path: ".env" }
+    }));
+    assert.equal(secretResult.status, "ok");
+    assert.equal(secretResult.output.denied, true);
+    assert.equal(secretResult.output.reason, "secret_path_denied");
+
+    const searchResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.search",
+      toolCallId: "tool_call_workspace_search_1",
+      input: { query: "needle" }
+    }));
+    assert.equal(searchResult.status, "ok");
+    assert.deepEqual(searchResult.output.matches.map((match) => match.path), ["notes.md"]);
+
+    const artifactResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.artifact.create",
+      toolCallId: "tool_call_workspace_artifact_1",
+      input: { title: "Summary", kind: "markdown", content: "# Summary" }
+    }));
+    assert.equal(artifactResult.status, "ok");
+    assert.match(artifactResult.output.artifactId, /^artifact_run_tool_executor_1_/);
+    assert.match(artifactResult.output.contentHash, /^sha256:/);
+
+    const operations = await repositories.workspaceFileOperations.list();
+    assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_read_1" && operation.operation === "read" && operation.decision === "allow"));
+    assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_secret_1" && operation.decision === "deny" && operation.reason === "secret_path_denied"));
+    assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_artifact_1" && operation.operation === "artifact" && operation.decision === "allow"));
+  } finally {
+    rmSync(workspaceRoot, { recursive: true, force: true });
+  }
 });
 
 test("HttpProductToolProviderClient calls Product Tool Provider with controlled envelope", async () => {

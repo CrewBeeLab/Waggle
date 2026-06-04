@@ -2,6 +2,7 @@ import { RunExecutionError } from "@crewbeelab/waggle-core";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseExecuteRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
+import { publicAgentRunView } from "./public-agent-run-view.js";
 
 interface RegisterWorkerHttpRoutesInput {
   readonly app: FastifyInstance;
@@ -34,7 +35,7 @@ export function registerWorkerHttpRoutes({ app, services }: RegisterWorkerHttpRo
       if (result === undefined) {
         return { status: "idle", workerId: request.params.workerId, poolId: body.poolId ?? "local-product-api" };
       }
-      return { status: "executed", workerId: request.params.workerId, result };
+      return { status: "executed", workerId: request.params.workerId, result: { ...result, run: publicAgentRunView(result.run) } };
     } catch (error) {
       return sendWorkerExecutionError(error, reply);
     }

@@ -7,28 +7,22 @@ export const createProjectRunRequestSchemaDescriptor = createSdkSchemaDescriptor
 export const createProjectRequestJsonSchema = {
   $id: createProjectRequestSchemaDescriptor.id,
   type: "object",
-  required: ["displayName", "kind"],
+  required: ["displayName"],
   properties: {
     displayName: { type: "string" },
     kind: { enum: ["coding_project", "managed_project", "document_project", "case_project", "generic_project"] },
-    external: {
+    workspace: {
       type: "object",
       properties: {
-        provider: { type: "string" },
-        tenantRef: { type: "string" },
-        projectRef: { type: "string" },
-        externalRef: { type: "string" },
-        labels: { type: "array", items: { type: "string" } },
-        metadata: { type: "object" }
+        source: {
+          oneOf: [
+            { type: "object", required: ["type", "rootPath"], properties: { type: { const: "local_fs" }, rootPath: { type: "string" } } },
+            { type: "object", required: ["type", "rootUri"], properties: { type: { const: "object_store" }, rootUri: { type: "string" } } },
+            { type: "object", required: ["type", "rootUri"], properties: { type: { const: "product_api" }, rootUri: { type: "string" } } },
+            { type: "object", required: ["type"], properties: { type: { const: "managed" } } }
+          ]
+        }
       }
-    },
-    source: {
-      oneOf: [
-        { type: "object", required: ["type", "rootPath"], properties: { type: { const: "local_fs" }, rootPath: { type: "string" } } },
-        { type: "object", required: ["type", "rootUri"], properties: { type: { const: "object_store" }, rootUri: { type: "string" } } },
-        { type: "object", required: ["type", "rootUri"], properties: { type: { const: "product_api" }, rootUri: { type: "string" } } },
-        { type: "object", required: ["type"], properties: { type: { const: "managed" } } }
-      ]
     },
     policy: { type: "object" }
   }
@@ -37,19 +31,9 @@ export const createProjectRequestJsonSchema = {
 export const createProjectRunRequestJsonSchema = {
   $id: createProjectRunRequestSchemaDescriptor.id,
   type: "object",
-  required: ["agentPackageId", "actorRef", "input"],
+  required: ["projectId", "agentPackageId", "actorRef", "input"],
   properties: {
     projectId: { type: "string" },
-    project: {
-      type: "object",
-      properties: {
-        externalRef: { type: "string" },
-        displayName: { type: "string" },
-        kind: { enum: ["coding_project", "managed_project", "document_project", "case_project", "generic_project"] },
-        external: { type: "object" },
-        metadata: { type: "object" }
-      }
-    },
     agentPackageId: { type: "string" },
     actorRef: { type: "string" },
     input: { type: "object" },
@@ -58,9 +42,5 @@ export const createProjectRunRequestJsonSchema = {
     callback: { type: "object" },
     external: { type: "object" },
     idempotencyKey: { type: "string" }
-  },
-  anyOf: [
-    { required: ["projectId"] },
-    { required: ["project"] }
-  ]
+  }
 } satisfies JsonSchema;

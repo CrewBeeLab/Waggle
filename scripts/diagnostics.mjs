@@ -60,6 +60,7 @@ const requiredFiles = [
   "apps/control-plane/src/routes/run-routes.ts",
   "apps/control-plane/src/routes/package-routes.ts",
   "apps/control-plane/src/routes/product-integration-routes.ts",
+  "apps/control-plane/src/routes/project-routes.ts",
   "apps/control-plane/src/routes/session-routes.ts",
   "apps/control-plane/src/routes/system-routes.ts",
   "apps/control-plane/src/routes/tool-routes.ts",
@@ -536,7 +537,7 @@ if (!piAdapter.includes('toolEnabledNoTools: "builtin"') || !piAdapter.includes(
 }
 
 const controlPlaneRoutes = readText("apps/control-plane/src/routes/index.ts");
-const controlPlaneRouteSources = `${readText("apps/control-plane/src/routes/package-routes.ts")}\n${readText("apps/control-plane/src/routes/session-routes.ts")}\n${readText("apps/control-plane/src/routes/run-routes.ts")}\n${readText("apps/control-plane/src/routes/product-integration-routes.ts")}\n${readText("apps/control-plane/src/routes/tool-routes.ts")}\n${readText("apps/control-plane/src/routes/dev-routes.ts")}\n${readText("apps/control-plane/src/routes/worker-routes.ts")}\n${readText("apps/control-plane/src/http-routes.ts")}\n${readText("packages/protocol/src/client/index.ts")}`;
+const controlPlaneRouteSources = `${readText("apps/control-plane/src/routes/package-routes.ts")}\n${readText("apps/control-plane/src/routes/project-routes.ts")}\n${readText("apps/control-plane/src/routes/session-routes.ts")}\n${readText("apps/control-plane/src/routes/run-routes.ts")}\n${readText("apps/control-plane/src/routes/product-integration-routes.ts")}\n${readText("apps/control-plane/src/routes/tool-routes.ts")}\n${readText("apps/control-plane/src/routes/dev-routes.ts")}\n${readText("apps/control-plane/src/routes/worker-routes.ts")}\n${readText("apps/control-plane/src/http-routes.ts")}\n${readText("packages/protocol/src/client/index.ts")}`;
   for (const requiredRouteSource of ["healthApiRoutes", "traceApiRoutes", "releaseApiRoutes", "productIntegrationApiRoutes", "sessionApiRoutes", "systemApiRoutes", "workerApiRoutes", "devApiRoutes"]) {
   if (!controlPlaneRoutes.includes(requiredRouteSource)) {
     errors.push(`control-plane routes index must include ${requiredRouteSource}`);
@@ -549,6 +550,9 @@ for (const requiredMvpRoute of [
   "/waggle/v1/packages",
   "/waggle/v1/packages/:packageId/versions/:version/eval",
   "/waggle/v1/packages/:packageId/versions/:version/deprecate",
+  "/waggle/v1/projects",
+  "/waggle/v1/projects/:projectId/runs",
+  "/waggle/v1/runs",
   "/waggle/v1/sessions/:sessionId/runs",
   "/waggle/v1/sessions/:sessionId/session-world",
   "/waggle/v1/tools/validate",
@@ -562,8 +566,8 @@ for (const requiredMvpRoute of [
     errors.push(`MVP PRD route surface must include ${requiredMvpRoute}`);
   }
 }
-if (controlPlaneRouteSources.includes("/waggle/v1/agent-packages") || controlPlaneRouteSources.includes('path: "/waggle/v1/runs"')) {
-  errors.push("MVP PRD route surface must use /packages and session-bound run creation without /agent-packages or direct POST /runs");
+if (controlPlaneRouteSources.includes("/waggle/v1/agent-packages")) {
+  errors.push("MVP PRD route surface must use /packages and Project-first run creation without /agent-packages");
 }
 
 const sdkSchemaIndex = readText("packages/protocol/src/schemas/index.ts");

@@ -4,7 +4,9 @@ This document is self-contained for the Waggle Control Plane API implementation.
 
 Product callers create or reference Projects, then create runs against those Projects. Product tools are never called directly by runtime adapters; Tool Proxy calls the Product Tool Provider only after ProductIntegration, RunPermissionBoundary, Permission Guard, confirmation, and audit checks.
 
-The current MVP keeps first-class `Project`, internal `Workspace`, `RunWorkspaceView`, `ProductIntegration`, `AgentSession`, `AgentPackage`, `RunnerWorkerPool`, `SandboxProfile`, Protocol artifacts, and Explain route seams. AgentPackage registry routes are canonical under `/waggle/v1/packages`. Project-first runs are canonical through `/waggle/v1/projects/:projectId/runs`; `/waggle/v1/runs` is also implemented for callers that provide a Project reference such as `project.externalRef`. Session-bound run creation remains available for lower-level integration and migration paths. RunPermissionBoundary APIs expose `/run-permission-boundary` and an aggregate `/permissions` view. Product-owned confirmation results use canonical `/runs/:runId/confirm`; `/confirmations` remains a legacy compatibility alias only.
+The current MVP keeps first-class `Project`, internal `Workspace`, `RunWorkspaceView`, `ProductIntegration`, `AgentSession`, `AgentPackage`, `RunnerWorkerPool`, `SandboxProfile`, Protocol artifacts, and Explain route seams. AgentPackage registry routes are canonical under `/waggle/v1/packages`. External products create Projects with a display name and optional workspace source/path; Waggle generates `projectId`, and callers use that `projectId` for Project-first runs. Project-first runs are canonical through `/waggle/v1/projects/:projectId/runs`; `/waggle/v1/runs` is also implemented for requests carrying `projectId`. Session-bound run creation remains an internal lower-level compatibility route, not the public SDK run contract. RunPermissionBoundary APIs expose `/run-permission-boundary` and an aggregate `/permissions` view. Product-owned confirmation results use canonical `/runs/:runId/confirm`; `/confirmations` remains a legacy compatibility alias only.
+
+Public run responses are projected product views: they do not expose internal `workspaceId`, `defaultWorkspaceId`, or `workspaceViewId`. Internal workspace identifiers are available only through `/waggle/internal/v1/*` debug/admin routes. This keeps Product-facing APIs Project-first while preserving Workspace as Waggle execution state.
 
 ## MVP canonical route inventory
 
@@ -34,7 +36,6 @@ POST   /waggle/v1/packages/:packageId/versions/:version/rollback
 POST   /waggle/v1/packages/:packageId/versions/:version/deprecate
 
 POST   /waggle/v1/projects
-POST   /waggle/v1/projects:upsert
 GET    /waggle/v1/projects/:projectId
 POST   /waggle/v1/projects/:projectId/runs
 POST   /waggle/v1/runs

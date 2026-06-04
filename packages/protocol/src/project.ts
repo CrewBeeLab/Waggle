@@ -10,15 +10,6 @@ export type ProjectSource =
   | { readonly type: "product_api"; readonly rootUri: string }
   | { readonly type: "managed" };
 
-export interface ExternalProjectRef {
-  readonly provider?: string;
-  readonly tenantRef?: string;
-  readonly projectRef?: string;
-  readonly externalRef?: string;
-  readonly labels?: readonly string[];
-  readonly metadata?: JsonObject;
-}
-
 export interface ProjectPolicy {
   readonly allowedAgentPackages?: readonly string[];
   readonly memorySharing: "within_project" | "per_agent_package" | "disabled";
@@ -66,7 +57,6 @@ export interface ProjectRecord {
   readonly displayName: string;
   readonly kind: ProjectKind;
   readonly status: ProjectStatus;
-  readonly external?: ExternalProjectRef;
   readonly source?: ProjectSource;
   readonly defaultWorkspaceId?: string;
   readonly policy: ProjectPolicy;
@@ -74,16 +64,31 @@ export interface ProjectRecord {
   readonly updatedAt: string;
 }
 
-export interface CreateProjectRequest {
-  readonly displayName: string;
-  readonly kind: ProjectKind;
-  readonly external?: ExternalProjectRef;
+export interface ProjectWorkspaceConfig {
   readonly source?: ProjectSource;
-  readonly policy?: Partial<ProjectPolicy>;
 }
 
-export interface UpsertProjectRequest extends CreateProjectRequest {
-  readonly externalRef: string;
+export interface PublicProjectWorkspaceView {
+  readonly source?: ProjectSource;
+  readonly rootUri: string;
+  readonly rootPath?: string;
+}
+
+export interface PublicProjectView {
+  readonly projectId: string;
+  readonly displayName: string;
+  readonly kind: ProjectKind;
+  readonly status: ProjectStatus;
+  readonly workspace?: PublicProjectWorkspaceView;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CreateProjectRequest {
+  readonly displayName: string;
+  readonly kind?: ProjectKind;
+  readonly workspace?: ProjectWorkspaceConfig;
+  readonly policy?: Partial<ProjectPolicy>;
 }
 
 export interface AgentPackageBinding {
@@ -98,18 +103,8 @@ export interface AgentPackageBinding {
   readonly updatedAt: string;
 }
 
-export interface ProjectRunRef {
-  readonly projectId?: string;
-  readonly project?: {
-    readonly externalRef?: string;
-    readonly displayName?: string;
-    readonly kind?: ProjectKind;
-    readonly external?: ExternalProjectRef;
-    readonly metadata?: JsonObject;
-  };
-}
-
-export interface CreateProjectRunRequest extends ProjectRunRef {
+export interface CreateProjectRunRequest {
+  readonly projectId: string;
   readonly agentPackageId: string;
   readonly actorRef: string;
   readonly input: JsonObject;

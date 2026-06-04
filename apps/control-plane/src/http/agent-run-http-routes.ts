@@ -2,6 +2,7 @@ import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAl
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
+import { publicAgentRunView } from "./public-agent-run-view.js";
 
 interface RegisterAgentRunHttpRoutesInput {
   readonly app: FastifyInstance;
@@ -30,13 +31,13 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     if (run === undefined) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    return run;
+    return publicAgentRunView(run);
   });
 
   app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/cancel", async (request, reply) => {
     const body = parseCancelRunBody(request.body);
     try {
-      return await services.runs.cancel(request.params.runId, body.reason);
+      return publicAgentRunView(await services.runs.cancel(request.params.runId, body.reason));
     } catch (error) {
       return sendRunMutationError(error, reply);
     }
@@ -95,7 +96,8 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
   app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/execute", async (request, reply) => {
     const body = parseExecuteRunBody(request.body);
     try {
-      return await services.runExecutions.executeRun({ runId: request.params.runId, ...body });
+      const result = await services.runExecutions.executeRun({ runId: request.params.runId, ...body });
+      return { ...result, run: publicAgentRunView(result.run) };
     } catch (error) {
       return sendRunExecutionError(error, reply);
     }
@@ -124,7 +126,7 @@ async function runExists(services: ControlPlaneServices, runId: string): Promise
 async function createRunResponse(services: ControlPlaneServices, body: CreateRunBody, reply: FastifyReply): Promise<unknown> {
   try {
     const run = await services.runs.create(body);
-    return reply.code(201).send(run);
+    return reply.code(201).send(publicAgentRunView(run));
   } catch (error) {
     if (error instanceof AgentSessionNotFoundError) {
       return reply.code(404).send({ error: "session_not_found", sessionId: error.sessionId });

@@ -1,105 +1,346 @@
-# Waggle Project / Workspace 极简框架与实现设计 v0.3
+# Waggle Project / Workspace 极简框架与实现设计 v0.4
 
-> 文档类型：Project / Workspace 产品定义、架构框架与最小工程实现方案
-> 当前状态：已对齐最新 Project-first 设计；代码侧已接通 Project API、Project -> Workspace 解析、Project run、RunWorkspaceView、runtime workspace view 输入与 evidence 主链
-> 版本结论：**Project 对外，Workspace 对内；MVP 先做 Project + 内部 Workspace + Tool Proxy + Workspace Guard + staged write / diff / revert，不默认引入 Docker / Kubernetes sandbox。**
+> 文档类型：Project / Workspace 产品定义、架构框架与当前工程实现说明  
+> 当前状态：Project-first public API 已接通；Workspace 为内部执行空间；最小真实 Workspace tools 已通过 Tool Proxy + Workspace Guard 执行  
+> 版本结论：**Project 对外，Workspace 对内；外部产品保存 Waggle 返回的 `projectId`；普通外部 API 不暴露 `workspaceId`，但 Project 注册可明确 workspace path/source。**
 
-## 1. 最终定义
+---
 
-外部系统拥有业务语义；Project 是 Waggle 对外暴露的工作单元；Workspace 是 Waggle 内部为 Project 管理的执行空间。外部产品只需要创建或引用 Project，并请求某个 AgentPackage 在 Project 上执行任务；Waggle 负责在内部创建 Workspace、管理文件、制品、记忆、scratch、RunWorkspaceView、RunPermissionBoundary、Tool Proxy、Trace 与 Audit。
+## 1. 最终决策
+
+Waggle Project / Workspace 收敛为三层：
 
 ```mermaid
 flowchart TD
-  External["External System / User Mental Model"] --> Project["Project"]
-  Project --> Workspace["Internal Workspace"]
-  Workspace --> View["RunWorkspaceView"]
-  Project --> Package["AgentPackage"]
-  Project --> Session["AgentSession"]
-  Session --> Run["AgentRun"]
-  Run --> Boundary["RunPermissionBoundary"]
-  Run --> ToolProxy["Tool Proxy"]
-  ToolProxy --> Guard["Workspace Guard"]
-  ToolProxy --> Evidence["Trace / Audit / Artifact / Diff"]
+  External[External Product / SDK / CLI / Studio] --> Project[Project]
+  Project --> Package[AgentPackage]
+  Project --> Run[AgentRun]
+  Run --> Result[Result / Event / Artifact / Confirmation]
+
+  Project --> Workspace[Internal Workspace]
+  Workspace --> View[RunWorkspaceView]
+  View --> Tools[Workspace Tools]
+  Tools --> Guard[Workspace Guard]
+  Guard --> Evidence[Trace / Audit / FileOperation]
 ```
 
 强约束：
 
-- 外部产品默认不感知 `workspaceId`。
-- Waggle 不建模 Honeydo、FeatureArea、BusinessDomain 或 ProductIntegration 上级业务树。
-- 一个 Project 可运行多个 AgentPackage；共享策略由 ProjectPolicy 决定。
-- Runtime Adapter、LLM、AgentPackage 不直接读写文件或执行 shell。
-- 所有 workspace 行动必须走 Tool Proxy + Workspace Guard。
-- Sandbox 是高风险扩展层，不是 Workspace 的前置条件。
+- `projectId` 是 Waggle 生成的唯一 Project 标识；外部产品首次注册后负责保存。
+- `displayName` 是展示名，不参与唯一性、数据库 join 或 run 解析。
+- 不引入外部 project mapping；即使外部产品有自己的 project id，也由外部产品维护映射。
+- `workspaceId`、`defaultWorkspaceId`、`workspaceViewId` 是内部执行 ID，普通 Project create/run 响应不暴露。
+- Project 注册可以传 workspace source/path；不传则由 Waggle 自动分配 managed/logical workspace。
+- Runtime Adapter、LLM、AgentPackage 不直接读写文件；所有 workspace 行动走 RuntimeToolExecutor / Tool Proxy / Workspace Guard。
+- Sandbox 是高风险扩展层，不是普通 Project 的前置条件。
 
-## 2. 当前仓库对齐状态
+---
 
-当前代码已经具备 Control Plane、protocol、core、runtime-pi、runner、SDK 的主骨架，并已经有 AgentSession、AgentRun、RunPermissionBoundary、RuntimeToolExecutor、Trace/Audit 主链。Project-first 主链已接通到 Control Plane：外部可创建或 upsert Project，Project 会解析或创建默认 Workspace，Project run 会创建或复用 AgentSession、创建 AgentRun、持久化 RunWorkspaceView，并在 trace/audit/runtime input 中携带 workspace view evidence。
+## 2. 核心定义
 
-本次对齐引入并接通的最小实现：
+### 2.1 Project
 
-- `packages/protocol/src/project.ts`：ProjectRecord、ProjectPolicy、ProjectSource、AgentPackageBinding、ProjectRunRef。
-- `packages/protocol/src/workspace.ts`：WorkspaceRecord、WorkspacePolicy、RunWorkspaceView、WorkspaceSnapshot、WorkspaceFileOperation。
-- `apps/control-plane/src/http/project-http-routes.ts`：`/projects`、`/projects:upsert`、`/projects/{projectId}/runs`、`/runs` 与 internal workspace debug endpoints。
-- `packages/core/src/projects`：ProjectService 与 externalRef 幂等 upsert。
-- `packages/core/src/workspaces`：WorkspaceManager、default Workspace 创建、RunWorkspaceView 创建、PathGuard。
-- `packages/core/src/storage`：新增 projects/workspaces/run workspace views/snapshots/file operations 仓储 seams。
-- `RunRequest`、`AgentSessionRecord`、`AgentRunRecord` 增加 project-first 字段；Project run 不要求外部传 `workspaceId`，内部由 ProjectWorkspaceResolver 解析。
+Project 是外部产品和用户理解的工作单元。它可以是代码工程、任务空间、case、文档项目、研究项目或 Waggle 托管的逻辑空间。
 
-## 3. 对外模型
+外部产品只需要理解：
 
-外部系统只需要理解四类对象：
+- `projectId`
+- `displayName`
+- 可选 workspace source/path
+- 可运行的 `AgentPackage`
+- run / result / artifact / confirmation
 
-| 对象 | 外部含义 | Waggle 责任 |
-| --- | --- | --- |
-| Project | 要让 Agent 工作的项目、空间、case、repo 或部署 | 建立治理与内部 Workspace |
-| AgentPackage | 要运行的 Agent 能力 | 声明工具、上下文、权限与输出契约 |
-| Run | 一次受控执行请求 | 编译边界、执行 runloop、输出 evidence |
-| Result/Event/Confirmation | 执行结果、事件、确认 | 可解释、可审计、可回放 |
+Project 不建模 Honeydo / FeatureArea / BusinessDomain / 外部业务对象。
+
+### 2.2 Workspace
+
+Workspace 是 Waggle 内部执行空间，负责 root/source、state、scratch、artifact、patch、context、path policy、secret policy 和 evidence。
+
+MVP 默认：
+
+- `Project 1 -> 1 Workspace(project_home)`
+- `local_fs` / `logical` / `object_store` 基线
+- `staged_write` 默认访问模式
+
+### 2.3 RunWorkspaceView
+
+RunWorkspaceView 是一次 AgentRun 可见的 run-scoped workspace 视图。它包含：
+
+- workspace root/cwd
+- runDir
+- scratchDir
+- artifactDir
+- patchDir
+- contextDir
+- accessMode / overlayMode / policyHash
+
+### 2.4 RunPermissionBoundary
+
+RunPermissionBoundary 是每次 AgentRun 的最小权限边界。它约束 tool、path、shell、network、artifact、memory、confirmation，并被 Tool Proxy 强制执行。
+
+---
+
+## 3. 当前已实现能力
+
+### 3.1 Public Project API
+
+已实现：
 
 ```http
 POST /waggle/v1/projects
-POST /waggle/v1/projects:upsert
-POST /waggle/v1/projects/{projectId}/runs
+GET  /waggle/v1/projects/:projectId
+POST /waggle/v1/projects/:projectId/runs
 POST /waggle/v1/runs
-GET  /waggle/v1/projects/{projectId}/artifacts
-GET  /waggle/v1/projects/{projectId}/confirmations
 ```
 
-普通外部响应不暴露 `workspaceId`。Dev Console / Admin / Debug 可以通过 internal endpoint 查看 Project 到 Workspace 的映射。
+未作为 public 主路径：
 
-## 4. 内部模型
+- upsert-style Project route
+- external project mapping
+- 外部传入 `workspaceId`
 
-MVP 默认关系是 `Project 1 -> 1 Workspace(project_home)`。未来可扩展为 Project 下多个 Workspace，例如 artifact_space、memory_space、sandbox_overlay、eval_workspace、archived_snapshot。
+### 3.2 Internal Workspace Debug API
+
+已实现，仅供 Dev Console / Admin / Debug：
+
+```http
+GET /waggle/internal/v1/projects/:projectId/workspaces
+GET /waggle/internal/v1/workspaces/:workspaceId
+GET /waggle/internal/v1/runs/:runId/workspace-view
+```
+
+这些接口可以暴露内部 `workspaceId`，但普通外部产品不依赖它们。
+
+### 3.3 Workspace resolution
+
+已实现：
+
+- Project 创建时生成 `projectId`。
+- Project 创建后解析或创建 default Workspace。
+- `local_fs` workspace 校验 rootPath 并记录 canonicalRoot。
+- 未传 workspace source 时，创建 Waggle-managed logical workspace stateRoot。
+- Project run 创建 `RunWorkspaceView`，并将 workspace view evidence 写入 trace/audit/runtime input。
+
+### 3.4 Workspace tools
+
+已实现为 `waggle_builtin` 工具，经 RuntimeToolExecutor 执行：
+
+- `workspace.tree`
+- `workspace.read`
+- `workspace.glob`
+- `workspace.search`
+- `workspace.artifact.create`
+
+工具执行路径：
 
 ```mermaid
-flowchart TD
-  Project["ProjectRecord"] --> Policy["ProjectPolicy"]
-  Project --> Workspace["WorkspaceRecord: project_home"]
-  Project --> Bindings["AgentPackageBinding"]
-  Workspace --> Memory["MemorySpace"]
-  Workspace --> Artifacts["ArtifactSpace"]
-  Workspace --> Runs["AgentRun"]
-  Runs --> View["RunWorkspaceView"]
-  Runs --> Boundary["RunPermissionBoundary"]
-  Runs --> Ops["WorkspaceFileOperation"]
+flowchart LR
+  RuntimeAdapter[Runtime Adapter] --> Executor[RuntimeToolExecutor]
+  Executor --> Permission[Permission Guard]
+  Permission --> ToolProxy[Tool Proxy]
+  ToolProxy --> WorkspaceTool[WorkspaceToolService]
+  WorkspaceTool --> Guard[Workspace Guard / Path Guard]
+  Guard --> FS[Workspace FS / Artifact Dir]
+  WorkspaceTool --> FileOps[WorkspaceFileOperation]
+  ToolProxy --> Trace[Trace / Audit]
 ```
 
-核心类型已落在 protocol 层：
+### 3.5 Evidence
+
+已实现：
+
+- `run.workspace_view_created` trace event
+- workspace tool call trace/audit
+- `WorkspaceFileOperation` records for tree/read/search/glob/artifact
+- denied secret path evidence
+- artifact content hash evidence
+
+---
+
+## 4. Public API contract
+
+### 4.1 Create Project
+
+```http
+POST /waggle/v1/projects
+```
+
+Coding/local project：
+
+```json
+{
+  "displayName": "waggle repo",
+  "kind": "coding_project",
+  "workspace": {
+    "source": {
+      "type": "local_fs",
+      "rootPath": "/Users/yong/dev/waggle"
+    }
+  }
+}
+```
+
+Managed/logical project：
+
+```json
+{
+  "displayName": "Yong task space",
+  "kind": "managed_project"
+}
+```
+
+Public response：
+
+```json
+{
+  "project": {
+    "projectId": "prj_...",
+    "displayName": "waggle repo",
+    "kind": "coding_project",
+    "status": "active",
+    "workspace": {
+      "source": { "type": "local_fs", "rootPath": "/Users/yong/dev/waggle" },
+      "rootUri": "file:///Users/yong/dev/waggle",
+      "rootPath": "/Users/yong/dev/waggle"
+    }
+  }
+}
+```
+
+不返回：
+
+- `workspaceId`
+- `defaultWorkspaceId`
+- `stateRoot`
+- `workspaceViewId`
+
+### 4.2 Create Project Run
+
+Canonical path：
+
+```http
+POST /waggle/v1/projects/:projectId/runs
+```
+
+Body：
+
+```json
+{
+  "agentPackageId": "sample.assistant",
+  "actorRef": "user:yong",
+  "input": { "task": "Summarize this project" },
+  "idempotencyKey": "project-run-001"
+}
+```
+
+Direct path：
+
+```http
+POST /waggle/v1/runs
+```
+
+Body 必须包含 Waggle `projectId`：
+
+```json
+{
+  "projectId": "prj_...",
+  "agentPackageId": "sample.assistant",
+  "actorRef": "user:yong",
+  "input": { "task": "Summarize this project" }
+}
+```
+
+Public run response：
+
+```json
+{
+  "runId": "run_...",
+  "status": "worker_scheduled",
+  "projectId": "prj_...",
+  "workspace": {
+    "rootUri": "file:///Users/yong/dev/waggle",
+    "rootPath": "/Users/yong/dev/waggle",
+    "cwdUri": "file:///Users/yong/dev/waggle",
+    "scratchDir": ".../runs/run_.../scratch",
+    "artifactDir": ".../runs/run_.../artifacts",
+    "patchDir": ".../runs/run_.../patches",
+    "contextDir": ".../runs/run_.../context",
+    "accessMode": "staged_write",
+    "overlayMode": "staged_patch"
+  }
+}
+```
+
+不返回内部 ID：
+
+- `workspaceId`
+- `workspaceViewId`
+- `defaultWorkspaceId`
+
+---
+
+## 5. 数据模型
+
+### 5.1 ProjectRecord
 
 ```ts
 export interface ProjectRecord {
   readonly id: string;
   readonly displayName: string;
   readonly kind: ProjectKind;
-  readonly status: "active" | "archived" | "deleted";
-  readonly external?: ExternalProjectRef;
+  readonly status: ProjectStatus;
   readonly source?: ProjectSource;
   readonly defaultWorkspaceId?: string;
   readonly policy: ProjectPolicy;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
+```
 
+`defaultWorkspaceId` 是内部字段，不进入普通 public Project view。
+
+### 5.2 CreateProjectRequest
+
+```ts
+export interface CreateProjectRequest {
+  readonly displayName: string;
+  readonly kind?: ProjectKind;
+  readonly workspace?: {
+    readonly source?: ProjectSource;
+  };
+  readonly policy?: Partial<ProjectPolicy>;
+}
+```
+
+### 5.3 CreateProjectRunRequest / RunRequest
+
+```ts
+export interface CreateProjectRunRequest {
+  readonly projectId: string;
+  readonly agentPackageId: string;
+  readonly actorRef: string;
+  readonly input: JsonObject;
+  readonly contextRefs?: readonly string[];
+  readonly requestedPermissions?: readonly JsonObject[];
+  readonly callback?: {
+    readonly onEvent?: string;
+    readonly onResult?: string;
+    readonly onBusinessEffectProposal?: string;
+  };
+  readonly external?: {
+    readonly requestRef?: string;
+    readonly featureArea?: string;
+    readonly labels?: readonly string[];
+  };
+  readonly idempotencyKey?: string;
+}
+```
+
+`RunRequest` 是 projectId-first public run contract，不包含 `productId/sessionId/workspaceId`。
+
+### 5.4 WorkspaceRecord
+
+```ts
 export interface WorkspaceRecord {
   readonly id: string;
   readonly projectId: string;
@@ -118,125 +359,211 @@ export interface WorkspaceRecord {
 }
 ```
 
-## 5. 实现框架
+### 5.5 WorkspacePolicy
 
-```mermaid
-flowchart TD
-  API["Project-first API"] --> ProjectSvc["ProjectService"]
-  ProjectSvc --> Resolver["WorkspaceManager.resolveProjectWorkspace"]
-  Resolver --> WorkspaceRepo["workspaces repository"]
-  API --> RunSvc["AgentRun service"]
-  RunSvc --> Boundary["RunPermissionBoundary compiler"]
-  RunSvc --> View["WorkspaceManager.createRunWorkspaceView"]
-  View --> Runtime["RuntimeAdapter"]
-  Runtime --> ToolExec["RuntimeToolExecutor"]
-  ToolExec --> Guard["PathGuard / SecretGuard / ShellGuard"]
-  Guard --> Tools["Governed Workspace Tools"]
-  ToolExec --> Evidence["Trace / Audit / FileOperation"]
+MVP 默认：
+
+- readable: `**/*`
+- writable: `**/*` but staged by default
+- denied: `.git/**`, `node_modules/**`, `dist/**`, `build/**`
+- secret: `.env`, `.env.*`, `*.pem`, `*.key`, `**/secrets/**`
+- external directory: deny
+- shell: deny by default
+- network: deny by default
+
+---
+
+## 6. Implementation framework
+
+### 6.1 Protocol layer
+
+`packages/protocol` owns public contracts:
+
+- `ProjectRecord`
+- `CreateProjectRequest`
+- `CreateProjectRunRequest`
+- projectId-first `RunRequest`
+- `WorkspaceRecord`
+- `RunWorkspaceView`
+- `WorkspaceFileOperation`
+- JSON Schema / Zod descriptors
+- SDK client method signatures
+
+### 6.2 Core projects
+
+`packages/core/src/projects` owns:
+
+- Project creation
+- default policy merge
+- `projectId` generation
+- Project get/save
+
+It does not maintain external product IDs.
+
+### 6.3 Core workspaces
+
+`packages/core/src/workspaces` owns:
+
+- `WorkspaceManager`
+- `PathGuard`
+- `WorkspaceToolService`
+- RunWorkspaceView creation
+- workspace file operation evidence
+
+### 6.4 Runtime / Tool Proxy
+
+`WaggleRuntimeToolExecutor` owns the action boundary:
+
+- loads run
+- validates scope
+- evaluates RunPermissionBoundary
+- validates tool schema
+- dispatches built-in `workspace.*` tools or product tool provider
+- persists ToolCall, PermissionDecision, Trace, Audit, WorkspaceFileOperation
+
+### 6.5 Control Plane
+
+`apps/control-plane` owns:
+
+- public project routes
+- project run orchestration
+- internal workspace debug routes
+- service wiring
+
+---
+
+## 7. Workspace tools
+
+### 7.1 `workspace.tree`
+
+Lists files/directories under the workspace root or a guarded relative path.
+
+Rules:
+
+- path must stay under canonicalRoot
+- ignore/deny/secret globs are enforced
+- result count capped by `maxSearchResults`
+- writes `WorkspaceFileOperation(operation="tree")`
+
+### 7.2 `workspace.read`
+
+Reads a text file.
+
+Rules:
+
+- file path must pass PathGuard
+- secret files denied
+- file size capped by `maxFileBytes`
+- line range supported
+- output includes `contentHash`
+- trace/audit are redacted by normal Tool Proxy path
+
+### 7.3 `workspace.glob`
+
+Matches guarded workspace file paths.
+
+Rules:
+
+- only returns relative paths
+- denied/secret/ignored files excluded
+- count capped
+
+### 7.4 `workspace.search`
+
+Performs simple text search over guarded readable files.
+
+Rules:
+
+- no external directory search
+- secret files excluded
+- returns path/line/preview only
+- count capped
+
+### 7.5 `workspace.artifact.create`
+
+Creates a run-scoped artifact under the `RunWorkspaceView.artifactDir`.
+
+Rules:
+
+- requires run workspace view
+- content hash recorded
+- artifact path is internal run artifact path
+- writes `WorkspaceFileOperation(operation="artifact")`
+
+---
+
+## 8. Security invariants
+
+Required invariants:
+
+1. Public products do not supply `workspaceId`.
+2. Runtime Adapter does not directly read/write workspace files.
+3. Workspace tools execute only through RuntimeToolExecutor / Tool Proxy.
+4. PathGuard rejects traversal, absolute path escape, denied globs and secret globs.
+5. Secret files do not enter model context.
+6. All tool calls produce ToolCall / PermissionDecision / Trace / Audit evidence.
+7. Workspace file operations also produce WorkspaceFileOperation evidence.
+8. Write/delete/shell remain outside MVP default path.
+9. Sandbox does not replace Tool Proxy.
+
+---
+
+## 9. MVP vs extension
+
+### Implemented MVP
+
+- Project create/get
+- projectId-first run creation
+- internal WorkspaceRecord
+- RunWorkspaceView
+- local_fs/logical workspace layout
+- PathGuard
+- workspace.tree/read/glob/search/artifact.create
+- WorkspaceFileOperation evidence
+- public responses hide internal workspace IDs
+- diagnostics/tests/typecheck/build coverage
+
+### Next extensions
+
+- `workspace.patch`
+- `workspace.diff`
+- touched-file snapshot/revert
+- Project artifact list API
+- Project confirmations API
+- Git metadata snapshot
+- ShellGuard lite
+- optional git worktree / docker / k8s sandbox profiles
+
+Extensions must preserve the same boundary: Project public, Workspace internal, Tool Proxy mandatory.
+
+---
+
+## 10. Verification contract
+
+Before declaring completion, the following must pass:
+
+```bash
+npm run diagnostics
+npm test
+npm run typecheck
+npm run build
 ```
 
-已建立的最小 code seams：
+The current implementation is tested for:
 
-- ProjectService：create、upsertByExternalRef、get、save、findByExternalRef。
-- WorkspaceManager：resolveProjectWorkspace、createDefaultWorkspace、createRunWorkspaceView。
-- PathGuard：拒绝空路径、null byte、绝对路径、path traversal、workspace escape、secret/denied globs、不可读写 glob。
-- Repository seams：projects、projectAgentPackageBindings、workspaces、runWorkspaceViews、workspaceSnapshots、workspaceFileOperations。
+- Project creation returns `projectId`, not internal workspace IDs.
+- Project run response hides `workspaceId/workspaceViewId`.
+- internal debug endpoint can inspect workspace mapping.
+- duplicate project run idempotency returns the same run/workspace view.
+- conflicting idempotency key returns 409 before creating extra workspace view.
+- workspace.read reads allowed files through Tool Proxy.
+- workspace.read denies `.env` through Workspace Guard.
+- workspace.search finds guarded file matches.
+- workspace.artifact.create writes artifact evidence.
+- WorkspaceFileOperation records are persisted.
 
-后续实现应把旧 run/session creation 从 `productId + workspaceId` 输入迁移到 `projectId` 或 `project.externalRef`，再由 ProjectWorkspaceResolver 内部解析 workspace。
+---
 
-## 6. Workspace 工具 MVP
+## 11. Final architecture statement
 
-MVP 内建工具：
-
-| Tool | 默认风险 | 行为 |
-| --- | --- | --- |
-| workspace.tree | low | 列出项目树，遵守 ignore/secret |
-| workspace.read | low | 读取 workspace 内文件，secret deny，large file range read |
-| workspace.search | low | 搜索 workspace，限制结果数 |
-| workspace.glob | low | 文件模式匹配，返回相对路径 |
-| workspace.patch | medium | patch-only 写入，默认 staged_write |
-| workspace.diff | low | 展示本 run diff 与 changed files |
-| workspace.artifact.create | low/medium | 写入 Project-scoped artifact |
-| shell.exec | high | 默认 deny，仅 coding project + policy ask/allow |
-
-Tool implementation 不应被 Runtime Adapter 直接调用，只能由 RuntimeToolExecutor / Tool Proxy 调用。
-
-## 7. Run 生命周期
-
-```mermaid
-sequenceDiagram
-  participant Client as Client
-  participant API as Control Plane API
-  participant ProjectSvc as ProjectService
-  participant WorkspaceMgr as WorkspaceManager
-  participant RunSvc as RunService
-  participant Runtime as RuntimeAdapter
-  participant ToolExec as RuntimeToolExecutor
-  participant Guard as WorkspaceGuard
-  participant Evidence as TraceAudit
-
-  Client->>API: create run with projectId or project.externalRef
-  API->>ProjectSvc: resolve or upsert ProjectRecord
-  ProjectSvc->>WorkspaceMgr: resolve default WorkspaceRecord
-  API->>RunSvc: create AgentSession / AgentRun
-  RunSvc->>RunSvc: compile RunPermissionBoundary
-  RunSvc->>WorkspaceMgr: create RunWorkspaceView
-  RunSvc->>Runtime: execute runloop
-  Runtime->>ToolExec: governed tool call
-  ToolExec->>Guard: validate scope and path policy
-  ToolExec->>Evidence: write permission / file operation evidence
-  Runtime->>API: result / artifact / confirmation
-```
-
-状态机目标：created、project_resolved、workspace_resolved、session_resolved、package_loaded、permission_boundary_compiled、workspace_view_created、context_packed、worker_scheduled、running、waiting_for_tool、waiting_for_confirmation、succeeded、failed、cancelled、expired。
-
-MVP 可将 project/workspace resolve 状态先写入 trace，不必全部暴露给 public API。
-
-## 8. 安全不变量
-
-- 外部系统不需要传 workspaceId。
-- Runtime Adapter 不直接读写文件。
-- LLM 不直接调用 shell。
-- 所有 workspace 工具调用必须走 Tool Proxy。
-- 每次工具调用必须校验 run/session/project/workspace/package/actor/boundary 一致。
-- Path Guard 必须 normalize + root containment check；真实文件访问前还需补 realpath/symlink escape 检查。
-- external directory 默认拒绝。
-- secrets 默认拒绝读取，且不进入模型上下文。
-- write/delete/shell 默认不自动执行。
-- destructive write 必须有 confirmation。
-- run 开始前应记录 snapshot 或 touched-file before state。
-- run 结束必须有 changed files / diff / artifact evidence。
-- Sandbox 不能替代 Tool Proxy；sandbox 内工具仍必须走 Tool Proxy。
-
-## 9. Sandbox 分层
-
-MVP 普通 Project 不默认 Docker / Kubernetes sandbox。
-
-```mermaid
-flowchart TD
-  Stage0["Stage 0: No Sandbox + Governed Workspace"] --> Stage1["Stage 1: Process Guard"]
-  Stage1 --> Stage2["Stage 2: Git Worktree Sandbox"]
-  Stage2 --> Stage3["Stage 3: Docker Sandbox"]
-  Stage3 --> Stage4["Stage 4: Kubernetes Sandbox Job"]
-```
-
-必须启用 sandbox 的场景包括第三方不可信 AgentPackage、任意 shell/network、自动执行不可信代码、批量 eval、多租户云端 runner、package install/build script、用户上传潜在恶意文件。
-
-## 10. Milestones
-
-1. ProjectRecord / Project API：project create、upsert、get、SDK project client。
-2. WorkspaceRecord / WorkspaceManager：default workspace、local_fs、managed/logical workspace、stateRoot layout。
-3. RunWorkspaceView：runDir、scratchDir、artifactDir、patchDir、contextDir、RuntimeExecutionInput.workspace。
-4. Workspace Guard + read/search/glob：PathGuard、SecretGuard、PermissionDecision。
-5. Patch / Diff / Revert：snapshot、touched-file backup、diff evidence、confirmation branch。
-6. Artifact / Memory Project Scope：within_project 与 per_agent_package 策略。
-7. Shell Guard Lite：command policy、timeout、output cap、env sanitize。
-8. Sandbox Adapter Stage 1：process_guard / git_worktree skeleton。
-
-## 11. 本版决定
-
-保留：Project 一等对象、Workspace 内部执行对象、Project 1:1 default Workspace、一个 Project 多个 AgentPackage、RunWorkspaceView、Workspace Guard、staged_write、diff/revert、RunPermissionBoundary、Tool Proxy、Trace/Audit。
-
-不作为 MVP 主路径：外部 workspaceId、ProductIntegration 作为核心上级对象、FeatureArea/BusinessDomain 核心模型、每个 AgentPackage 绑定一个 Workspace、每个 Run 创建完整 Workspace、普通 Project 默认 Docker/K8s sandbox、直接 read_write、任意 shell、任意 network、跨 Project memory、复杂多 workspace UI。
-
-最终一句话：**Project 是外部产品和用户理解的工作单元；Workspace 是 Waggle 内部执行 Project 的运行空间；AgentPackage 是进入 Project 的能力；AgentRun 是一次受控行动；RunPermissionBoundary 和 Tool Proxy 保证每一步都有边界、有证据、可确认、可审计。**
+**Project 是外部产品和用户理解的工作单元；Workspace 是 Waggle 内部执行 Project 的运行空间；`projectId` 是唯一外部标识；workspace path/source 可以在 Project 注册时明确；`workspaceId` 是内部执行 ID；所有 workspace 行动必须经过 Tool Proxy、Workspace Guard 和 RunPermissionBoundary，并产生可审计 evidence。**

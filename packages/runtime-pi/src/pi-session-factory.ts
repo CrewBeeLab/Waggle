@@ -27,13 +27,12 @@ export function createPiSessionFactoryPlan(input: RuntimeRunInput): PiSessionFac
   const session = createPiSessionPlan({
     runId: input.runId,
     runRequest: {
-      productId: input.productId,
-      sessionId: input.sessionId,
-      workspaceId: input.workspaceId,
-      actorUserId: input.actorUserId,
+      projectId: input.projectId,
+      agentPackageId: input.packageId,
+      actorRef: input.actorUserId,
       input: { prompt: input.prompt },
       context: input.packageBundle,
-      callbackUrl: "waggle-runtime-event-sink"
+      callback: { onEvent: "waggle-runtime-event-sink" }
     },
     runPermissionBoundary: input.runPermissionBoundary,
     packageBundle: input.packageBundle,

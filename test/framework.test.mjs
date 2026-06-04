@@ -112,7 +112,6 @@ test("Control Plane exposes architecture API surface", () => {
     "/waggle/v1/runs/:runId/tool-calls",
     "/waggle/v1/runs/:runId/permission-decisions",
     "/waggle/v1/projects",
-    "/waggle/v1/projects:upsert",
     "/waggle/v1/projects/:projectId",
     "/waggle/v1/projects/:projectId/runs",
     "/waggle/v1/runs",

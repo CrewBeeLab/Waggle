@@ -83,6 +83,7 @@ export interface RuntimeToolExecutor {
 
 export interface RuntimeRunInput {
   readonly runId: string;
+  readonly projectId: string;
   readonly sessionId: string;
   readonly packageId: string;
   readonly packageVersion: string;

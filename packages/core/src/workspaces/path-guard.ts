@@ -62,10 +62,10 @@ export function validateWorkspacePath(input: ValidateWorkspacePathInput): PathDe
 }
 
 function matchesAny(relativePath: string, globs: readonly string[]): boolean {
-  return globs.some((glob) => matchSimpleGlob(relativePath, glob));
+  return globs.some((glob) => matchWorkspaceGlob(relativePath, glob));
 }
 
-function matchSimpleGlob(relativePath: string, glob: string): boolean {
+export function matchWorkspaceGlob(relativePath: string, glob: string): boolean {
   const normalizedPath = relativePath.replaceAll("\\", "/");
   const normalizedGlob = glob.replaceAll("\\", "/");
   if (normalizedGlob === "**/*") return true;

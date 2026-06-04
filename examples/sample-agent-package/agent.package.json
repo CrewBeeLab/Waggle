@@ -22,13 +22,18 @@
     "nonGoals": ["Direct business writes", "Host system access", "Self-modification", "Multiple internal entrypoints"]
   },
   "toolManifest": {
-    "allowedTools": ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit"]
+    "allowedTools": ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create"]
   },
   "tools": [
     { "name": "sample.read", "required": true, "decision": "allow", "reason": "read product-scoped sample resources" },
     { "name": "sample.propose", "required": true, "decision": "allow", "reason": "propose product-owned business effects" },
     { "name": "waggle.memory.recall", "required": false, "decision": "allow", "reason": "recall governed memory" },
-    { "name": "waggle.event.emit", "required": true, "decision": "allow", "reason": "emit product callback events" }
+    { "name": "waggle.event.emit", "required": true, "decision": "allow", "reason": "emit product callback events" },
+    { "name": "workspace.tree", "required": false, "decision": "allow", "reason": "list project workspace files through Workspace Guard" },
+    { "name": "workspace.read", "required": false, "decision": "allow", "reason": "read project workspace files through Workspace Guard" },
+    { "name": "workspace.glob", "required": false, "decision": "allow", "reason": "match project workspace paths through Workspace Guard" },
+    { "name": "workspace.search", "required": false, "decision": "allow", "reason": "search project workspace files through Workspace Guard" },
+    { "name": "workspace.artifact.create", "required": false, "decision": "allow", "reason": "create run-scoped workspace artifacts" }
   ],
   "policy": {
     "defaultDecision": "deny",
@@ -36,7 +41,8 @@
     "rules": [
       { "match": { "namespace": "sample", "effect": "read" }, "decision": "allow", "reason": "sample read-only product tools are package-declared" },
       { "match": { "tool": "sample.propose" }, "decision": "allow", "reason": "business effects are proposals, not direct writes" },
-      { "match": { "namespace": "waggle" }, "decision": "allow", "reason": "Waggle built-in tools are explicitly declared" }
+      { "match": { "namespace": "waggle" }, "decision": "allow", "reason": "Waggle built-in tools are explicitly declared" },
+      { "match": { "namespace": "workspace" }, "decision": "allow", "reason": "Workspace tools are guarded by Tool Proxy and Workspace Guard" }
     ],
     "deniedTools": [
       "fs.*",

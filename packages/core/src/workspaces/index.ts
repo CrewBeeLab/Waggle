@@ -1,4 +1,5 @@
 export * from "./path-guard.js";
+export * from "./workspace-tools.js";
 export * from "./workspace-manager.js";
 
 export const workspaceFrameworkPlan = {

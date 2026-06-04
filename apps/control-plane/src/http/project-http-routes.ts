@@ -1,8 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { AgentPackageManifest, AgentRunRecord, CreateProjectRunRequest, JsonObject, ProjectRecord, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { parseCreateProjectBody, parseCreateProjectRunBody, parseUpsertProjectBody } from "../request-parsers.js";
+import { parseCreateProjectBody, parseCreateProjectRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
+import { publicProjectRunView, publicProjectView } from "./public-project-view.js";
 
 interface RegisterProjectHttpRoutesInput {
   readonly app: FastifyInstance;
@@ -29,17 +30,7 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     }
     const created = await services.projects.create(body);
     const resolved = await services.workspaces.resolveProjectWorkspace({ projectId: created.project.id, purpose: "run" });
-    return reply.code(201).send({ project: publicProject(resolved.project) });
-  });
-
-  app.post("/waggle/v1/projects:upsert", async (request, reply) => {
-    const body = parseUpsertProjectBody(request.body);
-    if (body === undefined) {
-      return reply.code(400).send({ error: "invalid_project_upsert_request" });
-    }
-    const upserted = await services.projects.upsertByExternalRef(body);
-    const resolved = await services.workspaces.resolveProjectWorkspace({ projectId: upserted.project.id, purpose: "run" });
-    return reply.code(upserted.status === "found" ? 200 : 201).send({ project: publicProject(resolved.project) });
+    return reply.code(201).send({ project: publicProjectView(resolved.project, resolved.workspace) });
   });
 
   app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId", async (request, reply) => {
@@ -47,7 +38,8 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (project === undefined) {
       return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
     }
-    return { project: publicProject(project) };
+    const workspace = project.defaultWorkspaceId === undefined ? undefined : await services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
+    return { project: publicProjectView(project, workspace) };
   });
 
   app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/runs", async (request, reply) => {
@@ -125,7 +117,7 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
     if (idempotent?.run !== undefined) {
       const existingView = idempotent.run.workspaceViewId === undefined ? undefined : await services.storage.repositories.runWorkspaceViews.get(idempotent.run.workspaceViewId);
       const workspaceView = existingView ?? await services.workspaces.createRunWorkspaceView({ id: workspaceViewId, project: resolvedProject, workspace, runId: idempotent.run.id });
-      return reply.code(201).send({ ...idempotent.run, project: publicProject(resolvedProject), workspaceView });
+      return reply.code(201).send(publicProjectRunView(idempotent.run, resolvedProject, workspaceView));
     }
   }
 
@@ -147,7 +139,7 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
     ...(request.idempotencyKey === undefined ? {} : { idempotencyKey: request.idempotencyKey })
   });
 
-  return reply.code(201).send({ ...run, project: publicProject(resolvedProject), workspaceView });
+  return reply.code(201).send(publicProjectRunView(run, resolvedProject, workspaceView));
 }
 
 async function resolveIdempotentProjectRun(input: { readonly services: ControlPlaneServices; readonly sessionId: string; readonly idempotencyKey: string; readonly workspaceId: string; readonly workspaceViewId: string; readonly actorUserId: string; readonly inputRef: string; readonly input: JsonObject }): Promise<{ readonly status: "conflict" } | { readonly status: "found"; readonly run?: AgentRunRecord } | undefined> {
@@ -177,33 +169,7 @@ async function resolveIdempotentProjectRun(input: { readonly services: ControlPl
 }
 
 async function resolveProjectForRun(services: ControlPlaneServices, request: CreateProjectRunRequest): Promise<ProjectRecord | undefined> {
-  if (request.projectId !== undefined) {
-    return services.projects.get(request.projectId);
-  }
-  if (request.project === undefined) {
-    return undefined;
-  }
-  if (request.project.externalRef !== undefined) {
-    const upserted = await services.projects.upsertByExternalRef({
-      externalRef: request.project.externalRef,
-      displayName: request.project.displayName ?? request.project.externalRef,
-      kind: request.project.kind ?? "managed_project",
-      external: {
-        ...(request.project.external ?? {}),
-        externalRef: request.project.externalRef
-      }
-    });
-    return upserted.project;
-  }
-  if (request.project.displayName === undefined) {
-    return undefined;
-  }
-  const created = await services.projects.create({
-    displayName: request.project.displayName,
-    kind: request.project.kind ?? "generic_project",
-    ...(request.project.external === undefined ? {} : { external: request.project.external })
-  });
-  return created.project;
+  return request.projectId === undefined ? undefined : services.projects.get(request.projectId);
 }
 
 async function resolveOrCreateProjectSession(input: { readonly services: ControlPlaneServices; readonly project: ProjectRecord; readonly workspace: WorkspaceRecord; readonly manifest: AgentPackageManifest; readonly request: CreateProjectRunRequest }) {
@@ -221,16 +187,12 @@ async function resolveOrCreateProjectSession(input: { readonly services: Control
   return input.services.sessions.create({
     projectId: input.project.id,
     productId: input.manifest.productId,
-    productSessionId: input.project.external?.externalRef ?? input.project.id,
+    productSessionId: input.project.id,
     workspaceId: input.workspace.id,
     actorUserId: input.request.actorRef,
     packageRef: { id: input.manifest.packageId, version: input.manifest.version },
     metadata
   });
-}
-
-function publicProject(project: ProjectRecord): ProjectRecord {
-  return project;
 }
 
 function stableIdSuffix(value: string): string {

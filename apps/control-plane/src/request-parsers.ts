@@ -1,4 +1,4 @@
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, ProductIntegrationManifest, ProjectKind, ProjectPolicy, ProjectSource, ToolDefinition, UpsertProjectRequest } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, ProductIntegrationManifest, ProjectKind, ProjectPolicy, ProjectSource, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export interface CreateSessionBody {
   readonly id?: string;
@@ -188,29 +188,19 @@ export function parseCreateProjectBody(value: unknown): CreateProjectRequest | u
   }
   const displayName = readNonEmptyStringField(value, "displayName");
   const kind = readProjectKind(value.kind);
-  if (displayName === undefined || kind === undefined) {
+  if (displayName === undefined) {
     return undefined;
   }
-  const source = readProjectSource(value.source);
-  if ("source" in value && source === undefined) {
+  const workspace = readProjectWorkspaceConfig(value.workspace);
+  if ("workspace" in value && workspace === undefined) {
     return undefined;
   }
   return {
     displayName,
-    kind,
-    ...(isJsonObject(value.external) ? { external: value.external } : {}),
-    ...(source === undefined ? {} : { source }),
+    ...(kind === undefined ? {} : { kind }),
+    ...(workspace === undefined ? {} : { workspace }),
     ...(isJsonObject(value.policy) ? { policy: value.policy as Partial<ProjectPolicy> } : {})
   };
-}
-
-export function parseUpsertProjectBody(value: unknown): UpsertProjectRequest | undefined {
-  const create = parseCreateProjectBody(value);
-  if (create === undefined || !isJsonObject(value)) {
-    return undefined;
-  }
-  const externalRef = readNonEmptyStringField(value, "externalRef") ?? (isJsonObject(value.external) ? readNonEmptyStringField(value.external, "externalRef") : undefined);
-  return externalRef === undefined ? undefined : { ...create, externalRef };
 }
 
 export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: string): CreateProjectRunRequest | undefined {
@@ -218,17 +208,15 @@ export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: st
     return undefined;
   }
   const projectId = projectIdFromPath ?? readNonEmptyStringField(value, "projectId");
-  const project = readProjectRunProjectRef(value.project);
   const agentPackageId = readNonEmptyStringField(value, "agentPackageId");
   const actorRef = readNonEmptyStringField(value, "actorRef");
-  if ((projectId === undefined && project === undefined) || agentPackageId === undefined || actorRef === undefined || !isJsonObject(value.input)) {
+  if (projectId === undefined || agentPackageId === undefined || actorRef === undefined || !isJsonObject(value.input)) {
     return undefined;
   }
   const contextRefs = readStringArray(value.contextRefs);
   const idempotencyKey = readNonEmptyStringField(value, "idempotencyKey");
   return {
-    ...(projectId === undefined ? {} : { projectId }),
-    ...(project === undefined ? {} : { project }),
+    projectId,
     agentPackageId,
     actorRef,
     input: value.input,
@@ -399,23 +387,12 @@ function readProjectSource(value: unknown): ProjectSource | undefined {
   return value.type === "managed" ? { type: "managed" } : undefined;
 }
 
-function readProjectRunProjectRef(value: unknown): NonNullable<CreateProjectRunRequest["project"]> | undefined {
+function readProjectWorkspaceConfig(value: unknown): CreateProjectRequest["workspace"] | undefined {
   if (!isJsonObject(value)) {
     return undefined;
   }
-  const externalRef = readNonEmptyStringField(value, "externalRef");
-  const displayName = readNonEmptyStringField(value, "displayName");
-  const kind = readProjectKind(value.kind);
-  if (externalRef === undefined && displayName === undefined) {
-    return undefined;
-  }
-  return {
-    ...(externalRef === undefined ? {} : { externalRef }),
-    ...(displayName === undefined ? {} : { displayName }),
-    ...(kind === undefined ? {} : { kind }),
-    ...(isJsonObject(value.external) ? { external: value.external } : {}),
-    ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {})
-  };
+  const source = readProjectSource(value.source);
+  return "source" in value ? source === undefined ? undefined : { source } : {};
 }
 
 function readProjectRunExternal(value: JsonObject): NonNullable<CreateProjectRunRequest["external"]> {

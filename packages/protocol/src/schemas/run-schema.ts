@@ -6,17 +6,14 @@ export const runRequestSchemaDescriptor = createSdkSchemaDescriptor("RunRequest"
 export const runRequestJsonSchema = {
   $id: runRequestSchemaDescriptor.id,
   type: "object",
-  required: ["productId", "sessionId", "workspaceId", "actorUserId", "input"],
+  required: ["projectId", "agentPackageId", "actorRef", "input"],
   properties: {
-    productId: { type: "string" },
     projectId: { type: "string" },
-    project: { type: "object" },
-    sessionId: { type: "string" },
-    productSessionId: { type: "string" },
-    workspaceId: { type: "string" },
-    actorUserId: { type: "string" },
     agentPackageId: { type: "string" },
+    actorRef: { type: "string" },
     input: { type: "object" },
+    contextRefs: { type: "array", items: { type: "string" } },
+    requestedPermissions: { type: "array", items: { type: "object" } },
     context: { type: "object" },
     contextPatch: { type: "object" },
     model: {
@@ -40,14 +37,14 @@ export const runRequestJsonSchema = {
       },
       additionalProperties: false
     },
-    callbackUrl: { type: "string" },
+    external: { type: "object" },
     idempotencyKey: { type: "string" },
     callback: {
       type: "object",
-      required: ["url", "auth"],
       properties: {
-        url: { type: "string" },
-        auth: { enum: ["hmac", "none"] }
+        onEvent: { type: "string" },
+        onResult: { type: "string" },
+        onBusinessEffectProposal: { type: "string" }
       }
     }
   }

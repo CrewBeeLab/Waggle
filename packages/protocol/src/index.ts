@@ -1,5 +1,5 @@
 export type { JsonObject, JsonSchema } from "./json.js";
-export type { AgentPackageBinding, CreateProjectRequest, CreateProjectRunRequest, ExternalProjectRef, ProjectKind, ProjectPolicy, ProjectRecord, ProjectRunRef, ProjectSource, ProjectStatus, UpsertProjectRequest } from "./project.js";
+export type { AgentPackageBinding, CreateProjectRequest, CreateProjectRunRequest, ProjectKind, ProjectPolicy, ProjectRecord, ProjectSource, ProjectStatus, ProjectWorkspaceConfig, PublicProjectView, PublicProjectWorkspaceView } from "./project.js";
 export { defaultProjectPolicy } from "./project.js";
 export type { GitWorkspaceMetadata, NetworkPolicy, RunWorkspaceView, ShellPolicy, TouchedFileBefore, WorkspaceAccessMode, WorkspaceBackend, WorkspaceFileOperation, WorkspacePolicy, WorkspaceRecord, WorkspaceRole, WorkspaceSnapshot } from "./workspace.js";
 export { defaultWorkspacePolicy } from "./workspace.js";

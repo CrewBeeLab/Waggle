@@ -23,9 +23,10 @@ export interface ContextPackInput {
 }
 
 export interface ContextPackPlan {
-  readonly sessionId: string;
+  readonly projectId: string;
+  readonly sessionId?: string;
   readonly packageId: string;
-  readonly workspaceId: string;
+  readonly workspaceId?: string;
   readonly orderedSections: typeof contextPackOrder;
   readonly memoryRecordIds: readonly string[];
   readonly tokenBudget: number;
@@ -48,9 +49,8 @@ export interface ContextPackager {
 
 export function createContextPackPlan(input: ContextPackInput): ContextPackPlan {
   return {
-    sessionId: input.runRequest.sessionId,
+    projectId: input.runRequest.projectId,
     packageId: typeof input.productContext.packageId === "string" ? input.productContext.packageId : "session.packageRef",
-    workspaceId: input.runRequest.workspaceId,
     orderedSections: contextPackOrder,
     memoryRecordIds: input.memoryRecords.map((memoryRecord) => memoryRecord.id),
     tokenBudget: input.tokenBudget,

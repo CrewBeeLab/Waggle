@@ -4,7 +4,7 @@
   "toolProvider": {
     "baseUrl": "https://sample-product.local/internal/agent-tools",
     "auth": "service_token",
-    "allowedToolNamespaces": ["sample.", "waggle."],
+    "allowedToolNamespaces": ["sample.", "waggle.", "workspace."],
     "timeoutMs": 5000,
     "retryPolicy": { "maxAttempts": 1, "backoffMs": 250 }
   },
