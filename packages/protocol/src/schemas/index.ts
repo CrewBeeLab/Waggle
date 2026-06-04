@@ -10,7 +10,7 @@ export { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, c
 export { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
 export { agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
 export { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
-export { runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
+export { runEventJsonSchema, runEventSchemaDescriptor, runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
 export { toolDefinitionJsonSchema, toolDefinitionSchemaDescriptor } from "./tool-schema.js";
 export { runnerWorkerPoolManifestJsonSchema, runnerWorkerPoolManifestSchemaDescriptor } from "./worker-pool-schema.js";
 export { createProjectRequestZodSchema, createProjectRunRequestZodSchema, productIntegrationManifestZodSchema, releaseRequestZodSchema, runPermissionBoundaryZodSchema, runRequestZodSchema, zodRuntimeSchemaPlan } from "./zod-schema.js";
@@ -26,7 +26,7 @@ import { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, c
 import { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
 import { agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
 import { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
-import { runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
+import { runEventJsonSchema, runEventSchemaDescriptor, runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
 import { toolDefinitionJsonSchema, toolDefinitionSchemaDescriptor } from "./tool-schema.js";
 import { runnerWorkerPoolManifestJsonSchema, runnerWorkerPoolManifestSchemaDescriptor } from "./worker-pool-schema.js";
 
@@ -44,6 +44,7 @@ export const sdkSchemaDescriptors = [
   permissionDecisionInputSchemaDescriptor,
   permissionDecisionOutputSchemaDescriptor,
   memoryRecordSchemaDescriptor,
+  runEventSchemaDescriptor,
   runTraceEventSchemaDescriptor,
   businessEffectProposalSchemaDescriptor,
   confirmationResultSchemaDescriptor,
@@ -65,6 +66,7 @@ export const sdkJsonSchemaContracts = [
   permissionDecisionInputJsonSchema,
   permissionDecisionOutputJsonSchema,
   memoryRecordJsonSchema,
+  runEventJsonSchema,
   runTraceEventJsonSchema,
   businessEffectProposalJsonSchema,
   confirmationResultJsonSchema,

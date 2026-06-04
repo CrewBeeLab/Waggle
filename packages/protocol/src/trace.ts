@@ -10,6 +10,12 @@ export type RunEventType =
   | "run.started"
   | "message.delta"
   | "message.completed"
+  | "tool.call_started"
+  | "tool.permission_decision"
+  | "tool.result"
+  | "tool.error"
+  | "business_effect.proposed"
+  | "confirmation.received"
   | "tool.call.started"
   | "tool.call.completed"
   | "tool.call.failed"
@@ -30,7 +36,7 @@ export interface RunEvent {
   readonly runId: string;
   readonly sessionId: string;
   readonly sequence: number;
-  readonly type: RunEventType;
+  readonly type: RunEventType | (string & {});
   readonly timestamp: string;
   readonly payload: JsonObject;
   readonly visibility: "product" | "dev_console" | "internal";

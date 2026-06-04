@@ -29,6 +29,7 @@ export interface WaggleSdkContractGroup {
   readonly sandboxProfile: "SandboxProfile";
   readonly workerPool: "RunnerWorkerPoolManifest";
   readonly memory: "MemoryRecord";
+  readonly event: "RunEvent";
   readonly trace: "RunTraceEvent";
   readonly proposal: "ChangeProposal";
   readonly release: "ReleaseRequest";
@@ -48,6 +49,7 @@ export const waggleSdkContractGroup: WaggleSdkContractGroup = {
   sandboxProfile: "SandboxProfile",
   workerPool: "RunnerWorkerPoolManifest",
   memory: "MemoryRecord",
+  event: "RunEvent",
   trace: "RunTraceEvent",
   proposal: "ChangeProposal",
   release: "ReleaseRequest",
