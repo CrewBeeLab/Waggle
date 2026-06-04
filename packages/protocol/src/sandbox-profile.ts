@@ -9,8 +9,8 @@ export interface MountPolicy {
 export interface SandboxProfile {
   readonly id: string;
   readonly scope: SandboxScope;
-  readonly backend: "none" | "process" | "docker" | "kubernetes" | "ssh" | "native_harness";
-  readonly filesystem: "none" | "ro" | "rw" | "workspace_rw";
+  readonly backend: "none" | "process" | "git_worktree" | "docker" | "kubernetes" | "ssh" | "native_harness";
+  readonly filesystem: "none" | "ro" | "staged" | "rw" | "workspace_rw";
   readonly network: "none" | "product_only" | "allowlist" | "full";
   readonly shell: "deny" | "ask" | "allow";
   readonly mounts: readonly MountPolicy[];

@@ -22,7 +22,7 @@
     "nonGoals": ["Direct business writes", "Host system access", "Self-modification", "Multiple internal entrypoints"]
   },
   "toolManifest": {
-    "allowedTools": ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create"]
+    "allowedTools": ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.patch", "workspace.diff", "workspace.revert", "workspace.artifact.create"]
   },
   "tools": [
     { "name": "sample.read", "required": true, "decision": "allow", "reason": "read product-scoped sample resources" },
@@ -33,6 +33,9 @@
     { "name": "workspace.read", "required": false, "decision": "allow", "reason": "read project workspace files through Workspace Guard" },
     { "name": "workspace.glob", "required": false, "decision": "allow", "reason": "match project workspace paths through Workspace Guard" },
     { "name": "workspace.search", "required": false, "decision": "allow", "reason": "search project workspace files through Workspace Guard" },
+    { "name": "workspace.patch", "required": false, "decision": "allow", "reason": "apply staged patches through Workspace Guard" },
+    { "name": "workspace.diff", "required": false, "decision": "allow", "reason": "summarize run-scoped workspace diffs" },
+    { "name": "workspace.revert", "required": false, "decision": "allow", "reason": "revert run-scoped staged workspace patches" },
     { "name": "workspace.artifact.create", "required": false, "decision": "allow", "reason": "create run-scoped workspace artifacts" }
   ],
   "policy": {

@@ -10,8 +10,8 @@ export const sandboxProfileJsonSchema = {
   properties: {
     id: { type: "string" },
     scope: { enum: ["none", "tool", "run", "session", "workspace", "environment"] },
-    backend: { enum: ["none", "process", "docker", "kubernetes", "ssh", "native_harness"] },
-    filesystem: { enum: ["none", "ro", "rw", "workspace_rw"] },
+    backend: { enum: ["none", "process", "git_worktree", "docker", "kubernetes", "ssh", "native_harness"] },
+    filesystem: { enum: ["none", "ro", "staged", "rw", "workspace_rw"] },
     network: { enum: ["none", "product_only", "allowlist", "full"] },
     shell: { enum: ["deny", "ask", "allow"] },
     mounts: { type: "array" },

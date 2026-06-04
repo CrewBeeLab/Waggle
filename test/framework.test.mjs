@@ -349,8 +349,14 @@ test("sample package and Product Integration preserve product/backend ownership 
   for (const tool of readJson("config/tool-registry.sample.json").tools) {
     assert.equal(tool.toolProxyRequired, true);
   }
+  const toolNames = new Set(readJson("config/tool-registry.sample.json").tools.map((tool) => tool.name));
+  assert.ok(toolNames.has("workspace.patch"));
+  assert.ok(toolNames.has("workspace.diff"));
+  assert.ok(toolNames.has("workspace.revert"));
   assert.ok(workerPools.pools.some((pool) => pool.poolId === "runner-product-api"));
   assert.ok(sandboxProfiles.profiles.some((profile) => profile.id === "product-api-no-sandbox"));
+  assert.ok(sandboxProfiles.profiles.some((profile) => profile.id === "workspace-process-guard" && profile.backend === "process" && profile.filesystem === "staged"));
+  assert.ok(sandboxProfiles.profiles.some((profile) => profile.id === "coding-git-worktree-staged" && profile.backend === "git_worktree" && profile.filesystem === "staged"));
 });
 
 test("formal engineering surfaces use ProductIntegration and RunPermissionBoundary naming", () => {

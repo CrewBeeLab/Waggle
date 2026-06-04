@@ -137,7 +137,7 @@ export interface WorkspaceFileOperation {
   readonly workspaceId: string;
   readonly runId: string;
   readonly toolCallId: string;
-  readonly operation: "tree" | "read" | "search" | "glob" | "patch" | "write" | "delete" | "shell" | "artifact";
+  readonly operation: "tree" | "read" | "search" | "glob" | "patch" | "write" | "delete" | "shell" | "artifact" | "diff" | "revert";
   readonly path?: string;
   readonly decision: "allow" | "ask" | "deny";
   readonly reason: string;

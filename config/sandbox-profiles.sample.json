@@ -13,6 +13,28 @@
       "lifecycle": "session"
     },
     {
+      "id": "workspace-process-guard",
+      "scope": "workspace",
+      "backend": "process",
+      "filesystem": "staged",
+      "network": "none",
+      "shell": "ask",
+      "mounts": [],
+      "secrets": "proxy_only",
+      "lifecycle": "workspace"
+    },
+    {
+      "id": "coding-git-worktree-staged",
+      "scope": "workspace",
+      "backend": "git_worktree",
+      "filesystem": "staged",
+      "network": "none",
+      "shell": "ask",
+      "mounts": [],
+      "secrets": "proxy_only",
+      "lifecycle": "workspace"
+    },
+    {
       "id": "workspace-native-harness",
       "scope": "workspace",
       "backend": "native_harness",

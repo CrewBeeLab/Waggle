@@ -170,7 +170,8 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(boundaryResponse.json().kind, "RunPermissionBoundary");
     assert.equal(boundaryResponse.json().boundaryId, createRunResponse.json().runPermissionBoundaryId);
     assert.equal(boundaryResponse.json().runId, "run_test_http_1");
-    assert.deepEqual(boundaryResponse.json().allowedTools, ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create"]);
+    assert.deepEqual(boundaryResponse.json().allowedTools, ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.patch", "workspace.diff", "workspace.revert", "workspace.artifact.create"]);
+    assert.ok(boundaryResponse.json().sandboxRules.some((rule) => rule.profileRef === "product-api-no-sandbox"));
 
     const eventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/events" });
     assert.equal(eventsResponse.statusCode, 200);

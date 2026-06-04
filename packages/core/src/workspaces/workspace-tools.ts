@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentRunRecord, JsonObject, RunWorkspaceView, WorkspaceFileOperation, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import type { WaggleRepositories } from "../storage/repositories.js";
@@ -45,6 +45,9 @@ export class WorkspaceToolService {
     if (input.toolName === "workspace.read") return { output: await this.executeReadTool(input, scope) };
     if (input.toolName === "workspace.glob") return { output: await this.executeGlobTool(input, scope) };
     if (input.toolName === "workspace.search") return { output: await this.executeSearchTool(input, scope) };
+    if (input.toolName === "workspace.patch") return { output: await this.executePatchTool(input, scope) };
+    if (input.toolName === "workspace.diff") return { output: await this.executeDiffTool(input, scope) };
+    if (input.toolName === "workspace.revert") return { output: await this.executeRevertTool(input, scope) };
     if (input.toolName === "workspace.artifact.create") return { output: await this.executeArtifactCreateTool(input, scope) };
     return { output: { ok: false, error: "unknown_workspace_tool", toolName: input.toolName } };
   }
@@ -135,6 +138,99 @@ export class WorkspaceToolService {
     return { artifactId: `artifact_${input.run.id}_${fileName}`, title, kind, path: fileName, uri: `file://${artifactPath}`, contentHash: afterHash };
   }
 
+  private async executePatchTool(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope): Promise<JsonObject> {
+    const view = scope.view;
+    if (view === undefined) return { error: "run_workspace_view_required" };
+    const patchText = readString(input.input.patchText);
+    if (patchText === undefined) return { error: "patch_text_required" };
+    if (Buffer.byteLength(patchText, "utf8") > scope.workspace.policy.maxPatchBytes) return { error: "patch_too_large", maxPatchBytes: scope.workspace.policy.maxPatchBytes };
+
+    const parsed = parseWorkspacePatch(patchText);
+    if (parsed.error !== undefined) return { error: "invalid_patch", reason: parsed.error };
+    if (parsed.sections.length === 0) return { error: "empty_patch" };
+
+    const backupRecords: PatchBackupRecord[] = [];
+    const changedFiles: string[] = [];
+    for (const section of parsed.sections) {
+      const operation = section.kind === "delete" ? "delete" : "write";
+      const decision = validateWorkspacePath({ workspace: scope.workspace, policy: scope.workspace.policy, userPath: section.path, operation });
+      if (decision.decision !== "allow" || decision.absolutePath === undefined || decision.relativePath === undefined) {
+        await this.recordOperation(input, scope.workspace, "patch", section.path, decision.decision, decision.reason);
+        return { applied: false, denied: true, path: section.path, reason: decision.reason };
+      }
+      if (section.kind === "delete") {
+        await this.recordOperation(input, scope.workspace, "patch", decision.relativePath, "deny", "destructive_patch_denied");
+        return { applied: false, denied: true, path: decision.relativePath, reason: "destructive_patch_denied" };
+      }
+      const before = await readFile(decision.absolutePath).catch(() => undefined);
+      if (section.kind === "add" && before !== undefined) {
+        await this.recordOperation(input, scope.workspace, "patch", decision.relativePath, "deny", "add_file_already_exists");
+        return { applied: false, denied: true, path: decision.relativePath, reason: "add_file_already_exists" };
+      }
+      if (section.kind === "update" && before === undefined) {
+        await this.recordOperation(input, scope.workspace, "patch", decision.relativePath, "deny", "update_file_not_found");
+        return { applied: false, denied: true, path: decision.relativePath, reason: "update_file_not_found" };
+      }
+      const currentContent = before?.toString("utf8") ?? "";
+      const nextContent = section.kind === "add" ? section.content : applyWorkspaceUpdatePatch(currentContent, section.lines);
+      if (nextContent === undefined) {
+        await this.recordOperation(input, scope.workspace, "patch", decision.relativePath, "deny", "patch_context_not_found");
+        return { applied: false, denied: true, path: decision.relativePath, reason: "patch_context_not_found" };
+      }
+      backupRecords.push({
+        path: decision.relativePath,
+        existed: before !== undefined,
+        ...(before === undefined ? {} : { contentBase64: before.toString("base64"), beforeHash: hashBuffer(before) })
+      });
+      await mkdir(path.dirname(decision.absolutePath), { recursive: true });
+      await writeFile(decision.absolutePath, nextContent, "utf8");
+      changedFiles.push(decision.relativePath);
+    }
+
+    await mkdir(view.patchDir, { recursive: true });
+    const diffRef = path.join(view.patchDir, `${input.toolCallId}.patch`);
+    const backupRef = path.join(view.patchDir, `${input.toolCallId}.backup.json`);
+    await writeFile(diffRef, patchText, "utf8");
+    await writeFile(backupRef, JSON.stringify({ toolCallId: input.toolCallId, files: backupRecords }, null, 2), "utf8");
+    const afterHash = hashString(JSON.stringify(changedFiles));
+    await this.recordOperation(input, scope.workspace, "patch", changedFiles.join(","), "allow", "workspace_patch_applied", undefined, afterHash, diffRef);
+    return { applied: true, changedFiles, diffRef, backupRef, staged: scope.workspace.accessMode === "staged_write" };
+  }
+
+  private async executeDiffTool(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope): Promise<JsonObject> {
+    const operations = (await this.#repositories.workspaceFileOperations.list())
+      .filter((operation) => operation.runId === input.run.id && (operation.operation === "patch" || operation.operation === "revert"));
+    const changedFiles = [...new Set(operations.flatMap((operation) => operation.path?.split(",").filter((value) => value.length > 0) ?? []))];
+    await this.recordOperation(input, scope.workspace, "diff", undefined, "allow", "workspace_diff_summarized");
+    return { changedFiles, operations: operations.map((operation) => ({ id: operation.id, toolCallId: operation.toolCallId, operation: operation.operation, path: operation.path, decision: operation.decision, reason: operation.reason, diffRef: operation.diffRef })) };
+  }
+
+  private async executeRevertTool(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope): Promise<JsonObject> {
+    const view = scope.view;
+    if (view === undefined) return { error: "run_workspace_view_required" };
+    const patchOperations = (await this.#repositories.workspaceFileOperations.list())
+      .filter((operation) => operation.runId === input.run.id && operation.operation === "patch" && operation.decision === "allow")
+      .reverse();
+    const revertedFiles: string[] = [];
+    for (const operation of patchOperations) {
+      const backup = await readPatchBackup(path.join(view.patchDir, `${operation.toolCallId}.backup.json`));
+      if (backup === undefined) continue;
+      for (const file of backup.files) {
+        const decision = validateWorkspacePath({ workspace: scope.workspace, policy: scope.workspace.policy, userPath: file.path, operation: file.existed ? "write" : "delete" });
+        if (decision.decision !== "allow" || decision.absolutePath === undefined) continue;
+        if (file.existed) {
+          await mkdir(path.dirname(decision.absolutePath), { recursive: true });
+          await writeFile(decision.absolutePath, Buffer.from(file.contentBase64 ?? "", "base64"));
+        } else {
+          await unlink(decision.absolutePath).catch(() => undefined);
+        }
+        revertedFiles.push(file.path);
+      }
+    }
+    await this.recordOperation(input, scope.workspace, "revert", revertedFiles.join(","), "allow", "workspace_patch_reverted");
+    return { reverted: true, revertedFiles: [...new Set(revertedFiles)] };
+  }
+
   private async listReadableFiles(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope, limit: number): Promise<readonly string[]> {
     const root = scope.workspace.canonicalRoot;
     if (root === undefined) return [];
@@ -161,7 +257,7 @@ export class WorkspaceToolService {
     return results;
   }
 
-  private async recordOperation(input: ExecuteWorkspaceToolInput, workspace: WorkspaceRecord, operation: WorkspaceFileOperation["operation"], targetPath: string | undefined, decision: WorkspaceFileOperation["decision"], reason: string, beforeHash?: string, afterHash?: string): Promise<void> {
+  private async recordOperation(input: ExecuteWorkspaceToolInput, workspace: WorkspaceRecord, operation: WorkspaceFileOperation["operation"], targetPath: string | undefined, decision: WorkspaceFileOperation["decision"], reason: string, beforeHash?: string, afterHash?: string, diffRef?: string): Promise<void> {
     await this.#repositories.workspaceFileOperations.create({
       id: `wfo_${randomUUID()}`,
       projectId: workspace.projectId,
@@ -174,9 +270,88 @@ export class WorkspaceToolService {
       reason,
       ...(beforeHash === undefined ? {} : { beforeHash }),
       ...(afterHash === undefined ? {} : { afterHash }),
+      ...(diffRef === undefined ? {} : { diffRef }),
       createdAt: this.#now()
     });
   }
+}
+
+type WorkspacePatchSection =
+  | { readonly kind: "add"; readonly path: string; readonly content: string; readonly lines: readonly string[] }
+  | { readonly kind: "update"; readonly path: string; readonly lines: readonly string[] }
+  | { readonly kind: "delete"; readonly path: string; readonly lines: readonly string[] };
+
+interface ParseWorkspacePatchResult {
+  readonly sections: readonly WorkspacePatchSection[];
+  readonly error?: string;
+}
+
+interface PatchBackupRecord {
+  readonly path: string;
+  readonly existed: boolean;
+  readonly contentBase64?: string;
+  readonly beforeHash?: string;
+}
+
+interface PatchBackupFile {
+  readonly toolCallId: string;
+  readonly files: readonly PatchBackupRecord[];
+}
+
+function parseWorkspacePatch(patchText: string): ParseWorkspacePatchResult {
+  const lines = patchText.split(/\r?\n/);
+  const sections: WorkspacePatchSection[] = [];
+  let current: { kind: WorkspacePatchSection["kind"]; path: string; lines: string[] } | undefined;
+  const flush = (): void => {
+    if (current === undefined) return;
+    if (current.kind === "add") sections.push({ kind: "add", path: current.path, lines: [...current.lines], content: current.lines.filter((line) => line.startsWith("+")).map((line) => line.slice(1)).join("\n") });
+    else sections.push({ kind: current.kind, path: current.path, lines: [...current.lines] });
+    current = undefined;
+  };
+  for (const line of lines) {
+    if (line === "*** Begin Patch" || line === "*** End Patch") continue;
+    const addMatch = /^\*\*\* Add File: (.+)$/.exec(line);
+    const updateMatch = /^\*\*\* Update File: (.+)$/.exec(line);
+    const deleteMatch = /^\*\*\* Delete File: (.+)$/.exec(line);
+    if (addMatch !== null || updateMatch !== null || deleteMatch !== null) {
+      flush();
+      const match = addMatch ?? updateMatch ?? deleteMatch;
+      if (match === null) return { sections, error: "invalid_section_header" };
+      current = { kind: addMatch !== null ? "add" : updateMatch !== null ? "update" : "delete", path: match[1]?.trim() ?? "", lines: [] };
+      if (current.path.length === 0) return { sections, error: "empty_section_path" };
+      continue;
+    }
+    if (current !== undefined) current.lines.push(line);
+  }
+  flush();
+  return { sections };
+}
+
+function applyWorkspaceUpdatePatch(currentContent: string, patchLines: readonly string[]): string | undefined {
+  const oldLines: string[] = [];
+  const newLines: string[] = [];
+  for (const line of patchLines) {
+    if (line.startsWith("@@")) continue;
+    if (line.startsWith("-")) oldLines.push(line.slice(1));
+    else if (line.startsWith("+")) newLines.push(line.slice(1));
+    else if (line.startsWith(" ")) {
+      oldLines.push(line.slice(1));
+      newLines.push(line.slice(1));
+    }
+  }
+  if (oldLines.length === 0) return undefined;
+  const oldBlock = oldLines.join("\n");
+  const newBlock = newLines.join("\n");
+  if (!currentContent.includes(oldBlock)) return undefined;
+  return currentContent.replace(oldBlock, newBlock);
+}
+
+async function readPatchBackup(backupPath: string): Promise<PatchBackupFile | undefined> {
+  const text = await readFile(backupPath, "utf8").catch(() => undefined);
+  if (text === undefined) return undefined;
+  const parsed = JSON.parse(text) as unknown;
+  if (typeof parsed !== "object" || parsed === null || !Array.isArray((parsed as { readonly files?: unknown }).files)) return undefined;
+  return parsed as PatchBackupFile;
 }
 
 function readString(value: unknown): string | undefined {

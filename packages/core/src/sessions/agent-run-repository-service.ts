@@ -55,6 +55,7 @@ export class AgentRunRepositoryService {
       environmentRef: session.environmentId,
       askTools: askToolsForManifest(manifest),
       confirmationRules: confirmationRulesForManifest(manifest),
+      sandboxRules: sandboxRulesForManifest(manifest),
       policyHash: stableHash(manifest.policy),
       compiledAt: timestamp
     });
@@ -255,7 +256,8 @@ function createRunCreationTraceEvents({ record, manifest, policyHash, timestamp 
     createRunTraceEvent(record.id, 4 + workspaceViewOffset, "run.permission_boundary_compiled", "permission_guard", timestamp, {
       ...basePayload,
       runPermissionBoundaryId: record.runPermissionBoundaryId ?? "",
-      policyHash
+      policyHash,
+      sandboxRules: sandboxRulesForManifest(manifest)
     }),
     createRunTraceEvent(record.id, 5 + workspaceViewOffset, "run.context_packed", "system", timestamp, {
       ...basePayload,
@@ -301,6 +303,7 @@ function createRunCreationAuditRecord({ record, manifest, policyHash, timestamp 
       packageVersion: record.packageRef.version,
       ...(record.workspaceViewId === undefined ? {} : { workspaceViewId: record.workspaceViewId }),
       allowedToolCount: manifest.tools?.length ?? 0,
+      sandboxRules: sandboxRulesForManifest(manifest),
       policyHash,
       productBusinessObjectsStored: false
     },
@@ -316,6 +319,16 @@ function confirmationRulesForManifest(manifest: AgentPackageManifest) {
   return manifest.policy.rules
     ?.filter((rule) => rule.requiresHumanConfirmation === true)
     .flatMap((rule) => rule.match.tool === undefined ? [] : [{ tool: rule.match.tool, target: "user" as const, reason: rule.reason }]) ?? [];
+}
+
+function sandboxRulesForManifest(manifest: AgentPackageManifest) {
+  const environmentType = manifest.environment?.type ?? manifest.environment?.environmentType ?? "product_api";
+  const explicitProfileRef = manifest.environment?.sandboxProfileRef;
+  if (explicitProfileRef !== undefined) return [{ scope: environmentType === "project_workspace" ? "workspace" as const : "run" as const, profileRef: explicitProfileRef, reason: "agent_package_sandbox_profile" }];
+  if (environmentType === "product_api") return [{ scope: "none" as const, profileRef: "product-api-no-sandbox", reason: "product_api_no_sandbox_default" }];
+  if (environmentType === "project_workspace") return [{ scope: "workspace" as const, profileRef: "coding-git-worktree-staged", reason: "project_workspace_staged_guard_default" }];
+  if (environmentType === "eval" || environmentType === "sandbox") return [{ scope: "run" as const, profileRef: "high-risk-run-sandbox", reason: "high_risk_or_eval_sandbox_default" }];
+  return [];
 }
 
 function stableHash(value: unknown): string {

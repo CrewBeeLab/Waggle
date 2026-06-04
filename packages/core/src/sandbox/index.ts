@@ -38,7 +38,9 @@ export function resolveSandboxProfile({ environmentType, riskLevel, profiles }: 
     return profile === undefined ? { reason: "no_matching_profile" } : { profile, reason: "product_api_default" };
   }
   if (environmentType === "project_workspace") {
-    const profile = profiles.find((candidate) => candidate.scope === "workspace" || candidate.scope === "environment");
+    const profile = profiles.find((candidate) => candidate.backend === "git_worktree" && candidate.filesystem === "staged")
+      ?? profiles.find((candidate) => candidate.backend === "process" && candidate.filesystem === "staged")
+      ?? profiles.find((candidate) => candidate.scope === "workspace" || candidate.scope === "environment");
     return profile === undefined ? { reason: "no_matching_profile" } : { profile, reason: "coding_workspace" };
   }
   if (environmentType === "eval") {

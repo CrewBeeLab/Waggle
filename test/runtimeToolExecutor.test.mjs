@@ -125,6 +125,7 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
     writeFileSync(join(workspaceRoot, "notes.md"), "hello workspace\nneedle line\n", "utf8");
     writeFileSync(join(workspaceRoot, ".env"), "TOKEN=secret", "utf8");
     const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ workspaceRoot });
+    assert.ok(runPermissionBoundary.sandboxRules.some((rule) => rule.profileRef === "product-api-no-sandbox" && rule.scope === "none"));
 
     const readResult = await executor.execute(createRuntimeToolCallInput({
       run,
@@ -170,10 +171,51 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
     assert.match(artifactResult.output.artifactId, /^artifact_run_tool_executor_1_/);
     assert.match(artifactResult.output.contentHash, /^sha256:/);
 
+    const patchResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.patch",
+      toolCallId: "tool_call_workspace_patch_1",
+      input: {
+        patchText: "*** Begin Patch\n*** Update File: notes.md\n@@\n-hello workspace\n+hello governed workspace\n*** End Patch"
+      }
+    }));
+    assert.equal(patchResult.status, "ok");
+    assert.equal(patchResult.output.applied, true);
+    assert.deepEqual(patchResult.output.changedFiles, ["notes.md"]);
+    assert.match(readFileSync(join(workspaceRoot, "notes.md"), "utf8"), /hello governed workspace/);
+
+    const diffResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.diff",
+      toolCallId: "tool_call_workspace_diff_1",
+      input: {}
+    }));
+    assert.equal(diffResult.status, "ok");
+    assert.deepEqual(diffResult.output.changedFiles, ["notes.md"]);
+    assert.ok(diffResult.output.operations.some((operation) => operation.toolCallId === "tool_call_workspace_patch_1" && operation.operation === "patch"));
+
+    const revertResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.revert",
+      toolCallId: "tool_call_workspace_revert_1",
+      input: {}
+    }));
+    assert.equal(revertResult.status, "ok");
+    assert.deepEqual(revertResult.output.revertedFiles, ["notes.md"]);
+    assert.match(readFileSync(join(workspaceRoot, "notes.md"), "utf8"), /hello workspace/);
+
     const operations = await repositories.workspaceFileOperations.list();
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_read_1" && operation.operation === "read" && operation.decision === "allow"));
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_secret_1" && operation.decision === "deny" && operation.reason === "secret_path_denied"));
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_artifact_1" && operation.operation === "artifact" && operation.decision === "allow"));
+    assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_patch_1" && operation.operation === "patch" && operation.decision === "allow" && typeof operation.diffRef === "string"));
+    assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_revert_1" && operation.operation === "revert" && operation.decision === "allow"));
+    const boundaryRecord = await repositories.runPermissionBoundaries.get(runPermissionBoundary.boundaryId);
+    assert.ok(boundaryRecord.sandboxRules.some((rule) => rule.profileRef === "product-api-no-sandbox"));
+    assert.ok((await repositories.traceEvents.list()).some((event) => event.type === "run.permission_boundary_compiled" && Array.isArray(event.payload.sandboxRules)));
   } finally {
     rmSync(workspaceRoot, { recursive: true, force: true });
   }
