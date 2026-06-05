@@ -258,6 +258,69 @@ test("LocalRunExecutionService packs OpenCode-like session and project history i
   assert.match(contextText, /selectedText/);
 });
 
+test("LocalRunExecutionService propagates cancellation and timeout to running adapters", async () => {
+  let tick = 0;
+  const now = () => `2026-05-30T00:15:${String(tick++).padStart(2, "0")}.000Z`;
+  const { repositories, sessions, runs } = await createLifecycleServices(now);
+  await sessions.create({
+    id: "session_runtime_cancel_unit_1",
+    productId: "sample-product",
+    productSessionId: "product_session_runtime_cancel_unit_1",
+    workspaceId: "workspace_runtime_cancel_unit_1",
+    actorUserId: "user_runtime_cancel_unit_1",
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+  await runs.create({ id: "run_runtime_cancel_unit_1", sessionId: "session_runtime_cancel_unit_1", input: { type: "message", message: "cancel me" } });
+
+  let startedCancelRun;
+  const cancelStarted = new Promise((resolve) => {
+    startedCancelRun = resolve;
+  });
+  let cancelSignalAborted = false;
+  const cancellableAdapter = {
+    id: "cancellable-runtime",
+    kind: "mock",
+    execute: async (input) => {
+      startedCancelRun();
+      await new Promise((resolve) => input.abortSignal.addEventListener("abort", resolve, { once: true }));
+      cancelSignalAborted = input.abortSignal.aborted;
+      return { runId: input.runId, status: "cancelled", error: "adapter_observed_cancel" };
+    }
+  };
+  const executions = new LocalRunExecutionService(repositories, { now, runtimeAdapter: cancellableAdapter });
+  const executing = executions.executeRun({ runId: "run_runtime_cancel_unit_1", workerId: "worker_runtime_cancel_unit_1", poolId: "pool_runtime_cancel_unit_1" });
+  await cancelStarted;
+  const cancelled = await executions.cancelRun("run_runtime_cancel_unit_1", "user requested cancellation");
+  const cancelResult = await executing;
+  assert.equal(cancelled.status, "cancelled");
+  assert.equal(cancelResult.run.status, "cancelled");
+  assert.equal(cancelSignalAborted, true);
+  assert.equal((await repositories.runQueue.get("run_queue_run_runtime_cancel_unit_1")).status, "cancelled");
+
+  await sessions.create({
+    id: "session_runtime_timeout_unit_1",
+    productId: "sample-product",
+    productSessionId: "product_session_runtime_timeout_unit_1",
+    workspaceId: "workspace_runtime_timeout_unit_1",
+    actorUserId: "user_runtime_timeout_unit_1",
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+  await runs.create({ id: "run_runtime_timeout_unit_1", sessionId: "session_runtime_timeout_unit_1", input: { type: "message", message: "timeout me" } });
+  const timeoutAdapter = {
+    id: "timeout-runtime",
+    kind: "mock",
+    execute: async (input) => {
+      await new Promise((resolve) => input.abortSignal.addEventListener("abort", resolve, { once: true }));
+      return { runId: input.runId, status: "cancelled", error: "adapter_observed_timeout" };
+    }
+  };
+  const timeoutResult = await new LocalRunExecutionService(repositories, { now, runtimeAdapter: timeoutAdapter, defaultRunTimeoutMs: 5 }).executeRun({ runId: "run_runtime_timeout_unit_1", workerId: "worker_runtime_timeout_unit_1", poolId: "pool_runtime_timeout_unit_1" });
+  assert.equal(timeoutResult.run.status, "expired");
+  assert.equal(timeoutResult.run.failure.code, "run_expired");
+  assert.equal((await repositories.runQueue.get("run_queue_run_runtime_timeout_unit_1")).status, "expired");
+  assert.ok((await repositories.traceEvents.list()).some((event) => event.runId === "run_runtime_timeout_unit_1" && event.type === "run.expired"));
+});
+
 test("AgentRun cancellation and failure paths are terminal and sanitize evidence", async () => {
   const { repositories, sessions, runs } = await createLifecycleServices(() => "2026-05-30T00:00:00.000Z");
   await sessions.create({

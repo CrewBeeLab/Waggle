@@ -197,7 +197,7 @@ export class PiCoreAdapter {
     try {
       const context: AgentContext = {
         systemPrompt: input.systemPrompt,
-        messages: input.contextMessages.map(toPiMessage),
+        messages: input.contextMessages.map((message) => toPiMessage(message, input)),
         tools: input.allowedTools.map((tool) => createPiTool(tool, input))
       };
       const prompt: AgentMessage = {
@@ -210,12 +210,12 @@ export class PiCoreAdapter {
         eventSequence += 1;
         await input.eventSink.emit(toWaggleTraceEvent(input.runId, event, eventSequence));
       }, input.abortSignal);
-      const assistantError = extractFinalAssistantError(newMessages);
-      if (assistantError !== undefined) {
+      const terminalFailure = extractTerminalAssistantFailure(newMessages);
+      if (terminalFailure !== undefined) {
         return {
           runId: input.runId,
-          status: "failed",
-          error: sanitizeRuntimeError(assistantError)
+          status: terminalFailure.status,
+          error: sanitizeRuntimeError(terminalFailure.error)
         };
       }
       const finalText = extractFinalAssistantText(newMessages) ?? `PI core loop completed run ${input.runId}.`;
@@ -227,6 +227,13 @@ export class PiCoreAdapter {
         ...(usage === undefined ? {} : { usage })
       };
     } catch (error) {
+      if (input.abortSignal?.aborted === true) {
+        return {
+          runId: input.runId,
+          status: "cancelled",
+          error: sanitizeRuntimeError(error)
+        };
+      }
       return {
         runId: input.runId,
         status: "failed",
@@ -331,10 +338,22 @@ function toPiToolResult(toolName: string, result: RuntimeToolCallResult): AgentT
   };
 }
 
-function toPiMessage(message: RuntimeMessage): AgentMessage {
+function toPiMessage(message: RuntimeMessage, input: RuntimeExecutionInput): AgentMessage {
+  if (message.role === "assistant") {
+    return {
+      role: "assistant",
+      content: [{ type: "text", text: message.content }],
+      api: input.model.providerId,
+      provider: input.model.providerId,
+      model: input.model.model,
+      usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } },
+      stopReason: "stop",
+      timestamp: Date.now()
+    };
+  }
   return {
     role: "user",
-    content: message.content,
+    content: message.role === "system" ? `System context: ${message.content}` : message.content,
     timestamp: Date.now()
   };
 }
@@ -384,10 +403,16 @@ function toWaggleTraceEvent(runId: string, event: AgentEvent, sequence: number):
     type: `pi.${event.type}`,
     sequence,
     timestamp: new Date().toISOString(),
-    actor: event.type.startsWith("tool_execution") ? "tool" : "runtime",
+    actor: actorForPiEvent(event),
     payload: toJsonObject(event),
     redactionLevel: "partial"
   };
+}
+
+function actorForPiEvent(event: AgentEvent): RunTraceEvent["actor"] {
+  if (event.type.startsWith("tool_execution")) return "tool";
+  if (event.type.startsWith("message_")) return "model";
+  return "runtime";
 }
 
 function extractFinalAssistantText(messages: readonly AgentMessage[]): string | undefined {
@@ -399,13 +424,14 @@ function extractFinalAssistantText(messages: readonly AgentMessage[]): string | 
   return finalAssistant.content.flatMap((content) => content.type === "text" ? [content.text] : []).join("").trim() || undefined;
 }
 
-function extractFinalAssistantError(messages: readonly AgentMessage[]): string | undefined {
+function extractTerminalAssistantFailure(messages: readonly AgentMessage[]): { readonly status: "failed" | "cancelled"; readonly error: string } | undefined {
   const assistantMessages = messages.filter((message) => typeof message === "object" && message !== null && "role" in message && message.role === "assistant");
   const finalAssistant = assistantMessages.at(-1);
-  if (finalAssistant === undefined || !("stopReason" in finalAssistant) || finalAssistant.stopReason !== "error") {
+  if (finalAssistant === undefined || !("stopReason" in finalAssistant) || (finalAssistant.stopReason !== "error" && finalAssistant.stopReason !== "aborted")) {
     return undefined;
   }
-  return "errorMessage" in finalAssistant && typeof finalAssistant.errorMessage === "string" && finalAssistant.errorMessage.length > 0 ? finalAssistant.errorMessage : "provider_stream_error";
+  const error = "errorMessage" in finalAssistant && typeof finalAssistant.errorMessage === "string" && finalAssistant.errorMessage.length > 0 ? finalAssistant.errorMessage : `provider_stream_${finalAssistant.stopReason}`;
+  return { status: finalAssistant.stopReason === "aborted" ? "cancelled" : "failed", error };
 }
 
 function summarizeUsage(messages: readonly AgentMessage[]): RuntimeExecutionResult["usage"] | undefined {

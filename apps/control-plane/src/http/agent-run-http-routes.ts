@@ -43,7 +43,7 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
   app.post<{ Params: RunParams }>("/waggle/v1/runs/:runId/cancel", async (request, reply) => {
     const body = parseCancelRunBody(request.body);
     try {
-      return publicAgentRunView(await services.runs.cancel(request.params.runId, body.reason));
+      return publicAgentRunView(await services.runExecutions.cancelRun(request.params.runId, body.reason));
     } catch (error) {
       return sendRunMutationError(error, reply);
     }
