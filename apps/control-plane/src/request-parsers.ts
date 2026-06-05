@@ -232,7 +232,7 @@ function readModelSelection(value: unknown): ModelSelection | undefined {
   if (!isJsonObject(value)) {
     return undefined;
   }
-  if ("apiKey" in value || "providerApiKey" in value || "rawProviderKey" in value) {
+  if (containsForbiddenModelCredentialField(value)) {
     return undefined;
   }
   const providerId = readNonEmptyStringField(value, "providerId");
@@ -241,6 +241,9 @@ function readModelSelection(value: unknown): ModelSelection | undefined {
     return undefined;
   }
   const baseUrl = readNonEmptyStringField(value, "baseUrl");
+  if (isUnsafeModelBaseUrl(baseUrl)) {
+    return undefined;
+  }
   const thinkingLevel = readThinkingLevel(value.thinkingLevel);
   const credentialRef = readModelCredentialRef(value.credentialRef);
   return {
@@ -250,6 +253,37 @@ function readModelSelection(value: unknown): ModelSelection | undefined {
     ...(credentialRef === undefined ? {} : { credentialRef }),
     ...(thinkingLevel === undefined ? {} : { thinkingLevel })
   };
+}
+
+const forbiddenRawModelCredentialFields = new Set(["apikey", "providerapikey", "rawproviderkey", "providerkey", "secretkey", "accesstoken", "authorization", "bearertoken"]);
+
+function containsForbiddenModelCredentialField(value: unknown): boolean {
+  if (Array.isArray(value)) {
+    return value.some(containsForbiddenModelCredentialField);
+  }
+  if (!isJsonObject(value)) {
+    return false;
+  }
+  return Object.entries(value).some(([key, child]) => forbiddenRawModelCredentialFields.has(normalizeCredentialFieldName(key)) || containsForbiddenModelCredentialField(child));
+}
+
+function normalizeCredentialFieldName(key: string): string {
+  return key.replace(/[_-]/g, "").toLowerCase();
+}
+
+function isUnsafeModelBaseUrl(value: string | undefined): boolean {
+  if (value === undefined) {
+    return false;
+  }
+  try {
+    const parsed = new URL(value);
+    if (parsed.username.length > 0 || parsed.password.length > 0) {
+      return true;
+    }
+    return Array.from(parsed.searchParams.keys()).some((key) => /api[_-]?key|token|secret|authorization/i.test(key));
+  } catch {
+    return /(?:api[_-]?key|token|secret|authorization)=/i.test(value);
+  }
 }
 
 function readModelCredentialRef(value: unknown): ModelCredentialRef | undefined {

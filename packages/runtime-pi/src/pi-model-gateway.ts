@@ -38,15 +38,28 @@ export interface PiModelGateway {
   resolve(selection: RuntimeModelSelection): Promise<PiModelGatewayResolvedModel>;
 }
 
+export interface PiModelGatewayCredentialResolveInput {
+  readonly selection: RuntimeModelSelection;
+  readonly credentialRef: NonNullable<RuntimeModelSelection["credentialRef"]>;
+}
+
+export type PiModelGatewayCredentialResolver = (input: PiModelGatewayCredentialResolveInput) => string | undefined | Promise<string | undefined>;
+
 export interface EnvironmentPiModelGatewayOptions {
   readonly env?: Record<string, string | undefined>;
+  readonly secretStoreCredentialResolver?: PiModelGatewayCredentialResolver;
+  readonly productIntegrationCredentialResolver?: PiModelGatewayCredentialResolver;
 }
 
 export class EnvironmentPiModelGateway implements PiModelGateway {
   private readonly env: Record<string, string | undefined>;
+  private readonly secretStoreCredentialResolver: PiModelGatewayCredentialResolver | undefined;
+  private readonly productIntegrationCredentialResolver: PiModelGatewayCredentialResolver | undefined;
 
   constructor(options: EnvironmentPiModelGatewayOptions = {}) {
     this.env = options.env ?? process.env;
+    this.secretStoreCredentialResolver = options.secretStoreCredentialResolver;
+    this.productIntegrationCredentialResolver = options.productIntegrationCredentialResolver;
   }
 
   async resolve(selection: RuntimeModelSelection): Promise<PiModelGatewayResolvedModel> {
@@ -57,9 +70,9 @@ export class EnvironmentPiModelGateway implements PiModelGateway {
         rawProviderKeysAvailableToRunner: false
       };
     }
-    const apiKey = this.resolveApiKey(selection);
+    const apiKey = await this.resolveApiKey(selection);
     if (apiKey === undefined) {
-      throw new Error(`model credential ref unresolved for provider=${selection.providerId} model=${selection.model}`);
+      throw new Error(`model credential ref unresolved for provider=${selection.providerId} model=${selection.model} credentialKind=${selection.credentialRef?.kind ?? "none"}`);
     }
     return {
       model: resolvePiModel(selection),
@@ -70,16 +83,29 @@ export class EnvironmentPiModelGateway implements PiModelGateway {
     };
   }
 
-  private resolveApiKey(selection: RuntimeModelSelection): string | undefined {
-    if (selection.credentialRef === undefined) {
+  private async resolveApiKey(selection: RuntimeModelSelection): Promise<string | undefined> {
+    const credentialRef = selection.credentialRef;
+    if (credentialRef === undefined) {
       return undefined;
     }
-    if (selection.credentialRef.kind !== "env") {
-      throw new Error(`unsupported model credential ref kind: ${selection.credentialRef.kind}`);
+    if (credentialRef.kind === "env") {
+      return normalizeResolvedApiKey(this.env[credentialRef.ref]);
     }
-    const value = this.env[selection.credentialRef.ref];
-    return typeof value === "string" && value.length > 0 ? value : undefined;
+    const resolver = credentialRef.kind === "secret_store" ? this.secretStoreCredentialResolver : this.productIntegrationCredentialResolver;
+    if (resolver === undefined) {
+      return undefined;
+    }
+    try {
+      const value = await resolver({ selection, credentialRef });
+      return normalizeResolvedApiKey(value);
+    } catch {
+      return undefined;
+    }
   }
+}
+
+function normalizeResolvedApiKey(value: string | undefined): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 export function createEnvironmentPiModelGateway(options: EnvironmentPiModelGatewayOptions = {}): PiModelGateway {

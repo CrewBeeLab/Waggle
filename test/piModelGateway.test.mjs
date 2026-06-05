@@ -37,3 +37,99 @@ test("EnvironmentPiModelGateway fails closed when credential ref is unresolved",
     /credential ref unresolved/
   );
 });
+
+test("EnvironmentPiModelGateway resolves secret-store credential refs through injected resolver", async () => {
+  const gateway = new EnvironmentPiModelGateway({
+    env: {},
+    secretStoreCredentialResolver: ({ credentialRef, selection }) => credentialRef.kind === "secret_store" && credentialRef.ref === "model/zai" && selection.providerId === "zai" ? "secret-store-key" : undefined
+  });
+
+  const resolved = await gateway.resolve({
+    gateway: "waggle_model_gateway",
+    source: "run_request",
+    providerId: "zai",
+    model: "glm-5.1",
+    credentialRef: { kind: "secret_store", ref: "model/zai" },
+    rawProviderKeysAvailableToRunner: false
+  });
+
+  assert.equal(resolved.mode, "provider");
+  assert.equal(resolved.apiKey, "secret-store-key");
+  assert.deepEqual(resolved.credentialRef, { kind: "secret_store", ref: "model/zai" });
+  assert.equal(resolved.rawProviderKeysAvailableToRunner, false);
+});
+
+test("EnvironmentPiModelGateway resolves product-integration credential refs through injected resolver", async () => {
+  const gateway = new EnvironmentPiModelGateway({
+    env: {},
+    productIntegrationCredentialResolver: ({ credentialRef }) => credentialRef.kind === "product_integration" && credentialRef.productId === "product_1" ? "product-model-key" : undefined
+  });
+
+  const resolved = await gateway.resolve({
+    gateway: "waggle_model_gateway",
+    source: "run_request",
+    providerId: "zai",
+    model: "glm-5.1",
+    credentialRef: { kind: "product_integration", ref: "default-model-key", productId: "product_1" },
+    rawProviderKeysAvailableToRunner: false
+  });
+
+  assert.equal(resolved.mode, "provider");
+  assert.equal(resolved.apiKey, "product-model-key");
+  assert.deepEqual(resolved.credentialRef, { kind: "product_integration", ref: "default-model-key", productId: "product_1" });
+  assert.equal(resolved.rawProviderKeysAvailableToRunner, false);
+});
+
+test("EnvironmentPiModelGateway fails closed for secret-store and product-integration refs without resolvers", async () => {
+  const gateway = new EnvironmentPiModelGateway({ env: {} });
+
+  await assert.rejects(
+    () => gateway.resolve({
+      gateway: "waggle_model_gateway",
+      source: "run_request",
+      providerId: "zai",
+      model: "glm-5.1",
+      credentialRef: { kind: "secret_store", ref: "model/zai" },
+      rawProviderKeysAvailableToRunner: false
+    }),
+    /credentialKind=secret_store/
+  );
+
+  await assert.rejects(
+    () => gateway.resolve({
+      gateway: "waggle_model_gateway",
+      source: "run_request",
+      providerId: "zai",
+      model: "glm-5.1",
+      credentialRef: { kind: "product_integration", ref: "default-model-key", productId: "product_1" },
+      rawProviderKeysAvailableToRunner: false
+    }),
+    /credentialKind=product_integration/
+  );
+});
+
+test("EnvironmentPiModelGateway does not leak resolver errors", async () => {
+  const gateway = new EnvironmentPiModelGateway({
+    env: {},
+    secretStoreCredentialResolver: () => {
+      throw new Error("apiKey=leaked-secret");
+    }
+  });
+
+  await assert.rejects(
+    () => gateway.resolve({
+      gateway: "waggle_model_gateway",
+      source: "run_request",
+      providerId: "zai",
+      model: "glm-5.1",
+      credentialRef: { kind: "secret_store", ref: "model/zai" },
+      rawProviderKeysAvailableToRunner: false
+    }),
+    (error) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /credential ref unresolved/);
+      assert.equal(error.message.includes("leaked-secret"), false);
+      return true;
+    }
+  );
+});

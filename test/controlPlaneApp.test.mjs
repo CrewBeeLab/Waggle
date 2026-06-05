@@ -388,6 +388,30 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     });
     assert.equal(rawModelKeyResponse.statusCode, 400);
     assert.equal(rawModelKeyResponse.json().error, "invalid_run_request");
+
+    const nestedRawModelKeyResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_test_http_1/runs",
+      payload: {
+        id: "run_test_http_rejected_nested_raw_model_key",
+        input: { type: "message", message: "Do not accept nested raw provider keys" },
+        model: { providerId: "zai", model: "glm-5.1", credentialRef: { kind: "env", ref: "ZAI_API_KEY", api_key: "secret" } }
+      }
+    });
+    assert.equal(nestedRawModelKeyResponse.statusCode, 400);
+    assert.equal(nestedRawModelKeyResponse.json().error, "invalid_run_request");
+
+    const rawModelKeyInBaseUrlResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_test_http_1/runs",
+      payload: {
+        id: "run_test_http_rejected_raw_model_key_base_url",
+        input: { type: "message", message: "Do not accept raw provider keys in model URLs" },
+        model: { providerId: "zai", model: "glm-5.1", baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4?api_key=secret", credentialRef: { kind: "env", ref: "ZAI_API_KEY" } }
+      }
+    });
+    assert.equal(rawModelKeyInBaseUrlResponse.statusCode, 400);
+    assert.equal(rawModelKeyInBaseUrlResponse.json().error, "invalid_run_request");
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });
