@@ -9,6 +9,7 @@
   "references": [
     { "path": "../../packages/protocol" },
     { "path": "../../packages/core" },
-    { "path": "../../packages/runtime-pi" }
+    { "path": "../../packages/runtime-pi" },
+    { "path": "../dev-console" }
   ]
 }

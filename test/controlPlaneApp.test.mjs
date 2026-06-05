@@ -107,6 +107,27 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.equal(runtimeAdapterHealthResponse.json().healthy, true);
     assert.equal(runtimeAdapterHealthResponse.json().status, "ready");
 
+    const devConsoleResponse = await app.inject({ method: "GET", url: "/waggle/console" });
+    assert.equal(devConsoleResponse.statusCode, 200);
+    assert.match(devConsoleResponse.headers["content-type"], /text\/html/);
+    assert.match(devConsoleResponse.body, /Waggle Dev Console/);
+    assert.match(devConsoleResponse.body, /Real HTTP\/SSE client/);
+    assert.match(devConsoleResponse.body, /\/waggle\/console\/app\.js/);
+
+    const devConsoleScriptResponse = await app.inject({ method: "GET", url: "/waggle/console/app.js" });
+    assert.equal(devConsoleScriptResponse.statusCode, 200);
+    assert.match(devConsoleScriptResponse.headers["content-type"], /application\/javascript/);
+    assert.match(devConsoleScriptResponse.body, /\/waggle\/v1\/projects/);
+    assert.match(devConsoleScriptResponse.body, /\/waggle\/v1\/runtime-adapters/);
+    assert.match(devConsoleScriptResponse.body, /\/waggle\/v1\/runs\/.*\/execute/);
+    assert.match(devConsoleScriptResponse.body, /\/events\/stream/);
+    assert.match(devConsoleScriptResponse.body, /\/confirmations\/.*\/decide/);
+
+    const devConsoleCapabilitiesResponse = await app.inject({ method: "GET", url: "/waggle/v1/dev-console/capabilities" });
+    assert.equal(devConsoleCapabilitiesResponse.statusCode, 200);
+    assert.equal(devConsoleCapabilitiesResponse.json().clientSurface, "real_http_first_web_console");
+    assert.equal(devConsoleCapabilitiesResponse.json().importsWaggleCore, false);
+
     const missingRuntimeAdapterResponse = await app.inject({ method: "GET", url: "/waggle/v1/runtime-adapters/missing-adapter/health" });
     assert.equal(missingRuntimeAdapterResponse.statusCode, 404);
     assert.equal(missingRuntimeAdapterResponse.json().error, "runtime_adapter_not_found");

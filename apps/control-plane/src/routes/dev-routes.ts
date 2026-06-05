@@ -1,6 +1,9 @@
 import type { ControlPlaneRoute } from "./route-contract.js";
 
 export const devApiRoutes: readonly ControlPlaneRoute[] = [
+  { method: "GET", path: "/waggle/console", ownerModule: "dev-console", description: "Serve the real HTTP-first Waggle developer console web client", audience: "developer_console" },
+  { method: "GET", path: "/waggle/console/app.js", ownerModule: "dev-console", description: "Serve the Waggle developer console browser client script", audience: "developer_console" },
+  { method: "GET", path: "/waggle/v1/dev-console/capabilities", ownerModule: "dev-console", description: "Read developer console runtime capabilities", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/dev/runtime-adapters", ownerModule: "runtime", description: "Read runtime adapter contract metadata", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/dev/schema-contracts", ownerModule: "schemas", description: "Read SDK schema contract metadata", audience: "developer_console" },
   { method: "POST", path: "/waggle/v1/explain/permission", ownerModule: "permissions", description: "Explain a RunPermissionBoundary or Tool Permission decision", audience: "developer_console" },

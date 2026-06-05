@@ -33,6 +33,9 @@ importers:
       '@crewbeelab/waggle-core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@crewbeelab/waggle-dev-console':
+        specifier: workspace:*
+        version: link:../dev-console
       '@crewbeelab/waggle-protocol':
         specifier: workspace:*
         version: link:../../packages/protocol
