@@ -2,6 +2,17 @@ import { createHmac } from "node:crypto";
 import type { JsonObject, ProductIntegrationManifest } from "@crewbeelab/waggle-protocol";
 import type { CallbackDeliveryRecord, OutboxEventRecord, WaggleRepositories } from "../storage/repositories.js";
 
+const callbackHeaderNames = {
+  deliveryId: "x-waggle-delivery-id",
+  eventId: "x-waggle-event-id",
+  eventType: "x-waggle-event-type",
+  idempotencyKey: "x-waggle-idempotency-key",
+  timestamp: "x-waggle-timestamp",
+  signature: "x-waggle-signature"
+} as const;
+
+const callbackSignaturePrefix = "sha256=";
+
 export interface DurableCallbackInput {
   readonly aggregateType: OutboxEventRecord["aggregateType"];
   readonly aggregateId: string;
@@ -138,11 +149,11 @@ async function createCallbackRequest(input: CreateCallbackRequestInput): Promise
   });
   const headers: Record<string, string> = {
     "content-type": "application/json",
-    "x-waggle-delivery-id": input.delivery.id,
-    "x-waggle-event-id": input.outbox.id,
-    "x-waggle-event-type": input.outbox.eventType,
-    "x-waggle-idempotency-key": input.delivery.idempotencyKey,
-    "x-waggle-timestamp": input.timestamp
+    [callbackHeaderNames.deliveryId]: input.delivery.id,
+    [callbackHeaderNames.eventId]: input.outbox.id,
+    [callbackHeaderNames.eventType]: input.outbox.eventType,
+    [callbackHeaderNames.idempotencyKey]: input.delivery.idempotencyKey,
+    [callbackHeaderNames.timestamp]: input.timestamp
   };
   if (input.manifest.callback.auth === "hmac") {
     const secret = await resolveHmacSecret(input.hmacSecret, {
@@ -155,7 +166,7 @@ async function createCallbackRequest(input: CreateCallbackRequestInput): Promise
     if (secret === undefined) {
       throw new Error("callback_hmac_secret_missing");
     }
-    headers["x-waggle-signature"] = signCallbackBody(secret, input.timestamp, body);
+    headers[callbackHeaderNames.signature] = signCallbackBody(secret, input.timestamp, body);
   }
   return { headers, body };
 }
@@ -166,7 +177,7 @@ async function resolveHmacSecret(hmacSecret: CallbackDeliveryServiceOptions["hma
 }
 
 function signCallbackBody(secret: string, timestamp: string, body: string): string {
-  return `sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
+  return `${callbackSignaturePrefix}${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
 }
 
 function createCallbackDelivery(manifest: ProductIntegrationManifest, outbox: OutboxEventRecord, input: DurableCallbackInput): CallbackDeliveryRecord | undefined {

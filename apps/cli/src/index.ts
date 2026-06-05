@@ -1,28 +1,14 @@
 #!/usr/bin/env node
-import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
-import { fileURLToPath } from "node:url";
 import type { JsonObject } from "@waggle-ai/sdk/contracts";
 import { createWaggleInteractiveClient, type ClientProjectRef, type WaggleInteractiveClient } from "@waggle-ai/sdk/interactive";
 import { createLocalProjectRef } from "@waggle-ai/sdk/node";
 import type { RunViewState } from "@waggle-ai/sdk/view";
-
-interface WaggleCliConfig {
-  readonly defaultServerUrl?: string;
-  readonly auth?: { readonly type: "none" | "bearer"; readonly token?: string };
-  readonly defaults?: { readonly agentPackageId?: string; readonly streamMode?: "sse" | "polling" };
-}
-
-interface ProjectBinding {
-  readonly projectId?: string;
-  readonly controlPlaneUrl?: string;
-  readonly localProjectRoot?: string;
-  readonly createdAt?: string;
-  readonly updatedAt?: string;
-}
+import { ensureLocalControlPlaneSidecar, serveLocalControlPlane } from "./local-control-plane-sidecar.js";
+import { readCliConfig, readProjectBinding, writeProjectBinding } from "./project-binding-store.js";
+import { handlePendingRunConfirmations } from "./run-confirmation-flow.js";
 
 interface CliOptions {
   readonly server: string;
@@ -84,12 +70,7 @@ async function doctor(options: CliOptions): Promise<void> {
 }
 
 async function serve(options: CliOptions): Promise<void> {
-  const mainPath = controlPlaneMainPath();
-  if (!existsSync(mainPath)) throw new Error(`Control Plane build not found at ${mainPath}. Run waggle build first.`);
-  const serverUrl = new URL(options.server);
-  const port = serverPort(serverUrl);
-  const child = spawn(process.execPath, [mainPath], { cwd: waggleWorkspaceRoot(), stdio: "inherit", env: { ...process.env, WAGGLE_HTTP_HOST: serverUrl.hostname, WAGGLE_HTTP_PORT: String(port), WAGGLE_PROFILE: process.env.WAGGLE_PROFILE ?? "desktop-local", WAGGLE_STORAGE_DRIVER: process.env.WAGGLE_STORAGE_DRIVER ?? "sqlite" } });
-  await new Promise<void>((resolvePromise) => child.on("exit", () => resolvePromise()));
+  await serveLocalControlPlane(options.server);
 }
 
 function initProject(options: CliOptions): void {
@@ -159,7 +140,7 @@ async function runTaskInternal(task: string, options: CliOptions): Promise<strin
     if (options.streamMode === "polling" || options.streamMode === "sse") {
       for await (const state of client.watchRun(run.runId)) {
         renderState(options, state);
-        const confirmationAction = await handlePendingConfirmations(client, options, run.runId, handledConfirmations);
+        const confirmationAction = await handlePendingRunConfirmations({ client, options, runId: run.runId, handledConfirmations, emit: (value) => emit(options, value) });
         if (confirmationAction === "stop") break;
         if (state.completed) break;
       }
@@ -193,7 +174,7 @@ async function runWatch(argv: readonly string[]): Promise<void> {
     const handledConfirmations = new Set<string>();
     for await (const state of prepared.client.watchRun(runId)) {
       renderState(options, state);
-      const confirmationAction = await handlePendingConfirmations(prepared.client, options, runId, handledConfirmations);
+      const confirmationAction = await handlePendingRunConfirmations({ client: prepared.client, options, runId, handledConfirmations, emit: (value) => emit(options, value) });
       if (confirmationAction === "stop") break;
       if (state.completed) break;
     }
@@ -214,35 +195,35 @@ async function chat(options: CliOptions): Promise<void> {
     console.log(`Waggle project: ${project.displayName} (${project.projectId})`);
     console.log(`Server: ${options.server}`);
     console.log("Type /help for commands, /exit to quit.");
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    while (true) {
-      const input = (await rl.question("> ")).trim();
-      if (input.length === 0) continue;
-      if (input === "/exit") break;
-      if (input === "/help") {
-        console.log("/doctor, /trace <runId>, /permission <runId>, /confirm <runId>, /exit");
-        continue;
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+      while (true) {
+        const input = (await rl.question("> ")).trim();
+        if (input.length === 0) continue;
+        if (input === "/exit") break;
+        if (input === "/help") {
+          console.log("/doctor, /trace <runId>, /permission <runId>, /confirm <runId>, /exit");
+          continue;
+        }
+        if (input === "/doctor") {
+          await doctor(options);
+          continue;
+        }
+        const slash = input.match(/^\/(trace|permission|confirm)\s+(\S+)/u);
+        if (slash !== null) {
+          const slashCommand = slash[1];
+          const slashRunId = slash[2];
+          if (slashRunId === undefined) continue;
+          if (slashCommand === "trace") await showRunEvidence(options, slashRunId, "trace");
+          if (slashCommand === "permission") await showRunEvidence(options, slashRunId, "permission");
+          if (slashCommand === "confirm") await listConfirmations(options, slashRunId);
+          continue;
+        }
+        await runTaskInternal(input, options);
       }
-      if (input === "/doctor") {
-        await doctor(options);
-        continue;
-      }
-      const slash = input.match(/^\/(trace|permission|confirm)\s+(\S+)/u);
-      if (slash !== null) {
-        const slashCommand = slash[1];
-        const slashRunId = slash[2];
-        if (slashRunId === undefined) continue;
-        if (slashCommand === "trace") await showRunEvidence(options, slashRunId, "trace");
-        if (slashCommand === "permission") await showRunEvidence(options, slashRunId, "permission");
-        if (slashCommand === "confirm") await listConfirmations(options, slashRunId);
-        continue;
-      }
-      await runTaskInternal(input, options);
+    } finally {
+      rl.close();
     }
-  } finally {
-    rl.close();
-  }
   } finally {
     prepared.dispose();
   }
@@ -291,53 +272,6 @@ async function listConfirmations(options: CliOptions, runId: string): Promise<vo
   }
 }
 
-async function handlePendingConfirmations(client: WaggleInteractiveClient, options: CliOptions, runId: string, handledConfirmations: Set<string>): Promise<"continue" | "stop"> {
-  const response = await client.sdk.runs.confirmations(runId).catch(() => ({ confirmations: [] as readonly JsonObject[] }));
-  const pending = response.confirmations.filter((confirmation) => isPendingConfirmation(confirmation) && !handledConfirmations.has(readConfirmationId(confirmation)));
-  for (const confirmation of pending) {
-    const confirmationId = readConfirmationId(confirmation);
-    handledConfirmations.add(confirmationId);
-    if (options.nonInteractive) {
-      emit(options, { type: "confirmation.required", runId, confirmationId, mode: "non_interactive_pending" });
-      process.exitCode = process.exitCode ?? 2;
-      return "stop";
-    }
-    const decision = options.autoDeny ? "deny" : await promptConfirmationDecision(confirmation);
-    const reason = options.autoDeny ? "auto-deny requested by CLI" : "decided from waggle CLI";
-    const result = await client.decideConfirmation(runId, confirmationId, { decision, decidedBy: options.actor, reason });
-    emit(options, { type: "confirmation.decided", runId, confirmationId, decision, result: jsonRecordOrEmpty(result) });
-    if (decision === "deny") return "stop";
-  }
-  return "continue";
-}
-
-async function promptConfirmationDecision(confirmation: JsonObject): Promise<"approve" | "deny"> {
-  const proposal = readJsonObject(confirmation, "proposal");
-  const summary = readString(proposal, "summary") ?? readString(confirmation, "summary") ?? readString(confirmation, "id") ?? "confirmation required";
-  const risk = readString(proposal, "riskLevel") ?? readString(confirmation, "risk") ?? "unknown";
-  console.log("[confirmation required]");
-  console.log(`Summary: ${summary}`);
-  console.log(`Risk: ${risk}`);
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    const answer = (await rl.question("Approve once? [y/N] ")).trim().toLowerCase();
-    return answer === "y" || answer === "yes" ? "approve" : "deny";
-  } finally {
-    rl.close();
-  }
-}
-
-function isPendingConfirmation(confirmation: JsonObject): boolean {
-  const status = readString(confirmation, "status");
-  if (status === "pending") return true;
-  if (readJsonObject(confirmation, "decision") !== undefined) return false;
-  return status === undefined;
-}
-
-function readConfirmationId(confirmation: JsonObject): string {
-  return readString(confirmation, "id") ?? readString(confirmation, "proposalId") ?? "confirmation_unknown";
-}
-
 async function showRunEvidence(options: CliOptions, runId: string, kind: "trace" | "permission"): Promise<void> {
   const prepared = await prepareClient(options);
   try {
@@ -379,82 +313,9 @@ interface PreparedClient {
 }
 
 async function prepareClient(options: CliOptions): Promise<PreparedClient> {
-  const sidecar = await ensureLocalSidecar(options);
+  const sidecar = await ensureLocalControlPlaneSidecar({ server: options.server, enabled: options.sidecar });
   return { client: createInteractiveClient(options), sidecarStarted: sidecar.started, dispose: sidecar.dispose };
 }
-
-async function ensureLocalSidecar(options: CliOptions): Promise<{ readonly started: boolean; dispose(): void }> {
-  if (!options.sidecar || !isLocalhostUrl(options.server)) return { started: false, dispose: noop };
-  if (await canReachHealth(options.server)) return { started: false, dispose: noop };
-  const mainPath = controlPlaneMainPath();
-  if (!existsSync(mainPath)) throw new Error(`localhost Control Plane is unavailable and sidecar build was not found at ${mainPath}. Run waggle build or pass --server.`);
-  const serverUrl = new URL(options.server);
-  const port = serverPort(serverUrl);
-  const child = spawn(process.execPath, [mainPath], {
-    cwd: waggleWorkspaceRoot(),
-    stdio: ["ignore", "ignore", "pipe"],
-    env: { ...process.env, WAGGLE_HTTP_HOST: serverUrl.hostname, WAGGLE_HTTP_PORT: String(port), WAGGLE_PROFILE: process.env.WAGGLE_PROFILE ?? "desktop-local", WAGGLE_STORAGE_DRIVER: process.env.WAGGLE_STORAGE_DRIVER ?? "sqlite" }
-  });
-  child.stderr?.on("data", (chunk: Buffer) => process.stderr.write(chunk));
-  await waitForHealth(options.server, child);
-  return { started: true, dispose: () => stopChild(child) };
-}
-
-async function canReachHealth(server: string): Promise<boolean> {
-  const controller = new AbortController();
-  const timeout = globalThis.setTimeout(() => controller.abort(), 500);
-  try {
-    const response = await fetch(`${server.replace(/\/$/, "")}/waggle/v1/health`, { signal: controller.signal });
-    return response.ok;
-  } catch {
-    return false;
-  } finally {
-    globalThis.clearTimeout(timeout);
-  }
-}
-
-async function waitForHealth(server: string, child: ChildProcess): Promise<void> {
-  const startedAt = Date.now();
-  while (Date.now() - startedAt < 10000) {
-    if (child.exitCode !== null) throw new Error(`Control Plane sidecar exited before becoming healthy: ${child.exitCode}`);
-    if (await canReachHealth(server)) return;
-    await delay(250);
-  }
-  stopChild(child);
-  throw new Error(`Control Plane sidecar did not become healthy at ${server}`);
-}
-
-function stopChild(child: ChildProcess): void {
-  if (child.exitCode === null) child.kill();
-}
-
-function isLocalhostUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" && (url.hostname === "127.0.0.1" || url.hostname === "localhost");
-  } catch {
-    return false;
-  }
-}
-
-function serverPort(url: URL): number {
-  if (url.port.length > 0) return Number.parseInt(url.port, 10);
-  return url.protocol === "https:" ? 443 : 80;
-}
-
-function controlPlaneMainPath(): string {
-  return resolve(dirname(fileURLToPath(import.meta.url)), "../../control-plane/dist/main.js");
-}
-
-function waggleWorkspaceRoot(): string {
-  return resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-}
-
-async function delay(milliseconds: number): Promise<void> {
-  await new Promise<void>((resolvePromise) => globalThis.setTimeout(resolvePromise, milliseconds));
-}
-
-function noop(): void {}
 
 function renderState(options: CliOptions, state: RunViewState): void {
   const event = state.events.at(-1);
@@ -498,36 +359,6 @@ function parseOptions(argv: readonly string[]): CliOptions {
   };
 }
 
-function readCliConfig(): WaggleCliConfig {
-  const configPath = join(homedir(), ".waggle", "config.json");
-  if (!existsSync(configPath)) return {};
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(configPath, "utf8"));
-    return isCliConfig(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function readProjectBinding(projectRoot: string): ProjectBinding | undefined {
-  const path = join(projectRoot, ".waggle", "project.json");
-  if (!existsSync(path)) return undefined;
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
-    return isProjectBinding(parsed) ? parsed : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function writeProjectBinding(projectRoot: string, binding: ProjectBinding): void {
-  const waggleDir = join(projectRoot, ".waggle");
-  if (!existsSync(waggleDir)) mkdirSync(waggleDir, { recursive: true });
-  const existing = readProjectBinding(projectRoot);
-  const now = new Date().toISOString();
-  writeFileSync(join(waggleDir, "project.json"), JSON.stringify({ ...existing, ...binding, createdAt: existing?.createdAt ?? binding.createdAt ?? now, updatedAt: now }, null, 2), "utf8");
-}
-
 function readFormat(value: string | undefined): CliOptions["format"] {
   return value === "json" || value === "ndjson" ? value : "text";
 }
@@ -559,45 +390,6 @@ function firstPositional(argv: readonly string[]): string | undefined {
 
 function isDecision(value: string): value is "approve" | "deny" | "confirmed" | "rejected" | "edited" | "expired" {
   return value === "approve" || value === "deny" || value === "confirmed" || value === "rejected" || value === "edited" || value === "expired";
-}
-
-function isCliConfig(value: unknown): value is WaggleCliConfig {
-  return isRecord(value);
-}
-
-function isProjectBinding(value: unknown): value is ProjectBinding {
-  return isRecord(value);
-}
-
-function readString(value: unknown, key: string): string | undefined {
-  if (!isRecord(value)) return undefined;
-  const found = value[key];
-  return typeof found === "string" && found.length > 0 ? found : undefined;
-}
-
-function readJsonObject(value: unknown, key: string): JsonObject | undefined {
-  if (!isRecord(value)) return undefined;
-  const found = value[key];
-  return isJsonObject(found) ? found : undefined;
-}
-
-function isJsonObject(value: unknown): value is JsonObject {
-  return isRecord(value) && Object.values(value).every(isJsonValue);
-}
-
-function isJsonValue(value: unknown): boolean {
-  if (value === null) return true;
-  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return true;
-  if (Array.isArray(value)) return value.every(isJsonValue);
-  return isJsonObject(value);
-}
-
-function jsonRecordOrEmpty(value: unknown): JsonObject {
-  return isJsonObject(value) ? value : {};
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function printHelp(): void {
