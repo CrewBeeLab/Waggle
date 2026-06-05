@@ -21,6 +21,14 @@ export const createProjectRequestJsonSchema = {
         externalRef: { type: "string" }
       }
     },
+    source: {
+      oneOf: [
+        { type: "object", required: ["type", "rootPath"], properties: { type: { const: "local_fs" }, rootPath: { type: "string" } } },
+        { type: "object", required: ["type", "rootUri"], properties: { type: { const: "object_store" }, rootUri: { type: "string" } } },
+        { type: "object", required: ["type", "rootUri"], properties: { type: { const: "product_api" }, rootUri: { type: "string" } } },
+        { type: "object", required: ["type"], properties: { type: { const: "managed" } } }
+      ]
+    },
     workspace: {
       type: "object",
       properties: {

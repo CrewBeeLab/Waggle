@@ -106,6 +106,7 @@ test("Control Plane exposes architecture API surface", () => {
     "/waggle/v1/runs/:runId/events:stream",
     "/waggle/v1/runs/:runId/events/stream",
     "/waggle/v1/runs/:runId/trace",
+    "/waggle/v1/runs/:runId/evidence",
     "/waggle/v1/runs/:runId/run-permission-boundary",
     "/waggle/v1/runs/:runId/permissions",
     "/waggle/v1/runs/:runId/confirm",
@@ -120,6 +121,7 @@ test("Control Plane exposes architecture API surface", () => {
     "/waggle/v1/projects:upsert",
     "/waggle/v1/projects/:projectId",
     "/waggle/v1/projects/:projectId/archive",
+    "/waggle/v1/projects/:projectId/doctor",
     "/waggle/v1/projects/:projectId/sessions",
     "/waggle/v1/projects/:projectId/sessions/:sessionId",
     "/waggle/v1/projects/:projectId/sessions/:sessionId/close",
@@ -162,6 +164,7 @@ test("Control Plane exposes architecture API surface", () => {
   assert.ok(routes.includes("/waggle/v1/compatibility"));
   assert.ok(routes.includes("/waggle/v1/client/bootstrap"));
   assert.ok(routes.includes("/waggle/v1/client/compatibility"));
+  assert.ok(routes.includes("/waggle/v1/doctor"));
   assert.ok(routes.includes("/waggle/v1/protocol"));
   assert.ok(routes.includes("/waggle/v1/openapi.json"));
   assert.ok(routes.includes("/waggle/v1/schemas/:schemaName.json"));

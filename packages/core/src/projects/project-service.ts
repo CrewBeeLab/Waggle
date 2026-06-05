@@ -27,13 +27,14 @@ export class ProjectService {
   async create(input: CreateProjectRequest): Promise<ProjectServiceCreateResult> {
     const now = this.#clock();
     const external = resolveProjectExternal(input);
+    const source = resolveProjectSource(input);
     const project: ProjectRecord = {
       id: this.#idFactory(),
       displayName: input.displayName,
       kind: input.kind ?? "generic_project",
       status: "active",
       ...(external === undefined ? {} : { external }),
-      ...(input.workspace?.source === undefined ? {} : { source: input.workspace.source }),
+      ...(source === undefined ? {} : { source }),
       policy: mergeProjectPolicy(input.policy),
       createdAt: now,
       updatedAt: now
@@ -47,12 +48,13 @@ export class ProjectService {
     if (existing !== undefined) {
       const now = this.#clock();
       const external = resolveProjectExternal(input);
+      const source = resolveProjectSource(input);
       const updated: ProjectRecord = {
         ...existing,
         displayName: input.displayName,
         kind: input.kind ?? existing.kind,
         ...(external === undefined ? {} : { external }),
-        ...(input.workspace?.source === undefined ? {} : { source: input.workspace.source }),
+        ...(source === undefined ? {} : { source }),
         policy: mergeProjectPolicy({ ...existing.policy, ...(input.policy ?? {}) }),
         updatedAt: now
       };
@@ -114,6 +116,10 @@ function resolveProjectExternal(input: Pick<CreateProjectRequest, "external" | "
     ...(input.external?.projectRef === undefined ? {} : { projectRef: input.external.projectRef }),
     externalRef
   };
+}
+
+function resolveProjectSource(input: CreateProjectRequest) {
+  return input.source ?? input.workspace?.source;
 }
 
 export function mergeProjectPolicy(input: Partial<ProjectPolicy> | undefined): ProjectPolicy {

@@ -92,6 +92,11 @@ export interface CreateProjectRequest {
   readonly kind?: ProjectKind;
   readonly externalRef?: string;
   readonly external?: Partial<ProjectExternalRef>;
+  /**
+   * Project-first public source shorthand. Equivalent to workspace.source and
+   * preferred in external product / CLI examples because workspace is internal.
+   */
+  readonly source?: ProjectSource;
   readonly workspace?: ProjectWorkspaceConfig;
   readonly policy?: Partial<ProjectPolicy>;
 }

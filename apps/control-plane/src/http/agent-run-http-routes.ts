@@ -96,6 +96,35 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     return { records: await services.runEvidence.listAuditRecords(request.params.runId) };
   });
 
+  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/evidence", async (request, reply) => {
+    const run = await services.runs.get(request.params.runId);
+    if (run === undefined) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    const [boundary, events, trace, audit, toolCalls, permissionDecisions, permissions, confirmations] = await Promise.all([
+      services.runPermissionBoundaries.getForRun(request.params.runId),
+      services.runEvidence.listProductRunEvents(request.params.runId),
+      services.runEvidence.listTraceEvents(request.params.runId),
+      services.runEvidence.listAuditRecords(request.params.runId),
+      services.runEvidence.listToolCalls(request.params.runId),
+      services.runEvidence.listPermissionDecisions(request.params.runId),
+      services.runEvidence.getPermissionView(request.params.runId),
+      listRunConfirmations(services, request.params.runId)
+    ]);
+    return {
+      run: { ...publicAgentRunView(run), runId: run.id },
+      ...(boundary === undefined ? {} : { runPermissionBoundary: boundary }),
+      events,
+      trace,
+      audit,
+      toolCalls,
+      permissionDecisions,
+      permissions,
+      confirmations,
+      redaction: { secretsIncluded: false, rawCredentialsIncluded: false, payloads: "redacted_or_summary" }
+    };
+  });
+
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/permissions", async (request, reply) => {
     if (!await runExists(services, request.params.runId)) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });

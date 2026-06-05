@@ -30,6 +30,7 @@ export const createProjectRequestZodSchema = z.object({
   kind: z.enum(["coding_project", "managed_project", "document_project", "case_project", "generic_project"]).optional(),
   externalRef: z.string().optional(),
   external: z.object({ provider: z.string().optional(), tenantRef: z.string().optional(), projectRef: z.string().optional(), externalRef: z.string().optional() }).optional(),
+  source: z.record(z.string(), z.unknown()).optional(),
   workspace: z.object({ source: z.record(z.string(), z.unknown()).optional() }).optional(),
   policy: z.record(z.string(), z.unknown()).optional()
 });

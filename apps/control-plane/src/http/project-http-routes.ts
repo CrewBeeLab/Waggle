@@ -89,6 +89,30 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     return { project: publicProjectView(project, workspace) };
   });
 
+  app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/doctor", async (request, reply) => {
+    const project = await services.projects.get(request.params.projectId);
+    if (project === undefined) {
+      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    }
+    const workspace = project.defaultWorkspaceId === undefined ? undefined : await services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
+    const runs = (await services.storage.repositories.agentRuns.list()).filter((run) => run.projectId === project.id);
+    const sessions = (await services.storage.repositories.agentSessions.list()).filter((session) => session.projectId === project.id);
+    const bindings = (await services.storage.repositories.projectAgentPackageBindings.list()).filter((binding) => binding.projectId === project.id && binding.enabled);
+    const checks: JsonObject[] = [
+      { code: "WAGGLE_PROJECT_FOUND", level: "ok", message: "Project is available." },
+      workspace === undefined
+        ? { code: "WAGGLE_PROJECT_WORKSPACE_MISSING", level: "warning", message: "Project default workspace has not been resolved yet.", suggestion: "Create a run or call projects:upsert to resolve the internal project_home Workspace." }
+        : { code: "WAGGLE_PROJECT_WORKSPACE_READY", level: "ok", message: "Project has an internal workspace.", workspaceId: workspace.id }
+    ];
+    return {
+      status: workspace === undefined ? "warning" : "ok",
+      project: publicProjectView(project, workspace),
+      ...(workspace === undefined ? {} : { workspace: { workspaceId: workspace.id, role: workspace.role, backend: workspace.backend, status: workspace.status, accessMode: workspace.accessMode } }),
+      counts: { sessions: sessions.length, runs: runs.length, enabledAgentPackageBindings: bindings.length },
+      checks
+    };
+  });
+
   app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/agent-packages", async (request, reply) => {
     const project = await services.projects.get(request.params.projectId);
     if (project === undefined) {

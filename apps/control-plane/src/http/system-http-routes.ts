@@ -67,6 +67,33 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
     ordinaryUserHarnessUi: config.ordinaryUserHarnessUi
   }));
 
+  app.get("/waggle/v1/doctor", async () => ({
+    status: "ok",
+    compatibility: createCompatibilityMetadata(),
+    storage: {
+      ...services.storageProfileInfo(),
+      health: await services.storageHealth()
+    },
+    runtime: {
+      defaultAdapter: "pi-core",
+      toolProxyOnly: true,
+      runner: "local_runner_worker",
+      sandboxDefault: "disabled"
+    },
+    streaming: {
+      preferred: "sse",
+      fallback: "polling",
+      resumeBySequence: true
+    },
+    checks: [
+      { code: "WAGGLE_CONTROL_PLANE_READY", level: "ok", message: "Control Plane HTTP/SSE surface is available." },
+      { code: "WAGGLE_TOOL_PROXY_REQUIRED", level: "ok", message: "Runtime tool execution is configured for Tool Proxy governance." }
+    ],
+    warnings: [
+      "Desktop sidecar lifecycle is not implemented in P0; clients connect to an existing Control Plane HTTP endpoint."
+    ]
+  }));
+
   app.get("/waggle/v1/compatibility", async () => createCompatibilityMetadata());
 
   app.get("/waggle/v1/protocol", async () => createSchemaContractsDocument());

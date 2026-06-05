@@ -482,11 +482,9 @@ test("Control Plane creates Project-first run with internal workspace view", asy
           tenantRef: "honeydo-user-yong",
           projectRef: "default"
         },
-        workspace: {
-          source: {
-            type: "local_fs",
-            rootPath: tempDir
-          }
+        source: {
+          type: "local_fs",
+          rootPath: tempDir
         }
       }
     });
@@ -506,7 +504,7 @@ test("Control Plane creates Project-first run with internal workspace view", asy
         displayName: "Yong Honeydo Project Updated",
         externalRef: "honeydo:user:yong:default",
         external: { provider: "honeydo", tenantRef: "honeydo-user-yong", projectRef: "default" },
-        workspace: { source: { type: "local_fs", rootPath: tempDir } }
+        source: { type: "local_fs", rootPath: tempDir }
       }
     });
     assert.equal(upsertProjectResponse.statusCode, 200);
@@ -533,6 +531,12 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     const projectPackagesResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/agent-packages` });
     assert.equal(projectPackagesResponse.statusCode, 200);
     assert.ok(projectPackagesResponse.json().packages.some((candidate) => candidate.packageId === "sample.assistant"));
+
+    const projectDoctorResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/doctor` });
+    assert.equal(projectDoctorResponse.statusCode, 200);
+    assert.equal(projectDoctorResponse.json().status, "ok");
+    assert.equal(projectDoctorResponse.json().project.projectId, project.projectId);
+    assert.equal("defaultWorkspaceId" in projectDoctorResponse.json().project, false);
 
     const workspacesResponse = await app.inject({ method: "GET", url: `/waggle/internal/v1/projects/${project.projectId}/workspaces` });
     assert.equal(workspacesResponse.statusCode, 200);
@@ -575,6 +579,12 @@ test("Control Plane creates Project-first run with internal workspace view", asy
       "run.context_packed",
       "run.worker_scheduled"
     ]);
+
+    const evidenceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${run.runId}/evidence` });
+    assert.equal(evidenceResponse.statusCode, 200);
+    assert.equal(evidenceResponse.json().run.runId, run.runId);
+    assert.equal(evidenceResponse.json().redaction.secretsIncluded, false);
+    assert.equal("workspaceId" in evidenceResponse.json().run, false);
 
     const repeatedRunResponse = await app.inject({
       method: "POST",

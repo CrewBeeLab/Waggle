@@ -6,6 +6,7 @@ import type { ControlPlaneRoute } from "./route-contract.js";
 export const systemApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "GET", path: "/waggle/v1/client/bootstrap", ownerModule: "client", description: "Read Client Surface bootstrap metadata and supported client capabilities", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/client/compatibility", ownerModule: "client", description: "Read Client Surface compatibility, runtime, storage, and streaming status", audience: "developer_console" },
+  { method: "GET", path: "/waggle/v1/doctor", ownerModule: "client", description: "Read aggregated Control Plane doctor diagnostics for SDK, CLI, and Desktop clients", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/compatibility", ownerModule: "protocol", description: "Read Waggle server, protocol, and SDK compatibility metadata", audience: "product_backend" },
   { method: "GET", path: "/waggle/v1/protocol", ownerModule: "protocol", description: "Read published protocol artifact metadata and JSON Schemas", audience: "product_backend" },
   { method: "GET", path: "/waggle/v1/openapi.json", ownerModule: "protocol", description: "Read OpenAPI document for Control Plane API", audience: "product_backend" },

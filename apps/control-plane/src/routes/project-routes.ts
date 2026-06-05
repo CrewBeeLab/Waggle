@@ -7,6 +7,7 @@ export const projectApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "GET", path: "/waggle/v1/projects/:projectId", ownerModule: "projects", description: "Read Project metadata without requiring external workspaceId knowledge", audience: "product_backend" },
   { method: "PATCH", path: "/waggle/v1/projects/:projectId", ownerModule: "projects", description: "Patch Project metadata and ProjectPolicy", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/projects/:projectId/archive", ownerModule: "projects", description: "Archive a Project without exposing internal Workspace operations", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/projects/:projectId/doctor", ownerModule: "projects", description: "Read Project-first workspace, package, and run readiness diagnostics", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/projects/:projectId/agent-packages", ownerModule: "projects", description: "List AgentPackages available for a Project", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/projects/:projectId/sessions", ownerModule: "sessions", description: "Create an AgentSession scoped to a Project and AgentPackage", audience: "product_backend" },
   { method: "GET", path: "/waggle/v1/projects/:projectId/sessions/:sessionId", ownerModule: "sessions", description: "Read a Project-scoped AgentSession", audience: "product_backend" },

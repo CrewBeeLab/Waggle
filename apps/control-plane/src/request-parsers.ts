@@ -203,10 +203,15 @@ export function parseCreateProjectBody(value: unknown): CreateProjectRequest | u
   if ("workspace" in value && workspace === undefined) {
     return undefined;
   }
+  const source = readProjectSource(value.source);
+  if ("source" in value && source === undefined) {
+    return undefined;
+  }
   return {
     displayName,
     ...(kind === undefined ? {} : { kind }),
     ...readProjectExternalFields(value),
+    ...(source === undefined ? {} : { source }),
     ...(workspace === undefined ? {} : { workspace }),
     ...(isJsonObject(value.policy) ? { policy: value.policy as Partial<ProjectPolicy> } : {})
   };
