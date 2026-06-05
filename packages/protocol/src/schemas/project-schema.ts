@@ -11,6 +11,16 @@ export const createProjectRequestJsonSchema = {
   properties: {
     displayName: { type: "string" },
     kind: { enum: ["coding_project", "managed_project", "document_project", "case_project", "generic_project"] },
+    externalRef: { type: "string" },
+    external: {
+      type: "object",
+      properties: {
+        provider: { type: "string" },
+        tenantRef: { type: "string" },
+        projectRef: { type: "string" },
+        externalRef: { type: "string" }
+      }
+    },
     workspace: {
       type: "object",
       properties: {
@@ -31,9 +41,10 @@ export const createProjectRequestJsonSchema = {
 export const createProjectRunRequestJsonSchema = {
   $id: createProjectRunRequestSchemaDescriptor.id,
   type: "object",
-  required: ["projectId", "agentPackageId", "actorRef", "input"],
+  required: ["agentPackageId", "actorRef", "input"],
   properties: {
     projectId: { type: "string" },
+    project: { $ref: createProjectRequestSchemaDescriptor.id },
     agentPackageId: { type: "string" },
     actorRef: { type: "string" },
     input: { type: "object" },

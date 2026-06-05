@@ -28,12 +28,15 @@ export const runRequestZodSchema = z.object({
 export const createProjectRequestZodSchema = z.object({
   displayName: z.string(),
   kind: z.enum(["coding_project", "managed_project", "document_project", "case_project", "generic_project"]).optional(),
+  externalRef: z.string().optional(),
+  external: z.object({ provider: z.string().optional(), tenantRef: z.string().optional(), projectRef: z.string().optional(), externalRef: z.string().optional() }).optional(),
   workspace: z.object({ source: z.record(z.string(), z.unknown()).optional() }).optional(),
   policy: z.record(z.string(), z.unknown()).optional()
 });
 
 export const createProjectRunRequestZodSchema = z.object({
-  projectId: z.string(),
+  projectId: z.string().optional(),
+  project: createProjectRequestZodSchema.optional(),
   agentPackageId: z.string(),
   actorRef: z.string(),
   input: z.record(z.string(), z.unknown()),
@@ -42,7 +45,7 @@ export const createProjectRunRequestZodSchema = z.object({
   callback: z.record(z.string(), z.unknown()).optional(),
   external: z.record(z.string(), z.unknown()).optional(),
   idempotencyKey: z.string().optional()
-});
+}).refine((value) => value.projectId !== undefined || value.project !== undefined, { message: "CreateProjectRunRequest requires projectId or project." });
 
 export const runPermissionBoundaryZodSchema = z.object({
   kind: z.literal("RunPermissionBoundary"),

@@ -23,6 +23,10 @@ interface ConfirmationParams extends RunParams {
   readonly confirmationId: string;
 }
 
+interface ConfirmationOnlyParams {
+  readonly confirmationId: string;
+}
+
 export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHttpRoutesInput): void {
   app.post<{ Params: SessionParams }>("/waggle/v1/sessions/:sessionId/runs", async (request, reply) => {
     const body = parseCreateRunBody(request.body, request.params.sessionId);
@@ -65,6 +69,13 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
   });
 
   app.get<{ Params: RunParams; Querystring: RunEventsQuery }>("/waggle/v1/runs/:runId/events/stream", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) {
+      return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    }
+    return streamRunEventsAsSse({ services, request, reply, runId: request.params.runId });
+  });
+
+  app.get<{ Params: RunParams; Querystring: RunEventsQuery }>("/waggle/v1/runs/:runId/events:stream", async (request, reply) => {
     if (!await runExists(services, request.params.runId)) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
@@ -175,6 +186,41 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       metadata: readJsonObjectField(request.body, "metadata") ?? { clientDecisionRoute: true }
     }, reply);
   });
+
+  app.get<{ Params: ConfirmationOnlyParams }>("/waggle/v1/confirmations/:confirmationId", async (request, reply) => {
+    const found = await findConfirmation(services, request.params.confirmationId);
+    if (found === undefined) {
+      return reply.code(404).send({ error: "confirmation_not_found", confirmationId: request.params.confirmationId });
+    }
+    return found.confirmation;
+  });
+
+  app.post<{ Params: ConfirmationOnlyParams }>("/waggle/v1/confirmations/:confirmationId/decide", async (request, reply) => {
+    const found = await findConfirmation(services, request.params.confirmationId);
+    if (found === undefined) {
+      return reply.code(404).send({ error: "confirmation_not_found", confirmationId: request.params.confirmationId });
+    }
+    const decision = readConfirmationDecision(request.body);
+    if (decision === undefined) {
+      return reply.code(400).send({ error: "invalid_confirmation_decision_request", required: ["decision"] });
+    }
+    const confirmedBy = readStringField(request.body, "confirmedBy") ?? readStringField(request.body, "decidedBy") ?? "waggle-client";
+    return recordConfirmationResponse(services, found.runId, {
+      proposalId: request.params.confirmationId,
+      decision,
+      confirmedBy,
+      metadata: readJsonObjectField(request.body, "metadata") ?? { clientDecisionRoute: true, topLevelConfirmationRoute: true }
+    }, reply);
+  });
+}
+
+async function findConfirmation(services: ControlPlaneServices, confirmationId: string): Promise<{ readonly runId: string; readonly confirmation: JsonObject } | undefined> {
+  const runs = await services.storage.repositories.agentRuns.list();
+  for (const run of runs) {
+    const confirmation = (await listRunConfirmations(services, run.id)).find((candidate) => readStringField(candidate, "id") === confirmationId);
+    if (confirmation !== undefined) return { runId: run.id, confirmation };
+  }
+  return undefined;
 }
 
 async function listRunConfirmations(services: ControlPlaneServices, runId: string): Promise<readonly JsonObject[]> {

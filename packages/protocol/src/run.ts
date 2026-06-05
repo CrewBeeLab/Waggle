@@ -4,9 +4,12 @@ import type { CreateProjectRunRequest } from "./project.js";
 
 export type RunStatus =
   | "created"
+  | "project_resolved"
+  | "workspace_resolved"
   | "session_resolved"
   | "package_loaded"
   | "permission_boundary_compiled"
+  | "workspace_view_created"
   | "context_packed"
   | "worker_scheduled"
   | "running"
@@ -17,7 +20,8 @@ export type RunStatus =
   | "cancelled"
   | "expired";
 
-export interface RunRequest extends CreateProjectRunRequest {
+export interface RunRequest extends Omit<CreateProjectRunRequest, "projectId"> {
+  readonly projectId: string;
   readonly model?: ModelSelection;
   readonly context?: JsonObject;
   readonly contextPatch?: JsonObject;

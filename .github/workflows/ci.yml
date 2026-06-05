@@ -1,0 +1,114 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+  PNPM_VERSION: "11.1.2"
+
+jobs:
+  waggle:
+    name: Waggle checks
+    runs-on: ubuntu-latest
+    env:
+      HAS_ZAI_API_KEY: ${{ secrets.ZAI_API_KEY != '' }}
+    steps:
+      - name: Checkout Waggle
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@${PNPM_VERSION} --activate
+
+      - name: Install dependencies
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Build TypeScript references
+        run: corepack pnpm build:ts
+
+      - name: Diagnostics
+        run: corepack pnpm diagnostics
+
+      - name: Tests
+        run: corepack pnpm test
+
+      - name: Typecheck
+        run: corepack pnpm typecheck
+
+      - name: Build
+        run: corepack pnpm build
+
+      - name: Contract tests
+        run: corepack pnpm test:contract
+
+      - name: Live BigModel smoke tests
+        if: ${{ env.HAS_ZAI_API_KEY == 'true' }}
+        env:
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+        run: corepack pnpm build:ts && node --test test/piLiveBigModelRunloop.test.mjs
+
+  sdk-contract-drift:
+    name: SDK contract drift
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Waggle
+        uses: actions/checkout@v4
+        with:
+          path: waggle
+
+      - name: Checkout public SDK
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/waggle-ai-sdk
+          path: waggle-ai-sdk
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@${PNPM_VERSION} --activate
+
+      - name: Install Waggle dependencies
+        working-directory: waggle
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Install SDK dependencies
+        working-directory: waggle-ai-sdk
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Build Waggle contracts
+        working-directory: waggle
+        run: corepack pnpm build:ts
+
+      - name: Build SDK
+        working-directory: waggle-ai-sdk
+        run: corepack pnpm build
+
+      - name: Verify SDK imports
+        working-directory: waggle-ai-sdk
+        run: corepack pnpm verify:imports
+
+      - name: Verify Protocol/OpenAPI/SDK drift
+        working-directory: waggle
+        env:
+          WAGGLE_SDK_DIR: ../waggle-ai-sdk
+        run: corepack pnpm verify:sdk-drift

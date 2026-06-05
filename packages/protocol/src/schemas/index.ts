@@ -8,7 +8,7 @@ export { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./rele
 export { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
 export { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, createProjectRunRequestJsonSchema, createProjectRunRequestSchemaDescriptor } from "./project-schema.js";
 export { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
-export { agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
+export { agentRunRecordJsonSchema, agentRunRecordSchemaDescriptor, agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
 export { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
 export { runEventJsonSchema, runEventSchemaDescriptor, runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
 export { toolDefinitionJsonSchema, toolDefinitionSchemaDescriptor } from "./tool-schema.js";
@@ -24,7 +24,7 @@ import { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./rele
 import { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
 import { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, createProjectRunRequestJsonSchema, createProjectRunRequestSchemaDescriptor } from "./project-schema.js";
 import { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
-import { agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
+import { agentRunRecordJsonSchema, agentRunRecordSchemaDescriptor, agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
 import { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
 import { runEventJsonSchema, runEventSchemaDescriptor, runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
 import { toolDefinitionJsonSchema, toolDefinitionSchemaDescriptor } from "./tool-schema.js";
@@ -38,6 +38,7 @@ export const sdkSchemaDescriptors = [
   toolDefinitionSchemaDescriptor,
   productIntegrationManifestSchemaDescriptor,
   agentSessionRecordSchemaDescriptor,
+  agentRunRecordSchemaDescriptor,
   runnerWorkerPoolManifestSchemaDescriptor,
   sandboxProfileSchemaDescriptor,
   runPermissionBoundarySchemaDescriptor,
@@ -60,6 +61,7 @@ export const sdkJsonSchemaContracts = [
   toolDefinitionJsonSchema,
   productIntegrationManifestJsonSchema,
   agentSessionRecordJsonSchema,
+  agentRunRecordJsonSchema,
   runnerWorkerPoolManifestJsonSchema,
   sandboxProfileJsonSchema,
   runPermissionBoundaryJsonSchema,

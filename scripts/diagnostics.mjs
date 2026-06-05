@@ -554,6 +554,11 @@ for (const requiredMvpRoute of [
   "/waggle/v1/packages/:packageId/versions/:version/eval",
   "/waggle/v1/packages/:packageId/versions/:version/deprecate",
   "/waggle/v1/projects",
+  "/waggle/v1/projects:upsert",
+  "/waggle/v1/projects/:projectId/archive",
+  "/waggle/v1/projects/:projectId/sessions",
+  "/waggle/v1/projects/:projectId/sessions/:sessionId",
+  "/waggle/v1/projects/:projectId/sessions/:sessionId/close",
   "/waggle/v1/projects/:projectId/runs",
   "/waggle/v1/runs",
   "/waggle/v1/client/bootstrap",
@@ -561,7 +566,10 @@ for (const requiredMvpRoute of [
   "/waggle/v1/callback-deliveries",
   "/waggle/v1/callback-deliveries/deliver-next",
   "/waggle/v1/sessions/:sessionId/runs",
+  "/waggle/v1/runs/:runId/events:stream",
   "/waggle/v1/runs/:runId/events/stream",
+  "/waggle/v1/confirmations/:confirmationId",
+  "/waggle/v1/confirmations/:confirmationId/decide",
   "/waggle/v1/runs/:runId/confirmations/:confirmationId/decide",
   "/waggle/v1/sessions/:sessionId/session-world",
   "/waggle/v1/tools/validate",
@@ -578,8 +586,8 @@ for (const requiredMvpRoute of [
 if (controlPlaneRouteSources.includes("/waggle/v1/agent-packages")) {
   errors.push("MVP PRD route surface must use /packages and Project-first run creation without /agent-packages");
 }
-if (controlPlaneRouteSources.includes("projects:upsert")) {
-  errors.push("Project API route surface must not reintroduce projects:upsert; external products create Projects and use projectId for runs");
+if (!controlPlaneRouteSources.includes("projects:upsert")) {
+  errors.push("Project-first v1.2 route surface must include projects:upsert for externalRef idempotent Project resolution");
 }
 
 const sdkSchemaIndex = readText("packages/protocol/src/schemas/index.ts");

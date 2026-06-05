@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { sdkJsonSchemaContracts, sdkSchemaDescriptors } from "@crewbeelab/waggle-protocol";
+import { sdkJsonSchemaContracts, sdkSchemaDescriptors, waggleErrorCodeRegistry } from "@crewbeelab/waggle-protocol";
 import type { JsonObject, JsonSchema } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance } from "fastify";
 import type { ControlPlaneConfig } from "../config.js";
@@ -121,14 +121,20 @@ function createSchemaContractsDocument(): JsonObject {
   };
 }
 
-function createOpenApiDocument(): JsonObject {
+export function createOpenApiDocument(): JsonObject {
   return {
     openapi: "3.1.0",
     info: {
       title: "Waggle Control Plane API",
-      version: "0.7.0"
+      version: "0.7.0",
+      description: "HTTP-first Waggle Control Plane API generated from protocol artifacts and route metadata."
     },
-    paths: createOpenApiPaths()
+    jsonSchemaDialect: "https://json-schema.org/draft/2020-12/schema",
+    servers: [{ url: "/", description: "Current Waggle Control Plane origin" }],
+    tags: Array.from(new Set(controlPlaneRoutes.map((route) => route.ownerModule))).map((name) => ({ name })),
+    paths: createOpenApiPaths(),
+    components: createOpenApiComponents(),
+    security: [{ bearerAuth: [] }]
   };
 }
 
@@ -137,14 +143,170 @@ function createOpenApiPaths(): JsonObject {
   for (const route of controlPlaneRoutes) {
     const path = toOpenApiPath(route.path);
     const methods = paths[path] ?? {};
-    methods[route.method.toLowerCase()] = {
+    methods[route.method.toLowerCase()] = compactJsonObject({
+      operationId: operationIdForRoute(route.method, route.path),
       description: route.description,
       tags: [route.ownerModule],
-      responses: { "200": { description: "OK" } }
-    };
+      parameters: pathParameters(route.path),
+      requestBody: requestBodyForRoute(route.method, route.path),
+      responses: responsesForRoute(route.method, route.path),
+      security: route.path.startsWith("/waggle/console") ? [] : [{ bearerAuth: [] }]
+    });
     paths[path] = methods;
   }
   return paths;
+}
+
+function createOpenApiComponents(): JsonObject {
+  return {
+    schemas: {
+      ...Object.fromEntries(sdkJsonSchemaContracts.map((schema) => [schemaComponentName(schema.$id), schema])),
+      ErrorResponse: {
+        type: "object",
+        required: ["error"],
+        properties: {
+          error: { type: "string", enum: waggleErrorCodeRegistry.map((entry) => entry.code) },
+          message: { type: "string" }
+        },
+        additionalProperties: true
+      },
+      RunEventsResponse: {
+        type: "object",
+        required: ["events"],
+        properties: { events: { type: "array", items: { $ref: schemaRef("RunEvent") } } }
+      },
+      RunTraceResponse: {
+        type: "object",
+        required: ["events"],
+        properties: { events: { type: "array", items: { $ref: schemaRef("RunTraceEvent") } } }
+      },
+      AgentRunListResponse: {
+        type: "object",
+        required: ["runs"],
+        properties: { runs: { type: "array", items: { $ref: schemaRef("AgentRunRecord") } } }
+      },
+      ProtocolDocument: {
+        type: "object",
+        required: ["schemas", "jsonSchemas"],
+        properties: {
+          schemas: { type: "array", items: { type: "object" } },
+          jsonSchemas: { type: "array", items: { type: "object" } }
+        },
+        additionalProperties: true
+      }
+    },
+    securitySchemes: {
+      bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT or product-issued token" }
+    },
+    responses: {
+      NotFound: jsonResponse("Not found", "ErrorResponse"),
+      Conflict: jsonResponse("Conflict", "ErrorResponse"),
+      ValidationError: jsonResponse("Validation failed", "ErrorResponse"),
+      PermissionDenied: jsonResponse("Permission denied", "ErrorResponse")
+    }
+  };
+}
+
+function requestBodyForRoute(method: string, path: string): JsonObject | undefined {
+  if (method !== "POST" && method !== "PATCH") return undefined;
+  const schemaName = requestSchemaNameForRoute(path);
+  if (schemaName === undefined) return jsonRequestBody({ type: "object", additionalProperties: true });
+  return jsonRequestBody({ $ref: schemaRef(schemaName) });
+}
+
+function requestSchemaNameForRoute(path: string): string | undefined {
+  if (path === "/waggle/v1/product-integrations" || path.includes("/product-integrations/:productId")) return "ProductIntegrationManifest";
+  if (path === "/waggle/v1/projects" || path === "/waggle/v1/projects:upsert") return "CreateProjectRequest";
+  if (path === "/waggle/v1/projects/:projectId") return "CreateProjectRequest";
+  if (path === "/waggle/v1/projects/:projectId/runs" || path === "/waggle/v1/runs") return "CreateProjectRunRequest";
+  if (path === "/waggle/v1/sessions/:sessionId/runs") return "RunRequest";
+  if (path === "/waggle/v1/tools/validate") return "ToolDefinition";
+  if (path.includes("/confirm")) return "ConfirmationResult";
+  if (path.includes("/release")) return "ReleaseRequest";
+  if (path.includes("/memory/propose-write")) return "MemoryRecord";
+  return undefined;
+}
+
+function responsesForRoute(method: string, path: string): JsonObject {
+  const success = successResponseForRoute(method, path);
+  return {
+    "200": success,
+    "201": success,
+    "400": { $ref: "#/components/responses/ValidationError" },
+    "403": { $ref: "#/components/responses/PermissionDenied" },
+    "404": { $ref: "#/components/responses/NotFound" },
+    "409": { $ref: "#/components/responses/Conflict" },
+    default: jsonResponse("Unexpected error", "ErrorResponse")
+  };
+}
+
+function successResponseForRoute(method: string, path: string): JsonObject {
+  if (path.endsWith("/events/stream") || path.endsWith("/events:stream")) {
+    return {
+      description: "Server-sent RunEvent stream",
+      content: { "text/event-stream": { schema: { type: "string" } } }
+    };
+  }
+  const schemaName = responseSchemaNameForRoute(method, path);
+  return schemaName === undefined ? jsonResponse("OK") : jsonResponse("OK", schemaName);
+}
+
+function responseSchemaNameForRoute(method: string, path: string): string | undefined {
+  if (path === "/waggle/v1/protocol") return "ProtocolDocument";
+  if (method === "POST" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunRecord";
+  if (method === "GET" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunListResponse";
+  if (method === "GET" && path === "/waggle/v1/runs/:runId") return "AgentRunRecord";
+  if (path === "/waggle/v1/runs/:runId/events") return "RunEventsResponse";
+  if (path === "/waggle/v1/runs/:runId/trace") return "RunTraceResponse";
+  if (path === "/waggle/v1/runs/:runId/run-permission-boundary") return "RunPermissionBoundary";
+  if (path === "/waggle/v1/schemas/:schemaName.json") return undefined;
+  return undefined;
+}
+
+function pathParameters(path: string): readonly JsonObject[] {
+  const matches = path.matchAll(/\/:([A-Za-z0-9_]+)/g);
+  return Array.from(matches, (match) => ({
+    name: match[1],
+    in: "path",
+    required: true,
+    schema: { type: "string" }
+  }));
+}
+
+function jsonRequestBody(schema: JsonObject): JsonObject {
+  return {
+    required: true,
+    content: { "application/json": { schema } }
+  };
+}
+
+function jsonResponse(description: string, schemaName?: string): JsonObject {
+  return {
+    description,
+    content: {
+      "application/json": {
+        schema: schemaName === undefined ? { type: "object", additionalProperties: true } : { $ref: schemaRef(schemaName) }
+      }
+    }
+  };
+}
+
+function schemaRef(schemaName: string): string {
+  return `#/components/schemas/${schemaName}`;
+}
+
+function schemaComponentName(schemaId: unknown): string {
+  const descriptor = sdkSchemaDescriptors.find((candidate) => candidate.id === schemaId);
+  return descriptor?.typeName ?? String(schemaId).split(".").at(-1) ?? String(schemaId);
+}
+
+function operationIdForRoute(method: string, path: string): string {
+  const parts = path.replace(/^\/waggle\/?/, "").split("/").filter((part) => part.length > 0).map((part) => part.startsWith(":") ? `by_${part.slice(1)}` : part.replace(/[^A-Za-z0-9]+/g, "_"));
+  return `${method.toLowerCase()}_${parts.join("_")}`;
+}
+
+function compactJsonObject(value: Record<string, unknown>): JsonObject {
+  return Object.fromEntries(Object.entries(value).filter(([, found]) => found !== undefined));
 }
 
 function findSchemaByName(schemaName: string): JsonSchema | undefined {
@@ -164,7 +326,7 @@ function protocolSha(): string {
 }
 
 function toOpenApiPath(path: string): string {
-  return path.replace(/:([A-Za-z0-9_]+)/g, "{$1}");
+  return path.replace(/\/:([A-Za-z0-9_]+)/g, "/{$1}");
 }
 
 function lowerFirst(value: string): string {

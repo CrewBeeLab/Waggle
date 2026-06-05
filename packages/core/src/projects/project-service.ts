@@ -1,4 +1,4 @@
-import type { CreateProjectRequest, ProjectPolicy, ProjectRecord } from "@crewbeelab/waggle-protocol";
+import type { CreateProjectRequest, PatchProjectRequest, ProjectExternalRef, ProjectPolicy, ProjectRecord } from "@crewbeelab/waggle-protocol";
 import { defaultProjectPolicy } from "@crewbeelab/waggle-protocol";
 import type { WaggleRepositories } from "../storage/repositories.js";
 
@@ -26,11 +26,13 @@ export class ProjectService {
 
   async create(input: CreateProjectRequest): Promise<ProjectServiceCreateResult> {
     const now = this.#clock();
+    const external = resolveProjectExternal(input);
     const project: ProjectRecord = {
       id: this.#idFactory(),
       displayName: input.displayName,
       kind: input.kind ?? "generic_project",
       status: "active",
+      ...(external === undefined ? {} : { external }),
       ...(input.workspace?.source === undefined ? {} : { source: input.workspace.source }),
       policy: mergeProjectPolicy(input.policy),
       createdAt: now,
@@ -38,6 +40,33 @@ export class ProjectService {
     };
     const result = await this.#repositories.projects.create(project);
     return { project, status: result.status === "created" ? "created" : "updated" };
+  }
+
+  async upsert(input: CreateProjectRequest): Promise<ProjectServiceCreateResult> {
+    const existing = await this.findByExternalRef(input);
+    if (existing !== undefined) {
+      const now = this.#clock();
+      const external = resolveProjectExternal(input);
+      const updated: ProjectRecord = {
+        ...existing,
+        displayName: input.displayName,
+        kind: input.kind ?? existing.kind,
+        ...(external === undefined ? {} : { external }),
+        ...(input.workspace?.source === undefined ? {} : { source: input.workspace.source }),
+        policy: mergeProjectPolicy({ ...existing.policy, ...(input.policy ?? {}) }),
+        updatedAt: now
+      };
+      await this.#repositories.projects.upsert(updated);
+      return { project: updated, status: "updated" };
+    }
+    return this.create(input);
+  }
+
+  async findByExternalRef(input: Pick<CreateProjectRequest, "external" | "externalRef">): Promise<ProjectRecord | undefined> {
+    const external = resolveProjectExternal(input);
+    if (external === undefined) return undefined;
+    const projects = await this.#repositories.projects.list();
+    return projects.find((project) => project.external !== undefined && project.external.provider === external.provider && project.external.externalRef === external.externalRef);
   }
 
   async get(projectId: string): Promise<ProjectRecord | undefined> {
@@ -48,10 +77,43 @@ export class ProjectService {
     return this.#repositories.projects.list();
   }
 
+  async patch(projectId: string, patch: PatchProjectRequest): Promise<ProjectRecord | undefined> {
+    const current = await this.#repositories.projects.get(projectId);
+    if (current === undefined) return undefined;
+    const external = resolveProjectExternal(patch);
+    const updated: ProjectRecord = {
+      ...current,
+      ...(patch.displayName === undefined ? {} : { displayName: patch.displayName }),
+      ...(patch.status === undefined ? {} : { status: patch.status }),
+      ...(external === undefined ? {} : { external }),
+      ...(patch.policy === undefined ? {} : { policy: mergeProjectPolicy({ ...current.policy, ...patch.policy }) }),
+      updatedAt: this.#clock()
+    };
+    await this.#repositories.projects.upsert(updated);
+    return updated;
+  }
+
+  async archive(projectId: string): Promise<ProjectRecord | undefined> {
+    return this.patch(projectId, { status: "archived" });
+  }
+
   async save(project: ProjectRecord): Promise<ProjectRecord> {
     await this.#repositories.projects.upsert(project);
     return project;
   }
+
+}
+
+function resolveProjectExternal(input: Pick<CreateProjectRequest, "external" | "externalRef"> | Pick<PatchProjectRequest, "external" | "externalRef">): ProjectExternalRef | undefined {
+  const externalRef = input.external?.externalRef ?? input.externalRef;
+  const provider = input.external?.provider;
+  if (externalRef === undefined || externalRef.length === 0 || provider === undefined || provider.length === 0) return undefined;
+  return {
+    provider,
+    ...(input.external?.tenantRef === undefined ? {} : { tenantRef: input.external.tenantRef }),
+    ...(input.external?.projectRef === undefined ? {} : { projectRef: input.external.projectRef }),
+    externalRef
+  };
 }
 
 export function mergeProjectPolicy(input: Partial<ProjectPolicy> | undefined): ProjectPolicy {

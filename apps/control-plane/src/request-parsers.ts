@@ -1,4 +1,4 @@
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, ProductIntegrationManifest, ProjectKind, ProjectPolicy, ProjectSource, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectKind, ProjectPolicy, ProjectSource, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export interface CreateSessionBody {
   readonly id?: string;
@@ -32,6 +32,14 @@ export interface UpdateSessionBody {
 
 export interface CancelRunBody {
   readonly reason?: string;
+}
+
+export interface CreateProjectSessionBody {
+  readonly id?: string;
+  readonly agentPackageId: string;
+  readonly agentPackageVersion?: string;
+  readonly actorRef: string;
+  readonly metadata?: JsonObject;
 }
 
 export interface ExecuteRunBody {
@@ -198,8 +206,44 @@ export function parseCreateProjectBody(value: unknown): CreateProjectRequest | u
   return {
     displayName,
     ...(kind === undefined ? {} : { kind }),
+    ...readProjectExternalFields(value),
     ...(workspace === undefined ? {} : { workspace }),
     ...(isJsonObject(value.policy) ? { policy: value.policy as Partial<ProjectPolicy> } : {})
+  };
+}
+
+export function parsePatchProjectBody(value: unknown): PatchProjectRequest | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const displayName = readNonEmptyStringField(value, "displayName");
+  const status = value.status === "active" || value.status === "archived" ? value.status : undefined;
+  const patch: PatchProjectRequest = {
+    ...(displayName === undefined ? {} : { displayName }),
+    ...(status === undefined ? {} : { status }),
+    ...readProjectExternalFields(value),
+    ...(isJsonObject(value.policy) ? { policy: value.policy as Partial<ProjectPolicy> } : {})
+  };
+  return Object.keys(patch).length === 0 ? undefined : patch;
+}
+
+export function parseCreateProjectSessionBody(value: unknown): CreateProjectSessionBody | undefined {
+  if (!isJsonObject(value)) {
+    return undefined;
+  }
+  const agentPackageId = readNonEmptyStringField(value, "agentPackageId");
+  const agentPackageVersion = readNonEmptyStringField(value, "agentPackageVersion");
+  const actorRef = readNonEmptyStringField(value, "actorRef");
+  if (agentPackageId === undefined || actorRef === undefined) {
+    return undefined;
+  }
+  const id = readNonEmptyStringField(value, "id");
+  return {
+    agentPackageId,
+    actorRef,
+    ...(id === undefined ? {} : { id }),
+    ...(agentPackageVersion === undefined ? {} : { agentPackageVersion }),
+    ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {})
   };
 }
 
@@ -208,15 +252,17 @@ export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: st
     return undefined;
   }
   const projectId = projectIdFromPath ?? readNonEmptyStringField(value, "projectId");
+  const project = projectId === undefined ? parseCreateProjectBody(value.project) : undefined;
   const agentPackageId = readNonEmptyStringField(value, "agentPackageId");
   const actorRef = readNonEmptyStringField(value, "actorRef");
-  if (projectId === undefined || agentPackageId === undefined || actorRef === undefined || !isJsonObject(value.input)) {
+  if ((projectId === undefined && project === undefined) || agentPackageId === undefined || actorRef === undefined || !isJsonObject(value.input)) {
     return undefined;
   }
   const contextRefs = readStringArray(value.contextRefs);
   const idempotencyKey = readNonEmptyStringField(value, "idempotencyKey");
   return {
-    projectId,
+    ...(projectId === undefined ? {} : { projectId }),
+    ...(project === undefined ? {} : { project }),
     agentPackageId,
     actorRef,
     input: value.input,
@@ -438,6 +484,21 @@ function readProjectRunExternal(value: JsonObject): NonNullable<CreateProjectRun
     ...(featureArea === undefined ? {} : { featureArea }),
     ...(labels === undefined ? {} : { labels })
   };
+}
+
+function readProjectExternalFields(value: JsonObject): Pick<CreateProjectRequest, "external" | "externalRef"> {
+  const externalRef = readNonEmptyStringField(value, "externalRef") ?? (isJsonObject(value.external) ? readNonEmptyStringField(value.external, "externalRef") : undefined);
+  if (!isJsonObject(value.external)) return externalRef === undefined ? {} : { externalRef };
+  const provider = readNonEmptyStringField(value.external, "provider");
+  const tenantRef = readNonEmptyStringField(value.external, "tenantRef");
+  const projectRef = readNonEmptyStringField(value.external, "projectRef");
+  const external = {
+    ...(provider === undefined ? {} : { provider }),
+    ...(tenantRef === undefined ? {} : { tenantRef }),
+    ...(projectRef === undefined ? {} : { projectRef }),
+    ...(externalRef === undefined ? {} : { externalRef })
+  };
+  return Object.keys(external).length === 0 ? externalRef === undefined ? {} : { externalRef } : { ...(externalRef === undefined ? {} : { externalRef }), external };
 }
 
 function readStringArray(value: unknown): readonly string[] | undefined {

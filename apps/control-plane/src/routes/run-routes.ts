@@ -9,9 +9,12 @@ export const runApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "GET", path: "/waggle/v1/runs/:runId/confirmations", ownerModule: "permissions", description: "List pending and recorded confirmation requests for a run", audience: "developer_console" },
   { method: "POST", path: "/waggle/v1/runs/:runId/confirmations/:confirmationId/decide", ownerModule: "permissions", description: "Decide a run confirmation request using product-owned confirmation semantics", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/runs/:runId/events", ownerModule: "events", description: "Stream product-facing run events", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/runs/:runId/events:stream", ownerModule: "events", description: "Read run events as an HTTP SSE stream with sequence resume", audience: "product_backend" },
   { method: "GET", path: "/waggle/v1/runs/:runId/events/stream", ownerModule: "events", description: "Read run events as an HTTP SSE stream with sequence resume", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/runs/:runId/trace", ownerModule: "trace", description: "Read developer trace for a run", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/runs/:runId/permissions", ownerModule: "permissions", description: "Read aggregate permission view for a run", audience: "developer_console" },
   { method: "POST", path: "/waggle/v1/runs/:runId/permissions/explain", ownerModule: "permissions", description: "Explain a permission decision in the context of one run", audience: "developer_console" },
-  { method: "GET", path: "/waggle/v1/runs/:runId/run-permission-boundary", ownerModule: "permissions", description: "Read RunPermissionBoundary for a run", audience: "developer_console" }
+  { method: "GET", path: "/waggle/v1/runs/:runId/run-permission-boundary", ownerModule: "permissions", description: "Read RunPermissionBoundary for a run", audience: "developer_console" },
+  { method: "GET", path: "/waggle/v1/confirmations/:confirmationId", ownerModule: "permissions", description: "Read a confirmation by id", audience: "product_backend" },
+  { method: "POST", path: "/waggle/v1/confirmations/:confirmationId/decide", ownerModule: "permissions", description: "Decide a confirmation by id", audience: "product_backend" }
 ];

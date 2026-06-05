@@ -4,6 +4,13 @@ export type ProjectKind = "coding_project" | "managed_project" | "document_proje
 
 export type ProjectStatus = "active" | "archived" | "deleted";
 
+export interface ProjectExternalRef {
+  readonly provider: string;
+  readonly tenantRef?: string;
+  readonly projectRef?: string;
+  readonly externalRef: string;
+}
+
 export type ProjectSource =
   | { readonly type: "local_fs"; readonly rootPath: string }
   | { readonly type: "object_store"; readonly rootUri: string }
@@ -57,6 +64,7 @@ export interface ProjectRecord {
   readonly displayName: string;
   readonly kind: ProjectKind;
   readonly status: ProjectStatus;
+  readonly external?: ProjectExternalRef;
   readonly source?: ProjectSource;
   readonly defaultWorkspaceId?: string;
   readonly policy: ProjectPolicy;
@@ -68,18 +76,13 @@ export interface ProjectWorkspaceConfig {
   readonly source?: ProjectSource;
 }
 
-export interface PublicProjectWorkspaceView {
-  readonly source?: ProjectSource;
-  readonly rootUri: string;
-  readonly rootPath?: string;
-}
-
 export interface PublicProjectView {
   readonly projectId: string;
   readonly displayName: string;
   readonly kind: ProjectKind;
   readonly status: ProjectStatus;
-  readonly workspace?: PublicProjectWorkspaceView;
+  readonly external?: ProjectExternalRef;
+  readonly source?: ProjectSource;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -87,7 +90,17 @@ export interface PublicProjectView {
 export interface CreateProjectRequest {
   readonly displayName: string;
   readonly kind?: ProjectKind;
+  readonly externalRef?: string;
+  readonly external?: Partial<ProjectExternalRef>;
   readonly workspace?: ProjectWorkspaceConfig;
+  readonly policy?: Partial<ProjectPolicy>;
+}
+
+export interface PatchProjectRequest {
+  readonly displayName?: string;
+  readonly status?: Extract<ProjectStatus, "active" | "archived">;
+  readonly externalRef?: string;
+  readonly external?: Partial<ProjectExternalRef>;
   readonly policy?: Partial<ProjectPolicy>;
 }
 
@@ -112,7 +125,8 @@ export interface AgentPackageBinding {
 }
 
 export interface CreateProjectRunRequest {
-  readonly projectId: string;
+  readonly projectId?: string;
+  readonly project?: CreateProjectRequest;
   readonly agentPackageId: string;
   readonly actorRef: string;
   readonly input: JsonObject;

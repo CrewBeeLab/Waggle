@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { AgentPackageManifest, AgentRunRecord, CreateProjectRunRequest, JsonObject, ProjectRecord, ProjectSource, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
-import { parseCreateProjectBody, parseCreateProjectRunBody } from "../request-parsers.js";
+import { parseCreateProjectBody, parseCreateProjectRunBody, parseCreateProjectSessionBody, parsePatchProjectBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
 import { publicProjectRunView, publicProjectView } from "./public-project-view.js";
 
@@ -40,13 +40,48 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (body === undefined) {
       return reply.code(400).send({ error: "invalid_project_request" });
     }
+    if (await services.projects.findByExternalRef(body) !== undefined) {
+      return reply.code(409).send({ error: "project_external_ref_conflict", externalRef: body.external?.externalRef ?? body.externalRef });
+    }
     const created = await services.projects.create(body);
     const resolved = await services.workspaces.resolveProjectWorkspace({ projectId: created.project.id, purpose: "run" });
     return reply.code(201).send({ project: publicProjectView(resolved.project, resolved.workspace) });
   });
 
+  app.post("/waggle/v1/projects:upsert", async (request, reply) => {
+    const body = parseCreateProjectBody(request.body);
+    if (body === undefined) {
+      return reply.code(400).send({ error: "invalid_project_request" });
+    }
+    const result = await services.projects.upsert(body);
+    const resolved = await services.workspaces.resolveProjectWorkspace({ projectId: result.project.id, purpose: "run" });
+    return reply.code(result.status === "created" ? 201 : 200).send({ project: publicProjectView(resolved.project, resolved.workspace), status: result.status });
+  });
+
   app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId", async (request, reply) => {
     const project = await services.projects.get(request.params.projectId);
+    if (project === undefined) {
+      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    }
+    const workspace = project.defaultWorkspaceId === undefined ? undefined : await services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
+    return { project: publicProjectView(project, workspace) };
+  });
+
+  app.patch<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId", async (request, reply) => {
+    const body = parsePatchProjectBody(request.body);
+    if (body === undefined) {
+      return reply.code(400).send({ error: "invalid_project_patch_request" });
+    }
+    const project = await services.projects.patch(request.params.projectId, body);
+    if (project === undefined) {
+      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    }
+    const workspace = project.defaultWorkspaceId === undefined ? undefined : await services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
+    return { project: publicProjectView(project, workspace) };
+  });
+
+  app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/archive", async (request, reply) => {
+    const project = await services.projects.archive(request.params.projectId);
     if (project === undefined) {
       return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
     }
@@ -75,6 +110,52 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
       return reply.code(400).send({ error: "invalid_project_run_request" });
     }
     return createProjectRunResponse(services, body, reply);
+  });
+
+  app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/sessions", async (request, reply) => {
+    const body = parseCreateProjectSessionBody(request.body);
+    if (body === undefined) {
+      return reply.code(400).send({ error: "invalid_project_session_request" });
+    }
+    const project = await services.projects.get(request.params.projectId);
+    if (project === undefined) {
+      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    }
+    const manifest = await services.agentPackages.getPackage(body.agentPackageId);
+    if (manifest === undefined) {
+      return reply.code(404).send({ error: "agent_package_not_found", packageId: body.agentPackageId });
+    }
+    if (body.agentPackageVersion !== undefined && manifest.version !== body.agentPackageVersion) {
+      return reply.code(409).send({ error: "agent_package_version_mismatch", packageId: body.agentPackageId, requestedVersion: body.agentPackageVersion, manifestVersion: manifest.version });
+    }
+    const { project: resolvedProject, workspace } = await services.workspaces.resolveProjectWorkspace({ projectId: project.id, purpose: "run" });
+    const session = await services.sessions.create({
+      ...(body.id === undefined ? {} : { id: body.id }),
+      projectId: resolvedProject.id,
+      productId: manifest.productId,
+      productSessionId: resolvedProject.id,
+      workspaceId: workspace.id,
+      actorUserId: body.actorRef,
+      packageRef: { id: manifest.packageId, version: manifest.version },
+      metadata: { projectSession: true, ...(body.metadata ?? {}) }
+    });
+    return reply.code(201).send({ session });
+  });
+
+  app.get<{ Params: ProjectParams & { readonly sessionId: string } }>("/waggle/v1/projects/:projectId/sessions/:sessionId", async (request, reply) => {
+    const session = await services.sessions.get(request.params.sessionId);
+    if (session === undefined || session.projectId !== request.params.projectId) {
+      return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
+    }
+    return { session };
+  });
+
+  app.post<{ Params: ProjectParams & { readonly sessionId: string } }>("/waggle/v1/projects/:projectId/sessions/:sessionId/close", async (request, reply) => {
+    const session = await services.sessions.get(request.params.sessionId);
+    if (session === undefined || session.projectId !== request.params.projectId) {
+      return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
+    }
+    return services.sessions.close(request.params.sessionId);
   });
 
   app.post("/waggle/v1/runs", async (request, reply) => {
@@ -224,7 +305,9 @@ async function resolveIdempotentProjectRun(input: { readonly services: ControlPl
 }
 
 async function resolveProjectForRun(services: ControlPlaneServices, request: CreateProjectRunRequest): Promise<ProjectRecord | undefined> {
-  return request.projectId === undefined ? undefined : services.projects.get(request.projectId);
+  if (request.projectId !== undefined) return services.projects.get(request.projectId);
+  if (request.project === undefined) return undefined;
+  return (await services.projects.upsert(request.project)).project;
 }
 
 async function resolveOrCreateProjectSession(input: { readonly services: ControlPlaneServices; readonly project: ProjectRecord; readonly workspace: WorkspaceRecord; readonly manifest: AgentPackageManifest; readonly request: CreateProjectRunRequest }) {
