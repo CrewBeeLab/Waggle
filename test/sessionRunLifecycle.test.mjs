@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { AgentRunRepositoryService, AgentSessionRepositoryService, CallbackDeliveryService, LocalRunExecutionService, WaggleRuntimeToolExecutor, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
@@ -319,14 +320,24 @@ test("CallbackDeliveryService delivers pending callbacks and records retry evide
   const deliveredCalls = [];
   const deliveryService = new CallbackDeliveryService(repositories, {
     now: () => "2026-05-30T00:20:01.000Z",
+    hmacSecret: "callback-hmac-secret",
     fetch: async (url, init) => {
-      deliveredCalls.push({ url, init, body: JSON.parse(init.body) });
+      deliveredCalls.push({ url, init, body: JSON.parse(init.body), rawBody: init.body });
       return { ok: true, status: 200, text: async () => "ok" };
     }
   });
   const delivered = await deliveryService.deliverNext();
   assert.equal(delivered.status, "delivered");
   assert.equal(deliveredCalls[0].url, productIntegrationManifest.callback.url);
+  assert.equal(deliveredCalls[0].init.headers["x-waggle-delivery-id"], delivered.deliveryId);
+  assert.equal(deliveredCalls[0].init.headers["x-waggle-event-id"], delivered.outboxEventId);
+  assert.equal(deliveredCalls[0].init.headers["x-waggle-event-type"], "run.failed");
+  assert.equal(deliveredCalls[0].init.headers["x-waggle-timestamp"], "2026-05-30T00:20:01.000Z");
+  assert.equal(deliveredCalls[0].init.headers["x-waggle-signature"], `sha256=${createHmac("sha256", "callback-hmac-secret").update(`2026-05-30T00:20:01.000Z.${deliveredCalls[0].rawBody}`).digest("hex")}`);
+  assert.equal(deliveredCalls[0].body.kind, "waggle.callback");
+  assert.equal(deliveredCalls[0].body.deliveryId, delivered.deliveryId);
+  assert.equal(deliveredCalls[0].body.outboxEventId, delivered.outboxEventId);
+  assert.equal(deliveredCalls[0].body.eventType, "run.failed");
   assert.equal(deliveredCalls[0].body.event.runId, "run_callback_delivery_unit_1");
   assert.equal((await repositories.outboxEvents.get(delivered.outboxEventId)).status, "delivered");
 
@@ -342,6 +353,7 @@ test("CallbackDeliveryService delivers pending callbacks and records retry evide
   await runs.fail("run_callback_delivery_unit_2", "callback retry failure", true);
   const failingDeliveryService = new CallbackDeliveryService(repositories, {
     now: () => "2026-05-30T00:20:02.000Z",
+    hmacSecret: "callback-hmac-secret",
     fetch: async () => ({ ok: false, status: 503, text: async () => "unavailable" })
   });
   const failed = await failingDeliveryService.deliverNext();
@@ -349,11 +361,13 @@ test("CallbackDeliveryService delivers pending callbacks and records retry evide
   assert.match(failed.lastError, /callback_http_503/);
   const failedAgain = await new CallbackDeliveryService(repositories, {
     now: () => "2026-05-30T00:20:05.000Z",
+    hmacSecret: "callback-hmac-secret",
     fetch: async () => ({ ok: false, status: 503, text: async () => "unavailable" })
   }).deliverNext();
   assert.equal(failedAgain.status, "failed");
   const deadLetter = await new CallbackDeliveryService(repositories, {
     now: () => "2026-05-30T00:20:10.000Z",
+    hmacSecret: "callback-hmac-secret",
     fetch: async () => ({ ok: false, status: 503, text: async () => "unavailable" })
   }).deliverNext();
   assert.equal(deadLetter.status, "dead_letter");

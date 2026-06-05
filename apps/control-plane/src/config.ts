@@ -27,6 +27,9 @@ export interface ControlPlaneConfig {
     readonly defaultModel: ModelSelection;
     readonly rawProviderKeysAvailableToRunner: false;
   };
+  readonly callbackDelivery: {
+    readonly hmacSecret?: string;
+  };
   readonly storage: WaggleStorageRuntimeConfig;
   readonly ordinaryUserHarnessUi: "not_exposed";
 }
@@ -62,6 +65,7 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
     },
     rawProviderKeysAvailableToRunner: false
   },
+  callbackDelivery: {},
   storage: defaultDesktopLocalStorageConfig,
   ordinaryUserHarnessUi: "not_exposed"
 };
@@ -78,6 +82,7 @@ export interface ControlPlaneEnvironment {
   readonly WAGGLE_MODEL_BASE_URL?: string;
   readonly WAGGLE_MODEL_CREDENTIAL_ENV?: string;
   readonly WAGGLE_MODEL_THINKING_LEVEL?: string;
+  readonly WAGGLE_CALLBACK_HMAC_SECRET?: string;
 }
 
 const supportedWaggleProfiles: readonly WaggleProfile[] = ["desktop-local", "developer-lite", "developer-server", "server"];
@@ -147,6 +152,7 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
       defaultModel: parseDefaultModelSelection(env),
       rawProviderKeysAvailableToRunner: false
     },
+    callbackDelivery: env.WAGGLE_CALLBACK_HMAC_SECRET === undefined ? {} : { hmacSecret: env.WAGGLE_CALLBACK_HMAC_SECRET },
     storage
   };
 }

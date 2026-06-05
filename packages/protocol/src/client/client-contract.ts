@@ -1,6 +1,6 @@
 import type { ChangeProposal } from "../proposal.js";
 import type { JsonObject } from "../json.js";
-import type { CreateProjectRequest, CreateProjectRunRequest, PublicProjectView } from "../project.js";
+import type { CreateProjectRequest, CreateProjectRunRequest, ListProjectsRequest, ListProjectsResponse, PublicProjectView } from "../project.js";
 import type { RunRequest, RunStatus } from "../run.js";
 import type { ToolDefinition } from "../tool.js";
 
@@ -70,6 +70,7 @@ export interface WaggleClient {
   getProductIntegration(productId: string): Promise<JsonObject>;
   verifyProductIntegration(productId: string): Promise<JsonObject>;
   disableProductIntegration(productId: string): Promise<JsonObject>;
+  listProjects(input?: ListProjectsRequest): Promise<ListProjectsResponse>;
   createProject(input: CreateProjectRequest): Promise<ProjectResponse>;
   getProject(projectId: string): Promise<ProjectResponse>;
   createAgentPackage(input: JsonObject): Promise<JsonObject>;

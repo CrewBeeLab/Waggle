@@ -10,4 +10,6 @@ test("waggle CLI help documents HTTP-first local mode", () => {
   assert.match(result.stdout, /waggle <command>/);
   assert.match(result.stdout, /HTTP-first/);
   assert.match(result.stdout, /not embedded fetch/);
+  assert.match(result.stdout, /--non-interactive/);
+  assert.match(result.stdout, /--auto-deny/);
 });

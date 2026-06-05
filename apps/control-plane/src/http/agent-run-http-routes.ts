@@ -1,5 +1,6 @@
+import { once } from "node:events";
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, RunExecutionError, evaluateToolCall } from "@crewbeelab/waggle-core";
-import type { JsonObject } from "@crewbeelab/waggle-protocol";
+import type { JsonObject, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -25,6 +26,9 @@ interface ConfirmationParams extends RunParams {
 interface RunEventsQuery {
   readonly after?: string;
 }
+
+const ssePollIntervalMs = 250;
+const sseHeartbeatIntervalMs = 15_000;
 
 export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHttpRoutesInput): void {
   app.post<{ Params: SessionParams }>("/waggle/v1/sessions/:sessionId/runs", async (request, reply) => {
@@ -71,21 +75,39 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     if (!await runExists(services, request.params.runId)) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    const after = readAfterSequence(request.query.after);
-    const events = (await services.runEvidence.listProductRunEvents(request.params.runId)).filter((event) => event.sequence > after);
+    let after = Math.max(readAfterSequence(request.query.after), readAfterSequence(readLastEventId(request.headers["last-event-id"])));
+    let closed = false;
+    request.raw.on("close", () => {
+      closed = true;
+    });
     reply.raw.writeHead(200, {
       "content-type": "text/event-stream; charset=utf-8",
       "cache-control": "no-cache",
-      "connection": "keep-alive"
+      "connection": "keep-alive",
+      "x-accel-buffering": "no"
     });
-    for (const event of events) {
-      reply.raw.write(`id: ${event.sequence}\n`);
-      reply.raw.write("event: run.event\n");
-      reply.raw.write(`data: ${JSON.stringify(event)}\n\n`);
+    await writeSseRaw(reply, "retry: 1000\n\n");
+    let nextHeartbeatAt = Date.now();
+    while (!closed && !reply.raw.writableEnded) {
+      const events = (await services.runEvidence.listProductRunEvents(request.params.runId)).filter((event) => event.sequence > after);
+      const terminal = await writeRunEvents(reply, events);
+      const lastEvent = events.at(-1);
+      if (lastEvent !== undefined) {
+        after = Math.max(after, lastEvent.sequence);
+      }
+      if (terminal) break;
+      const run = await services.runs.get(request.params.runId);
+      if (run === undefined || isTerminalRunStatus(readStringField(run, "status"))) {
+        await writeHeartbeat(reply, request.params.runId, after);
+        break;
+      }
+      if (Date.now() >= nextHeartbeatAt) {
+        await writeHeartbeat(reply, request.params.runId, after);
+        nextHeartbeatAt = Date.now() + sseHeartbeatIntervalMs;
+      }
+      await delay(ssePollIntervalMs);
     }
-    reply.raw.write("event: run.heartbeat\n");
-    reply.raw.write(`data: ${JSON.stringify({ runId: request.params.runId, after: events.at(-1)?.sequence ?? after })}\n\n`);
-    reply.raw.end();
+    if (!reply.raw.writableEnded) reply.raw.end();
     return reply;
   });
 
@@ -294,6 +316,47 @@ function readAfterSequence(value: string | undefined): number {
   if (value === undefined) return 0;
   const parsed = Number.parseInt(value, 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function readLastEventId(value: string | readonly string[] | undefined): string | undefined {
+  if (typeof value === "string") return value;
+  if (value === undefined) return undefined;
+  return typeof value[0] === "string" ? value[0] : undefined;
+}
+
+async function writeRunEvents(reply: FastifyReply, events: readonly RunTraceEvent[]): Promise<boolean> {
+  let terminal = false;
+  for (const event of events) {
+    await writeSseRaw(reply, `id: ${event.sequence}\n`);
+    await writeSseRaw(reply, "event: run.event\n");
+    await writeSseRaw(reply, `data: ${JSON.stringify(event)}\n\n`);
+    terminal = terminal || isTerminalRunEvent(event.type);
+  }
+  return terminal;
+}
+
+async function writeHeartbeat(reply: FastifyReply, runId: string, after: number): Promise<void> {
+  await writeSseRaw(reply, "event: run.heartbeat\n");
+  await writeSseRaw(reply, `data: ${JSON.stringify({ runId, after })}\n\n`);
+}
+
+async function writeSseRaw(reply: FastifyReply, chunk: string): Promise<void> {
+  if (reply.raw.writableEnded) return;
+  if (!reply.raw.write(chunk)) {
+    await once(reply.raw, "drain");
+  }
+}
+
+async function delay(milliseconds: number): Promise<void> {
+  await new Promise<void>((resolvePromise) => globalThis.setTimeout(resolvePromise, milliseconds));
+}
+
+function isTerminalRunEvent(type: string): boolean {
+  return type === "run.succeeded" || type === "run.failed" || type === "run.cancelled" || type === "run.expired";
+}
+
+function isTerminalRunStatus(status: string | undefined): boolean {
+  return status === "succeeded" || status === "failed" || status === "cancelled" || status === "expired";
 }
 
 function readConfirmationDecision(value: unknown): "confirmed" | "rejected" | "edited" | "expired" | undefined {

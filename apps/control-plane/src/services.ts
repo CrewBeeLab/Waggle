@@ -71,7 +71,9 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     }),
     runEvidence: new RunEvidenceRepositoryService(storage.repositories),
     runPermissionBoundaries: new RunPermissionBoundaryRepositoryService(storage.repositories),
-    callbackDeliveries: new CallbackDeliveryService(storage.repositories),
+    callbackDeliveries: new CallbackDeliveryService(storage.repositories, {
+      ...(config.callbackDelivery.hmacSecret === undefined ? {} : { hmacSecret: config.callbackDelivery.hmacSecret })
+    }),
     storageProfileInfo: () => ({
       profile: config.storage.profile,
       driver: config.storage.driver,

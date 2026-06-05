@@ -37,6 +37,7 @@ interface CliOptions {
   readonly permission: boolean;
   readonly execute: boolean;
   readonly nonInteractive: boolean;
+  readonly autoDeny: boolean;
   readonly sidecar: boolean;
 }
 
@@ -154,9 +155,12 @@ async function runTaskInternal(task: string, options: CliOptions): Promise<strin
     emit(options, { type: "run.created", runId: run.runId, projectId: project.projectId, status: run.status });
     if (options.execute) await client.executeRun(run.runId);
 
+    const handledConfirmations = new Set<string>();
     if (options.streamMode === "polling" || options.streamMode === "sse") {
       for await (const state of client.watchRun(run.runId)) {
         renderState(options, state);
+        const confirmationAction = await handlePendingConfirmations(client, options, run.runId, handledConfirmations);
+        if (confirmationAction === "stop") break;
         if (state.completed) break;
       }
     }
@@ -186,8 +190,11 @@ async function runWatch(argv: readonly string[]): Promise<void> {
   const options = parseOptions(argv);
   const prepared = await prepareClient(options);
   try {
+    const handledConfirmations = new Set<string>();
     for await (const state of prepared.client.watchRun(runId)) {
       renderState(options, state);
+      const confirmationAction = await handlePendingConfirmations(prepared.client, options, runId, handledConfirmations);
+      if (confirmationAction === "stop") break;
       if (state.completed) break;
     }
   } finally {
@@ -282,6 +289,53 @@ async function listConfirmations(options: CliOptions, runId: string): Promise<vo
   } finally {
     prepared.dispose();
   }
+}
+
+async function handlePendingConfirmations(client: WaggleInteractiveClient, options: CliOptions, runId: string, handledConfirmations: Set<string>): Promise<"continue" | "stop"> {
+  const response = await client.sdk.runs.confirmations(runId).catch(() => ({ confirmations: [] as readonly JsonObject[] }));
+  const pending = response.confirmations.filter((confirmation) => isPendingConfirmation(confirmation) && !handledConfirmations.has(readConfirmationId(confirmation)));
+  for (const confirmation of pending) {
+    const confirmationId = readConfirmationId(confirmation);
+    handledConfirmations.add(confirmationId);
+    if (options.nonInteractive) {
+      emit(options, { type: "confirmation.required", runId, confirmationId, mode: "non_interactive_pending" });
+      process.exitCode = process.exitCode ?? 2;
+      return "stop";
+    }
+    const decision = options.autoDeny ? "deny" : await promptConfirmationDecision(confirmation);
+    const reason = options.autoDeny ? "auto-deny requested by CLI" : "decided from waggle CLI";
+    const result = await client.decideConfirmation(runId, confirmationId, { decision, decidedBy: options.actor, reason });
+    emit(options, { type: "confirmation.decided", runId, confirmationId, decision, result: jsonRecordOrEmpty(result) });
+    if (decision === "deny") return "stop";
+  }
+  return "continue";
+}
+
+async function promptConfirmationDecision(confirmation: JsonObject): Promise<"approve" | "deny"> {
+  const proposal = readJsonObject(confirmation, "proposal");
+  const summary = readString(proposal, "summary") ?? readString(confirmation, "summary") ?? readString(confirmation, "id") ?? "confirmation required";
+  const risk = readString(proposal, "riskLevel") ?? readString(confirmation, "risk") ?? "unknown";
+  console.log("[confirmation required]");
+  console.log(`Summary: ${summary}`);
+  console.log(`Risk: ${risk}`);
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = (await rl.question("Approve once? [y/N] ")).trim().toLowerCase();
+    return answer === "y" || answer === "yes" ? "approve" : "deny";
+  } finally {
+    rl.close();
+  }
+}
+
+function isPendingConfirmation(confirmation: JsonObject): boolean {
+  const status = readString(confirmation, "status");
+  if (status === "pending") return true;
+  if (readJsonObject(confirmation, "decision") !== undefined) return false;
+  return status === undefined;
+}
+
+function readConfirmationId(confirmation: JsonObject): string {
+  return readString(confirmation, "id") ?? readString(confirmation, "proposalId") ?? "confirmation_unknown";
 }
 
 async function showRunEvidence(options: CliOptions, runId: string, kind: "trace" | "permission"): Promise<void> {
@@ -435,6 +489,7 @@ function parseOptions(argv: readonly string[]): CliOptions {
     permission: argv.includes("--permission"),
     execute: !argv.includes("--no-execute"),
     nonInteractive: argv.includes("--non-interactive"),
+    autoDeny: argv.includes("--auto-deny"),
     sidecar: !argv.includes("--no-sidecar"),
     ...(authToken === undefined ? {} : { authToken }),
     ...(project === undefined ? {} : { project }),
@@ -514,6 +569,33 @@ function isProjectBinding(value: unknown): value is ProjectBinding {
   return isRecord(value);
 }
 
+function readString(value: unknown, key: string): string | undefined {
+  if (!isRecord(value)) return undefined;
+  const found = value[key];
+  return typeof found === "string" && found.length > 0 ? found : undefined;
+}
+
+function readJsonObject(value: unknown, key: string): JsonObject | undefined {
+  if (!isRecord(value)) return undefined;
+  const found = value[key];
+  return isJsonObject(found) ? found : undefined;
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return isRecord(value) && Object.values(value).every(isJsonValue);
+}
+
+function isJsonValue(value: unknown): boolean {
+  if (value === null) return true;
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return true;
+  if (Array.isArray(value)) return value.every(isJsonValue);
+  return isJsonObject(value);
+}
+
+function jsonRecordOrEmpty(value: unknown): JsonObject {
+  return isJsonObject(value) ? value : {};
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -544,6 +626,8 @@ Flags:
   --package <agentPackageId>     AgentPackage id
   --format text|json|ndjson      Output format
   --stream sse|polling           Event transport preference
+  --non-interactive              Stop with pending confirmation instead of prompting
+  --auto-deny                    Deny pending confirmations without prompting
   --no-sidecar                   Do not auto-start localhost Control Plane
 
 Transport: HTTP-first. Local mode targets a localhost Control Plane sidecar, not embedded fetch.`);

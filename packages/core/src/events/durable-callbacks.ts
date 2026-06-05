@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import type { JsonObject, ProductIntegrationManifest } from "@crewbeelab/waggle-protocol";
 import type { CallbackDeliveryRecord, OutboxEventRecord, WaggleRepositories } from "../storage/repositories.js";
 
@@ -38,6 +39,15 @@ export async function scheduleDurableCallbackEvent(repositories: Pick<WaggleRepo
 export interface CallbackDeliveryServiceOptions {
   readonly fetch?: typeof globalThis.fetch;
   readonly now?: () => string;
+  readonly hmacSecret?: string | ((input: CallbackSigningInput) => string | undefined | Promise<string | undefined>);
+}
+
+export interface CallbackSigningInput {
+  readonly productId: string;
+  readonly deliveryId: string;
+  readonly outboxEventId: string;
+  readonly eventType: string;
+  readonly callbackUrl: string;
 }
 
 export interface CallbackDeliveryResult {
@@ -51,10 +61,12 @@ export interface CallbackDeliveryResult {
 export class CallbackDeliveryService {
   private readonly fetchImpl: typeof globalThis.fetch;
   private readonly now: () => string;
+  private readonly hmacSecret: CallbackDeliveryServiceOptions["hmacSecret"];
 
-  constructor(private readonly repositories: Pick<WaggleRepositories, "outboxEvents" | "callbackDeliveries">, options: CallbackDeliveryServiceOptions = {}) {
+  constructor(private readonly repositories: Pick<WaggleRepositories, "productIntegrations" | "outboxEvents" | "callbackDeliveries">, options: CallbackDeliveryServiceOptions = {}) {
     this.fetchImpl = options.fetch ?? globalThis.fetch;
     this.now = options.now ?? (() => new Date().toISOString());
+    this.hmacSecret = options.hmacSecret;
   }
 
   async deliverNext(): Promise<CallbackDeliveryResult> {
@@ -71,20 +83,24 @@ export class CallbackDeliveryService {
       if (outbox !== undefined) await this.repositories.outboxEvents.upsert({ ...outbox, status: "dead_letter", updatedAt: timestamp });
       return { deliveryId: deadLetter.id, status: deadLetter.status, attempts: deadLetter.attempts, outboxEventId: delivery.outboxEventId, ...(deadLetter.lastError === undefined ? {} : { lastError: deadLetter.lastError }) };
     }
+    const integration = await this.repositories.productIntegrations.get(delivery.productId);
+    if (integration === undefined) {
+      const deadLetter = markDeliveryFailed(delivery, timestamp, "missing_product_integration_for_callback", true);
+      await this.repositories.callbackDeliveries.upsert(deadLetter);
+      await this.repositories.outboxEvents.upsert({ ...outbox, status: "dead_letter", updatedAt: timestamp });
+      return { deliveryId: deadLetter.id, status: deadLetter.status, attempts: deadLetter.attempts, outboxEventId: delivery.outboxEventId, ...(deadLetter.lastError === undefined ? {} : { lastError: deadLetter.lastError }) };
+    }
 
     const delivering: CallbackDeliveryRecord = { ...delivery, status: "delivering", updatedAt: timestamp };
     await this.repositories.callbackDeliveries.upsert(delivering);
     await this.repositories.outboxEvents.upsert({ ...outbox, status: "delivering", attempts: outbox.attempts + 1, updatedAt: timestamp });
 
     try {
+      const request = await createCallbackRequest({ delivery, outbox, manifest: integration.manifest, timestamp, hmacSecret: this.hmacSecret });
       const response = await this.fetchImpl(delivery.callbackUrl, {
         method: "POST",
-        headers: {
-          "content-type": "application/json",
-          "x-waggle-event-type": outbox.eventType,
-          "x-waggle-idempotency-key": delivery.idempotencyKey
-        },
-        body: JSON.stringify({ event: outbox.payload, idempotencyKey: delivery.idempotencyKey })
+        headers: request.headers,
+        body: request.body
       });
       if (!response.ok) {
         throw new Error(`callback_http_${response.status}`);
@@ -100,6 +116,57 @@ export class CallbackDeliveryService {
       return { deliveryId: failed.id, status: failed.status, attempts: failed.attempts, outboxEventId: outbox.id, ...(failed.lastError === undefined ? {} : { lastError: failed.lastError }) };
     }
   }
+}
+
+interface CreateCallbackRequestInput {
+  readonly delivery: CallbackDeliveryRecord;
+  readonly outbox: OutboxEventRecord;
+  readonly manifest: ProductIntegrationManifest;
+  readonly timestamp: string;
+  readonly hmacSecret: CallbackDeliveryServiceOptions["hmacSecret"];
+}
+
+async function createCallbackRequest(input: CreateCallbackRequestInput): Promise<{ readonly headers: Record<string, string>; readonly body: string }> {
+  const body = JSON.stringify({
+    kind: "waggle.callback",
+    deliveryId: input.delivery.id,
+    outboxEventId: input.outbox.id,
+    eventType: input.outbox.eventType,
+    event: input.outbox.payload,
+    idempotencyKey: input.delivery.idempotencyKey,
+    timestamp: input.timestamp
+  });
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    "x-waggle-delivery-id": input.delivery.id,
+    "x-waggle-event-id": input.outbox.id,
+    "x-waggle-event-type": input.outbox.eventType,
+    "x-waggle-idempotency-key": input.delivery.idempotencyKey,
+    "x-waggle-timestamp": input.timestamp
+  };
+  if (input.manifest.callback.auth === "hmac") {
+    const secret = await resolveHmacSecret(input.hmacSecret, {
+      productId: input.delivery.productId,
+      deliveryId: input.delivery.id,
+      outboxEventId: input.outbox.id,
+      eventType: input.outbox.eventType,
+      callbackUrl: input.delivery.callbackUrl ?? ""
+    });
+    if (secret === undefined) {
+      throw new Error("callback_hmac_secret_missing");
+    }
+    headers["x-waggle-signature"] = signCallbackBody(secret, input.timestamp, body);
+  }
+  return { headers, body };
+}
+
+async function resolveHmacSecret(hmacSecret: CallbackDeliveryServiceOptions["hmacSecret"], input: CallbackSigningInput): Promise<string | undefined> {
+  if (typeof hmacSecret === "function") return hmacSecret(input);
+  return hmacSecret;
+}
+
+function signCallbackBody(secret: string, timestamp: string, body: string): string {
+  return `sha256=${createHmac("sha256", secret).update(`${timestamp}.${body}`).digest("hex")}`;
 }
 
 function createCallbackDelivery(manifest: ProductIntegrationManifest, outbox: OutboxEventRecord, input: DurableCallbackInput): CallbackDeliveryRecord | undefined {

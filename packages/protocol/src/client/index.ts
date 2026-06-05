@@ -15,6 +15,7 @@ export type {
 } from "./client-contract.js";
 
 import type { JsonObject } from "../json.js";
+import type { ListProjectsRequest } from "../project.js";
 import type { RunRequest } from "../run.js";
 import type { ToolDefinition } from "../tool.js";
 import type {
@@ -56,6 +57,9 @@ export function createWaggleClient(transport: WaggleClientTransport): WaggleClie
     },
     disableProductIntegration(productId: string): Promise<JsonObject> {
       return transport.request<JsonObject>({ method: "POST", path: `/waggle/v1/product-integrations/${productId}/disable` });
+    },
+    listProjects(input?: ListProjectsRequest) {
+      return transport.request({ method: "GET", path: `/waggle/v1/projects${projectListQuery(input)}` });
     },
     createProject(input): Promise<ProjectResponse> {
       return transport.request<ProjectResponse>({ method: "POST", path: "/waggle/v1/projects", body: input });
@@ -133,4 +137,14 @@ export function createWaggleClient(transport: WaggleClientTransport): WaggleClie
       return transport.request<MemoryProposalResponse>({ method: "POST", path: "/waggle/v1/memory/propose-write", body: input });
     }
   };
+}
+
+function projectListQuery(input: ListProjectsRequest | undefined): string {
+  if (input?.source === undefined) return "";
+  const params = new URLSearchParams();
+  params.set("sourceType", input.source.type);
+  if (input.source.type === "local_fs") params.set("rootPath", input.source.rootPath);
+  if (input.source.type === "object_store" || input.source.type === "product_api") params.set("rootUri", input.source.rootUri);
+  const query = params.toString();
+  return query.length === 0 ? "" : `?${query}`;
 }

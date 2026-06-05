@@ -91,6 +91,14 @@ export interface CreateProjectRequest {
   readonly policy?: Partial<ProjectPolicy>;
 }
 
+export interface ListProjectsRequest {
+  readonly source?: ProjectSource;
+}
+
+export interface ListProjectsResponse {
+  readonly projects: readonly PublicProjectView[];
+}
+
 export interface AgentPackageBinding {
   readonly id: string;
   readonly projectId: string;

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -423,6 +424,18 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(project.workspace.rootPath, tempDir);
     assert.equal("defaultWorkspaceId" in project, false);
 
+    const filteredProjectsResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects?sourceType=local_fs&rootPath=${encodeURIComponent(tempDir)}` });
+    assert.equal(filteredProjectsResponse.statusCode, 200);
+    assert.deepEqual(filteredProjectsResponse.json().projects.map((candidate) => candidate.projectId), [project.projectId]);
+
+    const nonMatchingProjectsResponse = await app.inject({ method: "GET", url: "/waggle/v1/projects?sourceType=local_fs&rootPath=/missing/project" });
+    assert.equal(nonMatchingProjectsResponse.statusCode, 200);
+    assert.equal(nonMatchingProjectsResponse.json().projects.length, 0);
+
+    const invalidProjectFilterResponse = await app.inject({ method: "GET", url: "/waggle/v1/projects?sourceType=local_fs" });
+    assert.equal(invalidProjectFilterResponse.statusCode, 400);
+    assert.equal(invalidProjectFilterResponse.json().error, "invalid_project_source_filter");
+
     const projectPackagesResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/agent-packages` });
     assert.equal(projectPackagesResponse.statusCode, 200);
     assert.ok(projectPackagesResponse.json().packages.some((candidate) => candidate.packageId === "sample.assistant"));
@@ -522,13 +535,20 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
   const config = loadControlPlaneConfigFromEnv({
     WAGGLE_PROFILE: "desktop-local",
     WAGGLE_STORAGE_DRIVER: "sqlite",
-    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db"),
+    WAGGLE_CALLBACK_HMAC_SECRET: "control-plane-callback-secret"
   });
   assert.equal(config.modelGateway.defaultModel.providerId, "zai");
   assert.equal(config.modelGateway.defaultModel.model, "glm-5.1");
   assert.equal(config.modelGateway.defaultModel.baseUrl, "https://open.bigmodel.cn/api/coding/paas/v4");
   assert.deepEqual(config.modelGateway.defaultModel.credentialRef, { kind: "env", ref: "ZAI_API_KEY" });
 
+  const deliveredCallbackCalls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    deliveredCallbackCalls.push({ url, init, rawBody: init.body, body: JSON.parse(init.body) });
+    return { ok: true, status: 200, text: async () => "ok" };
+  };
   const { app } = await createControlPlaneApp({ config });
   try {
     const createSessionResponse = await app.inject({
@@ -594,10 +614,32 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
       "run.succeeded"
     ]);
 
+    const startedEvent = eventsResponse.json().events.find((event) => event.type === "run.started");
+    assert.ok(startedEvent);
+    const streamResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/events/stream", headers: { "Last-Event-ID": String(startedEvent.sequence) } });
+    assert.equal(streamResponse.statusCode, 200);
+    assert.match(streamResponse.headers["content-type"], /text\/event-stream/u);
+    assert.match(streamResponse.body, /event: run\.event/u);
+    assert.match(streamResponse.body, /"type":"run\.succeeded"/u);
+    assert.doesNotMatch(streamResponse.body, /"type":"run\.started"/u);
+
     const callbackDeliveriesResponse = await app.inject({ method: "GET", url: "/waggle/v1/callback-deliveries" });
     assert.equal(callbackDeliveriesResponse.statusCode, 200);
     assert.ok(callbackDeliveriesResponse.json().outbox.some((event) => event.aggregateId === "run_runtime_http_1" && event.eventType === "run.succeeded"));
     assert.ok(callbackDeliveriesResponse.json().deliveries.some((delivery) => delivery.runId === "run_runtime_http_1" && delivery.status === "pending"));
+
+    const deliverNextResponse = await app.inject({ method: "POST", url: "/waggle/v1/callback-deliveries/deliver-next" });
+    assert.equal(deliverNextResponse.statusCode, 200);
+    assert.equal(deliverNextResponse.json().status, "delivered");
+    assert.equal(deliveredCallbackCalls.length, 1);
+    assert.equal(deliveredCallbackCalls[0].init.headers["x-waggle-delivery-id"], deliverNextResponse.json().deliveryId);
+    assert.equal(deliveredCallbackCalls[0].init.headers["x-waggle-event-id"], deliverNextResponse.json().outboxEventId);
+    assert.equal(deliveredCallbackCalls[0].init.headers["x-waggle-event-type"], "run.succeeded");
+    assert.equal(deliveredCallbackCalls[0].body.kind, "waggle.callback");
+    assert.equal(deliveredCallbackCalls[0].body.eventType, "run.succeeded");
+    assert.equal(deliveredCallbackCalls[0].body.event.runId, "run_runtime_http_1");
+    assert.equal("hmacSecret" in deliveredCallbackCalls[0].body, false);
+    assert.equal(deliveredCallbackCalls[0].init.headers["x-waggle-signature"], `sha256=${createHmac("sha256", "control-plane-callback-secret").update(`${deliveredCallbackCalls[0].init.headers["x-waggle-timestamp"]}.${deliveredCallbackCalls[0].rawBody}`).digest("hex")}`);
 
     const toolCallsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/tool-calls" });
     assert.equal(toolCallsResponse.statusCode, 200);
@@ -609,6 +651,7 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     assert.equal(executeAgainResponse.json().error, "run_not_schedulable");
   } finally {
     await app.close();
+    globalThis.fetch = originalFetch;
     rmSync(tempDir, { recursive: true, force: true });
   }
 });

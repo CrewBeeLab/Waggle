@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, CreateProjectRunRequest, JsonObject, ProjectRecord, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageManifest, AgentRunRecord, CreateProjectRunRequest, JsonObject, ProjectRecord, ProjectSource, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCreateProjectBody, parseCreateProjectRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -23,9 +23,17 @@ interface RunParams {
 }
 
 export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttpRoutesInput): void {
-  app.get("/waggle/v1/projects", async () => ({
-    projects: await Promise.all((await services.projects.list()).map(async (project) => publicProjectView(project, await defaultWorkspaceForProject(services, project))))
-  }));
+  app.get("/waggle/v1/projects", async (request, reply) => {
+    const sourceFilter = parseProjectSourceFilter(request.url);
+    if (sourceFilter === "invalid") {
+      return reply.code(400).send({ error: "invalid_project_source_filter" });
+    }
+    const projects = await services.projects.list();
+    const filteredProjects = sourceFilter === undefined ? projects : projects.filter((project) => projectSourceKey(project.source) === projectSourceKey(sourceFilter));
+    return {
+      projects: await Promise.all(filteredProjects.map(async (project) => publicProjectView(project, await defaultWorkspaceForProject(services, project))))
+    };
+  });
 
   app.post("/waggle/v1/projects", async (request, reply) => {
     const body = parseCreateProjectBody(request.body);
@@ -109,6 +117,30 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
 
 async function defaultWorkspaceForProject(services: ControlPlaneServices, project: ProjectRecord): Promise<WorkspaceRecord | undefined> {
   return project.defaultWorkspaceId === undefined ? undefined : services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
+}
+
+function parseProjectSourceFilter(requestUrl: string): ProjectSource | "invalid" | undefined {
+  const params = new URL(requestUrl, "http://localhost").searchParams;
+  const sourceType = params.get("sourceType");
+  if (sourceType === null) return undefined;
+  if (sourceType === "local_fs") {
+    const rootPath = params.get("rootPath");
+    return rootPath === null || rootPath.length === 0 ? "invalid" : { type: "local_fs", rootPath };
+  }
+  if (sourceType === "object_store" || sourceType === "product_api") {
+    const rootUri = params.get("rootUri");
+    return rootUri === null || rootUri.length === 0 ? "invalid" : { type: sourceType, rootUri };
+  }
+  if (sourceType === "managed") return { type: "managed" };
+  return "invalid";
+}
+
+function projectSourceKey(source: ProjectSource | undefined): string | undefined {
+  if (source === undefined) return undefined;
+  if (source.type === "local_fs") return `local_fs:${source.rootPath}`;
+  if (source.type === "object_store") return `object_store:${source.rootUri}`;
+  if (source.type === "product_api") return `product_api:${source.rootUri}`;
+  return "managed";
 }
 
 async function createProjectRunResponse(services: ControlPlaneServices, request: CreateProjectRunRequest, reply: FastifyReply): Promise<unknown> {
