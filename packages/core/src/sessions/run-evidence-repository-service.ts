@@ -1,4 +1,4 @@
-import type { ConfirmationResult, JsonObject, RunPermissionBoundary, RunTraceEvent } from "@crewbeelab/waggle-protocol";
+import type { ConfirmationResult, JsonObject, RunEvent, RunPermissionBoundary, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import type { AuditRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";
 import { storageRecordToRunPermissionBoundary } from "./run-permission-boundary-repository-service.js";
@@ -11,9 +11,20 @@ export interface RunPermissionView {
 export class RunEvidenceRepositoryService {
   constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "outboxEvents" | "callbackDeliveries">) {}
 
-  async listProductRunEvents(runId: string): Promise<readonly RunTraceEvent[]> {
+  async listProductRunEvents(runId: string): Promise<readonly RunEvent[]> {
+    const run = await this.repositories.agentRuns.get(runId);
+    if (run === undefined) return [];
     const events = await this.listTraceEvents(runId);
-    return events.filter((event) => event.type.startsWith("run."));
+    return events.filter((event) => event.type.startsWith("run.")).map((event) => ({
+      id: event.id,
+      runId: event.runId,
+      sessionId: run.sessionId,
+      sequence: event.sequence,
+      type: event.type,
+      timestamp: event.timestamp,
+      payload: event.payload,
+      visibility: "product"
+    }));
   }
 
   async listTraceEvents(runId: string): Promise<readonly RunTraceEvent[]> {

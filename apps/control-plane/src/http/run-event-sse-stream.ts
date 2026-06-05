@@ -1,5 +1,5 @@
 import { once } from "node:events";
-import type { RunTraceEvent } from "@crewbeelab/waggle-protocol";
+import type { RunEvent } from "@crewbeelab/waggle-protocol";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { ControlPlaneServices } from "../services.js";
 
@@ -61,7 +61,7 @@ function readLastEventId(value: string | readonly string[] | undefined): string 
   return typeof value[0] === "string" ? value[0] : undefined;
 }
 
-async function writeRunEvents(reply: FastifyReply, events: readonly RunTraceEvent[]): Promise<boolean> {
+async function writeRunEvents(reply: FastifyReply, events: readonly RunEvent[]): Promise<boolean> {
   let terminal = false;
   for (const event of events) {
     await writeSseRaw(reply, `id: ${event.sequence}\n`);
