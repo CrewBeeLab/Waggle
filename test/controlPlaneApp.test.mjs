@@ -50,6 +50,7 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     const protocolResponse = await app.inject({ method: "GET", url: "/waggle/v1/protocol" });
     assert.equal(protocolResponse.statusCode, 200);
     assert.ok(protocolResponse.json().schemas.some((schema) => schema.typeName === "BusinessEffectProposal"));
+    assert.ok(protocolResponse.json().schemas.some((schema) => schema.typeName === "ProviderBundle"));
 
     const openApiResponse = await app.inject({ method: "GET", url: "/waggle/v1/openapi.json" });
     assert.equal(openApiResponse.statusCode, 200);
@@ -58,7 +59,24 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.ok(openApi.paths["/waggle/v1/schemas/{schemaName}.json"]);
     assert.ok(openApi.paths["/waggle/v1/product-integrations"].get);
     assert.ok(openApi.paths["/waggle/v1/product-integrations"].post);
+    assert.ok(openApi.paths["/waggle/v1/providers/bundles"].post);
+    assert.ok(openApi.paths["/waggle/v1/providers/bundles/{providerId}"].get);
+    assert.ok(openApi.paths["/waggle/v1/providers/{providerId}/tools"].get);
+    assert.ok(openApi.paths["/waggle/v1/providers/{providerId}/contexts"].get);
+    assert.ok(openApi.paths["/waggle/v1/contexts/validate"].post);
     assert.ok(openApi.components.schemas.ProductIntegrationManifest);
+    assert.ok(openApi.components.schemas.ProviderBundle);
+    assert.ok(openApi.components.schemas.ProviderBundleRegistryRecord);
+    assert.ok(openApi.components.schemas.ProviderBundlesResponse);
+    assert.ok(openApi.components.schemas.ContextDefinition);
+    assert.ok(openApi.components.schemas.ContextDefinitionsValidationRequest);
+    assert.ok(openApi.components.schemas.ContextDefinitionsValidationResponse);
+    assert.ok(openApi.components.schemas.ProviderToolsResponse);
+    assert.ok(openApi.components.schemas.ProviderContextsResponse);
+    assert.ok(openApi.components.schemas.CallbackEventEnvelope);
+    assert.ok(openApi.components.schemas.ConfirmationBridgeDefinition);
+    assert.ok(openApi.components.schemas.ProductConfirmationDecision);
+    assert.ok(openApi.components.schemas.ProductCommitResult);
     assert.ok(openApi.components.schemas.AgentRunRecord);
     assert.ok(openApi.components.schemas.ProjectArtifactsResponse);
     assert.ok(openApi.components.schemas.ProjectArtifactView);
@@ -71,6 +89,8 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/runs"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunListResponse");
     assert.equal(openApi.paths["/waggle/v1/runs/{runId}"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunRecord");
     assert.ok(openApi.paths["/waggle/v1/projects:upsert"].post);
+    assert.equal(openApi.paths["/waggle/v1/contexts/validate"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/ContextDefinitionsValidationRequest");
+    assert.equal(openApi.paths["/waggle/v1/contexts/validate"].post.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/ContextDefinitionsValidationResponse");
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/artifacts"].get);
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/sessions"].post);
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/sessions"].get);
@@ -1059,6 +1079,81 @@ test("Control Plane manages ProductIntegration registry records", async () => {
     });
     assert.equal(invalidResponse.statusCode, 400);
     assert.equal(invalidResponse.json().error, "invalid_product_integration");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane exposes ProviderBundle-first registration and discovery", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const bundle = {
+      schemaVersion: "waggle.provider-bundle.v0.1",
+      providerId: "provider-test",
+      version: "0.1.0",
+      displayName: "Provider Test",
+      owner: "provider-platform",
+      auth: { mode: "hmac", audience: "waggle-tool-proxy", credentialScope: "provider_transport_only" },
+      capabilities: {
+        toolProviders: ["sample.*"],
+        contextProviders: ["provider-test.current_snapshot"],
+        callbackProviders: ["provider-test.callbacks"],
+        confirmationBridges: ["provider-test.confirmation"]
+      },
+      endpoints: {
+        toolProviderUrl: "https://provider-test.local/waggle/tools",
+        contextProviderUrl: "https://provider-test.local/waggle/context",
+        callbackUrl: "https://provider-test.local/waggle/callbacks"
+      },
+      riskDefaults: { read: "allow", propose: "allow", write: "product_confirmation_required", destructive: "deny" }
+    };
+
+    const createResponse = await app.inject({ method: "POST", url: "/waggle/v1/providers/bundles", payload: bundle });
+    assert.equal(createResponse.statusCode, 201);
+    assert.equal(createResponse.json().kind, "ProviderBundleRegistryRecord");
+    assert.equal(createResponse.json().providerId, "provider-test");
+    assert.equal(createResponse.json().bundle.auth.credentialScope, "provider_transport_only");
+
+    const readResponse = await app.inject({ method: "GET", url: "/waggle/v1/providers/bundles/provider-test" });
+    assert.equal(readResponse.statusCode, 200);
+    assert.equal(readResponse.json().bundle.displayName, "Provider Test");
+
+    const listResponse = await app.inject({ method: "GET", url: "/waggle/v1/providers/bundles" });
+    assert.equal(listResponse.statusCode, 200);
+    assert.ok(listResponse.json().providerBundles.some((record) => record.providerId === "provider-test"));
+
+    const toolsResponse = await app.inject({ method: "GET", url: "/waggle/v1/providers/provider-test/tools" });
+    assert.equal(toolsResponse.statusCode, 200);
+    assert.ok(toolsResponse.json().tools.some((tool) => tool.name === "sample.read"));
+
+    const contextsResponse = await app.inject({ method: "GET", url: "/waggle/v1/providers/provider-test/contexts" });
+    assert.equal(contextsResponse.statusCode, 200);
+    assert.equal(contextsResponse.json().contexts[0].key, "provider-test.current_snapshot");
+    assert.equal(contextsResponse.json().contexts[0].evidencePolicy, "store_ref_hash");
+
+    const contextValidationResponse = await app.inject({ method: "POST", url: "/waggle/v1/contexts/validate", payload: { contexts: contextsResponse.json().contexts } });
+    assert.equal(contextValidationResponse.statusCode, 200);
+    assert.equal(contextValidationResponse.json().ok, true);
+
+    const nonCanonicalContextValidationResponse = await app.inject({ method: "POST", url: "/waggle/v1/contexts/validate", payload: contextsResponse.json().contexts[0] });
+    assert.equal(nonCanonicalContextValidationResponse.statusCode, 400);
+    assert.equal(nonCanonicalContextValidationResponse.json().ok, false);
+
+    const unsafeBundleResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/providers/bundles",
+      payload: { ...bundle, providerId: "provider-unsafe", riskDefaults: { ...bundle.riskDefaults, destructive: "allow" } }
+    });
+    assert.equal(unsafeBundleResponse.statusCode, 400);
+    assert.equal(unsafeBundleResponse.json().error, "invalid_provider_bundle");
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });

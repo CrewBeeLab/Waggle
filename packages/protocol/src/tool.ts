@@ -1,10 +1,11 @@
 import type { JsonSchema } from "./json.js";
+import type { ConfirmationOwner } from "./product-integration.js";
 
 export type RiskLevel = "low" | "medium" | "high" | "critical" | "system";
 
-export type ToolImplementationType = "product_api" | "waggle_builtin" | "external_adapter" | "native_harness";
+export type ToolImplementationType = "product_provider" | "product_api" | "waggle_builtin" | "external_adapter" | "native_harness";
 
-export type ToolEffect = "read" | "propose" | "draft" | "event" | "write" | "destructive" | "system";
+export type ToolEffect = "read" | "propose" | "draft" | "event" | "write" | "destructive" | "execute" | "external" | "system";
 
 export type ToolExecutionMode = "sequential" | "parallel";
 
@@ -15,11 +16,14 @@ export interface ToolDefinition<Input = unknown, Output = unknown> {
   namespace?: string;
   inputSchema: JsonSchema;
   outputSchema: JsonSchema;
+  providerRef?: string;
   implementationType?: ToolImplementationType;
   endpoint?: string;
   requiredScope: string;
   riskLevel: RiskLevel;
   confirmationRequired: boolean;
+  defaultDecision?: "allow" | "deny" | "ask" | "product_confirmation_required";
+  confirmationOwner?: ConfirmationOwner;
   resourceScopes: string[];
   implementationEndpoint: string;
   auditPolicy: string;
@@ -36,6 +40,19 @@ export interface ToolDefinition<Input = unknown, Output = unknown> {
   executionMode?: ToolExecutionMode;
   toolProxyRequired?: true;
   productCredentialPolicy?: "tool_proxy_injected" | "none";
+  outputContract?: "ToolResult" | "BusinessEffectProposal" | "ArtifactRef" | "ContextRef";
+  agentCallable?: boolean;
+  requiresConfirmedProposal?: boolean;
+  requiresProductSignature?: boolean;
+  directMode?: {
+    readonly defaultDecision?: "allow" | "deny" | "ask";
+    readonly userVisibleLabel?: string;
+  };
+  productMode?: {
+    readonly exposeToolNameToUser: false;
+    readonly proposalRequired?: boolean;
+    readonly commitRequiresProductConfirmation?: boolean;
+  };
   readonly __input?: Input;
   readonly __output?: Output;
 }

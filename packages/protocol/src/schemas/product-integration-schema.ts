@@ -14,6 +14,7 @@ export const productIntegrationManifestJsonSchema = {
     callback: { type: "object" },
     contextProvider: { type: "object" },
     confirmationBridge: { type: "object" },
-    dataBoundary: { type: "object" }
+    dataBoundary: { type: "object" },
+    providerBundle: { type: "object" }
   }
 } satisfies JsonSchema;

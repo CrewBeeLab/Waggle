@@ -283,6 +283,8 @@ test("framework contracts are encoded in protocol and core surfaces", () => {
   for (const expected of [
     "ProductIntegrationManifest",
     "ProductIntegrationCompatibilityManifest",
+    "ProviderBundle",
+    "ConfirmationBridgeDefinition",
     "AgentPackageBundleManifest",
     "RegisteredToolDefinition",
     "waggleProductPositioning",
@@ -380,7 +382,7 @@ test("sample package and Product Integration preserve product/backend ownership 
   assert.ok(sandboxProfiles.profiles.some((profile) => profile.id === "coding-git-worktree-staged" && profile.backend === "git_worktree" && profile.filesystem === "staged"));
 });
 
-test("formal engineering surfaces use ProductIntegration and RunPermissionBoundary naming", () => {
+test("formal engineering surfaces use Provider Surface and RunPermissionBoundary naming", () => {
   const forbiddenExecutionBoundaryConcepts = [
     ["Capability", "Token"].join(""),
     ["Run", "Permission", "Snapshot"].join(""),

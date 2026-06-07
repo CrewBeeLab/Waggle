@@ -80,6 +80,67 @@ export function validateProductIntegrationManifest(manifest: unknown): string[] 
   return errors;
 }
 
+export function validateProviderBundle(bundle: unknown): string[] {
+  const record = typeof bundle === "object" && bundle !== null ? bundle as Record<string, unknown> : undefined;
+  const errors: string[] = [];
+
+  if (typeof record?.schemaVersion !== "string" || record.schemaVersion.length === 0) {
+    errors.push("ProviderBundle schemaVersion must be a non-empty string");
+  }
+  if (typeof record?.providerId !== "string" || record.providerId.length === 0) {
+    errors.push("ProviderBundle providerId must be a non-empty string");
+  }
+  if (typeof record?.version !== "string" || record.version.length === 0) {
+    errors.push("ProviderBundle version must be a non-empty string");
+  }
+  if (typeof record?.displayName !== "string" || record.displayName.length === 0) {
+    errors.push("ProviderBundle displayName must be a non-empty string");
+  }
+
+  const auth = typeof record?.auth === "object" && record.auth !== null ? record.auth as Record<string, unknown> : undefined;
+  if (auth === undefined) {
+    errors.push("ProviderBundle auth must be an object");
+  } else {
+    if (!["hmac", "mTLS", "service_token", "none"].includes(String(auth.mode))) {
+      errors.push("ProviderBundle auth.mode must be hmac, mTLS, service_token, or none");
+    }
+    if (!["provider_transport_only", "product_backend_only"].includes(String(auth.credentialScope))) {
+      errors.push("ProviderBundle auth.credentialScope must be provider_transport_only or product_backend_only");
+    }
+  }
+
+  const capabilities = typeof record?.capabilities === "object" && record.capabilities !== null ? record.capabilities as Record<string, unknown> : undefined;
+  if (capabilities === undefined) {
+    errors.push("ProviderBundle capabilities must be an object");
+  } else {
+    const capabilityLists = [capabilities.toolProviders, capabilities.contextProviders, capabilities.callbackProviders, capabilities.confirmationBridges];
+    if (!capabilityLists.some((list) => Array.isArray(list) && list.length > 0)) {
+      errors.push("ProviderBundle capabilities must declare at least one provider capability");
+    }
+    for (const [key, value] of Object.entries(capabilities)) {
+      if (["toolProviders", "contextProviders", "callbackProviders", "confirmationBridges"].includes(key) && (!Array.isArray(value) || !value.every((entry) => typeof entry === "string" && entry.length > 0))) {
+        errors.push(`ProviderBundle capabilities.${key} must contain non-empty strings`);
+      }
+    }
+  }
+
+  const endpoints = typeof record?.endpoints === "object" && record.endpoints !== null ? record.endpoints as Record<string, unknown> : undefined;
+  if (endpoints !== undefined) {
+    for (const [key, value] of Object.entries(endpoints)) {
+      if (typeof value !== "string" || value.length === 0) {
+        errors.push(`ProviderBundle endpoints.${key} must be a non-empty string`);
+      }
+    }
+  }
+
+  const riskDefaults = typeof record?.riskDefaults === "object" && record.riskDefaults !== null ? record.riskDefaults as Record<string, unknown> : undefined;
+  if (riskDefaults?.write === "allow" || riskDefaults?.destructive === "allow") {
+    errors.push("ProviderBundle riskDefaults must not allow write or destructive effects by default");
+  }
+
+  return errors;
+}
+
 export interface ProductIntegrationToolPolicyDefinition {
   readonly name: string;
   readonly directBusinessWrite: boolean;

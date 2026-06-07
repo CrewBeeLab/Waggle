@@ -25,6 +25,7 @@ export interface WaggleSdkContractGroup {
   readonly permission: "PermissionDecisionInput";
   readonly runPermissionBoundary: "RunPermissionBoundary";
   readonly productIntegration: "ProductIntegrationManifest";
+  readonly providerBundle: "ProviderBundle";
   readonly session: "AgentSessionRecord";
   readonly sandboxProfile: "SandboxProfile";
   readonly workerPool: "RunnerWorkerPoolManifest";
@@ -45,6 +46,7 @@ export const waggleSdkContractGroup: WaggleSdkContractGroup = {
   permission: "PermissionDecisionInput",
   runPermissionBoundary: "RunPermissionBoundary",
   productIntegration: "ProductIntegrationManifest",
+  providerBundle: "ProviderBundle",
   session: "AgentSessionRecord",
   sandboxProfile: "SandboxProfile",
   workerPool: "RunnerWorkerPoolManifest",

@@ -236,6 +236,8 @@ function createOpenApiComponents(): JsonObject {
 
 function requestBodyForRoute(method: string, path: string): JsonObject | undefined {
   if (method !== "POST" && method !== "PATCH") return undefined;
+  if (path === "/waggle/v1/providers/bundles") return jsonRequestBody({ $ref: schemaRef("ProviderBundle") });
+  if (path === "/waggle/v1/contexts/validate") return jsonRequestBody({ $ref: schemaRef("ContextDefinitionsValidationRequest") });
   const schemaName = requestSchemaNameForRoute(path);
   if (schemaName === undefined) return jsonRequestBody({ type: "object", additionalProperties: true });
   return jsonRequestBody({ $ref: schemaRef(schemaName) });
@@ -243,6 +245,8 @@ function requestBodyForRoute(method: string, path: string): JsonObject | undefin
 
 function requestSchemaNameForRoute(path: string): string | undefined {
   if (path === "/waggle/v1/product-integrations" || path.includes("/product-integrations/:productId")) return "ProductIntegrationManifest";
+  if (path === "/waggle/v1/providers/bundles") return "ProviderBundle";
+  if (path === "/waggle/v1/contexts/validate") return "ContextDefinitionsValidationRequest";
   if (path === "/waggle/v1/projects" || path === "/waggle/v1/projects:upsert") return "CreateProjectRequest";
   if (path === "/waggle/v1/projects/:projectId") return "CreateProjectRequest";
   if (path === "/waggle/v1/projects/:projectId/runs" || path === "/waggle/v1/runs") return "CreateProjectRunRequest";
@@ -280,6 +284,12 @@ function successResponseForRoute(method: string, path: string): JsonObject {
 
 function responseSchemaNameForRoute(method: string, path: string): string | undefined {
   if (path === "/waggle/v1/protocol") return "ProtocolDocument";
+  if (method === "POST" && path === "/waggle/v1/providers/bundles") return "ProviderBundleRegistryRecord";
+  if (method === "GET" && path === "/waggle/v1/providers/bundles") return "ProviderBundlesResponse";
+  if (method === "GET" && path === "/waggle/v1/providers/bundles/:providerId") return "ProviderBundleRegistryRecord";
+  if (method === "GET" && path === "/waggle/v1/providers/:providerId/tools") return "ProviderToolsResponse";
+  if (method === "GET" && path === "/waggle/v1/providers/:providerId/contexts") return "ProviderContextsResponse";
+  if (method === "POST" && path === "/waggle/v1/contexts/validate") return "ContextDefinitionsValidationResponse";
   if (method === "POST" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunRecord";
   if (method === "GET" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunListResponse";
   if (method === "GET" && path === "/waggle/v1/runs/:runId") return "AgentRunRecord";

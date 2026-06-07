@@ -3,9 +3,10 @@ export { agentPackageManifestJsonSchema, agentPackageManifestSchemaDescriptor } 
 export { runPermissionBoundaryJsonSchema, runPermissionBoundarySchemaDescriptor } from "./run-permission-boundary-schema.js";
 export { memoryRecordJsonSchema, memoryRecordSchemaDescriptor } from "./memory-schema.js";
 export { permissionDecisionInputJsonSchema, permissionDecisionInputSchemaDescriptor, permissionDecisionOutputJsonSchema, permissionDecisionOutputSchemaDescriptor } from "./permission-schema.js";
-export { businessEffectProposalJsonSchema, businessEffectProposalSchemaDescriptor, changeProposalJsonSchema, changeProposalSchemaDescriptor, confirmationResultJsonSchema, confirmationResultSchemaDescriptor } from "./proposal-schema.js";
+export { businessEffectProposalJsonSchema, businessEffectProposalSchemaDescriptor, changeProposalJsonSchema, changeProposalSchemaDescriptor, confirmationResultJsonSchema, confirmationResultSchemaDescriptor, productCommitResultJsonSchema, productCommitResultSchemaDescriptor, productConfirmationDecisionJsonSchema, productConfirmationDecisionSchemaDescriptor } from "./proposal-schema.js";
 export { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./release-schema.js";
 export { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
+export { callbackEventEnvelopeJsonSchema, callbackEventEnvelopeSchemaDescriptor, confirmationBridgeDefinitionJsonSchema, confirmationBridgeDefinitionSchemaDescriptor, contextDefinitionJsonSchema, contextDefinitionSchemaDescriptor, contextDefinitionsValidationRequestJsonSchema, contextDefinitionsValidationRequestSchemaDescriptor, contextDefinitionsValidationResponseJsonSchema, contextDefinitionsValidationResponseSchemaDescriptor, providerBindingJsonSchema, providerBindingSchemaDescriptor, providerBundleJsonSchema, providerBundleSchemaDescriptor, providerBundleRegistryRecordJsonSchema, providerBundleRegistryRecordSchemaDescriptor, providerBundlesResponseJsonSchema, providerBundlesResponseSchemaDescriptor, providerContextsResponseJsonSchema, providerContextsResponseSchemaDescriptor, providerInstallationJsonSchema, providerInstallationSchemaDescriptor, providerToolsResponseJsonSchema, providerToolsResponseSchemaDescriptor } from "./provider-schema.js";
 export { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, createProjectRunRequestJsonSchema, createProjectRunRequestSchemaDescriptor, projectArtifactsResponseJsonSchema, projectArtifactsResponseSchemaDescriptor, projectArtifactViewJsonSchema, projectArtifactViewSchemaDescriptor } from "./project-schema.js";
 export { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
 export { agentRunRecordJsonSchema, agentRunRecordSchemaDescriptor, agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor, projectSessionsResponseJsonSchema, projectSessionsResponseSchemaDescriptor, publicProjectSessionViewJsonSchema, publicProjectSessionViewSchemaDescriptor } from "./session-schema.js";
@@ -19,9 +20,10 @@ import { agentPackageManifestJsonSchema, agentPackageManifestSchemaDescriptor } 
 import { runPermissionBoundaryJsonSchema, runPermissionBoundarySchemaDescriptor } from "./run-permission-boundary-schema.js";
 import { memoryRecordJsonSchema, memoryRecordSchemaDescriptor } from "./memory-schema.js";
 import { permissionDecisionInputJsonSchema, permissionDecisionInputSchemaDescriptor, permissionDecisionOutputJsonSchema, permissionDecisionOutputSchemaDescriptor } from "./permission-schema.js";
-import { businessEffectProposalJsonSchema, businessEffectProposalSchemaDescriptor, changeProposalJsonSchema, changeProposalSchemaDescriptor, confirmationResultJsonSchema, confirmationResultSchemaDescriptor } from "./proposal-schema.js";
+import { businessEffectProposalJsonSchema, businessEffectProposalSchemaDescriptor, changeProposalJsonSchema, changeProposalSchemaDescriptor, confirmationResultJsonSchema, confirmationResultSchemaDescriptor, productCommitResultJsonSchema, productCommitResultSchemaDescriptor, productConfirmationDecisionJsonSchema, productConfirmationDecisionSchemaDescriptor } from "./proposal-schema.js";
 import { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./release-schema.js";
 import { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
+import { callbackEventEnvelopeJsonSchema, callbackEventEnvelopeSchemaDescriptor, confirmationBridgeDefinitionJsonSchema, confirmationBridgeDefinitionSchemaDescriptor, contextDefinitionJsonSchema, contextDefinitionSchemaDescriptor, contextDefinitionsValidationRequestJsonSchema, contextDefinitionsValidationRequestSchemaDescriptor, contextDefinitionsValidationResponseJsonSchema, contextDefinitionsValidationResponseSchemaDescriptor, providerBindingJsonSchema, providerBindingSchemaDescriptor, providerBundleJsonSchema, providerBundleSchemaDescriptor, providerBundleRegistryRecordJsonSchema, providerBundleRegistryRecordSchemaDescriptor, providerBundlesResponseJsonSchema, providerBundlesResponseSchemaDescriptor, providerContextsResponseJsonSchema, providerContextsResponseSchemaDescriptor, providerInstallationJsonSchema, providerInstallationSchemaDescriptor, providerToolsResponseJsonSchema, providerToolsResponseSchemaDescriptor } from "./provider-schema.js";
 import { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, createProjectRunRequestJsonSchema, createProjectRunRequestSchemaDescriptor, projectArtifactsResponseJsonSchema, projectArtifactsResponseSchemaDescriptor, projectArtifactViewJsonSchema, projectArtifactViewSchemaDescriptor } from "./project-schema.js";
 import { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
 import { agentRunRecordJsonSchema, agentRunRecordSchemaDescriptor, agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor, projectSessionsResponseJsonSchema, projectSessionsResponseSchemaDescriptor, publicProjectSessionViewJsonSchema, publicProjectSessionViewSchemaDescriptor } from "./session-schema.js";
@@ -39,6 +41,18 @@ export const sdkSchemaDescriptors = [
   runRequestSchemaDescriptor,
   toolDefinitionSchemaDescriptor,
   productIntegrationManifestSchemaDescriptor,
+  providerBundleSchemaDescriptor,
+  providerBundleRegistryRecordSchemaDescriptor,
+  providerBundlesResponseSchemaDescriptor,
+  providerInstallationSchemaDescriptor,
+  providerBindingSchemaDescriptor,
+  contextDefinitionSchemaDescriptor,
+  providerToolsResponseSchemaDescriptor,
+  providerContextsResponseSchemaDescriptor,
+  contextDefinitionsValidationRequestSchemaDescriptor,
+  contextDefinitionsValidationResponseSchemaDescriptor,
+  callbackEventEnvelopeSchemaDescriptor,
+  confirmationBridgeDefinitionSchemaDescriptor,
   agentSessionRecordSchemaDescriptor,
   publicProjectSessionViewSchemaDescriptor,
   projectSessionsResponseSchemaDescriptor,
@@ -53,6 +67,8 @@ export const sdkSchemaDescriptors = [
   runTraceEventSchemaDescriptor,
   businessEffectProposalSchemaDescriptor,
   confirmationResultSchemaDescriptor,
+  productConfirmationDecisionSchemaDescriptor,
+  productCommitResultSchemaDescriptor,
   changeProposalSchemaDescriptor,
   releaseRequestSchemaDescriptor
 ] as const;
@@ -66,6 +82,18 @@ export const sdkJsonSchemaContracts = [
   runRequestJsonSchema,
   toolDefinitionJsonSchema,
   productIntegrationManifestJsonSchema,
+  providerBundleJsonSchema,
+  providerBundleRegistryRecordJsonSchema,
+  providerBundlesResponseJsonSchema,
+  providerInstallationJsonSchema,
+  providerBindingJsonSchema,
+  contextDefinitionJsonSchema,
+  providerToolsResponseJsonSchema,
+  providerContextsResponseJsonSchema,
+  contextDefinitionsValidationRequestJsonSchema,
+  contextDefinitionsValidationResponseJsonSchema,
+  callbackEventEnvelopeJsonSchema,
+  confirmationBridgeDefinitionJsonSchema,
   agentSessionRecordJsonSchema,
   publicProjectSessionViewJsonSchema,
   projectSessionsResponseJsonSchema,
@@ -80,6 +108,8 @@ export const sdkJsonSchemaContracts = [
   runTraceEventJsonSchema,
   businessEffectProposalJsonSchema,
   confirmationResultJsonSchema,
+  productConfirmationDecisionJsonSchema,
+  productCommitResultJsonSchema,
   changeProposalJsonSchema,
   releaseRequestJsonSchema
 ] as const;
