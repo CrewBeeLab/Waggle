@@ -44,7 +44,7 @@ test("waggle CLI project, sessions, and evidence commands use HTTP client surfac
     const create = await captureCliOutput(() => runCliMain(["project", "create", projectRoot, "--server", baseUrl, "--no-sidecar", "--format", "json"]));
     assert.equal(JSON.parse(create).project.projectId, "prj_cli_create");
 
-    const upsert = await captureCliOutput(() => runCliMain(["project", "upsert", "--source-type", "managed", "--external-ref", "external:cli", "--external-provider", "cli-test", "--server", baseUrl, "--no-sidecar", "--format", "json"]));
+    const upsert = await captureCliOutput(() => runCliMain(["project", "upsert", "--template", "product-provider-default", "--external-ref", "external:cli", "--external-provider", "cli-test", "--server", baseUrl, "--no-sidecar", "--format", "json"]));
     assert.equal(JSON.parse(upsert).project.projectId, "prj_cli_upsert");
 
     const sessions = await captureCliOutput(() => runCliMain(["sessions", "list", "--project-id", "prj_cli", "--server", baseUrl, "--no-sidecar", "--format", "json"]));
@@ -60,8 +60,11 @@ test("waggle CLI project, sessions, and evidence commands use HTTP client surfac
       "GET /waggle/v1/projects/prj_cli/sessions",
       "GET /waggle/v1/runs/run_cli/evidence"
     ]);
-    assert.equal(JSON.parse(calls[0].body).source.type, "local_fs");
-    assert.equal(JSON.parse(calls[1].body).source.type, "managed");
+    assert.equal(JSON.parse(calls[0].body).filesystem.driver, "host_local");
+    assert.equal(JSON.parse(calls[0].body).templateId, "desktop-default");
+    assert.equal(JSON.parse(calls[1].body).templateId, "product-provider-default");
+    assert.equal("kind" in JSON.parse(calls[0].body), false);
+    assert.equal("source" in JSON.parse(calls[0].body), false);
   } finally {
     rmSync(projectRoot, { recursive: true, force: true });
     await close(server);
@@ -69,7 +72,7 @@ test("waggle CLI project, sessions, and evidence commands use HTTP client surfac
 });
 
 function projectView(projectId, input, now) {
-  return { projectId, displayName: input.displayName, kind: input.kind ?? "managed_project", status: "active", ...(input.external === undefined ? {} : { external: input.external }), ...(input.source === undefined ? {} : { source: input.source }), createdAt: now, updatedAt: now };
+  return { projectId, displayName: input.displayName, status: "active", ...(input.external === undefined ? {} : { external: input.external }), metadata: { createdFromTemplate: input.templateId }, createdAt: now, updatedAt: now };
 }
 
 async function readRequestBody(request) {

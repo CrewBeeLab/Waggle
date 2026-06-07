@@ -5,8 +5,11 @@ import type {
   AgentRunRecord,
   AgentSessionRecord,
   ChangeProposal,
+  FileSystemBinding,
   MemoryRecord,
   ProductIntegrationRegistryRecord,
+  ProviderBinding,
+  ProviderInstallation,
   ReleaseRecord,
   ProjectRecord,
   RunWorkspaceView,
@@ -44,8 +47,11 @@ export interface RepositorySetFactory {
 export function createRepositorySetWithFactory(factory: RepositorySetFactory): WaggleRepositories {
   return {
     productIntegrations: factory.create<ProductIntegrationRegistryRecord>("product_integrations", (integration) => integration.productId),
+    providerInstallations: factory.create<ProviderInstallation>("provider_installations", (installation) => installation.id),
     projects: factory.create<ProjectRecord>("projects", (project) => project.id),
     projectAgentPackageBindings: factory.create<AgentPackageBinding>("project_agent_package_bindings", (binding) => binding.id),
+    providerBindings: factory.create<ProviderBinding>("provider_bindings", (binding) => binding.id),
+    filesystemBindings: factory.create<FileSystemBinding>("filesystem_bindings", (binding) => binding.id),
     workspaces: factory.create<WorkspaceRecord>("workspaces", (workspace) => workspace.id),
     runWorkspaceViews: factory.create<RunWorkspaceView>("run_workspace_views", (view) => view.id),
     workspaceSnapshots: factory.create<WorkspaceSnapshot>("workspace_snapshots", (snapshot) => snapshot.id),

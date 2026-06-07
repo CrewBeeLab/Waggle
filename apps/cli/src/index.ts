@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
-import type { CreateProjectRequest, JsonObject, ProjectKind, ProjectSource } from "@crewbeelab/waggle-sdk/contracts";
+import type { CreateProjectRequest, JsonObject } from "@crewbeelab/waggle-sdk/contracts";
 import { createWaggleInteractiveClient, type ClientProjectRef, type WaggleInteractiveClient } from "@crewbeelab/waggle-sdk/interactive";
 import { createLocalProjectRef } from "@crewbeelab/waggle-sdk/node";
 import type { RunViewState } from "@crewbeelab/waggle-sdk/view";
@@ -109,8 +109,7 @@ async function projectCommand(argv: readonly string[]): Promise<void> {
       const request = createProjectRequestFromArgs(argv.slice(1), options);
       const response = subcommand === "create" ? await client.sdk.projects.create(request) : await client.sdk.projects.upsert(request);
       const project = response.project;
-      const source = project.source;
-      if (source?.type === "local_fs") writeProjectBinding(resolve(source.rootPath), { projectId: project.projectId, localProjectRoot: resolve(source.rootPath), controlPlaneUrl: options.server });
+      if (request.filesystem?.driver === "host_local" && request.filesystem.rootRef !== undefined) writeProjectBinding(resolve(request.filesystem.rootRef), { projectId: project.projectId, localProjectRoot: resolve(request.filesystem.rootRef), controlPlaneUrl: options.server });
       return printJsonOrText(options.format, response);
     }
     if (subcommand === "open") {
@@ -324,44 +323,21 @@ async function showRunEvidenceWithClient(client: WaggleInteractiveClient, option
 }
 
 function createProjectRequestFromArgs(argv: readonly string[], options: CliOptions): CreateProjectRequest {
-  const sourceType = readFlag(argv, "--source-type");
   const rootPath = readFlag(argv, "--root-path") ?? options.project ?? firstPositional(argv);
-  const rootUri = readFlag(argv, "--root-uri");
-  const source = readProjectSource(sourceType, rootPath, rootUri);
-  const displayName = readFlag(argv, "--display-name") ?? (source?.type === "local_fs" ? basename(resolve(source.rootPath)) : undefined) ?? readFlag(argv, "--external-ref") ?? "Waggle Project";
-  const kind = readProjectKind(readFlag(argv, "--kind")) ?? (source?.type === "local_fs" ? "coding_project" : "managed_project");
+  const templateId = readFlag(argv, "--template") ?? "desktop-default";
+  const displayName = readFlag(argv, "--display-name") ?? (rootPath === undefined ? undefined : basename(resolve(rootPath))) ?? readFlag(argv, "--external-ref") ?? "Waggle Project";
   const externalRef = readFlag(argv, "--external-ref");
   const provider = readFlag(argv, "--external-provider");
   const tenantRef = readFlag(argv, "--tenant-ref");
   const projectRef = readFlag(argv, "--project-ref");
+  const filesystem = rootPath === undefined ? undefined : { driver: "host_local" as const, rootRef: resolve(rootPath), accessMode: "staged_write" as const };
   return {
     displayName,
-    kind,
+    templateId,
     ...(externalRef === undefined ? {} : { externalRef }),
     ...(externalRef === undefined && provider === undefined && tenantRef === undefined && projectRef === undefined ? {} : { external: { ...(provider === undefined ? {} : { provider }), ...(tenantRef === undefined ? {} : { tenantRef }), ...(projectRef === undefined ? {} : { projectRef }), ...(externalRef === undefined ? {} : { externalRef }) } }),
-    ...(source === undefined ? {} : { source })
+    ...(filesystem === undefined ? {} : { filesystem })
   };
-}
-
-function readProjectSource(sourceType: string | undefined, rootPath: string | undefined, rootUri: string | undefined): ProjectSource | undefined {
-  if (sourceType === "managed") return { type: "managed" };
-  if (sourceType === "object_store" || sourceType === "product_api") {
-    if (rootUri === undefined) throw new Error(`--root-uri is required for --source-type ${sourceType}`);
-    return { type: sourceType, rootUri };
-  }
-  if (sourceType === "local_fs") {
-    if (rootPath === undefined) throw new Error("--root-path or project path is required for --source-type local_fs");
-    return { type: "local_fs", rootPath: resolve(rootPath) };
-  }
-  if (sourceType === undefined && rootPath !== undefined) return { type: "local_fs", rootPath: resolve(rootPath) };
-  if (sourceType !== undefined) throw new Error(`unsupported --source-type: ${sourceType}`);
-  return { type: "managed" };
-}
-
-function readProjectKind(value: string | undefined): ProjectKind | undefined {
-  if (value === undefined) return undefined;
-  if (value === "coding_project" || value === "managed_project" || value === "document_project" || value === "case_project" || value === "generic_project") return value;
-  throw new Error(`unsupported --kind: ${value}`);
 }
 
 async function resolveProjectForOptions(client: WaggleInteractiveClient, options: CliOptions) {
@@ -370,7 +346,7 @@ async function resolveProjectForOptions(client: WaggleInteractiveClient, options
   const binding = readProjectBinding(projectRoot);
   if (binding?.projectId !== undefined && binding.controlPlaneUrl === options.server) return client.resolveProject({ projectId: binding.projectId });
   const local = createLocalProjectRef(projectRoot, basename(projectRoot));
-  const ref: ClientProjectRef = { displayName: local.displayName, kind: local.kind, source: local.source };
+  const ref: ClientProjectRef = { displayName: local.displayName, templateId: local.templateId, filesystem: local.filesystem };
   const project = await client.resolveProject(ref);
   writeProjectBinding(projectRoot, { projectId: project.projectId, localProjectRoot: projectRoot, controlPlaneUrl: options.server });
   return project;
@@ -457,13 +433,17 @@ function firstPositional(argv: readonly string[]): string | undefined {
     const value = argv[index];
     if (value === undefined) continue;
     if (value.startsWith("--")) {
-      index += 1;
+      index += flagConsumesValue(value) ? 1 : 0;
       continue;
     }
     if (commandWords.has(value)) continue;
     return value;
   }
   return undefined;
+}
+
+function flagConsumesValue(flag: string): boolean {
+  return flag !== "--trace" && flag !== "--permission" && flag !== "--execute" && flag !== "--non-interactive" && flag !== "--auto-deny" && flag !== "--no-sidecar";
 }
 
 function isDecision(value: string): value is "approve" | "deny" | "confirmed" | "rejected" | "edited" | "expired" {
@@ -499,12 +479,10 @@ Flags:
   --project-id <projectId>       Existing project id
   --package <agentPackageId>     AgentPackage id
   --display-name <name>           Project display name for create/upsert
-  --kind <projectKind>            Project kind, e.g. coding_project or managed_project
+  --template <templateId>          Project creation recipe, e.g. desktop-default
   --external-ref <ref>            External idempotency reference for upsert
   --external-provider <provider>  External product/provider id
-  --source-type <type>            local_fs, managed, object_store, or product_api
-  --root-path <path>              local_fs Project root path
-  --root-uri <uri>                object_store/product_api Project source URI
+  --root-path <path>              Bind waggle.filesystem to a host-local root
   --format text|json|ndjson      Output format
   --stream sse|polling           Event transport preference
   --non-interactive              Stop with pending confirmation instead of prompting

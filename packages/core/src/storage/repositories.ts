@@ -5,9 +5,12 @@ import type {
   AgentRunRecord,
   AgentSessionRecord,
   ChangeProposal,
+  FileSystemBinding,
   MemoryRecord,
   ProductIntegrationManifest,
   ProductIntegrationRegistryRecord,
+  ProviderBinding,
+  ProviderInstallation,
   ReleaseRecord,
   ProjectRecord,
   RunWorkspaceView,
@@ -57,6 +60,7 @@ export interface WaggleRepository<TEntity> {
 
 export interface RegistryRepositories {
   readonly productIntegrations: WaggleRepository<ProductIntegrationRegistryRecord>;
+  readonly providerInstallations: WaggleRepository<ProviderInstallation>;
   readonly agentPackages: WaggleRepository<AgentPackageManifest>;
   readonly agentPackageVersions: WaggleRepository<AgentPackageVersion>;
   readonly toolDefinitions: WaggleRepository<ToolDefinition>;
@@ -65,6 +69,8 @@ export interface RegistryRepositories {
 export interface ProjectWorkspaceRepositories {
   readonly projects: WaggleRepository<ProjectRecord>;
   readonly projectAgentPackageBindings: WaggleRepository<AgentPackageBinding>;
+  readonly providerBindings: WaggleRepository<ProviderBinding>;
+  readonly filesystemBindings: WaggleRepository<FileSystemBinding>;
   readonly workspaces: WaggleRepository<WorkspaceRecord>;
   readonly runWorkspaceViews: WaggleRepository<RunWorkspaceView>;
   readonly workspaceSnapshots: WaggleRepository<WorkspaceSnapshot>;

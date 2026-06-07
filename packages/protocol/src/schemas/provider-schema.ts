@@ -5,7 +5,12 @@ export const providerBundleSchemaDescriptor = createSdkSchemaDescriptor("Provide
 export const providerBundleRegistryRecordSchemaDescriptor = createSdkSchemaDescriptor("ProviderBundleRegistryRecord", "waggle.sdk.ProviderBundleRegistryRecord");
 export const providerBundlesResponseSchemaDescriptor = createSdkSchemaDescriptor("ProviderBundlesResponse", "waggle.sdk.ProviderBundlesResponse");
 export const providerInstallationSchemaDescriptor = createSdkSchemaDescriptor("ProviderInstallation", "waggle.sdk.ProviderInstallation");
+export const createProviderInstallationRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateProviderInstallationRequest", "waggle.sdk.CreateProviderInstallationRequest");
+export const providerInstallationsResponseSchemaDescriptor = createSdkSchemaDescriptor("ProviderInstallationsResponse", "waggle.sdk.ProviderInstallationsResponse");
 export const providerBindingSchemaDescriptor = createSdkSchemaDescriptor("ProviderBinding", "waggle.sdk.ProviderBinding");
+export const createProviderBindingRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateProviderBindingRequest", "waggle.sdk.CreateProviderBindingRequest");
+export const patchProviderBindingRequestSchemaDescriptor = createSdkSchemaDescriptor("PatchProviderBindingRequest", "waggle.sdk.PatchProviderBindingRequest");
+export const projectProviderBindingsResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectProviderBindingsResponse", "waggle.sdk.ProjectProviderBindingsResponse");
 export const contextDefinitionSchemaDescriptor = createSdkSchemaDescriptor("ContextDefinition", "waggle.sdk.ContextDefinition");
 export const providerToolsResponseSchemaDescriptor = createSdkSchemaDescriptor("ProviderToolsResponse", "waggle.sdk.ProviderToolsResponse");
 export const providerContextsResponseSchemaDescriptor = createSdkSchemaDescriptor("ProviderContextsResponse", "waggle.sdk.ProviderContextsResponse");
@@ -93,6 +98,30 @@ export const providerInstallationJsonSchema = {
   }
 } satisfies JsonSchema;
 
+export const createProviderInstallationRequestJsonSchema = {
+  $id: createProviderInstallationRequestSchemaDescriptor.id,
+  type: "object",
+  required: ["providerId", "providerVersion", "externalSystemId", "authRef", "endpoints"],
+  properties: {
+    id: { type: "string" },
+    providerId: { type: "string" },
+    providerVersion: { type: "string" },
+    externalSystemId: { type: "string" },
+    tenantRef: { type: "string" },
+    authRef: { type: "string" },
+    endpoints: { type: "object" }
+  }
+} satisfies JsonSchema;
+
+export const providerInstallationsResponseJsonSchema = {
+  $id: providerInstallationsResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["providerInstallations"],
+  properties: {
+    providerInstallations: { type: "array", items: { $ref: providerInstallationSchemaDescriptor.id } }
+  }
+} satisfies JsonSchema;
+
 export const providerBindingJsonSchema = {
   $id: providerBindingSchemaDescriptor.id,
   type: "object",
@@ -105,6 +134,39 @@ export const providerBindingJsonSchema = {
     enabledCapabilities: { type: "array", items: { type: "string" } },
     policyOverrides: { type: "object" },
     status: { enum: ["active", "disabled"] }
+  }
+} satisfies JsonSchema;
+
+export const createProviderBindingRequestJsonSchema = {
+  $id: createProviderBindingRequestSchemaDescriptor.id,
+  type: "object",
+  required: ["providerInstallationId", "enabledCapabilities"],
+  properties: {
+    providerInstallationId: { type: "string" },
+    agentPackageIds: { type: "array", items: { type: "string" } },
+    enabledCapabilities: { type: "array", items: { type: "string" } },
+    policyOverrides: { type: "object" }
+  }
+} satisfies JsonSchema;
+
+export const patchProviderBindingRequestJsonSchema = {
+  $id: patchProviderBindingRequestSchemaDescriptor.id,
+  type: "object",
+  properties: {
+    agentPackageIds: { type: "array", items: { type: "string" } },
+    enabledCapabilities: { type: "array", items: { type: "string" } },
+    policyOverrides: { type: "object" },
+    status: { enum: ["active", "disabled"] }
+  }
+} satisfies JsonSchema;
+
+export const projectProviderBindingsResponseJsonSchema = {
+  $id: projectProviderBindingsResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "providerBindings"],
+  properties: {
+    projectId: { type: "string" },
+    providerBindings: { type: "array", items: { $ref: providerBindingSchemaDescriptor.id } }
   }
 } satisfies JsonSchema;
 

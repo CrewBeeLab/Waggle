@@ -1,7 +1,5 @@
 import type { JsonObject } from "./json.js";
 
-export type ProjectKind = "coding_project" | "managed_project" | "document_project" | "case_project" | "generic_project";
-
 export type ProjectStatus = "active" | "archived" | "deleted";
 
 export interface ProjectExternalRef {
@@ -11,11 +9,38 @@ export interface ProjectExternalRef {
   readonly externalRef: string;
 }
 
-export type ProjectSource =
-  | { readonly type: "local_fs"; readonly rootPath: string }
-  | { readonly type: "object_store"; readonly rootUri: string }
-  | { readonly type: "product_api"; readonly rootUri: string }
-  | { readonly type: "managed" };
+export type ProjectTemplateId = "desktop-default" | "product-provider-default" | string;
+
+export type FileSystemBindingDriver = "host_local" | "sandbox_virtual";
+
+export interface ProjectFileSystemConfig {
+  readonly driver: FileSystemBindingDriver;
+  readonly rootRef?: string;
+  readonly accessMode?: "read_only" | "staged_write" | "read_write";
+}
+
+export interface FileSystemBinding {
+  readonly id: string;
+  readonly projectId: string;
+  readonly capabilityProviderId: "waggle.filesystem";
+  readonly driver: FileSystemBindingDriver;
+  readonly rootRef?: string;
+  readonly canonicalRoot?: string;
+  readonly stateRootRef: string;
+  readonly accessMode: "read_only" | "staged_write" | "read_write";
+  readonly secretPolicyRef: string;
+  readonly retentionPolicyRef: string;
+  readonly status: "active" | "disabled";
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ProjectMetadata {
+  readonly labels?: readonly string[];
+  readonly createdFromTemplate?: string;
+  readonly productFamily?: string;
+  readonly [key: string]: unknown;
+}
 
 export interface ProjectPolicy {
   readonly allowedAgentPackages?: readonly string[];
@@ -62,12 +87,11 @@ export const defaultProjectPolicy: ProjectPolicy = {
 export interface ProjectRecord {
   readonly id: string;
   readonly displayName: string;
-  readonly kind: ProjectKind;
   readonly status: ProjectStatus;
   readonly external?: ProjectExternalRef;
-  readonly source?: ProjectSource;
   readonly defaultWorkspaceId?: string;
   readonly policy: ProjectPolicy;
+  readonly metadata?: ProjectMetadata;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -91,32 +115,23 @@ export interface ProjectArtifactsResponse {
   readonly artifacts: readonly ProjectArtifactView[];
 }
 
-export interface ProjectWorkspaceConfig {
-  readonly source?: ProjectSource;
-}
-
 export interface PublicProjectView {
   readonly projectId: string;
   readonly displayName: string;
-  readonly kind: ProjectKind;
   readonly status: ProjectStatus;
   readonly external?: ProjectExternalRef;
-  readonly source?: ProjectSource;
+  readonly metadata?: ProjectMetadata;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
 
 export interface CreateProjectRequest {
   readonly displayName: string;
-  readonly kind?: ProjectKind;
   readonly externalRef?: string;
   readonly external?: Partial<ProjectExternalRef>;
-  /**
-   * Project-first public source shorthand. Equivalent to workspace.source and
-   * preferred in external product / CLI examples because workspace is internal.
-   */
-  readonly source?: ProjectSource;
-  readonly workspace?: ProjectWorkspaceConfig;
+  readonly templateId?: ProjectTemplateId;
+  readonly metadata?: ProjectMetadata;
+  readonly filesystem?: ProjectFileSystemConfig;
   readonly policy?: Partial<ProjectPolicy>;
 }
 
@@ -125,12 +140,11 @@ export interface PatchProjectRequest {
   readonly status?: Extract<ProjectStatus, "active" | "archived">;
   readonly externalRef?: string;
   readonly external?: Partial<ProjectExternalRef>;
+  readonly metadata?: ProjectMetadata;
   readonly policy?: Partial<ProjectPolicy>;
 }
 
-export interface ListProjectsRequest {
-  readonly source?: ProjectSource;
-}
+export interface ListProjectsRequest {}
 
 export interface ListProjectsResponse {
   readonly projects: readonly PublicProjectView[];

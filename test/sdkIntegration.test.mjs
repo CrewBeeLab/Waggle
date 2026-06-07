@@ -36,14 +36,13 @@ test("waggle-sdk drives Waggle Project, Run, Events, Evidence, and Doctor APIs",
 
     const projectResponse = await sdk.projects.upsert({
       displayName: "Honeydo SDK Integration Project",
-      kind: "managed_project",
+      templateId: "product-provider-default",
       external: {
         provider: "honeydo",
         tenantRef: "honeydo-user-yong",
         projectRef: "default",
         externalRef: "honeydo:user:yong:sdk-integration"
       },
-      source: { type: "managed" },
       policy: {
         memorySharing: "within_project",
         artifactSharing: "within_project",
@@ -54,7 +53,9 @@ test("waggle-sdk drives Waggle Project, Run, Events, Evidence, and Doctor APIs",
     });
     assert.equal(projectResponse.status, "created");
     assert.equal(projectResponse.project.external?.provider, "honeydo");
-    assert.equal(projectResponse.project.source?.type, "managed");
+    assert.equal(projectResponse.project.metadata?.createdFromTemplate, "product-provider-default");
+    assert.equal("kind" in projectResponse.project, false);
+    assert.equal("source" in projectResponse.project, false);
     assert.equal("workspace" in projectResponse.project, false);
     assert.equal("defaultWorkspaceId" in projectResponse.project, false);
 

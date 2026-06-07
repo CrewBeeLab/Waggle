@@ -61,13 +61,26 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.ok(openApi.paths["/waggle/v1/product-integrations"].post);
     assert.ok(openApi.paths["/waggle/v1/providers/bundles"].post);
     assert.ok(openApi.paths["/waggle/v1/providers/bundles/{providerId}"].get);
+    assert.ok(openApi.paths["/waggle/v1/providers/installations"].post);
+    assert.ok(openApi.paths["/waggle/v1/providers/installations/{installationId}"].get);
+    assert.ok(openApi.paths["/waggle/v1/providers/installations/{installationId}/verify"].post);
     assert.ok(openApi.paths["/waggle/v1/providers/{providerId}/tools"].get);
     assert.ok(openApi.paths["/waggle/v1/providers/{providerId}/contexts"].get);
+    assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/providers"].post);
+    assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/providers/{bindingId}"].patch);
     assert.ok(openApi.paths["/waggle/v1/contexts/validate"].post);
     assert.ok(openApi.components.schemas.ProductIntegrationManifest);
     assert.ok(openApi.components.schemas.ProviderBundle);
     assert.ok(openApi.components.schemas.ProviderBundleRegistryRecord);
     assert.ok(openApi.components.schemas.ProviderBundlesResponse);
+    assert.ok(openApi.components.schemas.ProviderInstallation);
+    assert.ok(openApi.components.schemas.FileSystemBinding);
+    assert.ok(openApi.components.schemas.CreateProviderInstallationRequest);
+    assert.ok(openApi.components.schemas.ProviderInstallationsResponse);
+    assert.ok(openApi.components.schemas.ProviderBinding);
+    assert.ok(openApi.components.schemas.CreateProviderBindingRequest);
+    assert.ok(openApi.components.schemas.PatchProviderBindingRequest);
+    assert.ok(openApi.components.schemas.ProjectProviderBindingsResponse);
     assert.ok(openApi.components.schemas.ContextDefinition);
     assert.ok(openApi.components.schemas.ContextDefinitionsValidationRequest);
     assert.ok(openApi.components.schemas.ContextDefinitionsValidationResponse);
@@ -89,6 +102,9 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/runs"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunListResponse");
     assert.equal(openApi.paths["/waggle/v1/runs/{runId}"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunRecord");
     assert.ok(openApi.paths["/waggle/v1/projects:upsert"].post);
+    assert.equal(openApi.paths["/waggle/v1/providers/installations"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/CreateProviderInstallationRequest");
+    assert.equal(openApi.paths["/waggle/v1/projects/{projectId}/providers"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/CreateProviderBindingRequest");
+    assert.equal(openApi.paths["/waggle/v1/projects/{projectId}/providers"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/ProjectProviderBindingsResponse");
     assert.equal(openApi.paths["/waggle/v1/contexts/validate"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/ContextDefinitionsValidationRequest");
     assert.equal(openApi.paths["/waggle/v1/contexts/validate"].post.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/ContextDefinitionsValidationResponse");
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/artifacts"].get);
@@ -511,10 +527,8 @@ test("Control Plane creates Project-first run with internal workspace view", asy
           tenantRef: "honeydo-user-yong",
           projectRef: "default"
         },
-        source: {
-          type: "local_fs",
-          rootPath: tempDir
-        }
+        templateId: "desktop-default",
+        filesystem: { driver: "host_local", rootRef: tempDir, accessMode: "staged_write" }
       }
     });
     assert.equal(createProjectResponse.statusCode, 201);
@@ -522,7 +536,9 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.match(project.projectId, /^prj_/);
     assert.equal(project.displayName, "Yong Honeydo Project");
     assert.equal(project.external.externalRef, "honeydo:user:yong:default");
-    assert.equal(project.source.rootPath, tempDir);
+    assert.equal(project.metadata.createdFromTemplate, "desktop-default");
+    assert.equal("kind" in project, false);
+    assert.equal("source" in project, false);
     assert.equal("workspace" in project, false);
     assert.equal("defaultWorkspaceId" in project, false);
 
@@ -533,7 +549,8 @@ test("Control Plane creates Project-first run with internal workspace view", asy
         displayName: "Yong Honeydo Project Updated",
         externalRef: "honeydo:user:yong:default",
         external: { provider: "honeydo", tenantRef: "honeydo-user-yong", projectRef: "default" },
-        source: { type: "local_fs", rootPath: tempDir }
+        templateId: "desktop-default",
+        filesystem: { driver: "host_local", rootRef: tempDir, accessMode: "staged_write" }
       }
     });
     assert.equal(upsertProjectResponse.statusCode, 200);
@@ -545,17 +562,13 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(patchProjectResponse.statusCode, 200);
     assert.equal(patchProjectResponse.json().project.displayName, "Yong Honeydo Project Patched");
 
-    const filteredProjectsResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects?sourceType=local_fs&rootPath=${encodeURIComponent(tempDir)}` });
-    assert.equal(filteredProjectsResponse.statusCode, 200);
-    assert.deepEqual(filteredProjectsResponse.json().projects.map((candidate) => candidate.projectId), [project.projectId]);
-
-    const nonMatchingProjectsResponse = await app.inject({ method: "GET", url: "/waggle/v1/projects?sourceType=local_fs&rootPath=/missing/project" });
-    assert.equal(nonMatchingProjectsResponse.statusCode, 200);
-    assert.equal(nonMatchingProjectsResponse.json().projects.length, 0);
+    const projectsResponse = await app.inject({ method: "GET", url: "/waggle/v1/projects" });
+    assert.equal(projectsResponse.statusCode, 200);
+    assert.deepEqual(projectsResponse.json().projects.map((candidate) => candidate.projectId), [project.projectId]);
 
     const invalidProjectFilterResponse = await app.inject({ method: "GET", url: "/waggle/v1/projects?sourceType=local_fs" });
     assert.equal(invalidProjectFilterResponse.statusCode, 400);
-    assert.equal(invalidProjectFilterResponse.json().error, "invalid_project_source_filter");
+    assert.equal(invalidProjectFilterResponse.json().error, "project_source_filter_removed");
 
     const projectPackagesResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/agent-packages` });
     assert.equal(projectPackagesResponse.statusCode, 200);
@@ -738,7 +751,8 @@ test("Control Plane creates Project-first run with internal workspace view", asy
           displayName: "Honeydo externalRef direct run",
           externalRef: "honeydo:user:yong:default",
           external: { provider: "honeydo", tenantRef: "honeydo-user-yong", projectRef: "default" },
-          workspace: { source: { type: "local_fs", rootPath: tempDir } }
+          templateId: "desktop-default",
+          filesystem: { driver: "host_local", rootRef: tempDir, accessMode: "staged_write" }
         },
         agentPackageId: "sample.assistant",
         actorRef: "user:yong",
@@ -1146,6 +1160,66 @@ test("Control Plane exposes ProviderBundle-first registration and discovery", as
     const nonCanonicalContextValidationResponse = await app.inject({ method: "POST", url: "/waggle/v1/contexts/validate", payload: contextsResponse.json().contexts[0] });
     assert.equal(nonCanonicalContextValidationResponse.statusCode, 400);
     assert.equal(nonCanonicalContextValidationResponse.json().ok, false);
+
+    const installationResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/providers/installations",
+      payload: {
+        providerId: "provider-test",
+        providerVersion: "0.1.0",
+        externalSystemId: "provider-test-prod",
+        tenantRef: "tenant_1",
+        authRef: "secret://providers/provider-test-prod",
+        endpoints: { tools: "https://provider-test.local/waggle/tools", context: "https://provider-test.local/waggle/context" }
+      }
+    });
+    assert.equal(installationResponse.statusCode, 201);
+    assert.equal(installationResponse.json().status, "pending");
+
+    const preVerifyProjectResponse = await app.inject({ method: "POST", url: "/waggle/v1/projects", payload: { displayName: "Provider Binding Project", templateId: "product-provider-default" } });
+    assert.equal(preVerifyProjectResponse.statusCode, 201);
+    const projectId = preVerifyProjectResponse.json().project.projectId;
+
+    const inactiveBindingResponse = await app.inject({
+      method: "POST",
+      url: `/waggle/v1/projects/${projectId}/providers`,
+      payload: { providerInstallationId: installationResponse.json().id, enabledCapabilities: ["sample.*"] }
+    });
+    assert.equal(inactiveBindingResponse.statusCode, 409);
+    assert.equal(inactiveBindingResponse.json().error, "provider_installation_not_active");
+
+    const verifyInstallationResponse = await app.inject({ method: "POST", url: `/waggle/v1/providers/installations/${installationResponse.json().id}/verify` });
+    assert.equal(verifyInstallationResponse.statusCode, 200);
+    assert.equal(verifyInstallationResponse.json().status, "active");
+
+    const providerBindingResponse = await app.inject({
+      method: "POST",
+      url: `/waggle/v1/projects/${projectId}/providers`,
+      payload: { providerInstallationId: installationResponse.json().id, agentPackageIds: ["sample.assistant"], enabledCapabilities: ["sample.*"], policyOverrides: { write: "product_confirmation_required" } }
+    });
+    assert.equal(providerBindingResponse.statusCode, 201);
+    assert.equal(providerBindingResponse.json().status, "active");
+    assert.equal(providerBindingResponse.json().projectId, projectId);
+
+    const providerBindingsResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${projectId}/providers` });
+    assert.equal(providerBindingsResponse.statusCode, 200);
+    assert.equal(providerBindingsResponse.json().providerBindings.length, 1);
+
+    const patchedBindingResponse = await app.inject({ method: "PATCH", url: `/waggle/v1/projects/${projectId}/providers/${providerBindingResponse.json().id}`, payload: { enabledCapabilities: ["sample.read"] } });
+    assert.equal(patchedBindingResponse.statusCode, 200);
+    assert.deepEqual(patchedBindingResponse.json().enabledCapabilities, ["sample.read"]);
+
+    const disabledBindingResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/providers/${providerBindingResponse.json().id}/disable` });
+    assert.equal(disabledBindingResponse.statusCode, 200);
+    assert.equal(disabledBindingResponse.json().status, "disabled");
+
+    const suspendedInstallationResponse = await app.inject({ method: "POST", url: `/waggle/v1/providers/installations/${installationResponse.json().id}/suspend` });
+    assert.equal(suspendedInstallationResponse.statusCode, 200);
+    assert.equal(suspendedInstallationResponse.json().status, "suspended");
+
+    const reactivatedBindingResponse = await app.inject({ method: "PATCH", url: `/waggle/v1/projects/${projectId}/providers/${providerBindingResponse.json().id}`, payload: { status: "active" } });
+    assert.equal(reactivatedBindingResponse.statusCode, 409);
+    assert.equal(reactivatedBindingResponse.json().error, "provider_installation_not_active");
 
     const unsafeBundleResponse = await app.inject({
       method: "POST",

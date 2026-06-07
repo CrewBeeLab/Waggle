@@ -50,7 +50,7 @@ async function createToolExecutorFixture({ packageManifest = manifest, productIn
   let workspaceId = "workspace_tool_executor_1";
   if (workspaceRoot !== undefined) {
     const projects = new ProjectService({ repositories, idFactory: () => "prj_tool_executor_1", clock: now });
-    const created = await projects.create({ displayName: "Tool Executor Workspace", workspace: { source: { type: "local_fs", rootPath: workspaceRoot } } });
+    const created = await projects.create({ displayName: "Tool Executor Workspace", templateId: "desktop-default", filesystem: { driver: "host_local", rootRef: workspaceRoot, accessMode: "staged_write" } });
     const manager = new WorkspaceManager({ repositories, idFactory: () => "workspace_tool_executor_1", clock: now });
     const resolved = await manager.resolveProjectWorkspace({ projectId: created.project.id, purpose: "run" });
     projectId = resolved.project.id;

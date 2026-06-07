@@ -4,7 +4,7 @@ import {
   ProductIntegrationValidationError,
   validateProviderBundle
 } from "@crewbeelab/waggle-core";
-import type { ContextDefinition, ContextDefinitionsValidationRequest, ContextDefinitionsValidationResponse, ProductIntegrationManifest, ProviderBundle, ProviderBundleRegistryRecord, ProviderBundlesResponse, ProviderContextsResponse, ProviderToolsResponse } from "@crewbeelab/waggle-protocol";
+import type { ContextDefinition, ContextDefinitionsValidationRequest, ContextDefinitionsValidationResponse, CreateProviderInstallationRequest, ProductIntegrationManifest, ProviderBundle, ProviderBundleRegistryRecord, ProviderBundlesResponse, ProviderContextsResponse, ProviderInstallation, ProviderInstallationsResponse, ProviderToolsResponse } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import {
   parseDisableProductIntegrationBody,
@@ -51,6 +51,81 @@ export function registerProductIntegrationHttpRoutes({ app, services }: Register
       return reply.code(404).send({ error: "provider_bundle_not_found", providerId: request.params.providerId });
     }
     return providerBundleRegistryView(record);
+  });
+
+  app.post("/waggle/v1/providers/installations", async (request, reply) => {
+    const body = parseCreateProviderInstallationRequest(request.body);
+    if (body === undefined) {
+      return reply.code(400).send({ error: "invalid_provider_installation_request" });
+    }
+    const bundle = await services.productIntegrations.get(body.providerId);
+    if (bundle === undefined) {
+      return reply.code(404).send({ error: "provider_bundle_not_found", providerId: body.providerId });
+    }
+    const now = new Date().toISOString();
+    const id = body.id ?? providerInstallationId(body.providerId, body.externalSystemId, body.tenantRef);
+    const existing = await services.storage.repositories.providerInstallations.get(id);
+    const installation: ProviderInstallation = {
+      id,
+      providerId: body.providerId,
+      providerVersion: body.providerVersion,
+      externalSystemId: body.externalSystemId,
+      status: existing?.status ?? "pending",
+      authRef: body.authRef,
+      endpoints: body.endpoints,
+      health: existing?.health ?? { status: "not_verified" },
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      ...(body.tenantRef === undefined ? {} : { tenantRef: body.tenantRef })
+    };
+    await services.storage.repositories.providerInstallations.upsert(installation);
+    return reply.code(existing === undefined ? 201 : 200).send(installation);
+  });
+
+  app.get("/waggle/v1/providers/installations", async (): Promise<ProviderInstallationsResponse> => ({
+    providerInstallations: await services.storage.repositories.providerInstallations.list()
+  }));
+
+  app.get<{ Params: { readonly installationId: string } }>("/waggle/v1/providers/installations/:installationId", async (request, reply) => {
+    const installation = await services.storage.repositories.providerInstallations.get(request.params.installationId);
+    if (installation === undefined) {
+      return reply.code(404).send({ error: "provider_installation_not_found", installationId: request.params.installationId });
+    }
+    return installation;
+  });
+
+  app.post<{ Params: { readonly installationId: string } }>("/waggle/v1/providers/installations/:installationId/verify", async (request, reply) => {
+    const installation = await services.storage.repositories.providerInstallations.get(request.params.installationId);
+    if (installation === undefined) {
+      return reply.code(404).send({ error: "provider_installation_not_found", installationId: request.params.installationId });
+    }
+    const bundle = await services.productIntegrations.get(installation.providerId);
+    if (bundle === undefined) {
+      return reply.code(404).send({ error: "provider_bundle_not_found", providerId: installation.providerId });
+    }
+    const updated: ProviderInstallation = {
+      ...installation,
+      status: "active",
+      health: { status: "healthy", checkedAt: new Date().toISOString(), checks: ["provider_bundle_registered", "transport_metadata_present"] },
+      updatedAt: new Date().toISOString()
+    };
+    await services.storage.repositories.providerInstallations.upsert(updated);
+    return updated;
+  });
+
+  app.post<{ Params: { readonly installationId: string } }>("/waggle/v1/providers/installations/:installationId/suspend", async (request, reply) => {
+    const installation = await services.storage.repositories.providerInstallations.get(request.params.installationId);
+    if (installation === undefined) {
+      return reply.code(404).send({ error: "provider_installation_not_found", installationId: request.params.installationId });
+    }
+    const updated: ProviderInstallation = {
+      ...installation,
+      status: "suspended",
+      health: { ...installation.health, status: "suspended", suspendedAt: new Date().toISOString() },
+      updatedAt: new Date().toISOString()
+    };
+    await services.storage.repositories.providerInstallations.upsert(updated);
+    return updated;
   });
 
   app.get<{ Params: { readonly providerId: string } }>("/waggle/v1/providers/:providerId/tools", async (request, reply) => {
@@ -158,6 +233,27 @@ function parseContextDefinitionsValidationRequest(value: unknown): ContextDefini
     return undefined;
   }
   return { contexts: value.contexts as unknown as readonly ContextDefinition[] };
+}
+
+function parseCreateProviderInstallationRequest(value: unknown): CreateProviderInstallationRequest | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const providerId = readString(value, "providerId");
+  const providerVersion = readString(value, "providerVersion");
+  const externalSystemId = readString(value, "externalSystemId");
+  const authRef = readString(value, "authRef");
+  const endpoints = isStringRecord(value.endpoints) ? value.endpoints : undefined;
+  if (providerId === undefined || providerVersion === undefined || externalSystemId === undefined || authRef === undefined || endpoints === undefined) {
+    return undefined;
+  }
+  const id = readString(value, "id");
+  const tenantRef = readString(value, "tenantRef");
+  return { providerId, providerVersion, externalSystemId, authRef, endpoints, ...(id === undefined ? {} : { id }), ...(tenantRef === undefined ? {} : { tenantRef }) };
+}
+
+function providerInstallationId(providerId: string, externalSystemId: string, tenantRef: string | undefined): string {
+  return `pinst_${safeId(providerId)}_${safeId(externalSystemId)}${tenantRef === undefined ? "" : `_${safeId(tenantRef)}`}`;
 }
 
 function providerBundleToProductIntegrationManifest(bundle: ProviderBundle): ProductIntegrationManifest {
@@ -271,6 +367,19 @@ function validateContextDefinition(value: unknown): readonly string[] {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return isRecord(value) && Object.values(value).every((entry) => typeof entry === "string" && entry.length > 0);
+}
+
+function readString(value: Record<string, unknown>, key: string): string | undefined {
+  const found = value[key];
+  return typeof found === "string" && found.length > 0 ? found : undefined;
+}
+
+function safeId(value: string): string {
+  return value.replace(/[^A-Za-z0-9_.-]+/g, "_").slice(0, 96);
 }
 
 function sendProviderBundleError(error: unknown, reply: FastifyReply): unknown {

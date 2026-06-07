@@ -1,7 +1,10 @@
 export type WaggleRepositoryTableName =
   | "product_integrations"
+  | "provider_installations"
   | "projects"
   | "project_agent_package_bindings"
+  | "provider_bindings"
+  | "filesystem_bindings"
   | "workspaces"
   | "run_workspace_views"
   | "workspace_snapshots"
@@ -90,8 +93,11 @@ export interface PostgresTableContract {
 
 export const waggleRepositoryTables: readonly PostgresTableContract[] = [
   { name: "product_integrations", primaryKey: "product_id", jsonColumns: ["manifest"], ownsBusinessData: false },
-  { name: "projects", primaryKey: "id", jsonColumns: ["source", "policy"], ownsBusinessData: false },
+  { name: "provider_installations", primaryKey: "id", jsonColumns: ["endpoints", "health"], ownsBusinessData: false },
+  { name: "projects", primaryKey: "id", jsonColumns: ["policy", "metadata"], ownsBusinessData: false },
   { name: "project_agent_package_bindings", primaryKey: "id", jsonColumns: ["default_for", "policy_override"], ownsBusinessData: false },
+  { name: "provider_bindings", primaryKey: "id", jsonColumns: ["agent_package_ids", "enabled_capabilities", "policy_overrides"], ownsBusinessData: false },
+  { name: "filesystem_bindings", primaryKey: "id", jsonColumns: [], ownsBusinessData: false },
   { name: "workspaces", primaryKey: "id", jsonColumns: ["policy", "metadata"], ownsBusinessData: false },
   { name: "run_workspace_views", primaryKey: "id", jsonColumns: [], ownsBusinessData: false },
   { name: "workspace_snapshots", primaryKey: "id", jsonColumns: ["touched_files_before"], ownsBusinessData: false },

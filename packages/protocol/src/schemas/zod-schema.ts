@@ -27,13 +27,13 @@ export const runRequestZodSchema = z.object({
 
 export const createProjectRequestZodSchema = z.object({
   displayName: z.string(),
-  kind: z.enum(["coding_project", "managed_project", "document_project", "case_project", "generic_project"]).optional(),
   externalRef: z.string().optional(),
   external: z.object({ provider: z.string().optional(), tenantRef: z.string().optional(), projectRef: z.string().optional(), externalRef: z.string().optional() }).optional(),
-  source: z.record(z.string(), z.unknown()).optional(),
-  workspace: z.object({ source: z.record(z.string(), z.unknown()).optional() }).optional(),
+  templateId: z.string().optional(),
+  metadata: z.record(z.string(), z.unknown()).optional(),
+  filesystem: z.object({ driver: z.enum(["host_local", "sandbox_virtual"]), rootRef: z.string().optional(), accessMode: z.enum(["read_only", "staged_write", "read_write"]).optional() }).optional(),
   policy: z.record(z.string(), z.unknown()).optional()
-});
+}).strict();
 
 export const createProjectRunRequestZodSchema = z.object({
   projectId: z.string().optional(),

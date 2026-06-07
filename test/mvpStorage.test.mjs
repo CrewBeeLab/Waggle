@@ -44,6 +44,15 @@ test("MVP Postgres schema covers required Phase 1 tables", () => {
     "product_integrations",
     "agent_packages",
     "agent_package_versions",
+    "provider_installations",
+    "projects",
+    "project_agent_package_bindings",
+    "provider_bindings",
+    "filesystem_bindings",
+    "workspaces",
+    "run_workspace_views",
+    "workspace_snapshots",
+    "workspace_file_operations",
     "agent_sessions",
     "agent_runs",
     "run_permission_boundaries",
@@ -93,6 +102,26 @@ test("MVP Postgres schema defines concrete P0 columns and indexes", () => {
   assert.ok(runQueueTable);
   for (const requiredRunQueueColumn of ["run_id", "worker_profile", "status", "priority", "available_at", "lease_id", "attempts"]) {
     assert.ok(runQueueTable.columns.some((column) => column.name === requiredRunQueueColumn), requiredRunQueueColumn);
+  }
+
+  const projectTable = tableDefinitionsByName.get("projects");
+  assert.ok(projectTable);
+  for (const requiredProjectColumn of ["id", "display_name", "status", "external_provider", "external_ref", "policy", "metadata", "default_workspace_id"]) {
+    assert.ok(projectTable.columns.some((column) => column.name === requiredProjectColumn), requiredProjectColumn);
+  }
+  assert.equal(projectTable.columns.some((column) => column.name === "kind"), false);
+  assert.equal(projectTable.columns.some((column) => column.name === "source"), false);
+
+  const filesystemBindingTable = tableDefinitionsByName.get("filesystem_bindings");
+  assert.ok(filesystemBindingTable);
+  for (const requiredFilesystemColumn of ["project_id", "capability_provider_id", "driver", "root_ref", "state_root_ref", "access_mode", "status"]) {
+    assert.ok(filesystemBindingTable.columns.some((column) => column.name === requiredFilesystemColumn), requiredFilesystemColumn);
+  }
+
+  const workspaceTable = tableDefinitionsByName.get("workspaces");
+  assert.ok(workspaceTable);
+  for (const requiredWorkspaceColumn of ["project_id", "root_uri", "state_root", "policy", "metadata", "access_mode"]) {
+    assert.ok(workspaceTable.columns.some((column) => column.name === requiredWorkspaceColumn), requiredWorkspaceColumn);
   }
 
   const workerLeaseTable = tableDefinitionsByName.get("worker_leases");

@@ -214,6 +214,20 @@ export interface ProviderInstallation {
   readonly updatedAt: string;
 }
 
+export interface CreateProviderInstallationRequest {
+  readonly id?: string;
+  readonly providerId: string;
+  readonly providerVersion: string;
+  readonly externalSystemId: string;
+  readonly tenantRef?: string;
+  readonly authRef: string;
+  readonly endpoints: Record<string, string>;
+}
+
+export interface ProviderInstallationsResponse {
+  readonly providerInstallations: readonly ProviderInstallation[];
+}
+
 export interface ProviderBinding {
   readonly id: string;
   readonly projectId: string;
@@ -222,6 +236,25 @@ export interface ProviderBinding {
   readonly enabledCapabilities: readonly string[];
   readonly policyOverrides?: Record<string, unknown>;
   readonly status: ProviderBindingStatus;
+}
+
+export interface CreateProviderBindingRequest {
+  readonly providerInstallationId: string;
+  readonly agentPackageIds?: readonly string[];
+  readonly enabledCapabilities: readonly string[];
+  readonly policyOverrides?: Record<string, unknown>;
+}
+
+export interface PatchProviderBindingRequest {
+  readonly agentPackageIds?: readonly string[];
+  readonly enabledCapabilities?: readonly string[];
+  readonly policyOverrides?: Record<string, unknown>;
+  readonly status?: ProviderBindingStatus;
+}
+
+export interface ProjectProviderBindingsResponse {
+  readonly projectId: string;
+  readonly providerBindings: readonly ProviderBinding[];
 }
 
 export interface ContextDefinition {

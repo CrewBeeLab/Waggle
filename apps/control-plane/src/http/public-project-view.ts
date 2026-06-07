@@ -4,10 +4,9 @@ export function publicProjectView(project: ProjectRecord, _workspace: WorkspaceR
   return {
     projectId: project.id,
     displayName: project.displayName,
-    kind: project.kind,
     status: project.status,
     ...(project.external === undefined ? {} : { external: project.external }),
-    ...(project.source === undefined ? {} : { source: project.source }),
+    ...(project.metadata === undefined ? {} : { metadata: project.metadata }),
     createdAt: project.createdAt,
     updatedAt: project.updatedAt
   };

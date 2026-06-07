@@ -133,8 +133,8 @@ function createCompatibilityMetadata(): JsonObject {
     apiVersion: "waggle.v1",
     protocolVersion: "waggle.v1alpha7",
     protocolSha: protocolSha(),
-    recommendedSdk: "^0.7.0",
-    supportedSdkRanges: ["^0.7.0"],
+    recommendedSdk: "^0.8.0",
+    supportedSdkRanges: ["^0.7.0", "^0.8.0"],
     status: "compatible",
     generatedAt: "2026-05-31T00:00:00.000Z"
   };
@@ -237,6 +237,9 @@ function createOpenApiComponents(): JsonObject {
 function requestBodyForRoute(method: string, path: string): JsonObject | undefined {
   if (method !== "POST" && method !== "PATCH") return undefined;
   if (path === "/waggle/v1/providers/bundles") return jsonRequestBody({ $ref: schemaRef("ProviderBundle") });
+  if (path === "/waggle/v1/providers/installations") return jsonRequestBody({ $ref: schemaRef("CreateProviderInstallationRequest") });
+  if (path === "/waggle/v1/projects/:projectId/providers") return jsonRequestBody({ $ref: schemaRef("CreateProviderBindingRequest") });
+  if (path === "/waggle/v1/projects/:projectId/providers/:bindingId") return jsonRequestBody({ $ref: schemaRef("PatchProviderBindingRequest") });
   if (path === "/waggle/v1/contexts/validate") return jsonRequestBody({ $ref: schemaRef("ContextDefinitionsValidationRequest") });
   const schemaName = requestSchemaNameForRoute(path);
   if (schemaName === undefined) return jsonRequestBody({ type: "object", additionalProperties: true });
@@ -246,6 +249,9 @@ function requestBodyForRoute(method: string, path: string): JsonObject | undefin
 function requestSchemaNameForRoute(path: string): string | undefined {
   if (path === "/waggle/v1/product-integrations" || path.includes("/product-integrations/:productId")) return "ProductIntegrationManifest";
   if (path === "/waggle/v1/providers/bundles") return "ProviderBundle";
+  if (path === "/waggle/v1/providers/installations") return "CreateProviderInstallationRequest";
+  if (path === "/waggle/v1/projects/:projectId/providers") return "CreateProviderBindingRequest";
+  if (path === "/waggle/v1/projects/:projectId/providers/:bindingId") return "PatchProviderBindingRequest";
   if (path === "/waggle/v1/contexts/validate") return "ContextDefinitionsValidationRequest";
   if (path === "/waggle/v1/projects" || path === "/waggle/v1/projects:upsert") return "CreateProjectRequest";
   if (path === "/waggle/v1/projects/:projectId") return "CreateProjectRequest";
@@ -287,8 +293,17 @@ function responseSchemaNameForRoute(method: string, path: string): string | unde
   if (method === "POST" && path === "/waggle/v1/providers/bundles") return "ProviderBundleRegistryRecord";
   if (method === "GET" && path === "/waggle/v1/providers/bundles") return "ProviderBundlesResponse";
   if (method === "GET" && path === "/waggle/v1/providers/bundles/:providerId") return "ProviderBundleRegistryRecord";
+  if (method === "POST" && path === "/waggle/v1/providers/installations") return "ProviderInstallation";
+  if (method === "GET" && path === "/waggle/v1/providers/installations") return "ProviderInstallationsResponse";
+  if (method === "GET" && path === "/waggle/v1/providers/installations/:installationId") return "ProviderInstallation";
+  if (method === "POST" && path === "/waggle/v1/providers/installations/:installationId/verify") return "ProviderInstallation";
+  if (method === "POST" && path === "/waggle/v1/providers/installations/:installationId/suspend") return "ProviderInstallation";
   if (method === "GET" && path === "/waggle/v1/providers/:providerId/tools") return "ProviderToolsResponse";
   if (method === "GET" && path === "/waggle/v1/providers/:providerId/contexts") return "ProviderContextsResponse";
+  if (method === "GET" && path === "/waggle/v1/projects/:projectId/providers") return "ProjectProviderBindingsResponse";
+  if (method === "POST" && path === "/waggle/v1/projects/:projectId/providers") return "ProviderBinding";
+  if (method === "PATCH" && path === "/waggle/v1/projects/:projectId/providers/:bindingId") return "ProviderBinding";
+  if (method === "POST" && path === "/waggle/v1/projects/:projectId/providers/:bindingId/disable") return "ProviderBinding";
   if (method === "POST" && path === "/waggle/v1/contexts/validate") return "ContextDefinitionsValidationResponse";
   if (method === "POST" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunRecord";
   if (method === "GET" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunListResponse";

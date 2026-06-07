@@ -31,6 +31,187 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
     ownsBusinessData: false
   },
   {
+    name: "provider_installations",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("provider_id"),
+      textColumn("provider_version"),
+      textColumn("external_system_id"),
+      textColumn("tenant_ref", true),
+      textColumn("auth_ref", true),
+      jsonbColumn("endpoints"),
+      textColumn("status", false, "'pending'"),
+      jsonbColumn("health"),
+      timestampColumn("created_at"),
+      timestampColumn("updated_at")
+    ],
+    jsonColumns: ["endpoints", "health"],
+    ownsBusinessData: false
+  },
+  {
+    name: "projects",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("display_name"),
+      textColumn("status", false, "'active'"),
+      textColumn("external_provider", true),
+      textColumn("external_tenant_ref", true),
+      textColumn("external_project_ref", true),
+      textColumn("external_ref", true),
+      textColumn("default_workspace_id", true),
+      jsonbColumn("policy"),
+      jsonbColumn("metadata"),
+      timestampColumn("created_at"),
+      timestampColumn("updated_at")
+    ],
+    jsonColumns: ["policy", "metadata"],
+    ownsBusinessData: false
+  },
+  {
+    name: "project_agent_package_bindings",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("project_id"),
+      textColumn("package_id"),
+      textColumn("version_range", true),
+      definePostgresColumn("enabled", "boolean", false, "true"),
+      jsonbColumn("default_for", false, "'[]'::jsonb"),
+      jsonbColumn("policy_override"),
+      timestampColumn("created_at"),
+      timestampColumn("updated_at")
+    ],
+    jsonColumns: ["default_for", "policy_override"],
+    ownsBusinessData: false
+  },
+  {
+    name: "provider_bindings",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("project_id"),
+      textColumn("provider_installation_id"),
+      jsonbColumn("enabled_capabilities", false, "'[]'::jsonb"),
+      jsonbColumn("agent_package_ids", false, "'[]'::jsonb"),
+      jsonbColumn("policy_overrides"),
+      textColumn("status", false, "'active'"),
+      timestampColumn("created_at"),
+      timestampColumn("updated_at")
+    ],
+    jsonColumns: ["enabled_capabilities", "agent_package_ids", "policy_overrides"],
+    ownsBusinessData: false
+  },
+  {
+    name: "filesystem_bindings",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("project_id"),
+      textColumn("capability_provider_id", false, "'waggle.filesystem'"),
+      textColumn("driver"),
+      textColumn("root_ref", true),
+      textColumn("canonical_root", true),
+      textColumn("state_root_ref"),
+      textColumn("access_mode", false, "'staged_write'"),
+      textColumn("secret_policy_ref"),
+      textColumn("retention_policy_ref"),
+      textColumn("status", false, "'active'"),
+      timestampColumn("created_at"),
+      timestampColumn("updated_at")
+    ],
+    jsonColumns: [],
+    ownsBusinessData: false
+  },
+  {
+    name: "workspaces",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("project_id"),
+      textColumn("role"),
+      textColumn("backend"),
+      textColumn("root_uri"),
+      textColumn("root_path", true),
+      textColumn("canonical_root", true),
+      textColumn("state_root"),
+      textColumn("lifecycle"),
+      textColumn("access_mode"),
+      textColumn("status", false, "'active'"),
+      jsonbColumn("policy"),
+      jsonbColumn("metadata"),
+      timestampColumn("created_at"),
+      timestampColumn("updated_at")
+    ],
+    jsonColumns: ["policy", "metadata"],
+    ownsBusinessData: false
+  },
+  {
+    name: "run_workspace_views",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("run_id"),
+      textColumn("project_id"),
+      textColumn("workspace_id"),
+      textColumn("root_uri"),
+      textColumn("root_path", true),
+      textColumn("canonical_root", true),
+      textColumn("cwd_uri"),
+      textColumn("run_dir"),
+      textColumn("scratch_dir"),
+      textColumn("artifact_dir"),
+      textColumn("patch_dir"),
+      textColumn("context_dir"),
+      textColumn("snapshot_ref", true),
+      textColumn("access_mode"),
+      textColumn("overlay_mode"),
+      textColumn("policy_hash"),
+      timestampColumn("created_at")
+    ],
+    jsonColumns: [],
+    ownsBusinessData: false
+  },
+  {
+    name: "workspace_snapshots",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("project_id"),
+      textColumn("workspace_id"),
+      textColumn("run_id"),
+      textColumn("strategy"),
+      textColumn("git_head", true),
+      textColumn("dirty_hash", true),
+      jsonbColumn("touched_files_before", false, "'[]'::jsonb"),
+      timestampColumn("created_at")
+    ],
+    jsonColumns: ["touched_files_before"],
+    ownsBusinessData: false
+  },
+  {
+    name: "workspace_file_operations",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("project_id"),
+      textColumn("workspace_id"),
+      textColumn("run_id"),
+      textColumn("tool_call_id"),
+      textColumn("operation"),
+      textColumn("path"),
+      textColumn("path_hash"),
+      textColumn("status"),
+      textColumn("before_hash", true),
+      textColumn("after_hash", true),
+      textColumn("artifact_id", true),
+      timestampColumn("created_at")
+    ],
+    jsonColumns: [],
+    ownsBusinessData: false
+  },
+  {
     name: "agent_packages",
     primaryKey: ["package_id"],
     columns: [
@@ -345,6 +526,20 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
 
 export const waggleMvpPostgresIndexDefinitions: readonly PostgresIndexDefinition[] = [
   { name: "idx_product_integrations_status", table: "product_integrations", columns: ["status"] },
+  { name: "idx_provider_installations_provider_status", table: "provider_installations", columns: ["provider_id", "status"] },
+  { name: "idx_provider_installations_tenant_status", table: "provider_installations", columns: ["provider_id", "tenant_ref", "status"] },
+  { name: "idx_projects_external_ref", table: "projects", columns: ["external_provider", "external_ref"], unique: true },
+  { name: "idx_projects_status_created", table: "projects", columns: ["status", "created_at"] },
+  { name: "idx_project_agent_package_bindings_project", table: "project_agent_package_bindings", columns: ["project_id", "enabled"] },
+  { name: "idx_project_agent_package_bindings_package", table: "project_agent_package_bindings", columns: ["package_id"] },
+  { name: "idx_provider_bindings_project_status", table: "provider_bindings", columns: ["project_id", "status"] },
+  { name: "idx_provider_bindings_installation", table: "provider_bindings", columns: ["provider_installation_id"] },
+  { name: "idx_filesystem_bindings_project_status", table: "filesystem_bindings", columns: ["project_id", "status"] },
+  { name: "idx_workspaces_project_status", table: "workspaces", columns: ["project_id", "status"] },
+  { name: "idx_run_workspace_views_run", table: "run_workspace_views", columns: ["run_id"], unique: true },
+  { name: "idx_workspace_snapshots_run", table: "workspace_snapshots", columns: ["run_id"] },
+  { name: "idx_workspace_file_operations_run", table: "workspace_file_operations", columns: ["run_id", "operation"] },
+  { name: "idx_workspace_file_operations_path", table: "workspace_file_operations", columns: ["run_id", "path_hash"] },
   { name: "idx_agent_package_versions_package_version", table: "agent_package_versions", columns: ["package_id", "version"], unique: true },
   { name: "idx_agent_sessions_product_session", table: "agent_sessions", columns: ["product_id", "product_session_id"], unique: true },
   { name: "idx_agent_sessions_workspace_actor", table: "agent_sessions", columns: ["workspace_id", "actor_user_id"] },

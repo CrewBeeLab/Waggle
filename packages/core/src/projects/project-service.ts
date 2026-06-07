@@ -1,4 +1,4 @@
-import type { CreateProjectRequest, PatchProjectRequest, ProjectExternalRef, ProjectPolicy, ProjectRecord } from "@crewbeelab/waggle-protocol";
+import type { CreateProjectRequest, FileSystemBinding, PatchProjectRequest, ProjectExternalRef, ProjectPolicy, ProjectRecord } from "@crewbeelab/waggle-protocol";
 import { defaultProjectPolicy } from "@crewbeelab/waggle-protocol";
 import type { WaggleRepositories } from "../storage/repositories.js";
 
@@ -27,19 +27,21 @@ export class ProjectService {
   async create(input: CreateProjectRequest): Promise<ProjectServiceCreateResult> {
     const now = this.#clock();
     const external = resolveProjectExternal(input);
-    const source = resolveProjectSource(input);
+    const policy = mergeProjectPolicy(input.policy);
+    const projectId = this.#idFactory();
+    const metadata = metadataFromInput(input);
     const project: ProjectRecord = {
-      id: this.#idFactory(),
+      id: projectId,
       displayName: input.displayName,
-      kind: input.kind ?? "generic_project",
       status: "active",
       ...(external === undefined ? {} : { external }),
-      ...(source === undefined ? {} : { source }),
-      policy: mergeProjectPolicy(input.policy),
+      policy,
+      ...(metadata === undefined ? {} : { metadata }),
       createdAt: now,
       updatedAt: now
     };
     const result = await this.#repositories.projects.create(project);
+    await this.#repositories.filesystemBindings.upsert(defaultFileSystemBinding({ project, input, now, policy }));
     return { project, status: result.status === "created" ? "created" : "updated" };
   }
 
@@ -48,17 +50,18 @@ export class ProjectService {
     if (existing !== undefined) {
       const now = this.#clock();
       const external = resolveProjectExternal(input);
-      const source = resolveProjectSource(input);
+      const policy = mergeProjectPolicy({ ...existing.policy, ...(input.policy ?? {}) });
+      const metadata = metadataFromInput(input);
       const updated: ProjectRecord = {
         ...existing,
         displayName: input.displayName,
-        kind: input.kind ?? existing.kind,
         ...(external === undefined ? {} : { external }),
-        ...(source === undefined ? {} : { source }),
-        policy: mergeProjectPolicy({ ...existing.policy, ...(input.policy ?? {}) }),
+        policy,
+        ...(metadata === undefined ? {} : { metadata }),
         updatedAt: now
       };
       await this.#repositories.projects.upsert(updated);
+      if (input.filesystem !== undefined) await this.#repositories.filesystemBindings.upsert(defaultFileSystemBinding({ project: updated, input, now, policy }));
       return { project: updated, status: "updated" };
     }
     return this.create(input);
@@ -88,6 +91,7 @@ export class ProjectService {
       ...(patch.displayName === undefined ? {} : { displayName: patch.displayName }),
       ...(patch.status === undefined ? {} : { status: patch.status }),
       ...(external === undefined ? {} : { external }),
+      ...(patch.metadata === undefined ? {} : { metadata: patch.metadata }),
       ...(patch.policy === undefined ? {} : { policy: mergeProjectPolicy({ ...current.policy, ...patch.policy }) }),
       updatedAt: this.#clock()
     };
@@ -118,10 +122,6 @@ function resolveProjectExternal(input: Pick<CreateProjectRequest, "external" | "
   };
 }
 
-function resolveProjectSource(input: CreateProjectRequest) {
-  return input.source ?? input.workspace?.source;
-}
-
 export function mergeProjectPolicy(input: Partial<ProjectPolicy> | undefined): ProjectPolicy {
   if (input === undefined) return defaultProjectPolicy;
   const policy: ProjectPolicy = {
@@ -137,4 +137,31 @@ export function mergeProjectPolicy(input: Partial<ProjectPolicy> | undefined): P
     }
   };
   return input.retention === undefined ? policy : { ...policy, retention: input.retention };
+}
+
+function metadataFromInput(input: CreateProjectRequest): ProjectRecord["metadata"] | undefined {
+  const metadata = {
+    ...(input.templateId === undefined ? {} : { createdFromTemplate: input.templateId }),
+    ...(input.metadata ?? {})
+  };
+  return Object.keys(metadata).length === 0 ? undefined : metadata;
+}
+
+function defaultFileSystemBinding(input: { readonly project: ProjectRecord; readonly input: CreateProjectRequest; readonly now: string; readonly policy: ProjectPolicy }): FileSystemBinding {
+  const filesystem = input.input.filesystem;
+  const driver = filesystem?.driver ?? (input.input.templateId === "desktop-default" && filesystem?.rootRef !== undefined ? "host_local" : "sandbox_virtual");
+  return {
+    id: `fsb_${input.project.id}`,
+    projectId: input.project.id,
+    capabilityProviderId: "waggle.filesystem",
+    driver,
+    ...(filesystem?.rootRef === undefined ? {} : { rootRef: filesystem.rootRef }),
+    stateRootRef: `waggle://projects/${input.project.id}/state`,
+    accessMode: filesystem?.accessMode ?? input.policy.defaultAccessMode,
+    secretPolicyRef: "default.secret-policy",
+    retentionPolicyRef: "default.retention-policy",
+    status: "active",
+    createdAt: input.now,
+    updatedAt: input.now
+  };
 }

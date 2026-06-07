@@ -14,6 +14,151 @@ CREATE TABLE IF NOT EXISTS product_integrations (
   PRIMARY KEY (product_id)
 );
 
+CREATE TABLE IF NOT EXISTS provider_installations (
+  id text NOT NULL,
+  provider_id text NOT NULL,
+  provider_version text NOT NULL,
+  external_system_id text NOT NULL,
+  tenant_ref text,
+  auth_ref text,
+  endpoints jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status text NOT NULL DEFAULT 'pending',
+  health jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS projects (
+  id text NOT NULL,
+  display_name text NOT NULL,
+  status text NOT NULL DEFAULT 'active',
+  external_provider text,
+  external_tenant_ref text,
+  external_project_ref text,
+  external_ref text,
+  default_workspace_id text,
+  policy jsonb NOT NULL DEFAULT '{}'::jsonb,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS project_agent_package_bindings (
+  id text NOT NULL,
+  project_id text NOT NULL,
+  package_id text NOT NULL,
+  version_range text,
+  enabled boolean NOT NULL DEFAULT true,
+  default_for jsonb NOT NULL DEFAULT '[]'::jsonb,
+  policy_override jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS provider_bindings (
+  id text NOT NULL,
+  project_id text NOT NULL,
+  provider_installation_id text NOT NULL,
+  enabled_capabilities jsonb NOT NULL DEFAULT '[]'::jsonb,
+  agent_package_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  policy_overrides jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status text NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS filesystem_bindings (
+  id text NOT NULL,
+  project_id text NOT NULL,
+  capability_provider_id text NOT NULL DEFAULT 'waggle.filesystem',
+  driver text NOT NULL,
+  root_ref text,
+  canonical_root text,
+  state_root_ref text NOT NULL,
+  access_mode text NOT NULL DEFAULT 'staged_write',
+  secret_policy_ref text NOT NULL,
+  retention_policy_ref text NOT NULL,
+  status text NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS workspaces (
+  id text NOT NULL,
+  project_id text NOT NULL,
+  role text NOT NULL,
+  backend text NOT NULL,
+  root_uri text NOT NULL,
+  root_path text,
+  canonical_root text,
+  state_root text NOT NULL,
+  lifecycle text NOT NULL,
+  access_mode text NOT NULL,
+  status text NOT NULL DEFAULT 'active',
+  policy jsonb NOT NULL DEFAULT '{}'::jsonb,
+  metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS run_workspace_views (
+  id text NOT NULL,
+  run_id text NOT NULL,
+  project_id text NOT NULL,
+  workspace_id text NOT NULL,
+  root_uri text NOT NULL,
+  root_path text,
+  canonical_root text,
+  cwd_uri text NOT NULL,
+  run_dir text NOT NULL,
+  scratch_dir text NOT NULL,
+  artifact_dir text NOT NULL,
+  patch_dir text NOT NULL,
+  context_dir text NOT NULL,
+  snapshot_ref text,
+  access_mode text NOT NULL,
+  overlay_mode text NOT NULL,
+  policy_hash text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS workspace_snapshots (
+  id text NOT NULL,
+  project_id text NOT NULL,
+  workspace_id text NOT NULL,
+  run_id text NOT NULL,
+  strategy text NOT NULL,
+  git_head text,
+  dirty_hash text,
+  touched_files_before jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS workspace_file_operations (
+  id text NOT NULL,
+  project_id text NOT NULL,
+  workspace_id text NOT NULL,
+  run_id text NOT NULL,
+  tool_call_id text NOT NULL,
+  operation text NOT NULL,
+  path text NOT NULL,
+  path_hash text NOT NULL,
+  status text NOT NULL,
+  before_hash text,
+  after_hash text,
+  artifact_id text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
 CREATE TABLE IF NOT EXISTS agent_packages (
   package_id text NOT NULL,
   status text NOT NULL DEFAULT 'draft',
@@ -258,6 +403,34 @@ CREATE TABLE IF NOT EXISTS retention_records (
 );
 
 CREATE INDEX IF NOT EXISTS idx_product_integrations_status ON product_integrations (status);
+
+CREATE INDEX IF NOT EXISTS idx_provider_installations_provider_status ON provider_installations (provider_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_provider_installations_tenant_status ON provider_installations (provider_id, tenant_ref, status);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_external_ref ON projects (external_provider, external_ref);
+
+CREATE INDEX IF NOT EXISTS idx_projects_status_created ON projects (status, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_project_agent_package_bindings_project ON project_agent_package_bindings (project_id, enabled);
+
+CREATE INDEX IF NOT EXISTS idx_project_agent_package_bindings_package ON project_agent_package_bindings (package_id);
+
+CREATE INDEX IF NOT EXISTS idx_provider_bindings_project_status ON provider_bindings (project_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_provider_bindings_installation ON provider_bindings (provider_installation_id);
+
+CREATE INDEX IF NOT EXISTS idx_filesystem_bindings_project_status ON filesystem_bindings (project_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_workspaces_project_status ON workspaces (project_id, status);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_run_workspace_views_run ON run_workspace_views (run_id);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_snapshots_run ON workspace_snapshots (run_id);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_file_operations_run ON workspace_file_operations (run_id, operation);
+
+CREATE INDEX IF NOT EXISTS idx_workspace_file_operations_path ON workspace_file_operations (run_id, path_hash);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_agent_package_versions_package_version ON agent_package_versions (package_id, version);
 

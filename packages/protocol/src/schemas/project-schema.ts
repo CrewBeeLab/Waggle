@@ -5,6 +5,7 @@ export const createProjectRequestSchemaDescriptor = createSdkSchemaDescriptor("C
 export const createProjectRunRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateProjectRunRequest", "waggle.sdk.CreateProjectRunRequest");
 export const projectArtifactViewSchemaDescriptor = createSdkSchemaDescriptor("ProjectArtifactView", "waggle.sdk.ProjectArtifactView");
 export const projectArtifactsResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectArtifactsResponse", "waggle.sdk.ProjectArtifactsResponse");
+export const fileSystemBindingSchemaDescriptor = createSdkSchemaDescriptor("FileSystemBinding", "waggle.sdk.FileSystemBinding");
 
 export const createProjectRequestJsonSchema = {
   $id: createProjectRequestSchemaDescriptor.id,
@@ -12,7 +13,6 @@ export const createProjectRequestJsonSchema = {
   required: ["displayName"],
   properties: {
     displayName: { type: "string" },
-    kind: { enum: ["coding_project", "managed_project", "document_project", "case_project", "generic_project"] },
     externalRef: { type: "string" },
     external: {
       type: "object",
@@ -23,29 +23,41 @@ export const createProjectRequestJsonSchema = {
         externalRef: { type: "string" }
       }
     },
-    source: {
-      oneOf: [
-        { type: "object", required: ["type", "rootPath"], properties: { type: { const: "local_fs" }, rootPath: { type: "string" } } },
-        { type: "object", required: ["type", "rootUri"], properties: { type: { const: "object_store" }, rootUri: { type: "string" } } },
-        { type: "object", required: ["type", "rootUri"], properties: { type: { const: "product_api" }, rootUri: { type: "string" } } },
-        { type: "object", required: ["type"], properties: { type: { const: "managed" } } }
-      ]
-    },
-    workspace: {
+    templateId: { type: "string" },
+    metadata: { type: "object" },
+    filesystem: {
       type: "object",
       properties: {
-        source: {
-          oneOf: [
-            { type: "object", required: ["type", "rootPath"], properties: { type: { const: "local_fs" }, rootPath: { type: "string" } } },
-            { type: "object", required: ["type", "rootUri"], properties: { type: { const: "object_store" }, rootUri: { type: "string" } } },
-            { type: "object", required: ["type", "rootUri"], properties: { type: { const: "product_api" }, rootUri: { type: "string" } } },
-            { type: "object", required: ["type"], properties: { type: { const: "managed" } } }
-          ]
-        }
+        driver: { enum: ["host_local", "sandbox_virtual"] },
+        rootRef: { type: "string" },
+        accessMode: { enum: ["read_only", "staged_write", "read_write"] }
       }
     },
     policy: { type: "object" }
-  }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const fileSystemBindingJsonSchema = {
+  $id: fileSystemBindingSchemaDescriptor.id,
+  type: "object",
+  required: ["id", "projectId", "capabilityProviderId", "driver", "stateRootRef", "accessMode", "secretPolicyRef", "retentionPolicyRef", "status", "createdAt", "updatedAt"],
+  properties: {
+    id: { type: "string" },
+    projectId: { type: "string" },
+    capabilityProviderId: { const: "waggle.filesystem" },
+    driver: { enum: ["host_local", "sandbox_virtual"] },
+    rootRef: { type: "string" },
+    canonicalRoot: { type: "string" },
+    stateRootRef: { type: "string" },
+    accessMode: { enum: ["read_only", "staged_write", "read_write"] },
+    secretPolicyRef: { type: "string" },
+    retentionPolicyRef: { type: "string" },
+    status: { enum: ["active", "disabled"] },
+    createdAt: { type: "string" },
+    updatedAt: { type: "string" }
+  },
+  additionalProperties: false
 } satisfies JsonSchema;
 
 export const createProjectRunRequestJsonSchema = {

@@ -140,11 +140,6 @@ export function createWaggleClient(transport: WaggleClientTransport): WaggleClie
 }
 
 function projectListQuery(input: ListProjectsRequest | undefined): string {
-  if (input?.source === undefined) return "";
-  const params = new URLSearchParams();
-  params.set("sourceType", input.source.type);
-  if (input.source.type === "local_fs") params.set("rootPath", input.source.rootPath);
-  if (input.source.type === "object_store" || input.source.type === "product_api") params.set("rootUri", input.source.rootUri);
-  const query = params.toString();
-  return query.length === 0 ? "" : `?${query}`;
+  void input;
+  return "";
 }

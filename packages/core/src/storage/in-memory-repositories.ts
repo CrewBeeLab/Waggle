@@ -2,6 +2,7 @@ import type {
   AgentPackageManifest,
   AgentPackageVersion,
   ProductIntegrationRegistryRecord,
+  ProviderInstallation,
   ToolDefinition
 } from "@crewbeelab/waggle-protocol";
 import { createRepositorySetWithFactory } from "./repository-set.js";
@@ -48,6 +49,7 @@ export class InMemoryRepository<TEntity> implements WaggleRepository<TEntity> {
 export function createInMemoryRegistryRepositories(): RegistryRepositories {
   return {
     productIntegrations: new InMemoryRepository<ProductIntegrationRegistryRecord>("product_integrations", (integration) => integration.productId),
+    providerInstallations: new InMemoryRepository<ProviderInstallation>("provider_installations", (installation) => installation.id),
     agentPackages: new InMemoryRepository<AgentPackageManifest>("agent_packages", (manifest) => manifest.packageId),
     agentPackageVersions: new InMemoryRepository<AgentPackageVersion>("agent_package_versions", (version) => version.id),
     toolDefinitions: new InMemoryRepository<ToolDefinition>("tool_definitions", (tool) => tool.name)

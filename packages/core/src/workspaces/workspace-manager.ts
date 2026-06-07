@@ -1,7 +1,7 @@
 import { mkdir, realpath, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { ProjectRecord, RunWorkspaceView, WorkspacePolicy, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import type { FileSystemBinding, ProjectRecord, RunWorkspaceView, WorkspacePolicy, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import { defaultWorkspacePolicy } from "@crewbeelab/waggle-protocol";
 import type { WaggleRepositories } from "../storage/repositories.js";
 
@@ -66,7 +66,8 @@ export class WorkspaceManager {
   async createDefaultWorkspace(project: ProjectRecord): Promise<WorkspaceRecord> {
     const now = this.#clock();
     const workspaceId = this.#idFactory("wsp");
-    const layout = await this.resolveWorkspaceLayout(project, workspaceId);
+    const filesystemBinding = await this.activeFileSystemBinding(project);
+    const layout = await this.resolveWorkspaceLayout(project, workspaceId, filesystemBinding);
     const workspace: WorkspaceRecord = {
       id: workspaceId,
       projectId: project.id,
@@ -80,9 +81,7 @@ export class WorkspaceManager {
       accessMode: project.policy.defaultAccessMode,
       status: "active",
       policy: compileWorkspacePolicy(project.policy.defaultAccessMode),
-      metadata: {
-        os: currentOsTag()
-      },
+      metadata: { os: currentOsTag(), extra: { filesystemBindingId: filesystemBinding.id, filesystemDriver: filesystemBinding.driver } },
       createdAt: now,
       updatedAt: now
     };
@@ -123,15 +122,37 @@ export class WorkspaceManager {
     return view;
   }
 
-  private async resolveWorkspaceLayout(project: ProjectRecord, workspaceId: string): Promise<{ readonly backend: WorkspaceRecord["backend"]; readonly rootUri: string; readonly rootPath?: string; readonly canonicalRoot?: string; readonly stateRoot: string }> {
-    if (project.source?.type === "local_fs") {
-      const stats = await stat(project.source.rootPath);
-      if (!stats.isDirectory()) throw new Error(`workspace_root_not_directory:${project.source.rootPath}`);
-      const canonicalRoot = await realpath(project.source.rootPath);
+  private async activeFileSystemBinding(project: ProjectRecord): Promise<FileSystemBinding> {
+    const existing = (await this.#repositories.filesystemBindings.list()).find((binding) => binding.projectId === project.id && binding.status === "active");
+    if (existing !== undefined) return existing;
+    const now = this.#clock();
+    const binding: FileSystemBinding = {
+      id: `fsb_${project.id}`,
+      projectId: project.id,
+      capabilityProviderId: "waggle.filesystem",
+      driver: "sandbox_virtual",
+      stateRootRef: `waggle://projects/${project.id}/state`,
+      accessMode: project.policy.defaultAccessMode,
+      secretPolicyRef: "default.secret-policy",
+      retentionPolicyRef: "default.retention-policy",
+      status: "active",
+      createdAt: now,
+      updatedAt: now
+    };
+    await this.#repositories.filesystemBindings.upsert(binding);
+    return binding;
+  }
+
+  private async resolveWorkspaceLayout(project: ProjectRecord, workspaceId: string, filesystemBinding: FileSystemBinding): Promise<{ readonly backend: WorkspaceRecord["backend"]; readonly rootUri: string; readonly rootPath?: string; readonly canonicalRoot?: string; readonly stateRoot: string }> {
+    if (filesystemBinding.driver === "host_local") {
+      if (filesystemBinding.rootRef === undefined) throw new Error(`filesystem_root_missing:${filesystemBinding.id}`);
+      const stats = await stat(filesystemBinding.rootRef);
+      if (!stats.isDirectory()) throw new Error(`workspace_root_not_directory:${filesystemBinding.rootRef}`);
+      const canonicalRoot = await realpath(filesystemBinding.rootRef);
       return {
         backend: "local_fs",
         rootUri: `file://${canonicalRoot}`,
-        rootPath: project.source.rootPath,
+        rootPath: filesystemBinding.rootRef,
         canonicalRoot,
         stateRoot: path.join(canonicalRoot, ".waggle")
       };
@@ -139,8 +160,8 @@ export class WorkspaceManager {
 
     const projectRoot = path.join(this.#dataRoot, project.id);
     return {
-      backend: project.source?.type === "object_store" ? "object_store" : project.source?.type === "product_api" ? "product_api" : "logical",
-      rootUri: project.source?.type === "object_store" || project.source?.type === "product_api" ? project.source.rootUri : `waggle://projects/${project.id}/home`,
+      backend: "logical",
+      rootUri: `waggle://projects/${project.id}/home`,
       stateRoot: path.join(projectRoot, workspaceId)
     };
   }

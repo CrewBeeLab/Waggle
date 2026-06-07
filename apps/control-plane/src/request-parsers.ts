@@ -1,4 +1,4 @@
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectKind, ProjectPolicy, ProjectSource, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectPolicy, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export interface CreateSessionBody {
   readonly id?: string;
@@ -194,25 +194,22 @@ export function parseCreateProjectBody(value: unknown): CreateProjectRequest | u
   if (!isJsonObject(value)) {
     return undefined;
   }
+  if ("kind" in value || "source" in value || "projectType" in value || "workspace" in value) {
+    return undefined;
+  }
   const displayName = readNonEmptyStringField(value, "displayName");
-  const kind = readProjectKind(value.kind);
   if (displayName === undefined) {
     return undefined;
   }
-  const workspace = readProjectWorkspaceConfig(value.workspace);
-  if ("workspace" in value && workspace === undefined) {
-    return undefined;
-  }
-  const source = readProjectSource(value.source);
-  if ("source" in value && source === undefined) {
-    return undefined;
-  }
+  const filesystem = readProjectFilesystemConfig(value.filesystem);
+  if ("filesystem" in value && filesystem === undefined) return undefined;
+  const templateId = readNonEmptyStringField(value, "templateId");
   return {
     displayName,
-    ...(kind === undefined ? {} : { kind }),
     ...readProjectExternalFields(value),
-    ...(source === undefined ? {} : { source }),
-    ...(workspace === undefined ? {} : { workspace }),
+    ...(templateId === undefined ? {} : { templateId }),
+    ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {}),
+    ...(filesystem === undefined ? {} : { filesystem }),
     ...(isJsonObject(value.policy) ? { policy: value.policy as Partial<ProjectPolicy> } : {})
   };
 }
@@ -227,6 +224,7 @@ export function parsePatchProjectBody(value: unknown): PatchProjectRequest | und
     ...(displayName === undefined ? {} : { displayName }),
     ...(status === undefined ? {} : { status }),
     ...readProjectExternalFields(value),
+    ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {}),
     ...(isJsonObject(value.policy) ? { policy: value.policy as Partial<ProjectPolicy> } : {})
   };
   return Object.keys(patch).length === 0 ? undefined : patch;
@@ -449,35 +447,16 @@ function readPackageRef(value: unknown): PackageRef | undefined {
   return id === undefined || version === undefined ? undefined : { id, version };
 }
 
-function readProjectKind(value: unknown): ProjectKind | undefined {
-  return value === "coding_project" || value === "managed_project" || value === "document_project" || value === "case_project" || value === "generic_project" ? value : undefined;
-}
-
-function readProjectSource(value: unknown): ProjectSource | undefined {
+function readProjectFilesystemConfig(value: unknown): CreateProjectRequest["filesystem"] | undefined {
   if (!isJsonObject(value)) {
     return undefined;
   }
-  if (value.type === "local_fs") {
-    const rootPath = readNonEmptyStringField(value, "rootPath");
-    return rootPath === undefined ? undefined : { type: "local_fs", rootPath };
-  }
-  if (value.type === "object_store") {
-    const rootUri = readNonEmptyStringField(value, "rootUri");
-    return rootUri === undefined ? undefined : { type: "object_store", rootUri };
-  }
-  if (value.type === "product_api") {
-    const rootUri = readNonEmptyStringField(value, "rootUri");
-    return rootUri === undefined ? undefined : { type: "product_api", rootUri };
-  }
-  return value.type === "managed" ? { type: "managed" } : undefined;
-}
-
-function readProjectWorkspaceConfig(value: unknown): CreateProjectRequest["workspace"] | undefined {
-  if (!isJsonObject(value)) {
-    return undefined;
-  }
-  const source = readProjectSource(value.source);
-  return "source" in value ? source === undefined ? undefined : { source } : {};
+  const driver = value.driver === "host_local" || value.driver === "sandbox_virtual" ? value.driver : undefined;
+  if (driver === undefined) return undefined;
+  const rootRef = readNonEmptyStringField(value, "rootRef");
+  if (driver === "host_local" && rootRef === undefined) return undefined;
+  const accessMode = value.accessMode === "read_only" || value.accessMode === "staged_write" || value.accessMode === "read_write" ? value.accessMode : undefined;
+  return { driver, ...(rootRef === undefined ? {} : { rootRef }), ...(accessMode === undefined ? {} : { accessMode }) };
 }
 
 function readProjectRunExternal(value: JsonObject): NonNullable<CreateProjectRunRequest["external"]> {

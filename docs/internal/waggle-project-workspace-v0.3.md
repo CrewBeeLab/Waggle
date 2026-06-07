@@ -165,27 +165,26 @@ flowchart LR
 POST /waggle/v1/projects
 ```
 
-Coding/local project：
+Desktop/local filesystem template：
 
 ```json
 {
   "displayName": "waggle repo",
-  "kind": "coding_project",
-  "workspace": {
-    "source": {
-      "type": "local_fs",
-      "rootPath": "/Users/yong/dev/waggle"
-    }
+  "templateId": "desktop-default",
+  "filesystem": {
+    "driver": "host_local",
+    "rootRef": "/Users/yong/dev/waggle",
+    "accessMode": "staged_write"
   }
 }
 ```
 
-Managed/logical project：
+Product provider template：
 
 ```json
 {
   "displayName": "Yong task space",
-  "kind": "managed_project"
+  "templateId": "product-provider-default"
 }
 ```
 
@@ -196,12 +195,9 @@ Public response：
   "project": {
     "projectId": "prj_...",
     "displayName": "waggle repo",
-    "kind": "coding_project",
     "status": "active",
-    "workspace": {
-      "source": { "type": "local_fs", "rootPath": "/Users/yong/dev/waggle" },
-      "rootUri": "file:///Users/yong/dev/waggle",
-      "rootPath": "/Users/yong/dev/waggle"
+    "metadata": {
+      "createdFromTemplate": "desktop-default"
     }
   }
 }
@@ -287,11 +283,10 @@ Public run response：
 export interface ProjectRecord {
   readonly id: string;
   readonly displayName: string;
-  readonly kind: ProjectKind;
   readonly status: ProjectStatus;
-  readonly source?: ProjectSource;
   readonly defaultWorkspaceId?: string;
   readonly policy: ProjectPolicy;
+  readonly metadata?: ProjectMetadata;
   readonly createdAt: string;
   readonly updatedAt: string;
 }
@@ -304,10 +299,9 @@ export interface ProjectRecord {
 ```ts
 export interface CreateProjectRequest {
   readonly displayName: string;
-  readonly kind?: ProjectKind;
-  readonly workspace?: {
-    readonly source?: ProjectSource;
-  };
+  readonly templateId?: string;
+  readonly filesystem?: ProjectFileSystemConfig;
+  readonly metadata?: ProjectMetadata;
   readonly policy?: Partial<ProjectPolicy>;
 }
 ```
