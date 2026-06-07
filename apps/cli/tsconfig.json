@@ -2,6 +2,7 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "baseUrl": ".",
+    "composite": true,
     "rootDir": "src",
     "outDir": "dist",
     "types": ["node"],

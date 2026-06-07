@@ -74,8 +74,8 @@ jobs:
       - name: Checkout public SDK
         uses: actions/checkout@v4
         with:
-          repository: ${{ github.repository_owner }}/waggle-ai-sdk
-          path: waggle-ai-sdk
+          repository: ${{ github.repository_owner }}/waggle-sdk
+          path: waggle-sdk
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -92,7 +92,7 @@ jobs:
         run: corepack pnpm install --frozen-lockfile
 
       - name: Install SDK dependencies
-        working-directory: waggle-ai-sdk
+        working-directory: waggle-sdk
         run: corepack pnpm install --frozen-lockfile
 
       - name: Build Waggle contracts
@@ -100,15 +100,15 @@ jobs:
         run: corepack pnpm build:ts
 
       - name: Build SDK
-        working-directory: waggle-ai-sdk
+        working-directory: waggle-sdk
         run: corepack pnpm build
 
       - name: Verify SDK imports
-        working-directory: waggle-ai-sdk
+        working-directory: waggle-sdk
         run: corepack pnpm verify:imports
 
       - name: Verify Protocol/OpenAPI/SDK drift
         working-directory: waggle
         env:
-          WAGGLE_SDK_DIR: ../waggle-ai-sdk
+          WAGGLE_SDK_DIR: ../waggle-sdk
         run: corepack pnpm verify:sdk-drift

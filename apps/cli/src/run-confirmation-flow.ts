@@ -1,6 +1,6 @@
 import { createInterface } from "node:readline/promises";
-import type { JsonObject } from "@waggle-ai/sdk/contracts";
-import type { WaggleInteractiveClient } from "@waggle-ai/sdk/interactive";
+import type { JsonObject } from "@crewbeelab/waggle-sdk/contracts";
+import type { WaggleInteractiveClient } from "@crewbeelab/waggle-sdk/interactive";
 
 export interface RunConfirmationFlowOptions {
   readonly actor: string;

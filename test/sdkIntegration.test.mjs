@@ -5,13 +5,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { createControlPlaneApp, loadControlPlaneConfigFromEnv } from "../apps/control-plane/dist/index.js";
 
-const sdkClientModuleUrl = new URL("../../waggle-ai-sdk/dist/client/index.js", import.meta.url);
-const sdkInteractiveModuleUrl = new URL("../../waggle-ai-sdk/dist/interactive/index.js", import.meta.url);
-const sdkDoctorModuleUrl = new URL("../../waggle-ai-sdk/dist/doctor/index.js", import.meta.url);
+const sdkClientModuleUrl = new URL("../../waggle-sdk/dist/client/index.js", import.meta.url);
+const sdkInteractiveModuleUrl = new URL("../../waggle-sdk/dist/interactive/index.js", import.meta.url);
+const sdkDoctorModuleUrl = new URL("../../waggle-sdk/dist/doctor/index.js", import.meta.url);
 const sdkBuilt = existsSync(sdkClientModuleUrl) && existsSync(sdkInteractiveModuleUrl) && existsSync(sdkDoctorModuleUrl);
 const localFauxModel = { providerId: "local_faux", model: "local-deterministic-runtime" };
 
-test("@waggle-ai/sdk drives Waggle Project, Run, Events, Evidence, and Doctor APIs", { skip: sdkBuilt ? false : "sibling waggle-ai-sdk/dist is required for cross-repo SDK integration" }, async () => {
+test("waggle-sdk drives Waggle Project, Run, Events, Evidence, and Doctor APIs", { skip: sdkBuilt ? false : "sibling waggle-sdk/dist is required for cross-repo SDK integration" }, async () => {
   const [{ createWaggleClient }, { createWaggleInteractiveClient }, { runWaggleDoctor }] = await Promise.all([
     import(sdkClientModuleUrl.href),
     import(sdkInteractiveModuleUrl.href),

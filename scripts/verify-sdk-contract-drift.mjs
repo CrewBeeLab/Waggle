@@ -30,7 +30,7 @@ const requiredErrorCodes = [
 
 const scriptDir = fileURLToPath(new URL(".", import.meta.url));
 const waggleRoot = resolve(scriptDir, "..");
-const sdkRoot = resolve(process.env.WAGGLE_SDK_DIR ?? resolve(waggleRoot, "..", "waggle-ai-sdk"));
+const sdkRoot = resolve(process.env.WAGGLE_SDK_DIR ?? resolve(waggleRoot, "..", "waggle-sdk"));
 const failures = [];
 
 const [{ controlPlaneRoutes }, { createOpenApiDocument }, { waggleClientResourceRoutes }, protocol, sdk] = await Promise.all([

@@ -2,10 +2,10 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
-import type { JsonObject } from "@waggle-ai/sdk/contracts";
-import { createWaggleInteractiveClient, type ClientProjectRef, type WaggleInteractiveClient } from "@waggle-ai/sdk/interactive";
-import { createLocalProjectRef } from "@waggle-ai/sdk/node";
-import type { RunViewState } from "@waggle-ai/sdk/view";
+import type { JsonObject } from "@crewbeelab/waggle-sdk/contracts";
+import { createWaggleInteractiveClient, type ClientProjectRef, type WaggleInteractiveClient } from "@crewbeelab/waggle-sdk/interactive";
+import { createLocalProjectRef } from "@crewbeelab/waggle-sdk/node";
+import type { RunViewState } from "@crewbeelab/waggle-sdk/view";
 import { ensureLocalControlPlaneSidecar, serveLocalControlPlane } from "./local-control-plane-sidecar.js";
 import { readCliConfig, readProjectBinding, writeProjectBinding } from "./project-binding-store.js";
 import { handlePendingRunConfirmations } from "./run-confirmation-flow.js";

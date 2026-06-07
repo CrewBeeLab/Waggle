@@ -355,7 +355,7 @@ for (const requiredMvpPrdSnippet of [
   "Route every tool call through Tool Proxy",
   "canonical Explain APIs under `/waggle/v1/explain/*`",
   "Canonical product-owned confirmation is `/waggle/v1/runs/{runId}/confirm`",
-  "`@waggle-ai/sdk` builds and all subpath exports import",
+  "`@crewbeelab/waggle-sdk` builds and all subpath exports import",
   "Route drift, schema drift, error-code drift, SDK export drift"
 ]) {
   if (!mvpPrd.includes(requiredMvpPrdSnippet)) {

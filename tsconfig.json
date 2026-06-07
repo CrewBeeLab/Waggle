@@ -9,6 +9,7 @@
   "files": [],
   "references": [
     { "path": "./apps/control-plane" },
+    { "path": "./apps/cli" },
     { "path": "./apps/runner" },
     { "path": "./apps/dev-console" },
     { "path": "./packages/protocol" },

@@ -14,7 +14,7 @@
     "dev": "tsx src/index.ts"
   },
   "dependencies": {
-    "@waggle-ai/sdk": "link:../../../waggle-ai-sdk"
+    "@crewbeelab/waggle-sdk": "link:../../../waggle-sdk"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -17,9 +17,9 @@ importers:
 
   apps/cli:
     dependencies:
-      '@waggle-ai/sdk':
-        specifier: link:../../../waggle-ai-sdk
-        version: link:../../../waggle-ai-sdk
+      '@crewbeelab/waggle-sdk':
+        specifier: link:../../../waggle-sdk
+        version: link:../../../waggle-sdk
     devDependencies:
       '@types/node':
         specifier: ^24.0.0

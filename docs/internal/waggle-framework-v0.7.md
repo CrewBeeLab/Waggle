@@ -23,7 +23,7 @@
    - 输出目标：将 Control Plane 内执行迁移到 Runner/Sandbox Job 的目标架构写成执行计划。
 
 4. **第五轮调研：streaming / callback / SDK client UX**
-   - 深挖 `waggle-ai-sdk/src/events`、ProductIntegration callback、outbox/callback delivery records。
+   - 深挖 `waggle-sdk/src/events`、ProductIntegration callback、outbox/callback delivery records。
    - 输出目标：设计 SSE/WS/polling fallback、SDK stream helper、CLI/Desktop/Honeydo UI 状态机。
 
 5. **第六轮调研：Model Gateway / provider hardening**
@@ -61,7 +61,7 @@ flowchart TD
 
 ```mermaid
 flowchart TB
-  Public["Public Integration Layer<br/>@waggle-ai/sdk<br/>product backend / CLI / desktop / honeydo / console<br/>HTTP API only"]
+  Public["Public Integration Layer<br/>@crewbeelab/waggle-sdk<br/>product backend / CLI / desktop / honeydo / console<br/>HTTP API only"]
   Control["Control Plane Layer<br/>Fastify Control Plane<br/>owns session / run / package registry / tool registry / boundary / trace / audit<br/>runtime entry: LocalRunExecutionService"]
   Core["Governance Core Layer<br/>@crewbeelab/waggle-core<br/>RunPermissionBoundary compiler / Permission Guard / RuntimeToolExecutor / repositories"]
   Runtime["Runtime Adapter Layer<br/>@crewbeelab/waggle-runtime-pi<br/>current adapter: PiCoreAdapter<br/>executes LLM loop but cannot bypass Tool Proxy"]
@@ -94,7 +94,7 @@ flowchart LR
 工作区包含两个兄弟仓库：
 
 - `waggle/`：Control Plane、core runtime、PI adapter、runner、部署模板和实现文档。
-- `waggle-ai-sdk/`：公开 `@waggle-ai/sdk`，提供产品集成侧 contracts、HTTP client、tool provider helper、event reducer。
+- `waggle-sdk/`：公开 `@crewbeelab/waggle-sdk`，提供产品集成侧 contracts、HTTP client、tool provider helper、event reducer。
 
 依赖约束：
 
@@ -105,7 +105,7 @@ flowchart TD
   RuntimePi["waggle/packages/runtime-pi<br/>only package allowed to import PI packages"]
   ControlPlane["waggle/apps/control-plane"]
   Runner["waggle/apps/runner"]
-  SDK["waggle-ai-sdk<br/>consumes protocol artifacts / generated contracts"]
+  SDK["waggle-sdk<br/>consumes protocol artifacts / generated contracts"]
 
   Core --> Protocol
   RuntimePi --> Core
@@ -216,7 +216,7 @@ RunnerWorker 的 `execute-next` 也会回到 Control Plane，由 Control Plane �
 
 当前边界：runner 不是完整独立执行闭环；实际执行仍由 Control Plane 的 `LocalRunExecutionService` 执行。
 
-### 3.6 `waggle-ai-sdk`: public SDK / client / tool provider helper
+### 3.6 `waggle-sdk`: public SDK / client / tool provider helper
 
 职责：产品或客户端集成 Waggle 的公开界面。
 
@@ -235,7 +235,7 @@ RunnerWorker 的 `execute-next` 也会回到 Control Plane，由 Control Plane �
 
 ```mermaid
 flowchart TD
-  SDK["waggle-ai-sdk"]
+  SDK["waggle-sdk"]
   SDKContracts["contracts / generated schema descriptors"]
   SDKClient["client HTTP transport"]
   SDKToolProvider["tool-provider helper"]
@@ -1099,7 +1099,7 @@ client.runs.permissionDecisions(runId)
 client.runs.audit(runId)
 ```
 
-当前 `waggle-ai-sdk/src/events` 提供 reducer，可以将事件按 runId、sequence 去重归并，更新 completed/failed 状态。它适合用于 CLI/Desktop/Honeydo 这类 client 的 UI 状态层。
+当前 `waggle-sdk/src/events` 提供 reducer，可以将事件按 runId、sequence 去重归并，更新 completed/failed 状态。它适合用于 CLI/Desktop/Honeydo 这类 client 的 UI 状态层。
 
 ## 8. ReAct 循环中的模块责任分解
 
