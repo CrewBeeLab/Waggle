@@ -5,6 +5,7 @@ export const packageApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "POST", path: "/waggle/v1/packages", ownerModule: "registry", description: "Register AgentPackage metadata", audience: "admin" },
   { method: "GET", path: "/waggle/v1/packages/:packageId", ownerModule: "registry", description: "Read AgentPackage", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/packages/:packageId/versions", ownerModule: "registry", description: "List AgentPackage versions", audience: "developer_console" },
+  { method: "GET", path: "/waggle/v1/packages/:packageId/versions/:version", ownerModule: "registry", description: "Read one AgentPackage version", audience: "developer_console" },
   { method: "POST", path: "/waggle/v1/packages/:packageId/versions", ownerModule: "registry", description: "Create AgentPackage version draft", audience: "admin" },
   { method: "POST", path: "/waggle/v1/packages/:packageId/versions/:version/validate", ownerModule: "registry", description: "Validate AgentPackage version release evidence", audience: "admin" },
   { method: "POST", path: "/waggle/v1/packages/:packageId/versions/:version/eval", ownerModule: "evals", description: "Run minimum safety evals for an AgentPackage version", audience: "admin" },

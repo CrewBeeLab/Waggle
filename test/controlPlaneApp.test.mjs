@@ -532,6 +532,12 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(projectPackagesResponse.statusCode, 200);
     assert.ok(projectPackagesResponse.json().packages.some((candidate) => candidate.packageId === "sample.assistant"));
 
+    const bindProjectPackageResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/agent-packages`, payload: { packageId: "sample.assistant", versionRange: "^0.7.0", defaultFor: ["chat"] } });
+    assert.equal(bindProjectPackageResponse.statusCode, 201);
+    assert.equal(bindProjectPackageResponse.json().binding.projectId, project.projectId);
+    assert.equal(bindProjectPackageResponse.json().binding.packageId, "sample.assistant");
+    assert.equal(bindProjectPackageResponse.json().binding.enabled, true);
+
     const projectDoctorResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/doctor` });
     assert.equal(projectDoctorResponse.statusCode, 200);
     assert.equal(projectDoctorResponse.json().status, "ok");
@@ -651,10 +657,12 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     const projectSessionResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/sessions`, payload: { agentPackageId: "sample.assistant", actorRef: "user:yong" } });
     assert.equal(projectSessionResponse.statusCode, 201);
     assert.equal(projectSessionResponse.json().session.projectId, project.projectId);
+    assert.equal("workspaceId" in projectSessionResponse.json().session, false);
 
     const readProjectSessionResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/sessions/${projectSessionResponse.json().session.id}` });
     assert.equal(readProjectSessionResponse.statusCode, 200);
     assert.equal(readProjectSessionResponse.json().session.id, projectSessionResponse.json().session.id);
+    assert.equal("workspaceId" in readProjectSessionResponse.json().session, false);
 
     const archiveProjectResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/archive` });
     assert.equal(archiveProjectResponse.statusCode, 200);
@@ -1305,6 +1313,11 @@ test("Control Plane manages AgentPackage registry release and rollback", async (
     const seededVersionsResponse = await app.inject({ method: "GET", url: "/waggle/v1/packages/sample.assistant/versions" });
     assert.equal(seededVersionsResponse.statusCode, 200);
     assert.ok(seededVersionsResponse.json().versions.some((version) => version.version === "0.7.0" && version.status === "draft"));
+
+    const seededVersionResponse = await app.inject({ method: "GET", url: "/waggle/v1/packages/sample.assistant/versions/0.7.0" });
+    assert.equal(seededVersionResponse.statusCode, 200);
+    assert.equal(seededVersionResponse.json().packageId, "sample.assistant");
+    assert.equal(seededVersionResponse.json().version, "0.7.0");
 
     const packageV1 = createPackageManifest("sample.release-assistant", "1.0.0");
     const registerResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages", payload: packageV1 });

@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, CreateProjectRunRequest, JsonObject, ProjectRecord, ProjectSource, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectRunRequest, JsonObject, ProjectRecord, ProjectSource, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCreateProjectBody, parseCreateProjectRunBody, parseCreateProjectSessionBody, parsePatchProjectBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
-import { publicProjectRunView, publicProjectView } from "./public-project-view.js";
+import { publicProjectRunView, publicProjectSessionView, publicProjectView } from "./public-project-view.js";
 
 interface RegisterProjectHttpRoutesInput {
   readonly app: FastifyInstance;
@@ -20,6 +20,14 @@ interface WorkspaceParams {
 
 interface RunParams {
   readonly runId: string;
+}
+
+interface BindAgentPackageRequest {
+  readonly packageId: string;
+  readonly versionRange?: string;
+  readonly enabled?: boolean;
+  readonly defaultFor?: readonly string[];
+  readonly policyOverride?: JsonObject;
 }
 
 export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttpRoutesInput): void {
@@ -128,6 +136,37 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     return { projectId: project.id, packages: visiblePackages, bindings: projectBindings };
   });
 
+  app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/agent-packages", async (request, reply) => {
+    const body = parseBindAgentPackageBody(request.body);
+    if (body === undefined) {
+      return reply.code(400).send({ error: "invalid_project_agent_package_binding_request" });
+    }
+    const project = await services.projects.get(request.params.projectId);
+    if (project === undefined) {
+      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    }
+    const manifest = await services.agentPackages.getPackage(body.packageId);
+    if (manifest === undefined) {
+      return reply.code(404).send({ error: "agent_package_not_found", packageId: body.packageId });
+    }
+    const now = new Date().toISOString();
+    const bindingId = projectAgentPackageBindingId(project.id, body.packageId);
+    const existing = await services.storage.repositories.projectAgentPackageBindings.get(bindingId);
+    const binding: AgentPackageBinding = {
+      id: bindingId,
+      projectId: project.id,
+      packageId: manifest.packageId,
+      enabled: body.enabled ?? true,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      ...(body.versionRange === undefined ? {} : { versionRange: body.versionRange }),
+      ...(body.defaultFor === undefined ? {} : { defaultFor: body.defaultFor }),
+      ...(body.policyOverride === undefined ? {} : { policyOverride: body.policyOverride })
+    };
+    await services.storage.repositories.projectAgentPackageBindings.upsert(binding);
+    return reply.code(existing === undefined ? 201 : 200).send({ projectId: project.id, binding });
+  });
+
   app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/runs", async (request, reply) => {
     const body = parseCreateProjectRunBody(request.body, request.params.projectId);
     if (body === undefined) {
@@ -163,7 +202,7 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
       packageRef: { id: manifest.packageId, version: manifest.version },
       metadata: { projectSession: true, ...(body.metadata ?? {}) }
     });
-    return reply.code(201).send({ session });
+    return reply.code(201).send({ session: publicProjectSessionView(session) });
   });
 
   app.get<{ Params: ProjectParams & { readonly sessionId: string } }>("/waggle/v1/projects/:projectId/sessions/:sessionId", async (request, reply) => {
@@ -171,7 +210,7 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (session === undefined || session.projectId !== request.params.projectId) {
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
     }
-    return { session };
+    return { session: publicProjectSessionView(session) };
   });
 
   app.post<{ Params: ProjectParams & { readonly sessionId: string } }>("/waggle/v1/projects/:projectId/sessions/:sessionId/close", async (request, reply) => {
@@ -179,7 +218,11 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (session === undefined || session.projectId !== request.params.projectId) {
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
     }
-    return services.sessions.close(request.params.sessionId);
+    const closed = await services.sessions.close(request.params.sessionId);
+    if (closed === undefined) {
+      return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
+    }
+    return { session: publicProjectSessionView(closed) };
   });
 
   app.post("/waggle/v1/runs", async (request, reply) => {
@@ -246,6 +289,23 @@ function projectSourceKey(source: ProjectSource | undefined): string | undefined
   if (source.type === "object_store") return `object_store:${source.rootUri}`;
   if (source.type === "product_api") return `product_api:${source.rootUri}`;
   return "managed";
+}
+
+function parseBindAgentPackageBody(value: unknown): BindAgentPackageRequest | undefined {
+  if (!isRecord(value) || typeof value.packageId !== "string" || value.packageId.length === 0) return undefined;
+  const versionRange = typeof value.versionRange === "string" && value.versionRange.length > 0 ? value.versionRange : undefined;
+  const enabled = typeof value.enabled === "boolean" ? value.enabled : undefined;
+  const defaultFor = Array.isArray(value.defaultFor) && value.defaultFor.every((item) => typeof item === "string") ? value.defaultFor : undefined;
+  const policyOverride = isRecord(value.policyOverride) ? value.policyOverride : undefined;
+  return { packageId: value.packageId, ...(versionRange === undefined ? {} : { versionRange }), ...(enabled === undefined ? {} : { enabled }), ...(defaultFor === undefined ? {} : { defaultFor }), ...(policyOverride === undefined ? {} : { policyOverride }) };
+}
+
+function projectAgentPackageBindingId(projectId: string, packageId: string): string {
+  return `pab_${createHash("sha256").update(`${projectId}:${packageId}`).digest("hex").slice(0, 24)}`;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 async function createProjectRunResponse(services: ControlPlaneServices, request: CreateProjectRunRequest, reply: FastifyReply): Promise<unknown> {

@@ -44,6 +44,14 @@ export function registerAgentPackageHttpRoutes({ app, services }: RegisterAgentP
     versions: await services.agentPackages.listVersions(request.params.packageId)
   }));
 
+  app.get<{ Params: PackageVersionParams }>("/waggle/v1/packages/:packageId/versions/:version", async (request, reply) => {
+    const version = (await services.agentPackages.listVersions(request.params.packageId)).find((candidate) => candidate.version === request.params.version);
+    if (version === undefined) {
+      return reply.code(404).send({ error: "agent_package_version_not_found", packageId: request.params.packageId, version: request.params.version });
+    }
+    return version;
+  });
+
   app.post<{ Params: PackageParams }>("/waggle/v1/packages/:packageId/versions", async (request, reply) => {
     const source = parseAgentPackageSourceBody(request.body);
     if (source === undefined) {

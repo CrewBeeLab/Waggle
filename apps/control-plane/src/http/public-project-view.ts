@@ -1,4 +1,4 @@
-import type { AgentRunRecord, JsonObject, ProjectRecord, PublicProjectView, RunWorkspaceView, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, AgentSessionRecord, JsonObject, ProjectRecord, PublicProjectView, RunWorkspaceView, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 
 export function publicProjectView(project: ProjectRecord, _workspace: WorkspaceRecord | undefined): PublicProjectView {
   return {
@@ -23,5 +23,21 @@ export function publicProjectRunView(run: AgentRunRecord, project: ProjectRecord
     inputRef: run.inputRef,
     ...(run.idempotencyKey === undefined ? {} : { idempotencyKey: run.idempotencyKey }),
     project: publicProjectView(project, undefined)
+  };
+}
+
+export function publicProjectSessionView(session: AgentSessionRecord): JsonObject {
+  return {
+    sessionId: session.id,
+    id: session.id,
+    projectId: session.projectId,
+    actorUserId: session.actorUserId,
+    packageRef: session.packageRef,
+    status: session.status,
+    environmentId: session.environmentId,
+    createdAt: session.createdAt,
+    updatedAt: session.updatedAt,
+    ...(session.closedAt === undefined ? {} : { closedAt: session.closedAt }),
+    ...(session.metadata === undefined ? {} : { metadata: session.metadata })
   };
 }
