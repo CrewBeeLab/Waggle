@@ -28,6 +28,25 @@ export interface AgentSessionRecord {
   readonly metadata?: JsonObject;
 }
 
+export interface PublicProjectSessionView {
+  readonly sessionId: string;
+  readonly id: string;
+  readonly projectId?: string;
+  readonly actorUserId: string;
+  readonly packageRef: PackageRef;
+  readonly status: AgentSessionStatus;
+  readonly environmentId: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly closedAt?: string;
+  readonly metadata?: JsonObject;
+}
+
+export interface ProjectSessionsResponse {
+  readonly projectId: string;
+  readonly sessions: readonly PublicProjectSessionView[];
+}
+
 export interface NativeRuntimeSessionRef {
   readonly runtime: "opencode" | "openclaw" | "codex" | "pi" | "custom";
   readonly nativeSessionId: string;

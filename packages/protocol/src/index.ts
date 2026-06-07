@@ -1,5 +1,5 @@
 export type { JsonObject, JsonSchema } from "./json.js";
-export type { AgentPackageBinding, CreateProjectRequest, CreateProjectRunRequest, ListProjectsRequest, ListProjectsResponse, PatchProjectRequest, ProjectExternalRef, ProjectKind, ProjectPolicy, ProjectRecord, ProjectSource, ProjectStatus, ProjectWorkspaceConfig, PublicProjectView } from "./project.js";
+export type { AgentPackageBinding, CreateProjectRequest, CreateProjectRunRequest, ListProjectsRequest, ListProjectsResponse, PatchProjectRequest, ProjectArtifactView, ProjectArtifactsResponse, ProjectExternalRef, ProjectKind, ProjectPolicy, ProjectRecord, ProjectSource, ProjectStatus, ProjectWorkspaceConfig, PublicProjectView } from "./project.js";
 export { defaultProjectPolicy } from "./project.js";
 export type { GitWorkspaceMetadata, NetworkPolicy, RunWorkspaceView, ShellPolicy, TouchedFileBefore, WorkspaceAccessMode, WorkspaceBackend, WorkspaceFileOperation, WorkspacePolicy, WorkspaceRecord, WorkspaceRole, WorkspaceSnapshot } from "./workspace.js";
 export { defaultWorkspacePolicy } from "./workspace.js";
@@ -36,7 +36,7 @@ export type { BusinessEffectType, ProductCallbackProtocol, ProductIntegrationAut
 export { waggleForbiddenAgentPackagePatterns, waggleForbiddenBoundaryConcepts, waggleForbiddenToolPatterns, waggleProductBoundaryInvariants, waggleProductPositioning } from "./product-positioning.js";
 export { productIntegrationContract, productIntegrationInvariants } from "./product-integration.js";
 export type { MountPolicy, SandboxProfile, SandboxRule, SandboxScope } from "./sandbox-profile.js";
-export type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef, NativeRuntimeSessionRef, PackageRef, SandboxInstanceRef, SessionContext, TraceRef } from "./session.js";
+export type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef, NativeRuntimeSessionRef, PackageRef, ProjectSessionsResponse, PublicProjectSessionView, SandboxInstanceRef, SessionContext, TraceRef } from "./session.js";
 export type { RunnerSchedulingInput, RunnerWorkerPoolManifest, RunnerWorkerRecord } from "./worker.js";
 export type { WaggleErrorCode, WaggleErrorCodeCategory, WaggleErrorCodeDefinition } from "./error-codes.js";
 export { waggleErrorCodeRegistry } from "./error-codes.js";

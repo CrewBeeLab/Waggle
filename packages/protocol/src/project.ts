@@ -72,6 +72,25 @@ export interface ProjectRecord {
   readonly updatedAt: string;
 }
 
+export interface ProjectArtifactView {
+  readonly artifactId: string;
+  readonly projectId: string;
+  readonly runId: string;
+  readonly toolCallId: string;
+  readonly path: string;
+  readonly packageRef?: {
+    readonly id: string;
+    readonly version: string;
+  };
+  readonly contentHash?: string;
+  readonly createdAt: string;
+}
+
+export interface ProjectArtifactsResponse {
+  readonly projectId: string;
+  readonly artifacts: readonly ProjectArtifactView[];
+}
+
 export interface ProjectWorkspaceConfig {
   readonly source?: ProjectSource;
 }

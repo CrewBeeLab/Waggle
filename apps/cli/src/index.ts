@@ -2,7 +2,8 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
-import type { JsonObject } from "@crewbeelab/waggle-sdk/contracts";
+import { fileURLToPath } from "node:url";
+import type { CreateProjectRequest, JsonObject, ProjectKind, ProjectSource } from "@crewbeelab/waggle-sdk/contracts";
 import { createWaggleInteractiveClient, type ClientProjectRef, type WaggleInteractiveClient } from "@crewbeelab/waggle-sdk/interactive";
 import { createLocalProjectRef } from "@crewbeelab/waggle-sdk/node";
 import type { RunViewState } from "@crewbeelab/waggle-sdk/view";
@@ -31,26 +32,34 @@ const cliConfig = readCliConfig();
 const defaultServerUrl = process.env.WAGGLE_SERVER_URL ?? cliConfig.defaultServerUrl ?? "http://127.0.0.1:8787";
 const defaultActor = process.env.WAGGLE_ACTOR_REF ?? "local-cli";
 
-main(process.argv.slice(2)).catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : String(error);
-  console.error(`waggle: ${message}`);
-  process.exitCode = 1;
-});
+if (isDirectCliExecution()) {
+  runCliMain(process.argv.slice(2)).catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`waggle: ${message}`);
+    process.exitCode = 1;
+  });
+}
 
-async function main(argv: readonly string[]): Promise<void> {
+export async function runCliMain(argv: readonly string[]): Promise<void> {
   const command = argv[0] ?? "chat";
   if (command === "help" || command === "--help" || command === "-h") return printHelp();
   if (command === "doctor") return doctor(parseOptions(argv.slice(1)));
   if (command === "init") return initProject(parseOptions(argv.slice(1)));
   if (command === "serve") return serve(parseOptions(argv.slice(1)));
   if (command === "project") return projectCommand(argv.slice(1));
+  if (command === "sessions") return sessionsCommand(argv.slice(1));
   if (command === "run") return runCommand(argv.slice(1));
   if (command === "trace") return showTrace(argv.slice(1));
+  if (command === "evidence") return showEvidence(argv.slice(1));
   if (command === "permission") return showPermission(argv.slice(1));
   if (command === "confirm") return confirm(argv.slice(1));
   if (command === "chat") return chat(parseOptions(argv.slice(1)));
   if (!command.startsWith("-")) return chat(parseOptions(["--project", command, ...argv.slice(1)]));
   printHelp();
+}
+
+function isDirectCliExecution(): boolean {
+  return process.argv[1] === fileURLToPath(import.meta.url);
 }
 
 async function doctor(options: CliOptions): Promise<void> {
@@ -90,12 +99,20 @@ function initProject(options: CliOptions): void {
 }
 
 async function projectCommand(argv: readonly string[]): Promise<void> {
-  const subcommand = argv[0] ?? "list";
-  const options = parseOptions(argv.slice(1));
+  const subcommand = argv[0]?.startsWith("-") ? "list" : argv[0] ?? "list";
+  const options = parseOptions(subcommand === "list" && argv[0]?.startsWith("-") ? argv : argv.slice(1));
   const prepared = await prepareClient(options);
   try {
     const client = prepared.client;
     if (subcommand === "list") return printJsonOrText(options.format, await client.listProjects());
+    if (subcommand === "create" || subcommand === "upsert") {
+      const request = createProjectRequestFromArgs(argv.slice(1), options);
+      const response = subcommand === "create" ? await client.sdk.projects.create(request) : await client.sdk.projects.upsert(request);
+      const project = response.project;
+      const source = project.source;
+      if (source?.type === "local_fs") writeProjectBinding(resolve(source.rootPath), { projectId: project.projectId, localProjectRoot: resolve(source.rootPath), controlPlaneUrl: options.server });
+      return printJsonOrText(options.format, response);
+    }
     if (subcommand === "open") {
       const projectPathOrId = firstPositional(argv.slice(1)) ?? options.project ?? process.cwd();
       if (projectPathOrId.startsWith("prj_")) return printJsonOrText(options.format, await client.sdk.projects.get(projectPathOrId));
@@ -108,6 +125,19 @@ async function projectCommand(argv: readonly string[]): Promise<void> {
     prepared.dispose();
   }
   throw new Error(`unknown project command: ${subcommand}`);
+}
+
+async function sessionsCommand(argv: readonly string[]): Promise<void> {
+  const subcommand = argv[0]?.startsWith("-") ? "list" : argv[0] ?? "list";
+  const options = parseOptions(subcommand === "list" && argv[0]?.startsWith("-") ? argv : argv.slice(1));
+  if (subcommand !== "list") throw new Error(`unknown sessions command: ${subcommand}`);
+  const prepared = await prepareClient(options);
+  try {
+    const projectId = options.projectId ?? (await resolveProjectForOptions(prepared.client, options)).projectId;
+    return printJsonOrText(options.format, await prepared.client.sdk.projects.listSessions(projectId));
+  } finally {
+    prepared.dispose();
+  }
 }
 
 async function runCommand(argv: readonly string[]): Promise<void> {
@@ -235,6 +265,12 @@ async function showTrace(argv: readonly string[]): Promise<void> {
   await showRunEvidence(parseOptions(argv), runId, "trace");
 }
 
+async function showEvidence(argv: readonly string[]): Promise<void> {
+  const runId = firstPositional(argv);
+  if (runId === undefined) throw new Error("missing runId");
+  await showRunEvidence(parseOptions(argv), runId, "evidence");
+}
+
 async function showPermission(argv: readonly string[]): Promise<void> {
   const runId = firstPositional(argv);
   if (runId === undefined) throw new Error("missing runId");
@@ -272,7 +308,7 @@ async function listConfirmations(options: CliOptions, runId: string): Promise<vo
   }
 }
 
-async function showRunEvidence(options: CliOptions, runId: string, kind: "trace" | "permission"): Promise<void> {
+async function showRunEvidence(options: CliOptions, runId: string, kind: "trace" | "permission" | "evidence"): Promise<void> {
   const prepared = await prepareClient(options);
   try {
     await showRunEvidenceWithClient(prepared.client, options, runId, kind);
@@ -281,9 +317,51 @@ async function showRunEvidence(options: CliOptions, runId: string, kind: "trace"
   }
 }
 
-async function showRunEvidenceWithClient(client: WaggleInteractiveClient, options: CliOptions, runId: string, kind: "trace" | "permission"): Promise<void> {
+async function showRunEvidenceWithClient(client: WaggleInteractiveClient, options: CliOptions, runId: string, kind: "trace" | "permission" | "evidence"): Promise<void> {
+  if (kind === "evidence") return printJsonOrText(options.format, await client.sdk.runs.evidence(runId));
   const evidence = await client.fetchEvidence(runId);
   printJsonOrText(options.format, kind === "trace" ? evidence.trace : { boundary: evidence.boundary, permissions: evidence.permissions, permissionDecisions: evidence.permissionDecisions, confirmations: evidence.confirmations });
+}
+
+function createProjectRequestFromArgs(argv: readonly string[], options: CliOptions): CreateProjectRequest {
+  const sourceType = readFlag(argv, "--source-type");
+  const rootPath = readFlag(argv, "--root-path") ?? options.project ?? firstPositional(argv);
+  const rootUri = readFlag(argv, "--root-uri");
+  const source = readProjectSource(sourceType, rootPath, rootUri);
+  const displayName = readFlag(argv, "--display-name") ?? (source?.type === "local_fs" ? basename(resolve(source.rootPath)) : undefined) ?? readFlag(argv, "--external-ref") ?? "Waggle Project";
+  const kind = readProjectKind(readFlag(argv, "--kind")) ?? (source?.type === "local_fs" ? "coding_project" : "managed_project");
+  const externalRef = readFlag(argv, "--external-ref");
+  const provider = readFlag(argv, "--external-provider");
+  const tenantRef = readFlag(argv, "--tenant-ref");
+  const projectRef = readFlag(argv, "--project-ref");
+  return {
+    displayName,
+    kind,
+    ...(externalRef === undefined ? {} : { externalRef }),
+    ...(externalRef === undefined && provider === undefined && tenantRef === undefined && projectRef === undefined ? {} : { external: { ...(provider === undefined ? {} : { provider }), ...(tenantRef === undefined ? {} : { tenantRef }), ...(projectRef === undefined ? {} : { projectRef }), ...(externalRef === undefined ? {} : { externalRef }) } }),
+    ...(source === undefined ? {} : { source })
+  };
+}
+
+function readProjectSource(sourceType: string | undefined, rootPath: string | undefined, rootUri: string | undefined): ProjectSource | undefined {
+  if (sourceType === "managed") return { type: "managed" };
+  if (sourceType === "object_store" || sourceType === "product_api") {
+    if (rootUri === undefined) throw new Error(`--root-uri is required for --source-type ${sourceType}`);
+    return { type: sourceType, rootUri };
+  }
+  if (sourceType === "local_fs") {
+    if (rootPath === undefined) throw new Error("--root-path or project path is required for --source-type local_fs");
+    return { type: "local_fs", rootPath: resolve(rootPath) };
+  }
+  if (sourceType === undefined && rootPath !== undefined) return { type: "local_fs", rootPath: resolve(rootPath) };
+  if (sourceType !== undefined) throw new Error(`unsupported --source-type: ${sourceType}`);
+  return { type: "managed" };
+}
+
+function readProjectKind(value: string | undefined): ProjectKind | undefined {
+  if (value === undefined) return undefined;
+  if (value === "coding_project" || value === "managed_project" || value === "document_project" || value === "case_project" || value === "generic_project") return value;
+  throw new Error(`unsupported --kind: ${value}`);
 }
 
 async function resolveProjectForOptions(client: WaggleInteractiveClient, options: CliOptions) {
@@ -374,7 +452,7 @@ function readFlag(argv: readonly string[], flag: string): string | undefined {
 }
 
 function firstPositional(argv: readonly string[]): string | undefined {
-  const commandWords = new Set(["run", "status", "watch", "project", "open", "list"]);
+  const commandWords = new Set(["run", "status", "watch", "project", "open", "list", "create", "upsert", "sessions", "evidence"]);
   for (let index = 0; index < argv.length; index += 1) {
     const value = argv[index];
     if (value === undefined) continue;
@@ -402,11 +480,15 @@ Commands:
   waggle serve                   Start a local Control Plane HTTP server
   waggle init [--project <path>] Create WAGGLE.md and .waggle/project.json
   waggle project list            List projects
+  waggle project create [path]    Create a Project through the Control Plane
+  waggle project upsert [path]    Idempotently create/update a Project
   waggle project open <path|id>  Create/open a project
+  waggle sessions list            List sessions for the current Project
   waggle run "task" --package <agentPackageId> [--trace] [--permission]
   waggle run status <runId>
   waggle run watch <runId>
   waggle trace <runId>
+  waggle evidence <runId>
   waggle permission <runId>
   waggle confirm <runId> [--confirmation <id> --decision approve|deny]
 
@@ -416,6 +498,13 @@ Flags:
   --project <path>               Local project path
   --project-id <projectId>       Existing project id
   --package <agentPackageId>     AgentPackage id
+  --display-name <name>           Project display name for create/upsert
+  --kind <projectKind>            Project kind, e.g. coding_project or managed_project
+  --external-ref <ref>            External idempotency reference for upsert
+  --external-provider <provider>  External product/provider id
+  --source-type <type>            local_fs, managed, object_store, or product_api
+  --root-path <path>              local_fs Project root path
+  --root-uri <uri>                object_store/product_api Project source URI
   --format text|json|ndjson      Output format
   --stream sse|polling           Event transport preference
   --non-interactive              Stop with pending confirmation instead of prompting

@@ -185,6 +185,19 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
     assert.deepEqual(patchResult.output.changedFiles, ["notes.md"]);
     assert.match(readFileSync(join(workspaceRoot, "notes.md"), "utf8"), /hello governed workspace/);
 
+    const deniedPatchResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.patch",
+      toolCallId: "tool_call_workspace_denied_patch_1",
+      input: {
+        patchText: "*** Begin Patch\n*** Update File: .env\n@@\n-TOKEN=secret\n+TOKEN=changed\n*** End Patch"
+      }
+    }));
+    assert.equal(deniedPatchResult.status, "ok");
+    assert.equal(deniedPatchResult.output.applied, false);
+    assert.equal(deniedPatchResult.output.denied, true);
+
     const diffResult = await executor.execute(createRuntimeToolCallInput({
       run,
       runPermissionBoundary,
@@ -195,6 +208,7 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
     assert.equal(diffResult.status, "ok");
     assert.deepEqual(diffResult.output.changedFiles, ["notes.md"]);
     assert.ok(diffResult.output.operations.some((operation) => operation.toolCallId === "tool_call_workspace_patch_1" && operation.operation === "patch"));
+    assert.equal(diffResult.output.operations.some((operation) => operation.toolCallId === "tool_call_workspace_denied_patch_1"), false);
 
     const revertResult = await executor.execute(createRuntimeToolCallInput({
       run,
@@ -212,6 +226,7 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_secret_1" && operation.decision === "deny" && operation.reason === "secret_path_denied"));
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_artifact_1" && operation.operation === "artifact" && operation.decision === "allow"));
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_patch_1" && operation.operation === "patch" && operation.decision === "allow" && typeof operation.diffRef === "string"));
+    assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_denied_patch_1" && operation.operation === "patch" && operation.decision === "deny"));
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_revert_1" && operation.operation === "revert" && operation.decision === "allow"));
     const boundaryRecord = await repositories.runPermissionBoundaries.get(runPermissionBoundary.boundaryId);
     assert.ok(boundaryRecord.sandboxRules.some((rule) => rule.profileRef === "product-api-no-sandbox"));

@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+
+test("waggle CLI project, sessions, and evidence commands use HTTP client surface", async () => {
+  const calls = [];
+  const server = createServer(async (request, response) => {
+    const body = await readRequestBody(request);
+    calls.push({ method: request.method, url: request.url, body });
+    response.setHeader("content-type", "application/json");
+    const now = "2026-06-07T00:00:00.000Z";
+    if (request.method === "POST" && request.url === "/waggle/v1/projects") {
+      const input = JSON.parse(body);
+      response.statusCode = 201;
+      response.end(JSON.stringify({ project: projectView("prj_cli_create", input, now) }));
+      return;
+    }
+    if (request.method === "POST" && request.url === "/waggle/v1/projects:upsert") {
+      const input = JSON.parse(body);
+      response.end(JSON.stringify({ status: "created", project: projectView("prj_cli_upsert", input, now) }));
+      return;
+    }
+    if (request.method === "GET" && request.url === "/waggle/v1/projects/prj_cli/sessions") {
+      response.end(JSON.stringify({ projectId: "prj_cli", sessions: [{ sessionId: "session_cli_1", id: "session_cli_1", projectId: "prj_cli", actorUserId: "cli", packageRef: { id: "sample.assistant", version: "0.7.0" }, status: "active", environmentId: "env_cli", createdAt: now, updatedAt: now }] }));
+      return;
+    }
+    if (request.method === "GET" && request.url === "/waggle/v1/runs/run_cli/evidence") {
+      response.end(JSON.stringify({ run: { runId: "run_cli", status: "succeeded" }, workspaceOperations: [], artifacts: [], diff: { changedFiles: [] }, redaction: { secretsIncluded: false } }));
+      return;
+    }
+    response.statusCode = 404;
+    response.end(JSON.stringify({ error: "not_found", method: request.method, url: request.url }));
+  });
+  await listen(server);
+  const address = server.address();
+  assert.equal(typeof address, "object");
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const { runCliMain } = await import("../dist/index.js");
+  const projectRoot = mkdtempSync(join(tmpdir(), "waggle-cli-project-"));
+  try {
+    const create = await captureCliOutput(() => runCliMain(["project", "create", projectRoot, "--server", baseUrl, "--no-sidecar", "--format", "json"]));
+    assert.equal(JSON.parse(create).project.projectId, "prj_cli_create");
+
+    const upsert = await captureCliOutput(() => runCliMain(["project", "upsert", "--source-type", "managed", "--external-ref", "external:cli", "--external-provider", "cli-test", "--server", baseUrl, "--no-sidecar", "--format", "json"]));
+    assert.equal(JSON.parse(upsert).project.projectId, "prj_cli_upsert");
+
+    const sessions = await captureCliOutput(() => runCliMain(["sessions", "list", "--project-id", "prj_cli", "--server", baseUrl, "--no-sidecar", "--format", "json"]));
+    assert.equal(JSON.parse(sessions).sessions[0].id, "session_cli_1");
+    assert.equal("workspaceId" in JSON.parse(sessions).sessions[0], false);
+
+    const evidence = await captureCliOutput(() => runCliMain(["evidence", "run_cli", "--server", baseUrl, "--no-sidecar", "--format", "json"]));
+    assert.equal(JSON.parse(evidence).run.runId, "run_cli");
+
+    assert.deepEqual(calls.map((call) => `${call.method} ${call.url}`), [
+      "POST /waggle/v1/projects",
+      "POST /waggle/v1/projects:upsert",
+      "GET /waggle/v1/projects/prj_cli/sessions",
+      "GET /waggle/v1/runs/run_cli/evidence"
+    ]);
+    assert.equal(JSON.parse(calls[0].body).source.type, "local_fs");
+    assert.equal(JSON.parse(calls[1].body).source.type, "managed");
+  } finally {
+    rmSync(projectRoot, { recursive: true, force: true });
+    await close(server);
+  }
+});
+
+function projectView(projectId, input, now) {
+  return { projectId, displayName: input.displayName, kind: input.kind ?? "managed_project", status: "active", ...(input.external === undefined ? {} : { external: input.external }), ...(input.source === undefined ? {} : { source: input.source }), createdAt: now, updatedAt: now };
+}
+
+async function readRequestBody(request) {
+  const chunks = [];
+  for await (const chunk of request) chunks.push(Buffer.from(chunk));
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function listen(server) {
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+}
+
+function close(server) {
+  return new Promise((resolve) => server.close(resolve));
+}
+
+async function captureCliOutput(run) {
+  const originalLog = console.log;
+  const lines = [];
+  console.log = (value = "") => lines.push(String(value));
+  try {
+    await run();
+  } finally {
+    console.log = originalLog;
+  }
+  return lines.join("\n");
+}

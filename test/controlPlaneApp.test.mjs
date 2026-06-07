@@ -60,6 +60,10 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.ok(openApi.paths["/waggle/v1/product-integrations"].post);
     assert.ok(openApi.components.schemas.ProductIntegrationManifest);
     assert.ok(openApi.components.schemas.AgentRunRecord);
+    assert.ok(openApi.components.schemas.ProjectArtifactsResponse);
+    assert.ok(openApi.components.schemas.ProjectArtifactView);
+    assert.ok(openApi.components.schemas.ProjectSessionsResponse);
+    assert.ok(openApi.components.schemas.PublicProjectSessionView);
     assert.ok(openApi.components.schemas.RunEvent);
     assert.ok(openApi.components.schemas.ErrorResponse.properties.error.enum.includes("invalid_run_request"));
     assert.ok(openApi.components.securitySchemes.bearerAuth);
@@ -67,7 +71,9 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/runs"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunListResponse");
     assert.equal(openApi.paths["/waggle/v1/runs/{runId}"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunRecord");
     assert.ok(openApi.paths["/waggle/v1/projects:upsert"].post);
+    assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/artifacts"].get);
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/sessions"].post);
+    assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/sessions"].get);
     assert.ok(openApi.paths["/waggle/v1/runs/{runId}/events/stream"].get.responses["200"].content["text/event-stream"]);
     assert.ok(openApi.paths["/waggle/v1/runs/{runId}/events:stream"].get.responses["200"].content["text/event-stream"]);
     assert.ok(openApi.paths["/waggle/v1/dev/projects/{projectId}/workspace"].get);
@@ -654,6 +660,14 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(evidenceResponse.json().artifacts[0].contentHash, "sha256:test-summary-artifact");
     assert.deepEqual(evidenceResponse.json().diff.changedFiles, ["README.md"]);
 
+    const projectArtifactsResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts` });
+    assert.equal(projectArtifactsResponse.statusCode, 200);
+    assert.equal(projectArtifactsResponse.json().projectId, project.projectId);
+    assert.equal(projectArtifactsResponse.json().artifacts.length, 1);
+    assert.equal(projectArtifactsResponse.json().artifacts[0].path, "artifacts/summary.md");
+    assert.equal(projectArtifactsResponse.json().artifacts[0].packageRef.id, "sample.assistant");
+    assert.equal("workspaceId" in projectArtifactsResponse.json().artifacts[0], false);
+
     const repeatedRunResponse = await app.inject({
       method: "POST",
       url: `/waggle/v1/projects/${project.projectId}/runs`,
@@ -725,6 +739,12 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(readProjectSessionResponse.statusCode, 200);
     assert.equal(readProjectSessionResponse.json().session.id, projectSessionResponse.json().session.id);
     assert.equal("workspaceId" in readProjectSessionResponse.json().session, false);
+
+    const listProjectSessionsResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/sessions` });
+    assert.equal(listProjectSessionsResponse.statusCode, 200);
+    assert.equal(listProjectSessionsResponse.json().projectId, project.projectId);
+    assert.ok(listProjectSessionsResponse.json().sessions.some((session) => session.id === projectSessionResponse.json().session.id));
+    assert.equal(listProjectSessionsResponse.json().sessions.every((session) => !("workspaceId" in session)), true);
 
     const archiveProjectResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/archive` });
     assert.equal(archiveProjectResponse.statusCode, 200);

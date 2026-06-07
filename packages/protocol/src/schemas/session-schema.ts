@@ -2,7 +2,11 @@ import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
 export const agentSessionRecordSchemaDescriptor = createSdkSchemaDescriptor("AgentSessionRecord", "waggle.sdk.AgentSessionRecord");
+export const publicProjectSessionViewSchemaDescriptor = createSdkSchemaDescriptor("PublicProjectSessionView", "waggle.sdk.PublicProjectSessionView");
+export const projectSessionsResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectSessionsResponse", "waggle.sdk.ProjectSessionsResponse");
 export const agentRunRecordSchemaDescriptor = createSdkSchemaDescriptor("AgentRunRecord", "waggle.sdk.AgentRunRecord");
+
+const packageRefJsonSchema = { type: "object", required: ["id", "version"], properties: { id: { type: "string" }, version: { type: "string" } }, additionalProperties: false } as const;
 
 export const agentSessionRecordJsonSchema = {
   $id: agentSessionRecordSchemaDescriptor.id,
@@ -15,12 +19,43 @@ export const agentSessionRecordJsonSchema = {
     productSessionId: { type: "string" },
     workspaceId: { type: "string" },
     actorUserId: { type: "string" },
-    packageRef: { type: "object", required: ["id", "version"], properties: { id: { type: "string" }, version: { type: "string" } } },
+    packageRef: packageRefJsonSchema,
     status: { enum: ["active", "idle", "closed", "archived"] },
     environmentId: { type: "string" },
     createdAt: { type: "string" },
     updatedAt: { type: "string" }
   }
+} satisfies JsonSchema;
+
+export const publicProjectSessionViewJsonSchema = {
+  $id: publicProjectSessionViewSchemaDescriptor.id,
+  type: "object",
+  required: ["sessionId", "id", "actorUserId", "packageRef", "status", "environmentId", "createdAt", "updatedAt"],
+  properties: {
+    sessionId: { type: "string" },
+    id: { type: "string" },
+    projectId: { type: "string" },
+    actorUserId: { type: "string" },
+    packageRef: packageRefJsonSchema,
+    status: { enum: ["active", "idle", "closed", "archived"] },
+    environmentId: { type: "string" },
+    createdAt: { type: "string" },
+    updatedAt: { type: "string" },
+    closedAt: { type: "string" },
+    metadata: { type: "object" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectSessionsResponseJsonSchema = {
+  $id: projectSessionsResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "sessions"],
+  properties: {
+    projectId: { type: "string" },
+    sessions: { type: "array", items: { $ref: publicProjectSessionViewSchemaDescriptor.id } }
+  },
+  additionalProperties: false
 } satisfies JsonSchema;
 
 export const agentRunRecordJsonSchema = {
@@ -33,7 +68,7 @@ export const agentRunRecordJsonSchema = {
     projectId: { type: "string" },
     productId: { type: "string" },
     actorUserId: { type: "string" },
-    packageRef: { type: "object", required: ["id", "version"], properties: { id: { type: "string" }, version: { type: "string" } }, additionalProperties: false },
+    packageRef: packageRefJsonSchema,
     status: { enum: ["created", "project_resolved", "workspace_resolved", "session_resolved", "package_loaded", "permission_boundary_compiled", "workspace_view_created", "context_packed", "worker_scheduled", "running", "waiting_for_tool", "waiting_for_confirmation", "succeeded", "failed", "cancelled", "expired"] },
     inputRef: { type: "string" },
     model: { type: "object" },

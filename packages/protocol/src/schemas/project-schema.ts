@@ -3,6 +3,8 @@ import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
 export const createProjectRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateProjectRequest", "waggle.sdk.CreateProjectRequest");
 export const createProjectRunRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateProjectRunRequest", "waggle.sdk.CreateProjectRunRequest");
+export const projectArtifactViewSchemaDescriptor = createSdkSchemaDescriptor("ProjectArtifactView", "waggle.sdk.ProjectArtifactView");
+export const projectArtifactsResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectArtifactsResponse", "waggle.sdk.ProjectArtifactsResponse");
 
 export const createProjectRequestJsonSchema = {
   $id: createProjectRequestSchemaDescriptor.id,
@@ -62,4 +64,32 @@ export const createProjectRunRequestJsonSchema = {
     external: { type: "object" },
     idempotencyKey: { type: "string" }
   }
+} satisfies JsonSchema;
+
+export const projectArtifactViewJsonSchema = {
+  $id: projectArtifactViewSchemaDescriptor.id,
+  type: "object",
+  required: ["artifactId", "projectId", "runId", "toolCallId", "path", "createdAt"],
+  properties: {
+    artifactId: { type: "string" },
+    projectId: { type: "string" },
+    runId: { type: "string" },
+    toolCallId: { type: "string" },
+    path: { type: "string" },
+    packageRef: { type: "object", required: ["id", "version"], properties: { id: { type: "string" }, version: { type: "string" } }, additionalProperties: false },
+    contentHash: { type: "string" },
+    createdAt: { type: "string" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectArtifactsResponseJsonSchema = {
+  $id: projectArtifactsResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "artifacts"],
+  properties: {
+    projectId: { type: "string" },
+    artifacts: { type: "array", items: { $ref: projectArtifactViewSchemaDescriptor.id } }
+  },
+  additionalProperties: false
 } satisfies JsonSchema;

@@ -199,7 +199,7 @@ export class WorkspaceToolService {
 
   private async executeDiffTool(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope): Promise<JsonObject> {
     const operations = (await this.#repositories.workspaceFileOperations.list())
-      .filter((operation) => operation.runId === input.run.id && (operation.operation === "patch" || operation.operation === "revert"));
+      .filter((operation) => operation.runId === input.run.id && (operation.operation === "patch" || operation.operation === "revert") && operation.decision === "allow");
     const changedFiles = [...new Set(operations.flatMap((operation) => operation.path?.split(",").filter((value) => value.length > 0) ?? []))];
     await this.recordOperation(input, scope.workspace, "diff", undefined, "allow", "workspace_diff_summarized");
     return { changedFiles, operations: operations.map((operation) => ({ id: operation.id, toolCallId: operation.toolCallId, operation: operation.operation, path: operation.path, decision: operation.decision, reason: operation.reason, diffRef: operation.diffRef })) };

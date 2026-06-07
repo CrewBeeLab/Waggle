@@ -6,9 +6,9 @@ export { permissionDecisionInputJsonSchema, permissionDecisionInputSchemaDescrip
 export { businessEffectProposalJsonSchema, businessEffectProposalSchemaDescriptor, changeProposalJsonSchema, changeProposalSchemaDescriptor, confirmationResultJsonSchema, confirmationResultSchemaDescriptor } from "./proposal-schema.js";
 export { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./release-schema.js";
 export { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
-export { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, createProjectRunRequestJsonSchema, createProjectRunRequestSchemaDescriptor } from "./project-schema.js";
+export { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, createProjectRunRequestJsonSchema, createProjectRunRequestSchemaDescriptor, projectArtifactsResponseJsonSchema, projectArtifactsResponseSchemaDescriptor, projectArtifactViewJsonSchema, projectArtifactViewSchemaDescriptor } from "./project-schema.js";
 export { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
-export { agentRunRecordJsonSchema, agentRunRecordSchemaDescriptor, agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
+export { agentRunRecordJsonSchema, agentRunRecordSchemaDescriptor, agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor, projectSessionsResponseJsonSchema, projectSessionsResponseSchemaDescriptor, publicProjectSessionViewJsonSchema, publicProjectSessionViewSchemaDescriptor } from "./session-schema.js";
 export { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
 export { runEventJsonSchema, runEventSchemaDescriptor, runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
 export { toolDefinitionJsonSchema, toolDefinitionSchemaDescriptor } from "./tool-schema.js";
@@ -22,9 +22,9 @@ import { permissionDecisionInputJsonSchema, permissionDecisionInputSchemaDescrip
 import { businessEffectProposalJsonSchema, businessEffectProposalSchemaDescriptor, changeProposalJsonSchema, changeProposalSchemaDescriptor, confirmationResultJsonSchema, confirmationResultSchemaDescriptor } from "./proposal-schema.js";
 import { releaseRequestJsonSchema, releaseRequestSchemaDescriptor } from "./release-schema.js";
 import { productIntegrationManifestJsonSchema, productIntegrationManifestSchemaDescriptor } from "./product-integration-schema.js";
-import { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, createProjectRunRequestJsonSchema, createProjectRunRequestSchemaDescriptor } from "./project-schema.js";
+import { createProjectRequestJsonSchema, createProjectRequestSchemaDescriptor, createProjectRunRequestJsonSchema, createProjectRunRequestSchemaDescriptor, projectArtifactsResponseJsonSchema, projectArtifactsResponseSchemaDescriptor, projectArtifactViewJsonSchema, projectArtifactViewSchemaDescriptor } from "./project-schema.js";
 import { runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
-import { agentRunRecordJsonSchema, agentRunRecordSchemaDescriptor, agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor } from "./session-schema.js";
+import { agentRunRecordJsonSchema, agentRunRecordSchemaDescriptor, agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor, projectSessionsResponseJsonSchema, projectSessionsResponseSchemaDescriptor, publicProjectSessionViewJsonSchema, publicProjectSessionViewSchemaDescriptor } from "./session-schema.js";
 import { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
 import { runEventJsonSchema, runEventSchemaDescriptor, runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
 import { toolDefinitionJsonSchema, toolDefinitionSchemaDescriptor } from "./tool-schema.js";
@@ -34,10 +34,14 @@ export const sdkSchemaDescriptors = [
   agentPackageManifestSchemaDescriptor,
   createProjectRequestSchemaDescriptor,
   createProjectRunRequestSchemaDescriptor,
+  projectArtifactViewSchemaDescriptor,
+  projectArtifactsResponseSchemaDescriptor,
   runRequestSchemaDescriptor,
   toolDefinitionSchemaDescriptor,
   productIntegrationManifestSchemaDescriptor,
   agentSessionRecordSchemaDescriptor,
+  publicProjectSessionViewSchemaDescriptor,
+  projectSessionsResponseSchemaDescriptor,
   agentRunRecordSchemaDescriptor,
   runnerWorkerPoolManifestSchemaDescriptor,
   sandboxProfileSchemaDescriptor,
@@ -57,10 +61,14 @@ export const sdkJsonSchemaContracts = [
   agentPackageManifestJsonSchema,
   createProjectRequestJsonSchema,
   createProjectRunRequestJsonSchema,
+  projectArtifactViewJsonSchema,
+  projectArtifactsResponseJsonSchema,
   runRequestJsonSchema,
   toolDefinitionJsonSchema,
   productIntegrationManifestJsonSchema,
   agentSessionRecordJsonSchema,
+  publicProjectSessionViewJsonSchema,
+  projectSessionsResponseJsonSchema,
   agentRunRecordJsonSchema,
   runnerWorkerPoolManifestJsonSchema,
   sandboxProfileJsonSchema,

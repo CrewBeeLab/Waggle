@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectRunRequest, JsonObject, ProjectRecord, ProjectSource, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectRunRequest, JsonObject, ProjectArtifactView, ProjectRecord, ProjectSource, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCreateProjectBody, parseCreateProjectRunBody, parseCreateProjectSessionBody, parsePatchProjectBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -167,6 +167,14 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     return reply.code(existing === undefined ? 201 : 200).send({ projectId: project.id, binding });
   });
 
+  app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/artifacts", async (request, reply) => {
+    const project = await services.projects.get(request.params.projectId);
+    if (project === undefined) {
+      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    }
+    return { projectId: project.id, artifacts: await listProjectArtifacts(services, project.id) };
+  });
+
   app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/runs", async (request, reply) => {
     const body = parseCreateProjectRunBody(request.body, request.params.projectId);
     if (body === undefined) {
@@ -203,6 +211,18 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
       metadata: { projectSession: true, ...(body.metadata ?? {}) }
     });
     return reply.code(201).send({ session: publicProjectSessionView(session) });
+  });
+
+  app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/sessions", async (request, reply) => {
+    const project = await services.projects.get(request.params.projectId);
+    if (project === undefined) {
+      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    }
+    const sessions = (await services.storage.repositories.agentSessions.list())
+      .filter((session) => session.projectId === project.id)
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+      .map((session) => publicProjectSessionView(session));
+    return { projectId: project.id, sessions };
   });
 
   app.get<{ Params: ProjectParams & { readonly sessionId: string } }>("/waggle/v1/projects/:projectId/sessions/:sessionId", async (request, reply) => {
@@ -264,6 +284,30 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     }
     return { runId: request.params.runId, operations: await services.runEvidence.listWorkspaceFileOperations(request.params.runId), diff: await services.runEvidence.getWorkspaceDiffSummary(request.params.runId) };
   });
+}
+
+async function listProjectArtifacts(services: ControlPlaneServices, projectId: string): Promise<readonly ProjectArtifactView[]> {
+  const [operations, runs] = await Promise.all([
+    services.storage.repositories.workspaceFileOperations.list(),
+    services.storage.repositories.agentRuns.list()
+  ]);
+  const runsById = new Map(runs.map((run) => [run.id, run]));
+  return operations
+    .filter((operation) => operation.projectId === projectId && operation.operation === "artifact" && operation.decision === "allow" && operation.path !== undefined)
+    .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
+    .map((operation) => {
+      const run = runsById.get(operation.runId);
+      return {
+        artifactId: `artifact_${operation.toolCallId}`,
+        projectId: operation.projectId,
+        runId: operation.runId,
+        toolCallId: operation.toolCallId,
+        path: operation.path ?? "artifact",
+        ...(run === undefined ? {} : { packageRef: run.packageRef }),
+        ...(operation.afterHash === undefined ? {} : { contentHash: operation.afterHash }),
+        createdAt: operation.createdAt
+      };
+    });
 }
 
 async function projectWorkspacesDebugResponse(services: ControlPlaneServices, projectId: string, reply: FastifyReply): Promise<unknown> {
