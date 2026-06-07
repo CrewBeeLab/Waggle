@@ -70,6 +70,9 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/sessions"].post);
     assert.ok(openApi.paths["/waggle/v1/runs/{runId}/events/stream"].get.responses["200"].content["text/event-stream"]);
     assert.ok(openApi.paths["/waggle/v1/runs/{runId}/events:stream"].get.responses["200"].content["text/event-stream"]);
+    assert.ok(openApi.paths["/waggle/v1/dev/projects/{projectId}/workspace"].get);
+    assert.ok(openApi.paths["/waggle/v1/dev/runs/{runId}/workspace-view"].get);
+    assert.ok(openApi.paths["/waggle/v1/dev/runs/{runId}/workspace-operations"].get);
 
     const schemaResponse = await app.inject({ method: "GET", url: "/waggle/v1/schemas/BusinessEffectProposal.json" });
     assert.equal(schemaResponse.statusCode, 200);
@@ -469,7 +472,7 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
   });
 
-  const { app } = await createControlPlaneApp({ config });
+  const { app, services } = await createControlPlaneApp({ config });
   try {
     const createProjectResponse = await app.inject({
       method: "POST",
@@ -552,6 +555,11 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(internalWorkspace.rootPath, tempDir);
     assert.equal(workspacesResponse.json().workspaces[0].role, "project_home");
 
+    const devProjectWorkspaceResponse = await app.inject({ method: "GET", url: `/waggle/v1/dev/projects/${project.projectId}/workspace` });
+    assert.equal(devProjectWorkspaceResponse.statusCode, 200);
+    assert.equal(devProjectWorkspaceResponse.json().workspaces.length, 1);
+    assert.equal(devProjectWorkspaceResponse.json().workspaces[0].id, internalWorkspace.id);
+
     const createRunResponse = await app.inject({
       method: "POST",
       url: `/waggle/v1/projects/${project.projectId}/runs`,
@@ -574,6 +582,54 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(workspaceViewResponse.json().workspaceView.projectId, project.projectId);
     assert.equal(workspaceViewResponse.json().workspaceView.workspaceId, internalWorkspace.id);
 
+    const devWorkspaceViewResponse = await app.inject({ method: "GET", url: `/waggle/v1/dev/runs/${run.runId}/workspace-view` });
+    assert.equal(devWorkspaceViewResponse.statusCode, 200);
+    assert.equal(devWorkspaceViewResponse.json().workspaceView.id, workspaceViewResponse.json().workspaceView.id);
+
+    await services.storage.repositories.workspaceFileOperations.create({
+      id: `wfo_${run.runId}_test_patch`,
+      projectId: project.projectId,
+      workspaceId: internalWorkspace.id,
+      runId: run.runId,
+      toolCallId: "tool_call_test_patch",
+      operation: "patch",
+      path: "README.md",
+      decision: "allow",
+      reason: "test_workspace_patch_evidence",
+      diffRef: "patches/tool_call_test_patch.patch",
+      createdAt: new Date().toISOString()
+    });
+    await services.storage.repositories.workspaceFileOperations.create({
+      id: `wfo_${run.runId}_test_denied_patch`,
+      projectId: project.projectId,
+      workspaceId: internalWorkspace.id,
+      runId: run.runId,
+      toolCallId: "tool_call_test_denied_patch",
+      operation: "patch",
+      path: "SECRET.md",
+      decision: "deny",
+      reason: "test_workspace_patch_denied",
+      createdAt: new Date().toISOString()
+    });
+    await services.storage.repositories.workspaceFileOperations.create({
+      id: `wfo_${run.runId}_test_artifact`,
+      projectId: project.projectId,
+      workspaceId: internalWorkspace.id,
+      runId: run.runId,
+      toolCallId: "tool_call_test_artifact",
+      operation: "artifact",
+      path: "artifacts/summary.md",
+      decision: "allow",
+      reason: "test_workspace_artifact_evidence",
+      afterHash: "sha256:test-summary-artifact",
+      createdAt: new Date().toISOString()
+    });
+
+    const workspaceOperationsResponse = await app.inject({ method: "GET", url: `/waggle/v1/dev/runs/${run.runId}/workspace-operations` });
+    assert.equal(workspaceOperationsResponse.statusCode, 200);
+    assert.equal(workspaceOperationsResponse.json().operations.length, 3);
+    assert.deepEqual(workspaceOperationsResponse.json().diff.changedFiles, ["README.md"]);
+
     const traceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${run.runId}/trace` });
     assert.equal(traceResponse.statusCode, 200);
     assert.deepEqual(traceResponse.json().events.map((event) => event.type), [
@@ -591,6 +647,12 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(evidenceResponse.json().run.runId, run.runId);
     assert.equal(evidenceResponse.json().redaction.secretsIncluded, false);
     assert.equal("workspaceId" in evidenceResponse.json().run, false);
+    assert.equal(evidenceResponse.json().workspace.workspaceId, internalWorkspace.id);
+    assert.equal(evidenceResponse.json().workspaceOperations.length, 3);
+    assert.equal(evidenceResponse.json().artifacts.length, 1);
+    assert.equal(evidenceResponse.json().artifacts[0].path, "artifacts/summary.md");
+    assert.equal(evidenceResponse.json().artifacts[0].contentHash, "sha256:test-summary-artifact");
+    assert.deepEqual(evidenceResponse.json().diff.changedFiles, ["README.md"]);
 
     const repeatedRunResponse = await app.inject({
       method: "POST",

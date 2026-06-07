@@ -101,7 +101,7 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     if (run === undefined) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    const [boundary, events, trace, audit, toolCalls, permissionDecisions, permissions, confirmations] = await Promise.all([
+    const [boundary, events, trace, audit, toolCalls, permissionDecisions, permissions, confirmations, workspaceOperations, artifacts, diff] = await Promise.all([
       services.runPermissionBoundaries.getForRun(request.params.runId),
       services.runEvidence.listProductRunEvents(request.params.runId),
       services.runEvidence.listTraceEvents(request.params.runId),
@@ -109,10 +109,18 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       services.runEvidence.listToolCalls(request.params.runId),
       services.runEvidence.listPermissionDecisions(request.params.runId),
       services.runEvidence.getPermissionView(request.params.runId),
-      listRunConfirmations(services, request.params.runId)
+      listRunConfirmations(services, request.params.runId),
+      services.runEvidence.listWorkspaceFileOperations(request.params.runId),
+      services.runEvidence.listWorkspaceArtifacts(request.params.runId),
+      services.runEvidence.getWorkspaceDiffSummary(request.params.runId)
     ]);
     return {
       run: { ...publicAgentRunView(run), runId: run.id },
+      workspace: {
+        ...(run.projectId === undefined ? {} : { projectId: run.projectId }),
+        workspaceId: run.workspaceId,
+        ...(run.workspaceViewId === undefined ? {} : { workspaceViewId: run.workspaceViewId })
+      },
       ...(boundary === undefined ? {} : { runPermissionBoundary: boundary }),
       events,
       trace,
@@ -121,6 +129,9 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       permissionDecisions,
       permissions,
       confirmations,
+      workspaceOperations,
+      artifacts,
+      diff,
       redaction: { secretsIncluded: false, rawCredentialsIncluded: false, payloads: "redacted_or_summary" }
     };
   });

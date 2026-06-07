@@ -9,7 +9,7 @@ export interface RunPermissionView {
 }
 
 export class RunEvidenceRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "outboxEvents" | "callbackDeliveries">) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "workspaceFileOperations" | "outboxEvents" | "callbackDeliveries">) {}
 
   async listProductRunEvents(runId: string): Promise<readonly RunEvent[]> {
     const run = await this.repositories.agentRuns.get(runId);
@@ -45,6 +45,37 @@ export class RunEvidenceRepositoryService {
   async listPermissionDecisions(runId: string): Promise<readonly PermissionDecisionRecord[]> {
     const decisions = await this.repositories.permissionDecisions.list();
     return decisions.filter((decision) => decision.runId === runId).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  }
+
+  async listWorkspaceFileOperations(runId: string) {
+    const operations = await this.repositories.workspaceFileOperations.list();
+    return operations.filter((operation) => operation.runId === runId).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  }
+
+  async listWorkspaceArtifacts(runId: string): Promise<readonly JsonObject[]> {
+    const operations = await this.listWorkspaceFileOperations(runId);
+    return operations
+      .filter((operation) => operation.operation === "artifact" && operation.decision === "allow")
+      .map((operation) => ({
+        id: `artifact_${operation.toolCallId}`,
+        projectId: operation.projectId,
+        workspaceId: operation.workspaceId,
+        runId: operation.runId,
+        toolCallId: operation.toolCallId,
+        path: operation.path,
+        ...(operation.afterHash === undefined ? {} : { contentHash: operation.afterHash }),
+        createdAt: operation.createdAt
+      }));
+  }
+
+  async getWorkspaceDiffSummary(runId: string): Promise<JsonObject> {
+    const operations = await this.listWorkspaceFileOperations(runId);
+    const patchOperations = operations.filter((operation) => (operation.operation === "patch" || operation.operation === "revert") && operation.decision === "allow");
+    const changedFiles = [...new Set(patchOperations.flatMap((operation) => operation.path?.split(",").filter((value) => value.length > 0) ?? []))];
+    return {
+      changedFiles,
+      operations: patchOperations.map((operation) => ({ id: operation.id, toolCallId: operation.toolCallId, operation: operation.operation, path: operation.path, decision: operation.decision, reason: operation.reason, diffRef: operation.diffRef, createdAt: operation.createdAt }))
+    };
   }
 
   async getPermissionView(runId: string): Promise<RunPermissionView> {

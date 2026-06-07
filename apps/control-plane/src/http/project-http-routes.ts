@@ -234,12 +234,11 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
   });
 
   app.get<{ Params: ProjectParams }>("/waggle/internal/v1/projects/:projectId/workspaces", async (request, reply) => {
-    const project = await services.projects.get(request.params.projectId);
-    if (project === undefined) {
-      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
-    }
-    const workspaces = (await services.storage.repositories.workspaces.list()).filter((workspace) => workspace.projectId === project.id);
-    return { projectId: project.id, workspaces };
+    return projectWorkspacesDebugResponse(services, request.params.projectId, reply);
+  });
+
+  app.get<{ Params: ProjectParams }>("/waggle/v1/dev/projects/:projectId/workspace", async (request, reply) => {
+    return projectWorkspacesDebugResponse(services, request.params.projectId, reply);
   });
 
   app.get<{ Params: WorkspaceParams }>("/waggle/internal/v1/workspaces/:workspaceId", async (request, reply) => {
@@ -251,16 +250,41 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
   });
 
   app.get<{ Params: RunParams }>("/waggle/internal/v1/runs/:runId/workspace-view", async (request, reply) => {
+    return runWorkspaceViewDebugResponse(services, request.params.runId, reply);
+  });
+
+  app.get<{ Params: RunParams }>("/waggle/v1/dev/runs/:runId/workspace-view", async (request, reply) => {
+    return runWorkspaceViewDebugResponse(services, request.params.runId, reply);
+  });
+
+  app.get<{ Params: RunParams }>("/waggle/v1/dev/runs/:runId/workspace-operations", async (request, reply) => {
     const run = await services.runs.get(request.params.runId);
     if (run === undefined) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    const view = run.workspaceViewId === undefined ? undefined : await services.storage.repositories.runWorkspaceViews.get(run.workspaceViewId);
-    if (view === undefined) {
-      return reply.code(404).send({ error: "workspace_view_not_found", runId: request.params.runId });
-    }
-    return { workspaceView: view };
+    return { runId: request.params.runId, operations: await services.runEvidence.listWorkspaceFileOperations(request.params.runId), diff: await services.runEvidence.getWorkspaceDiffSummary(request.params.runId) };
   });
+}
+
+async function projectWorkspacesDebugResponse(services: ControlPlaneServices, projectId: string, reply: FastifyReply): Promise<unknown> {
+  const project = await services.projects.get(projectId);
+  if (project === undefined) {
+    return reply.code(404).send({ error: "project_not_found", projectId });
+  }
+  const workspaces = (await services.storage.repositories.workspaces.list()).filter((workspace) => workspace.projectId === project.id);
+  return { projectId: project.id, workspaces };
+}
+
+async function runWorkspaceViewDebugResponse(services: ControlPlaneServices, runId: string, reply: FastifyReply): Promise<unknown> {
+  const run = await services.runs.get(runId);
+  if (run === undefined) {
+    return reply.code(404).send({ error: "run_not_found", runId });
+  }
+  const view = run.workspaceViewId === undefined ? undefined : await services.storage.repositories.runWorkspaceViews.get(run.workspaceViewId);
+  if (view === undefined) {
+    return reply.code(404).send({ error: "workspace_view_not_found", runId });
+  }
+  return { workspaceView: view };
 }
 
 async function defaultWorkspaceForProject(services: ControlPlaneServices, project: ProjectRecord): Promise<WorkspaceRecord | undefined> {
