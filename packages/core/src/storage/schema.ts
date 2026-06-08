@@ -3,7 +3,8 @@ export type WaggleRepositoryTableName =
   | "provider_installations"
   | "projects"
   | "project_agent_package_bindings"
-  | "provider_bindings"
+  | "provider_availability"
+  | "session_provider_profiles"
   | "filesystem_bindings"
   | "workspaces"
   | "run_workspace_views"
@@ -13,9 +14,12 @@ export type WaggleRepositoryTableName =
   | "agent_package_versions"
   | "agent_sessions"
   | "agent_runs"
+  | "run_provider_surfaces"
   | "run_permission_boundaries"
   | "tool_definitions"
   | "tool_calls"
+  | "provider_invocation_records"
+  | "context_fetch_records"
   | "permission_decisions"
   | "trace_events"
   | "audit_records"
@@ -93,10 +97,11 @@ export interface PostgresTableContract {
 
 export const waggleRepositoryTables: readonly PostgresTableContract[] = [
   { name: "product_integrations", primaryKey: "product_id", jsonColumns: ["manifest"], ownsBusinessData: false },
-  { name: "provider_installations", primaryKey: "id", jsonColumns: ["endpoints", "health"], ownsBusinessData: false },
+  { name: "provider_installations", primaryKey: "id", jsonColumns: ["transport", "health", "contract_test_result"], ownsBusinessData: false },
   { name: "projects", primaryKey: "id", jsonColumns: ["policy", "metadata"], ownsBusinessData: false },
   { name: "project_agent_package_bindings", primaryKey: "id", jsonColumns: ["default_for", "policy_override"], ownsBusinessData: false },
-  { name: "provider_bindings", primaryKey: "id", jsonColumns: ["agent_package_ids", "enabled_capabilities", "policy_overrides"], ownsBusinessData: false },
+  { name: "provider_availability", primaryKey: "id", jsonColumns: ["scope", "allowed_provider_families", "allowed_capabilities", "policy_hints"], ownsBusinessData: false },
+  { name: "session_provider_profiles", primaryKey: "id", jsonColumns: ["enabled_optional_tools", "enabled_optional_contexts", "enabled_optional_callbacks", "policy_overrides"], ownsBusinessData: false },
   { name: "filesystem_bindings", primaryKey: "id", jsonColumns: [], ownsBusinessData: false },
   { name: "workspaces", primaryKey: "id", jsonColumns: ["policy", "metadata"], ownsBusinessData: false },
   { name: "run_workspace_views", primaryKey: "id", jsonColumns: [], ownsBusinessData: false },
@@ -106,9 +111,12 @@ export const waggleRepositoryTables: readonly PostgresTableContract[] = [
   { name: "agent_package_versions", primaryKey: "id", jsonColumns: ["manifest", "hashes"], ownsBusinessData: false },
   { name: "agent_sessions", primaryKey: "id", jsonColumns: ["package_ref", "metadata"], ownsBusinessData: false },
   { name: "agent_runs", primaryKey: "id", jsonColumns: ["package_ref", "input_ref", "metadata"], ownsBusinessData: false },
-  { name: "run_permission_boundaries", primaryKey: "boundary_id", jsonColumns: ["allowed_tools", "denied_tools", "ask_tools", "confirmation_rules", "sandbox_rules", "verification"], ownsBusinessData: false },
+  { name: "run_provider_surfaces", primaryKey: "id", jsonColumns: ["provider_installations", "tools", "contexts", "callbacks", "confirmations", "explain"], ownsBusinessData: false },
+  { name: "run_permission_boundaries", primaryKey: "boundary_id", jsonColumns: ["allowed_tools", "denied_tools", "ask_tools", "confirmation_rules", "provider_rules", "sandbox_rules", "verification"], ownsBusinessData: false },
   { name: "tool_definitions", primaryKey: "name", jsonColumns: ["definition"], ownsBusinessData: false },
   { name: "tool_calls", primaryKey: "id", jsonColumns: ["input", "output", "redactions"], ownsBusinessData: false },
+  { name: "provider_invocation_records", primaryKey: "id", jsonColumns: ["redaction_summary"], ownsBusinessData: false },
+  { name: "context_fetch_records", primaryKey: "id", jsonColumns: ["redaction_summary"], ownsBusinessData: false },
   { name: "permission_decisions", primaryKey: "id", jsonColumns: ["details"], ownsBusinessData: false },
   { name: "trace_events", primaryKey: "id", jsonColumns: ["payload"], ownsBusinessData: false },
   { name: "audit_records", primaryKey: "id", jsonColumns: ["subject", "details"], ownsBusinessData: false },
@@ -232,6 +240,7 @@ export const runPermissionBoundariesTableContract = {
     "ask_tools",
     "denied_tools",
     "confirmation_rules",
+    "provider_rules",
     "sandbox_rules",
     "verification"
   ],

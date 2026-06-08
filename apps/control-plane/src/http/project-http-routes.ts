@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProviderBindingRequest, CreateProjectRunRequest, JsonObject, PatchProviderBindingRequest, ProjectArtifactView, ProjectProviderBindingsResponse, ProjectRecord, ProviderBinding, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import { ProviderResolutionError } from "@crewbeelab/waggle-core";
+import type { AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectRunRequest, JsonObject, ProjectArtifactView, ProjectRecord, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCreateProjectBody, parseCreateProjectRunBody, parseCreateProjectSessionBody, parsePatchProjectBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -164,85 +165,6 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     };
     await services.storage.repositories.projectAgentPackageBindings.upsert(binding);
     return reply.code(existing === undefined ? 201 : 200).send({ projectId: project.id, binding });
-  });
-
-  app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/providers", async (request, reply) => {
-    const project = await services.projects.get(request.params.projectId);
-    if (project === undefined) {
-      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
-    }
-    const providerBindings = (await services.storage.repositories.providerBindings.list()).filter((binding) => binding.projectId === project.id);
-    return { projectId: project.id, providerBindings } satisfies ProjectProviderBindingsResponse;
-  });
-
-  app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/providers", async (request, reply) => {
-    const body = parseCreateProviderBindingBody(request.body);
-    if (body === undefined) {
-      return reply.code(400).send({ error: "invalid_provider_binding_request" });
-    }
-    const project = await services.projects.get(request.params.projectId);
-    if (project === undefined) {
-      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
-    }
-    const installation = await services.storage.repositories.providerInstallations.get(body.providerInstallationId);
-    if (installation === undefined) {
-      return reply.code(404).send({ error: "provider_installation_not_found", installationId: body.providerInstallationId });
-    }
-    if (installation.status !== "active") {
-      return reply.code(409).send({ error: "provider_installation_not_active", installationId: installation.id, status: installation.status });
-    }
-    const id = providerBindingId(project.id, installation.id);
-    const existing = await services.storage.repositories.providerBindings.get(id);
-    const binding: ProviderBinding = {
-      id,
-      projectId: project.id,
-      providerInstallationId: installation.id,
-      enabledCapabilities: body.enabledCapabilities,
-      status: "active",
-      ...(body.agentPackageIds === undefined ? {} : { agentPackageIds: body.agentPackageIds }),
-      ...(body.policyOverrides === undefined ? {} : { policyOverrides: body.policyOverrides })
-    };
-    await services.storage.repositories.providerBindings.upsert(binding);
-    return reply.code(existing === undefined ? 201 : 200).send(binding);
-  });
-
-  app.patch<{ Params: ProjectParams & { readonly bindingId: string } }>("/waggle/v1/projects/:projectId/providers/:bindingId", async (request, reply) => {
-    const body = parsePatchProviderBindingBody(request.body);
-    if (body === undefined) {
-      return reply.code(400).send({ error: "invalid_provider_binding_patch_request" });
-    }
-    const existing = await services.storage.repositories.providerBindings.get(request.params.bindingId);
-    if (existing === undefined || existing.projectId !== request.params.projectId) {
-      return reply.code(404).send({ error: "provider_binding_not_found", bindingId: request.params.bindingId, projectId: request.params.projectId });
-    }
-    if (body.status === "active") {
-      const installation = await services.storage.repositories.providerInstallations.get(existing.providerInstallationId);
-      if (installation === undefined) {
-        return reply.code(404).send({ error: "provider_installation_not_found", installationId: existing.providerInstallationId });
-      }
-      if (installation.status !== "active") {
-        return reply.code(409).send({ error: "provider_installation_not_active", installationId: installation.id, status: installation.status });
-      }
-    }
-    const updated: ProviderBinding = {
-      ...existing,
-      ...(body.enabledCapabilities === undefined ? {} : { enabledCapabilities: body.enabledCapabilities }),
-      ...(body.agentPackageIds === undefined ? {} : { agentPackageIds: body.agentPackageIds }),
-      ...(body.policyOverrides === undefined ? {} : { policyOverrides: body.policyOverrides }),
-      ...(body.status === undefined ? {} : { status: body.status })
-    };
-    await services.storage.repositories.providerBindings.upsert(updated);
-    return updated;
-  });
-
-  app.post<{ Params: ProjectParams & { readonly bindingId: string } }>("/waggle/v1/projects/:projectId/providers/:bindingId/disable", async (request, reply) => {
-    const existing = await services.storage.repositories.providerBindings.get(request.params.bindingId);
-    if (existing === undefined || existing.projectId !== request.params.projectId) {
-      return reply.code(404).send({ error: "provider_binding_not_found", bindingId: request.params.bindingId, projectId: request.params.projectId });
-    }
-    const updated: ProviderBinding = { ...existing, status: "disabled" };
-    await services.storage.repositories.providerBindings.upsert(updated);
-    return updated;
   });
 
   app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/artifacts", async (request, reply) => {
@@ -422,37 +344,8 @@ function parseBindAgentPackageBody(value: unknown): BindAgentPackageRequest | un
   return { packageId: value.packageId, ...(versionRange === undefined ? {} : { versionRange }), ...(enabled === undefined ? {} : { enabled }), ...(defaultFor === undefined ? {} : { defaultFor }), ...(policyOverride === undefined ? {} : { policyOverride }) };
 }
 
-function parseCreateProviderBindingBody(value: unknown): CreateProviderBindingRequest | undefined {
-  if (!isRecord(value)) return undefined;
-  const providerInstallationId = readNonEmptyString(value.providerInstallationId);
-  const enabledCapabilities = readStringArray(value.enabledCapabilities);
-  if (providerInstallationId === undefined || enabledCapabilities === undefined || enabledCapabilities.length === 0) return undefined;
-  const agentPackageIds = readStringArray(value.agentPackageIds);
-  const policyOverrides = isRecord(value.policyOverrides) ? value.policyOverrides : undefined;
-  return { providerInstallationId, enabledCapabilities, ...(agentPackageIds === undefined ? {} : { agentPackageIds }), ...(policyOverrides === undefined ? {} : { policyOverrides }) };
-}
-
-function parsePatchProviderBindingBody(value: unknown): PatchProviderBindingRequest | undefined {
-  if (!isRecord(value)) return undefined;
-  const enabledCapabilities = readStringArray(value.enabledCapabilities);
-  const agentPackageIds = readStringArray(value.agentPackageIds);
-  const policyOverrides = isRecord(value.policyOverrides) ? value.policyOverrides : undefined;
-  const status = value.status === "active" || value.status === "disabled" ? value.status : undefined;
-  const patch: PatchProviderBindingRequest = {
-    ...(enabledCapabilities === undefined ? {} : { enabledCapabilities }),
-    ...(agentPackageIds === undefined ? {} : { agentPackageIds }),
-    ...(policyOverrides === undefined ? {} : { policyOverrides }),
-    ...(status === undefined ? {} : { status })
-  };
-  return Object.keys(patch).length === 0 ? undefined : patch;
-}
-
 function projectAgentPackageBindingId(projectId: string, packageId: string): string {
   return `pab_${createHash("sha256").update(`${projectId}:${packageId}`).digest("hex").slice(0, 24)}`;
-}
-
-function providerBindingId(projectId: string, providerInstallationId: string): string {
-  return `pb_${createHash("sha256").update(`${projectId}:${providerInstallationId}`).digest("hex").slice(0, 24)}`;
 }
 
 function readNonEmptyString(value: unknown): string | undefined {
@@ -506,7 +399,9 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
     workspace,
     runId
   });
-  const run = await services.runs.create({
+  let run: AgentRunRecord;
+  try {
+    run = await services.runs.create({
     id: runId,
     sessionId: session.id,
     projectId: resolvedProject.id,
@@ -515,8 +410,15 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
     input: request.input,
     inputRef,
     workspaceViewId: workspaceView.id,
+    ...(request.providerRequest === undefined ? {} : { providerRequest: request.providerRequest }),
     ...(request.idempotencyKey === undefined ? {} : { idempotencyKey: request.idempotencyKey })
-  });
+    });
+  } catch (error) {
+    if (error instanceof ProviderResolutionError) {
+      return reply.code(409).send({ error: error.code, message: error.message, details: error.details });
+    }
+    throw error;
+  }
 
   return reply.code(201).send(publicProjectRunView(run, resolvedProject, workspaceView));
 }
@@ -530,11 +432,12 @@ async function resolveIdempotentProjectRun(input: { readonly services: ControlPl
     sessionId: input.sessionId,
     productId: "",
     workspaceId: input.workspaceId,
-    workspaceViewId: input.workspaceViewId,
+    workspaceViewId: "",
     actorUserId: input.actorUserId,
     inputRef: input.inputRef,
     input: input.input,
     contextPatch: {},
+    providerRequest: {},
     model: {}
   });
   if (record.requestHash !== requestHash) {

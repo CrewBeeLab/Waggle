@@ -16,6 +16,8 @@ export const runApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "GET", path: "/waggle/v1/runs/:runId/permissions", ownerModule: "permissions", description: "Read aggregate permission view for a run", audience: "developer_console" },
   { method: "POST", path: "/waggle/v1/runs/:runId/permissions/explain", ownerModule: "permissions", description: "Explain a permission decision in the context of one run", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/runs/:runId/run-permission-boundary", ownerModule: "permissions", description: "Read RunPermissionBoundary for a run", audience: "developer_console" },
+  { method: "GET", path: "/waggle/v1/runs/:runId/provider-surface", ownerModule: "providers", description: "Read the run-scoped RunProviderSurface", audience: "developer_console" },
+  { method: "GET", path: "/waggle/v1/runs/:runId/provider-surface/explain", ownerModule: "providers", description: "Explain provider capability resolution for a run", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/confirmations/:confirmationId", ownerModule: "permissions", description: "Read a confirmation by id", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/confirmations/:confirmationId/decide", ownerModule: "permissions", description: "Decide a confirmation by id", audience: "product_backend" }
 ];

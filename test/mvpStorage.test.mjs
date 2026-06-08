@@ -47,7 +47,8 @@ test("MVP Postgres schema covers required Phase 1 tables", () => {
     "provider_installations",
     "projects",
     "project_agent_package_bindings",
-    "provider_bindings",
+    "provider_availability",
+    "session_provider_profiles",
     "filesystem_bindings",
     "workspaces",
     "run_workspace_views",
@@ -56,8 +57,11 @@ test("MVP Postgres schema covers required Phase 1 tables", () => {
     "agent_sessions",
     "agent_runs",
     "run_permission_boundaries",
+    "run_provider_surfaces",
     "tool_definitions",
     "tool_calls",
+    "provider_invocation_records",
+    "context_fetch_records",
     "permission_decisions",
     "trace_events",
     "audit_records",
@@ -86,7 +90,7 @@ test("MVP Postgres schema defines concrete P0 columns and indexes", () => {
   assert.ok(boundaryTable);
   assert.deepEqual(boundaryTable.primaryKey, ["boundary_id"]);
   assert.equal(runPermissionBoundariesTableContract.primaryKey, "boundary_id");
-  assert.deepEqual(runPermissionBoundariesTableContract.jsonColumns, ["allowed_tools", "ask_tools", "denied_tools", "confirmation_rules", "sandbox_rules", "verification"]);
+  assert.deepEqual(runPermissionBoundariesTableContract.jsonColumns, ["allowed_tools", "ask_tools", "denied_tools", "confirmation_rules", "provider_rules", "sandbox_rules", "verification"]);
   assert.equal(runPermissionBoundariesTableContract.storageRecord, "RunPermissionBoundaryStorageRecord");
   for (const requiredBoundaryColumn of ["policy_hash", "tool_schema_hash", "package_hash", "boundary_hash", "expires_at", "status"]) {
     assert.ok(boundaryTable.columns.some((column) => column.name === requiredBoundaryColumn), requiredBoundaryColumn);
@@ -131,7 +135,7 @@ test("MVP Postgres schema defines concrete P0 columns and indexes", () => {
   }
 
   const indexNames = waggleMvpPostgresIndexDefinitions.map((index) => index.name);
-  for (const requiredIndex of ["idx_rpb_run_id", "idx_agent_sessions_product_session", "idx_tool_calls_run_id", "idx_trace_events_run_seq", "idx_audit_records_run_id", "idx_idempotency_keys_scope_key", "idx_run_queue_status_available", "idx_worker_leases_expires_at", "idx_outbox_events_status_available", "idx_callback_deliveries_idempotency", "idx_retention_records_delete_after"]) {
+  for (const requiredIndex of ["idx_provider_availability_installation_status", "idx_session_provider_profiles_session", "idx_run_provider_surfaces_run", "idx_rpb_run_id", "idx_agent_sessions_product_session", "idx_tool_calls_run_id", "idx_trace_events_run_seq", "idx_audit_records_run_id", "idx_idempotency_keys_scope_key", "idx_run_queue_status_available", "idx_worker_leases_expires_at", "idx_outbox_events_status_available", "idx_callback_deliveries_idempotency", "idx_retention_records_delete_after"]) {
     assert.ok(indexNames.includes(requiredIndex), requiredIndex);
   }
 

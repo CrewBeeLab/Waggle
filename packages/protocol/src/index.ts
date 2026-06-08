@@ -23,7 +23,7 @@ export type * from "./agent-package-author-source.js";
 export type { RiskLevel, ToolDefinition, RegisteredToolDefinition, ToolEffect, ToolExecutionMode } from "./tool.js";
 export { registeredToolDefinitionInvariants, toolDefinitionInvariants } from "./tool.js";
 export type { PermissionDecision, PermissionDecisionInput, PermissionDecisionOutput } from "./permission.js";
-export type { ConfirmationRule, PermissionBoundaryDecision, RunPermissionBoundary, RunPermissionBoundaryRecord, SessionPermissionState, ToolBoundaryRule } from "./run-permission-boundary.js";
+export type { ConfirmationRule, PermissionBoundaryDecision, ProviderPermissionRules, RunPermissionBoundary, RunPermissionBoundaryRecord, SessionPermissionState, ToolBoundaryRule } from "./run-permission-boundary.js";
 export { runPermissionBoundaryInvariants } from "./run-permission-boundary.js";
 export type { MemoryRecord } from "./memory.js";
 export type { RunEvent, RunEventType, RunTraceEvent } from "./trace.js";
@@ -32,7 +32,89 @@ export type { ExplainRuleRef, PermissionExplainResult, RunPermissionBoundaryExpl
 export type { ReleaseRecord, ReleaseRequest } from "./release.js";
 export type { WaggleProfile, StorageCapabilities, StorageCapabilityLevel, StorageCoordinationMode, StorageDriver, StorageHealth, StorageMigrationInput, StorageMigrationResult, StorageProfileInfo } from "./storage.js";
 export { memoryStorageCapabilities, postgresServerStorageCapabilities, sqliteLocalStorageCapabilities } from "./storage.js";
-export type { BusinessEffectType, CallbackEventEnvelope, CallbackEventType, ConfirmationBridgeDefinition, ConfirmationOwner, ContextDefinition, ContextDefinitionsValidationRequest, ContextDefinitionsValidationResponse, ContextDefinitionType, ContextEvidencePolicy, ContextFreshness, CreateProviderBindingRequest, CreateProviderInstallationRequest, PatchProviderBindingRequest, ProductCallbackProtocol, ProductIntegrationAuth, ProductIntegrationManifest, ProductIntegrationCompatibilityManifest, ProductIntegrationRegistryRecord, ProductIntegrationStatus, ProductIntegrationVerificationCheck, ProductIntegrationVerificationRecord, ProductIntegrationVerificationStatus, ProductIntegrationVersionRecord, ProductModePermissionDecision, ProductToolProviderProtocol, ProjectProviderBindingsResponse, ProviderAuthMode, ProviderBinding, ProviderBindingStatus, ProviderBundle, ProviderBundleRegistryRecord, ProviderBundlesResponse, ProviderContextsResponse, ProviderInstallation, ProviderInstallationsResponse, ProviderInstallationStatus, ProviderToolsResponse, RedactionPolicy, RetryPolicy } from "./product-integration.js";
+export type {
+  AgentPackageProviderRequirement,
+  BusinessEffectType,
+  CallbackDeliverOutput,
+  CallbackDeliverPayload,
+  CallbackEventDefinition,
+  CallbackEventEnvelope,
+  CallbackEventType,
+  ConfirmationBridgeDefinition,
+  ConfirmationDescribeOutput,
+  ConfirmationDescribePayload,
+  ConfirmationOwner,
+  ContextDefinition,
+  ContextDefinitionsValidationRequest,
+  ContextDefinitionsValidationResponse,
+  ContextDefinitionType,
+  ContextEvidencePolicy,
+  ContextFetchOutput,
+  ContextFetchPayload,
+  ContextFreshness,
+  CreateProviderAvailabilityRequest,
+  CreateProviderInstallationRequest,
+  CreateSessionProviderProfileRequest,
+  PatchProviderAvailabilityRequest,
+  PatchSessionProviderProfileRequest,
+  ProductCallbackProtocol,
+  ProductIntegrationAuth,
+  ProductIntegrationCompatibilityManifest,
+  ProductIntegrationManifest,
+  ProductIntegrationRegistryRecord,
+  ProductIntegrationStatus,
+  ProductIntegrationVerificationCheck,
+  ProductIntegrationVerificationRecord,
+  ProductIntegrationVerificationStatus,
+  ProductIntegrationVersionRecord,
+  ProductModePermissionDecision,
+  ProductToolProviderProtocol,
+  ProviderAuthMode,
+  ProviderAvailability,
+  ProviderAvailabilityResponse,
+  ProviderAvailabilityScope,
+  ProviderAvailabilityStatus,
+  ProviderBundle,
+  ProviderBundleRegistryRecord,
+  ProviderBundlesResponse,
+  ProviderCapabilityDecision,
+  ProviderCapabilityResolveOutput,
+  ProviderCapabilityResolvePayload,
+  ProviderContextsResponse,
+  ProviderError,
+  ProviderHealthStatus,
+  ProviderInstallation,
+  ProviderInstallationsResponse,
+  ProviderInstallationStatus,
+  ProviderPolicyHints,
+  ProviderRequestEnvelope,
+  ProviderRequestSignature,
+  ProviderResponseEnvelope,
+  ProviderResponseSignature,
+  ProviderRiskDefaults,
+  ProviderRiskLevel,
+  ProviderSurfaceExplain,
+  ProviderToolEffect,
+  ProviderToolsResponse,
+  ProviderTransportConfig,
+  ProviderTransportDefinition,
+  ProviderTransportProtocol,
+  RedactionPolicy,
+  RedactionSummary,
+  ResolvedCallbackCapability,
+  ResolvedConfirmationCapability,
+  ResolvedContextCapability,
+  ResolvedToolCapability,
+  RetryPolicy,
+  RunProviderRequest,
+  RunProviderSurface,
+  RunProviderSurfaceExplainResponse,
+  RunProviderSurfaceResponse,
+  SessionProviderProfile,
+  ToolInvokeOutput,
+  ToolInvokePayload,
+  UserVisibleBusinessEffect
+} from "./product-integration.js";
 export { waggleForbiddenAgentPackagePatterns, waggleForbiddenBoundaryConcepts, waggleForbiddenToolPatterns, waggleProductBoundaryInvariants, waggleProductPositioning } from "./product-positioning.js";
 export { productIntegrationContract, productIntegrationInvariants, providerSurfaceInvariants } from "./product-integration.js";
 export type { MountPolicy, SandboxProfile, SandboxRule, SandboxScope } from "./sandbox-profile.js";

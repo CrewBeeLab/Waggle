@@ -26,6 +26,7 @@ export interface RunPermissionBoundary {
   readonly deniedTools: readonly string[];
   readonly askTools: readonly string[];
   readonly confirmationRules: readonly ConfirmationRule[];
+  readonly providerRules?: ProviderPermissionRules;
   readonly sandboxRules: readonly SandboxRule[];
   readonly auditRequired: boolean;
   readonly policyHash: string;
@@ -50,6 +51,16 @@ export interface ToolBoundaryRule {
   readonly timeoutMs?: number;
 }
 
+export interface ProviderPermissionRules {
+  readonly runProviderSurfaceId: string;
+  readonly allowedTools: readonly string[];
+  readonly deniedTools: readonly string[];
+  readonly confirmationRequiredTools: readonly string[];
+  readonly allowedContexts: readonly string[];
+  readonly allowedCallbacks: readonly string[];
+  readonly confirmationOwnerByTool: Readonly<Record<string, "waggle" | "product" | "none">>;
+}
+
 export interface RunPermissionBoundaryRecord {
   readonly id: string;
   readonly runId: string;
@@ -63,6 +74,7 @@ export interface RunPermissionBoundaryRecord {
   readonly askTools: readonly ToolBoundaryRule[];
   readonly deniedTools: readonly ToolBoundaryRule[];
   readonly confirmationRules: readonly ConfirmationRule[];
+  readonly providerRules?: ProviderPermissionRules;
   readonly sandboxRules: readonly SandboxRule[];
   readonly auditRequirements: readonly string[];
   readonly dataBoundaryRules: readonly JsonObject[];

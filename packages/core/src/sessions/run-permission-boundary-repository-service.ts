@@ -1,4 +1,4 @@
-import type { RunPermissionBoundary } from "@crewbeelab/waggle-protocol";
+import type { ProviderPermissionRules, RunPermissionBoundary } from "@crewbeelab/waggle-protocol";
 import type { RunPermissionBoundaryStorageRecord, WaggleRepositories } from "../storage/repositories.js";
 
 export class RunPermissionBoundaryRepositoryService {
@@ -37,6 +37,7 @@ export function storageRecordToRunPermissionBoundary(record: RunPermissionBounda
       target: rule.target === "admin" || rule.target === "product_backend" ? rule.target : "user",
       reason: typeof rule.reason === "string" ? rule.reason : "stored confirmation rule"
     })),
+    ...(isProviderPermissionRules(record.providerRules) ? { providerRules: record.providerRules } : {}),
     sandboxRules: record.sandboxRules.map((rule) => ({
       scope: isSandboxScope(rule.scope) ? rule.scope : "run",
       profileRef: typeof rule.profileRef === "string" ? rule.profileRef : "stored-sandbox-profile",
@@ -51,4 +52,13 @@ export function storageRecordToRunPermissionBoundary(record: RunPermissionBounda
 
 function isSandboxScope(value: unknown): value is "none" | "tool" | "run" | "session" | "workspace" | "environment" {
   return value === "none" || value === "tool" || value === "run" || value === "session" || value === "workspace" || value === "environment";
+}
+
+function isProviderPermissionRules(value: unknown): value is ProviderPermissionRules {
+  if (!isRecord(value)) return false;
+  return typeof value.runProviderSurfaceId === "string" && Array.isArray(value.allowedTools) && Array.isArray(value.deniedTools) && Array.isArray(value.confirmationRequiredTools) && Array.isArray(value.allowedContexts) && Array.isArray(value.allowedCallbacks) && isRecord(value.confirmationOwnerByTool);
+}
+
+function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }

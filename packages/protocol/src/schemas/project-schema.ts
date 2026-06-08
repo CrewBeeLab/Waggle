@@ -1,5 +1,6 @@
 import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
+import { runProviderRequestSchemaDescriptor } from "./provider-schema.js";
 
 export const createProjectRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateProjectRequest", "waggle.sdk.CreateProjectRequest");
 export const createProjectRunRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateProjectRunRequest", "waggle.sdk.CreateProjectRunRequest");
@@ -72,6 +73,7 @@ export const createProjectRunRequestJsonSchema = {
     input: { type: "object" },
     contextRefs: { type: "array", items: { type: "string" } },
     requestedPermissions: { type: "array", items: { type: "object" } },
+    providerRequest: { $ref: runProviderRequestSchemaDescriptor.id },
     callback: { type: "object" },
     external: { type: "object" },
     idempotencyKey: { type: "string" }

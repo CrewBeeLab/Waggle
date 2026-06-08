@@ -26,7 +26,7 @@ export const runtimeToolExecutorBoundaries = {
   returnsRawToolOutputToModel: false
 } as const;
 
-export interface RuntimeToolExecutorRepositories extends Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "toolDefinitions" | "toolCalls" | "permissionDecisions" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "workspaces" | "runWorkspaceViews" | "workspaceFileOperations"> {}
+export interface RuntimeToolExecutorRepositories extends Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "toolDefinitions" | "runProviderSurfaces" | "providerInvocationRecords" | "toolCalls" | "permissionDecisions" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "workspaces" | "runWorkspaceViews" | "workspaceFileOperations"> {}
 
 export interface ProductToolProviderClient {
   call(input: ProductToolProviderCallInput): Promise<ProductToolProviderCallResult>;
@@ -435,6 +435,11 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
       return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "unknown_tool_definition", details: { toolName: input.toolName } });
     }
 
+    const providerSurfaceDecision = await this.evaluateRunProviderSurface(input, toolDefinition);
+    if (providerSurfaceDecision !== undefined) {
+      return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: providerSurfaceDecision.reason, details: providerSurfaceDecision.details });
+    }
+
     const productIntegration = await this.repositories.productIntegrations.get(run.productId);
     if (productIntegration === undefined) {
       return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "product_integration_not_found", details: { productId: run.productId } });
@@ -524,6 +529,7 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     }
 
     await this.persistToolCall({ input, toolCallId, timestamp, status: "executed", inputObject, output: providerResult.output });
+    await this.persistProviderInvocationRecord({ input, toolCallId, timestamp, toolDefinition, inputObject, output: providerResult.output, status: "executed" });
     const completedTrace = await this.appendTraceEvent(input.runId, "tool.call.completed", "tool", timestamp, { toolCallId, toolName: input.toolName, output: redactJsonObject(providerResult.output), startedTraceRef: startedTrace.id });
     const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.executed", details: { toolName: input.toolName, idempotencyRequired: toolDefinitionRequiresIdempotency(toolDefinition), productCredentialInjected: true } });
     await this.persistIdempotencyCompletion({ input, toolCallId, timestamp, inputObject, ...(idempotencyKey === undefined ? {} : { idempotencyKey }) });
@@ -536,6 +542,41 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
       llmSummary: `Tool ${input.toolName} executed through Waggle Tool Proxy.`,
       redactedDetails: { toolName: input.toolName, output: redactJsonObject(providerResult.output) }
     };
+  }
+
+  private async evaluateRunProviderSurface(input: RuntimeToolCallInput, toolDefinition: ToolDefinition): Promise<{ readonly reason: string; readonly details: Readonly<Record<string, unknown>> } | undefined> {
+    const providerRules = input.runPermissionBoundary.providerRules;
+    const isProviderTool = toolDefinition.implementationType === "product_provider" || (typeof toolDefinition.providerRef === "string" && !toolDefinition.providerRef.startsWith("waggle."));
+    if (!isProviderTool) return undefined;
+    if (providerRules === undefined) return { reason: "run_provider_surface_missing", details: { toolName: input.toolName } };
+    if (!providerRules.allowedTools.includes(input.toolName)) return { reason: "tool_not_in_run_provider_surface", details: { toolName: input.toolName, runProviderSurfaceId: providerRules.runProviderSurfaceId } };
+    const surface = await this.repositories.runProviderSurfaces.get(providerRules.runProviderSurfaceId);
+    if (surface === undefined) return { reason: "run_provider_surface_not_found", details: { runProviderSurfaceId: providerRules.runProviderSurfaceId } };
+    if (new Date(surface.expiresAt).getTime() <= new Date(this.now()).getTime()) return { reason: "run_provider_surface_expired", details: { runProviderSurfaceId: surface.id, expiresAt: surface.expiresAt } };
+    if (!surface.tools.some((tool) => tool.toolName === input.toolName && tool.agentCallable)) return { reason: "tool_not_in_run_provider_surface", details: { toolName: input.toolName, runProviderSurfaceId: surface.id } };
+    return undefined;
+  }
+
+  private async persistProviderInvocationRecord({ input, toolCallId, timestamp, toolDefinition, inputObject, output, status }: { readonly input: RuntimeToolCallInput; readonly toolCallId: string; readonly timestamp: string; readonly toolDefinition: ToolDefinition; readonly inputObject: JsonObject; readonly output: JsonObject; readonly status: "executed" | "failed" | "denied" }): Promise<void> {
+    const surfaceId = input.runPermissionBoundary.providerRules?.runProviderSurfaceId;
+    if (surfaceId === undefined) return;
+    const surface = await this.repositories.runProviderSurfaces.get(surfaceId);
+    const resolvedTool = surface?.tools.find((tool) => tool.toolName === input.toolName);
+    if (resolvedTool === undefined) return;
+    await this.repositories.providerInvocationRecords.upsert({
+      id: `pinv_${toolCallId}`,
+      runId: input.runId,
+      toolCallId,
+      providerId: resolvedTool.providerId,
+      providerInstallationId: resolvedTool.providerInstallationId,
+      toolName: input.toolName,
+      requestId: `preq_${toolCallId}`,
+      status,
+      inputHash: stableHash(inputObject),
+      outputHash: stableHash(output),
+      auditRef: toolDefinition.auditPolicy,
+      createdAt: timestamp
+    });
   }
 
   private async persistRejectedToolCall({ input, toolCallId, timestamp, reason, details }: PersistRejectedToolCallInput): Promise<RuntimeToolCallResult> {

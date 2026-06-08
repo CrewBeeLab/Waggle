@@ -97,15 +97,23 @@ export function validateProviderBundle(bundle: unknown): string[] {
     errors.push("ProviderBundle displayName must be a non-empty string");
   }
 
-  const auth = typeof record?.auth === "object" && record.auth !== null ? record.auth as Record<string, unknown> : undefined;
-  if (auth === undefined) {
-    errors.push("ProviderBundle auth must be an object");
+  const transport = typeof record?.transport === "object" && record.transport !== null ? record.transport as Record<string, unknown> : undefined;
+  if (transport === undefined) {
+    errors.push("ProviderBundle transport must be an object");
   } else {
+    if (transport.protocol !== "http") {
+      errors.push("ProviderBundle transport.protocol must be http");
+    }
+    const auth = typeof transport.auth === "object" && transport.auth !== null ? transport.auth as Record<string, unknown> : undefined;
+    if (auth === undefined) {
+      errors.push("ProviderBundle transport.auth must be an object");
+    } else {
     if (!["hmac", "mTLS", "service_token", "none"].includes(String(auth.mode))) {
-      errors.push("ProviderBundle auth.mode must be hmac, mTLS, service_token, or none");
+      errors.push("ProviderBundle transport.auth.mode must be hmac, mTLS, service_token, or none");
     }
     if (!["provider_transport_only", "product_backend_only"].includes(String(auth.credentialScope))) {
-      errors.push("ProviderBundle auth.credentialScope must be provider_transport_only or product_backend_only");
+      errors.push("ProviderBundle transport.auth.credentialScope must be provider_transport_only or product_backend_only");
+    }
     }
   }
 
@@ -113,24 +121,20 @@ export function validateProviderBundle(bundle: unknown): string[] {
   if (capabilities === undefined) {
     errors.push("ProviderBundle capabilities must be an object");
   } else {
-    const capabilityLists = [capabilities.toolProviders, capabilities.contextProviders, capabilities.callbackProviders, capabilities.confirmationBridges];
+    const capabilityLists = [capabilities.tools, capabilities.contexts, capabilities.callbacks, capabilities.confirmations];
     if (!capabilityLists.some((list) => Array.isArray(list) && list.length > 0)) {
       errors.push("ProviderBundle capabilities must declare at least one provider capability");
     }
     for (const [key, value] of Object.entries(capabilities)) {
-      if (["toolProviders", "contextProviders", "callbackProviders", "confirmationBridges"].includes(key) && (!Array.isArray(value) || !value.every((entry) => typeof entry === "string" && entry.length > 0))) {
-        errors.push(`ProviderBundle capabilities.${key} must contain non-empty strings`);
+      if (["tools", "contexts", "callbacks", "confirmations"].includes(key) && (!Array.isArray(value) || !value.every((entry) => typeof entry === "object" && entry !== null))) {
+        errors.push(`ProviderBundle capabilities.${key} must contain capability definition objects`);
       }
     }
   }
 
-  const endpoints = typeof record?.endpoints === "object" && record.endpoints !== null ? record.endpoints as Record<string, unknown> : undefined;
-  if (endpoints !== undefined) {
-    for (const [key, value] of Object.entries(endpoints)) {
-      if (typeof value !== "string" || value.length === 0) {
-        errors.push(`ProviderBundle endpoints.${key} must be a non-empty string`);
-      }
-    }
+  const compatibility = typeof record?.compatibility === "object" && record.compatibility !== null ? record.compatibility as Record<string, unknown> : undefined;
+  if (typeof compatibility?.waggleProtocol !== "string" || typeof compatibility.providerSchema !== "string") {
+    errors.push("ProviderBundle compatibility.waggleProtocol and compatibility.providerSchema must be strings");
   }
 
   const riskDefaults = typeof record?.riskDefaults === "object" && record.riskDefaults !== null ? record.riskDefaults as Record<string, unknown> : undefined;

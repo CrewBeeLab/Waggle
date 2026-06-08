@@ -1,4 +1,4 @@
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectPolicy, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectPolicy, RunProviderRequest, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export interface CreateSessionBody {
   readonly id?: string;
@@ -22,6 +22,7 @@ export interface CreateRunBody {
   readonly inputRef?: string;
   readonly input?: JsonObject;
   readonly contextPatch?: JsonObject;
+  readonly providerRequest?: RunProviderRequest;
   readonly model?: ModelSelection;
   readonly idempotencyKey?: string;
 }
@@ -185,6 +186,7 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
     ...(inputRef === undefined ? {} : { inputRef }),
     ...(isJsonObject(value.input) ? { input: value.input } : {}),
     ...(isJsonObject(value.contextPatch) ? { contextPatch: value.contextPatch } : {}),
+    ...(isJsonObject(value.providerRequest) ? { providerRequest: readRunProviderRequest(value.providerRequest) } : {}),
     ...(model === undefined ? {} : { model }),
     ...(idempotencyKey === undefined ? {} : { idempotencyKey })
   };
@@ -262,6 +264,7 @@ export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: st
     return undefined;
   }
   const contextRefs = readStringArray(value.contextRefs);
+  const providerRequest = isJsonObject(value.providerRequest) ? readRunProviderRequest(value.providerRequest) : undefined;
   const idempotencyKey = readNonEmptyStringField(value, "idempotencyKey");
   return {
     ...(projectId === undefined ? {} : { projectId }),
@@ -271,9 +274,27 @@ export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: st
     input: value.input,
     ...(contextRefs === undefined ? {} : { contextRefs }),
     ...(Array.isArray(value.requestedPermissions) && value.requestedPermissions.every(isJsonObject) ? { requestedPermissions: value.requestedPermissions } : {}),
+    ...(providerRequest === undefined ? {} : { providerRequest }),
     ...(isJsonObject(value.callback) ? { callback: value.callback } : {}),
     ...(isJsonObject(value.external) ? { external: readProjectRunExternal(value.external) } : {}),
     ...(idempotencyKey === undefined ? {} : { idempotencyKey })
+  };
+}
+
+function readRunProviderRequest(value: JsonObject): RunProviderRequest {
+  const requestedTools = readStringArray(value.requestedTools);
+  const requestedContexts = readStringArray(value.requestedContexts);
+  const requestedCallbacks = readStringArray(value.requestedCallbacks);
+  const requestedConfirmationBridge = readNonEmptyStringField(value, "requestedConfirmationBridge");
+  const reason = readNonEmptyStringField(value, "reason");
+  return {
+    ...(requestedTools === undefined ? {} : { requestedTools }),
+    ...(requestedContexts === undefined ? {} : { requestedContexts }),
+    ...(requestedCallbacks === undefined ? {} : { requestedCallbacks }),
+    ...(requestedConfirmationBridge === undefined ? {} : { requestedConfirmationBridge }),
+    ...(isJsonObject(value.contextHints) ? { contextHints: value.contextHints } : {}),
+    ...(isJsonObject(value.businessEffectHints) ? { businessEffectHints: value.businessEffectHints } : {}),
+    ...(reason === undefined ? {} : { reason })
   };
 }
 

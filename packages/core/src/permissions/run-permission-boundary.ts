@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentPackageManifest, ConfirmationRule, RunPermissionBoundary, SandboxRule } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageManifest, ConfirmationRule, ProviderPermissionRules, RunPermissionBoundary, SandboxRule } from "@crewbeelab/waggle-protocol";
 import { allowedToolsForPackage } from "../registry/package-registry.js";
 
 export interface RunPermissionBoundaryCompileRequest {
@@ -14,6 +14,7 @@ export interface RunPermissionBoundaryCompileRequest {
   readonly environmentRef?: string;
   readonly askTools?: readonly string[];
   readonly confirmationRules?: readonly ConfirmationRule[];
+  readonly providerRules?: ProviderPermissionRules;
   readonly sandboxRules?: readonly SandboxRule[];
   readonly auditRequired?: boolean;
   readonly policyHash?: string;
@@ -38,6 +39,7 @@ export function compileRunPermissionBoundary({
   environmentRef = "product_api",
   askTools = [],
   confirmationRules = [],
+  providerRules,
   sandboxRules = [],
   auditRequired = true,
   policyHash = "policy_hash_pending",
@@ -51,7 +53,8 @@ export function compileRunPermissionBoundary({
     throw new Error(`Cannot compile RunPermissionBoundary for ${packageId}: package manifest mismatch`);
   }
 
-  const allowedTools = allowedToolsForPackage(manifest);
+  const packageAllowedTools = allowedToolsForPackage(manifest);
+  const allowedTools = providerRules === undefined ? packageAllowedTools : packageAllowedTools.filter((tool) => providerRules.allowedTools.includes(tool) || !isExternalProviderTool(tool, providerRules));
   if (allowedTools.length === 0) {
     throw new Error(`Cannot compile RunPermissionBoundary: package ${packageId} has no allowed tools`);
   }
@@ -74,6 +77,7 @@ export function compileRunPermissionBoundary({
     deniedTools: [...manifest.policy.deniedTools],
     askTools: [...askTools],
     confirmationRules: [...confirmationRules],
+    ...(providerRules === undefined ? {} : { providerRules }),
     sandboxRules: [...sandboxRules],
     auditRequired,
     policyHash,
@@ -83,6 +87,10 @@ export function compileRunPermissionBoundary({
     ...(audience === undefined ? {} : { audience }),
     ...(signature === undefined ? {} : { signature })
   });
+}
+
+function isExternalProviderTool(toolName: string, providerRules: ProviderPermissionRules): boolean {
+  return providerRules.allowedTools.some((providerTool) => providerTool === toolName || toolName.startsWith(providerTool.split(".").slice(0, 1).join(".") + "."));
 }
 
 export const runPermissionBoundarySources = [

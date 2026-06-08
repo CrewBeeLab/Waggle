@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, JsonObject, ModelSelection, PackageRef, RunPermissionBoundary, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageManifest, AgentRunRecord, JsonObject, ModelSelection, PackageRef, RunPermissionBoundary, RunProviderRequest, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
+import { ProviderResolverService } from "../product-integration/provider-resolver-service.js";
 import type { AuditRecord, IdempotencyKeyRecord, RunPermissionBoundaryStorageRecord, RunQueueRecord, WaggleRepositories } from "../storage/repositories.js";
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
 
@@ -15,6 +16,7 @@ export interface CreateAgentRunInput {
   readonly inputRef?: string;
   readonly input?: JsonObject;
   readonly contextPatch?: JsonObject;
+  readonly providerRequest?: RunProviderRequest;
   readonly model?: ModelSelection;
   readonly idempotencyKey?: string;
   readonly workerId?: string;
@@ -22,7 +24,7 @@ export interface CreateAgentRunInput {
 }
 
 export class AgentRunRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "productIntegrations" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue" | "outboxEvents" | "callbackDeliveries">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "projects" | "productIntegrations" | "providerAvailability" | "providerInstallations" | "sessionProviderProfiles" | "runProviderSurfaces" | "toolDefinitions" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue" | "outboxEvents" | "callbackDeliveries">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
     const idempotency = await this.resolveIdempotentCreate(input);
@@ -44,6 +46,15 @@ export class AgentRunRepositoryService {
     await this.assertProductIntegrationCanCreateRun(productId);
     const workspaceId = input.workspaceId ?? session.workspaceId;
     const actorUserId = input.actorUserId ?? session.actorUserId;
+    const project = projectId === undefined ? undefined : await this.repositories.projects.get(projectId);
+    const providerResolution = await new ProviderResolverService(this.repositories, this.now).resolveRunProviderSurface({
+      ...(project === undefined ? {} : { project }),
+      session,
+      runId,
+      actorRef: actorUserId,
+      manifest,
+      ...(input.providerRequest === undefined ? {} : { runProviderRequest: input.providerRequest })
+    });
     const boundary = compileRunPermissionBoundary({
       runId,
       sessionId: session.id,
@@ -56,6 +67,7 @@ export class AgentRunRepositoryService {
       environmentRef: session.environmentId,
       askTools: askToolsForManifest(manifest),
       confirmationRules: confirmationRulesForManifest(manifest),
+      providerRules: providerResolution.providerRules,
       sandboxRules: sandboxRulesForManifest(manifest),
       policyHash: stableHash(manifest.policy),
       compiledAt: timestamp
@@ -85,6 +97,8 @@ export class AgentRunRepositoryService {
         },
         ...(input.input === undefined ? {} : { input: input.input }),
         ...(input.contextPatch === undefined ? {} : { contextPatch: input.contextPatch }),
+        ...(input.providerRequest === undefined ? {} : { providerRequest: input.providerRequest }),
+        runProviderSurfaceId: providerResolution.runProviderSurface.id,
         ...(input.model === undefined ? {} : { modelSelection: sanitizeModelSelectionForMetadata(input.model) })
       },
       ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
@@ -250,6 +264,10 @@ function createRunCreationTraceEvents({ record, manifest, policyHash, timestamp 
   };
 
   const workspaceViewOffset = record.workspaceViewId === undefined ? 0 : 1;
+  const providerSurfacePayload = {
+    ...basePayload,
+    runProviderSurfaceId: typeof record.metadata?.runProviderSurfaceId === "string" ? record.metadata.runProviderSurfaceId : ""
+  };
   return [
     createRunTraceEvent(record.id, 1, "run.created", "system", timestamp, {
       ...basePayload,
@@ -268,18 +286,19 @@ function createRunCreationTraceEvents({ record, manifest, policyHash, timestamp 
       packageDisplayName: manifest.displayName,
       runtimeAdapter: manifest.runtime.adapter ?? manifest.runtime.preferredAdapter
     }),
-    createRunTraceEvent(record.id, 4 + workspaceViewOffset, "run.permission_boundary_compiled", "permission_guard", timestamp, {
+    createRunTraceEvent(record.id, 4 + workspaceViewOffset, "provider_surface_resolved", "permission_guard", timestamp, providerSurfacePayload),
+    createRunTraceEvent(record.id, 5 + workspaceViewOffset, "run.permission_boundary_compiled", "permission_guard", timestamp, {
       ...basePayload,
       runPermissionBoundaryId: record.runPermissionBoundaryId ?? "",
       policyHash,
       sandboxRules: sandboxRulesForManifest(manifest)
     }),
-    createRunTraceEvent(record.id, 5 + workspaceViewOffset, "run.context_packed", "system", timestamp, {
+    createRunTraceEvent(record.id, 6 + workspaceViewOffset, "run.context_packed", "system", timestamp, {
       ...basePayload,
       contextPatchIncluded: record.metadata !== undefined && "contextPatch" in record.metadata,
       productBusinessObjectsStored: false
     }),
-    createRunTraceEvent(record.id, 6 + workspaceViewOffset, "run.worker_scheduled", "system", timestamp, {
+    createRunTraceEvent(record.id, 7 + workspaceViewOffset, "run.worker_scheduled", "system", timestamp, {
       ...basePayload,
       queueId: `run_queue_${record.id}`,
       workerProfile: workerProfileForManifest(manifest),
@@ -355,11 +374,12 @@ function createIdempotencyComparableRequest(input: CreateAgentRunInput): JsonObj
     sessionId: input.sessionId,
     productId: input.productId ?? "",
     workspaceId: input.workspaceId ?? "",
-    workspaceViewId: input.workspaceViewId ?? "",
+    workspaceViewId: "",
     actorUserId: input.actorUserId ?? "",
     inputRef: input.inputRef ?? "",
     input: input.input ?? {},
     contextPatch: input.contextPatch ?? {},
+    providerRequest: input.providerRequest ?? {},
     model: input.model ?? {}
   };
 }
@@ -430,6 +450,7 @@ function toRunPermissionBoundaryStorageRecord({ boundary, manifest }: RunPermiss
     deniedTools: boundary.deniedTools,
     askTools: boundary.askTools,
     confirmationRules: boundary.confirmationRules.map((rule) => ({ ...rule })),
+    ...(boundary.providerRules === undefined ? {} : { providerRules: { ...boundary.providerRules } }),
     sandboxRules: boundary.sandboxRules.map((rule) => ({ ...rule })),
     auditRequired: boundary.auditRequired,
     policyHash: boundary.policyHash,

@@ -28,6 +28,41 @@ export interface ToolCallRecord {
   readonly createdAt: string;
 }
 
+export interface ProviderInvocationRecord {
+  readonly id: string;
+  readonly runId: string;
+  readonly toolCallId: string;
+  readonly providerId: string;
+  readonly providerInstallationId: string;
+  readonly toolName: string;
+  readonly requestId: string;
+  readonly idempotencyKey?: string;
+  readonly status: "requested" | "denied" | "executed" | "failed";
+  readonly latencyMs?: number;
+  readonly inputHash?: string;
+  readonly outputHash?: string;
+  readonly redactionSummary?: JsonObject;
+  readonly auditRef?: string;
+  readonly createdAt: string;
+}
+
+export interface ContextFetchRecord {
+  readonly id: string;
+  readonly runId: string;
+  readonly contextFetchId: string;
+  readonly providerId: string;
+  readonly providerInstallationId: string;
+  readonly contextKey: string;
+  readonly requestId: string;
+  readonly status: "requested" | "fetched" | "failed";
+  readonly snapshotVersion?: string;
+  readonly hash?: string;
+  readonly summary?: string;
+  readonly redactionSummary?: JsonObject;
+  readonly evidencePolicy: "store_snapshot" | "store_ref_hash" | "store_summary_only" | "none";
+  readonly createdAt: string;
+}
+
 export interface PermissionDecisionRecord {
   readonly id: string;
   readonly runId: string;
@@ -63,6 +98,7 @@ export interface RunPermissionBoundaryStorageRecord {
   readonly deniedTools: readonly string[];
   readonly askTools: readonly string[];
   readonly confirmationRules: readonly JsonObject[];
+  readonly providerRules?: JsonObject;
   readonly sandboxRules: readonly JsonObject[];
   readonly auditRequired: boolean;
   readonly policyHash: string;

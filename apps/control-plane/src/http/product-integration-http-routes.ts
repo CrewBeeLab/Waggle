@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto";
 import {
   ProductIntegrationAlreadyExistsError,
   ProductIntegrationNotFoundError,
   ProductIntegrationValidationError,
   validateProviderBundle
 } from "@crewbeelab/waggle-core";
-import type { ContextDefinition, ContextDefinitionsValidationRequest, ContextDefinitionsValidationResponse, CreateProviderInstallationRequest, ProductIntegrationManifest, ProviderBundle, ProviderBundleRegistryRecord, ProviderBundlesResponse, ProviderContextsResponse, ProviderInstallation, ProviderInstallationsResponse, ProviderToolsResponse } from "@crewbeelab/waggle-protocol";
+import type { ContextDefinition, ContextDefinitionsValidationRequest, ContextDefinitionsValidationResponse, CreateProviderAvailabilityRequest, CreateProviderInstallationRequest, PatchProviderAvailabilityRequest, ProductIntegrationManifest, ProviderAvailability, ProviderAvailabilityResponse, ProviderBundle, ProviderBundleRegistryRecord, ProviderBundlesResponse, ProviderContextsResponse, ProviderInstallation, ProviderInstallationsResponse, ProviderToolsResponse } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import {
   parseDisableProductIntegrationBody,
@@ -72,7 +73,7 @@ export function registerProductIntegrationHttpRoutes({ app, services }: Register
       externalSystemId: body.externalSystemId,
       status: existing?.status ?? "pending",
       authRef: body.authRef,
-      endpoints: body.endpoints,
+      transport: body.transport,
       health: existing?.health ?? { status: "not_verified" },
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
@@ -128,13 +129,79 @@ export function registerProductIntegrationHttpRoutes({ app, services }: Register
     return updated;
   });
 
+  app.post<{ Params: { readonly installationId: string } }>("/waggle/v1/providers/installations/:installationId/deprecate", async (request, reply) => {
+    const installation = await services.storage.repositories.providerInstallations.get(request.params.installationId);
+    if (installation === undefined) {
+      return reply.code(404).send({ error: "provider_installation_not_found", installationId: request.params.installationId });
+    }
+    const updated: ProviderInstallation = { ...installation, status: "deprecated", health: { ...installation.health, status: "deprecated", deprecatedAt: new Date().toISOString() }, updatedAt: new Date().toISOString() };
+    await services.storage.repositories.providerInstallations.upsert(updated);
+    return updated;
+  });
+
+  app.post("/waggle/v1/provider-availability", async (request, reply) => {
+    const body = parseCreateProviderAvailabilityRequest(request.body);
+    if (body === undefined) return reply.code(400).send({ error: "invalid_provider_availability_request" });
+    const installation = await services.storage.repositories.providerInstallations.get(body.providerInstallationId);
+    if (installation === undefined) return reply.code(404).send({ error: "provider_installation_not_found", installationId: body.providerInstallationId });
+    if (body.status !== "disabled" && installation.status !== "active") return reply.code(409).send({ error: "provider_installation_not_active", installationId: installation.id, status: installation.status });
+    const now = new Date().toISOString();
+    const id = providerAvailabilityId(body.providerInstallationId, body.scope);
+    const existing = await services.storage.repositories.providerAvailability.get(id);
+    const availability: ProviderAvailability = {
+      id,
+      providerInstallationId: body.providerInstallationId,
+      scope: body.scope,
+      status: body.status ?? "active",
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      ...(body.allowedProviderFamilies === undefined ? {} : { allowedProviderFamilies: body.allowedProviderFamilies }),
+      ...(body.allowedCapabilities === undefined ? {} : { allowedCapabilities: body.allowedCapabilities }),
+      ...(body.policyHints === undefined ? {} : { policyHints: body.policyHints })
+    };
+    await services.storage.repositories.providerAvailability.upsert(availability);
+    return reply.code(existing === undefined ? 201 : 200).send(availability);
+  });
+
+  app.get("/waggle/v1/provider-availability", async (request): Promise<ProviderAvailabilityResponse> => {
+    const url = new URL(request.url, "http://waggle.local");
+    const scopeType = url.searchParams.get("scopeType");
+    const scopeRef = url.searchParams.get("scopeRef");
+    const all = await services.storage.repositories.providerAvailability.list();
+    return { providerAvailability: scopeType === null || scopeRef === null ? all : all.filter((availability) => providerAvailabilityScopeRef(availability) === `${scopeType}:${scopeRef}`) };
+  });
+
+  app.patch<{ Params: { readonly availabilityId: string } }>("/waggle/v1/provider-availability/:availabilityId", async (request, reply) => {
+    const body = parsePatchProviderAvailabilityRequest(request.body);
+    if (body === undefined) return reply.code(400).send({ error: "invalid_provider_availability_patch_request" });
+    const existing = await services.storage.repositories.providerAvailability.get(request.params.availabilityId);
+    if (existing === undefined) return reply.code(404).send({ error: "provider_availability_not_found", availabilityId: request.params.availabilityId });
+    if (body.status === "active") {
+      const installation = await services.storage.repositories.providerInstallations.get(existing.providerInstallationId);
+      if (installation === undefined) return reply.code(404).send({ error: "provider_installation_not_found", installationId: existing.providerInstallationId });
+      if (installation.status !== "active") return reply.code(409).send({ error: "provider_installation_not_active", installationId: installation.id, status: installation.status });
+    }
+    const updated: ProviderAvailability = { ...existing, ...(body.allowedProviderFamilies === undefined ? {} : { allowedProviderFamilies: body.allowedProviderFamilies }), ...(body.allowedCapabilities === undefined ? {} : { allowedCapabilities: body.allowedCapabilities }), ...(body.policyHints === undefined ? {} : { policyHints: body.policyHints }), ...(body.status === undefined ? {} : { status: body.status }), updatedAt: new Date().toISOString() };
+    await services.storage.repositories.providerAvailability.upsert(updated);
+    return updated;
+  });
+
+  app.post<{ Params: { readonly availabilityId: string } }>("/waggle/v1/provider-availability/:availabilityId/disable", async (request, reply) => {
+    const existing = await services.storage.repositories.providerAvailability.get(request.params.availabilityId);
+    if (existing === undefined) return reply.code(404).send({ error: "provider_availability_not_found", availabilityId: request.params.availabilityId });
+    const updated: ProviderAvailability = { ...existing, status: "disabled", updatedAt: new Date().toISOString() };
+    await services.storage.repositories.providerAvailability.upsert(updated);
+    return updated;
+  });
+
   app.get<{ Params: { readonly providerId: string } }>("/waggle/v1/providers/:providerId/tools", async (request, reply) => {
     const record = await services.productIntegrations.get(request.params.providerId);
     if (record === undefined) {
       return reply.code(404).send({ error: "provider_bundle_not_found", providerId: request.params.providerId });
     }
-    const tools = (await services.tools.list())
-      .filter((tool) => record.manifest.toolProvider.allowedToolNamespaces.some((namespace) => tool.name.startsWith(namespace.endsWith(".*") ? namespace.slice(0, -1) : namespace)));
+    const bundle = record.manifest.providerBundle;
+    const names = new Set(bundle?.capabilities.tools?.map((tool) => tool.name) ?? []);
+    const tools = (await services.tools.list()).filter((tool) => names.size === 0 ? tool.providerRef === request.params.providerId : names.has(tool.name));
     return { providerId: request.params.providerId, tools } satisfies ProviderToolsResponse;
   });
 
@@ -143,7 +210,7 @@ export function registerProductIntegrationHttpRoutes({ app, services }: Register
     if (record === undefined) {
       return reply.code(404).send({ error: "provider_bundle_not_found", providerId: request.params.providerId });
     }
-    return { providerId: request.params.providerId, contexts: productIntegrationContextDefinitions(record.manifest) } satisfies ProviderContextsResponse;
+    return { providerId: request.params.providerId, contexts: record.manifest.providerBundle?.capabilities.contexts ?? productIntegrationContextDefinitions(record.manifest) } satisfies ProviderContextsResponse;
   });
 
   app.post("/waggle/v1/contexts/validate", async (request, reply) => {
@@ -243,46 +310,126 @@ function parseCreateProviderInstallationRequest(value: unknown): CreateProviderI
   const providerVersion = readString(value, "providerVersion");
   const externalSystemId = readString(value, "externalSystemId");
   const authRef = readString(value, "authRef");
-  const endpoints = isStringRecord(value.endpoints) ? value.endpoints : undefined;
-  if (providerId === undefined || providerVersion === undefined || externalSystemId === undefined || authRef === undefined || endpoints === undefined) {
+  const transport = readProviderTransportConfig(value.transport);
+  if (providerId === undefined || providerVersion === undefined || externalSystemId === undefined || authRef === undefined || transport === undefined) {
     return undefined;
   }
   const id = readString(value, "id");
   const tenantRef = readString(value, "tenantRef");
-  return { providerId, providerVersion, externalSystemId, authRef, endpoints, ...(id === undefined ? {} : { id }), ...(tenantRef === undefined ? {} : { tenantRef }) };
+  return { providerId, providerVersion, externalSystemId, authRef, transport, ...(id === undefined ? {} : { id }), ...(tenantRef === undefined ? {} : { tenantRef }) };
+}
+
+function readProviderTransportConfig(value: unknown): CreateProviderInstallationRequest["transport"] | undefined {
+  if (!isRecord(value) || value.protocol !== "http" || !isRecord(value.auth)) return undefined;
+  const mode = value.auth.mode;
+  const credentialScope = value.auth.credentialScope;
+  if (!(mode === "hmac" || mode === "mTLS" || mode === "service_token" || mode === "none")) return undefined;
+  if (!(credentialScope === "provider_transport_only" || credentialScope === "product_backend_only")) return undefined;
+  const baseUrl = readString(value, "baseUrl");
+  const healthPath = readString(value, "healthPath");
+  const capabilitiesResolvePath = readString(value, "capabilitiesResolvePath");
+  const toolsInvokePath = readString(value, "toolsInvokePath");
+  const contextsFetchPath = readString(value, "contextsFetchPath");
+  const callbacksDeliverPath = readString(value, "callbacksDeliverPath");
+  const confirmationsDescribePath = readString(value, "confirmationsDescribePath");
+  const audience = readString(value.auth, "audience");
+  return {
+    protocol: "http",
+    ...(baseUrl === undefined ? {} : { baseUrl }),
+    ...(healthPath === undefined ? {} : { healthPath }),
+    ...(capabilitiesResolvePath === undefined ? {} : { capabilitiesResolvePath }),
+    ...(toolsInvokePath === undefined ? {} : { toolsInvokePath }),
+    ...(contextsFetchPath === undefined ? {} : { contextsFetchPath }),
+    ...(callbacksDeliverPath === undefined ? {} : { callbacksDeliverPath }),
+    ...(confirmationsDescribePath === undefined ? {} : { confirmationsDescribePath }),
+    auth: { mode, credentialScope, ...(audience === undefined ? {} : { audience }) }
+  };
+}
+
+function parseCreateProviderAvailabilityRequest(value: unknown): CreateProviderAvailabilityRequest | undefined {
+  if (!isRecord(value)) return undefined;
+  const providerInstallationId = readString(value, "providerInstallationId");
+  const scope = readProviderAvailabilityScope(value.scope);
+  if (providerInstallationId === undefined || scope === undefined) return undefined;
+  return { providerInstallationId, scope, ...readProviderAvailabilityPatchFields(value) };
+}
+
+function parsePatchProviderAvailabilityRequest(value: unknown): PatchProviderAvailabilityRequest | undefined {
+  if (!isRecord(value)) return undefined;
+  const patch = readProviderAvailabilityPatchFields(value);
+  return Object.keys(patch).length === 0 ? undefined : patch;
+}
+
+function readProviderAvailabilityPatchFields(value: Readonly<Record<string, unknown>>): PatchProviderAvailabilityRequest {
+  const allowedProviderFamilies = readStringArray(value.allowedProviderFamilies);
+  const allowedCapabilities = readStringArray(value.allowedCapabilities);
+  const policyHints = isRecord(value.policyHints) ? value.policyHints : undefined;
+  const status = value.status === "active" || value.status === "disabled" ? value.status : undefined;
+  return { ...(allowedProviderFamilies === undefined ? {} : { allowedProviderFamilies }), ...(allowedCapabilities === undefined ? {} : { allowedCapabilities }), ...(policyHints === undefined ? {} : { policyHints }), ...(status === undefined ? {} : { status }) };
+}
+
+function readProviderAvailabilityScope(value: unknown): CreateProviderAvailabilityRequest["scope"] | undefined {
+  if (!isRecord(value)) return undefined;
+  if (value.type === "project") {
+    const projectId = readString(value, "projectId");
+    return projectId === undefined ? undefined : { type: "project", projectId };
+  }
+  if (value.type === "actor") {
+    const actorRef = readString(value, "actorRef");
+    return actorRef === undefined ? undefined : { type: "actor", actorRef };
+  }
+  if (value.type === "tenant") {
+    const tenantRef = readString(value, "tenantRef");
+    return tenantRef === undefined ? undefined : { type: "tenant", tenantRef };
+  }
+  if (value.type === "external_system") {
+    const externalSystemId = readString(value, "externalSystemId");
+    return externalSystemId === undefined ? undefined : { type: "external_system", externalSystemId };
+  }
+  return undefined;
 }
 
 function providerInstallationId(providerId: string, externalSystemId: string, tenantRef: string | undefined): string {
   return `pinst_${safeId(providerId)}_${safeId(externalSystemId)}${tenantRef === undefined ? "" : `_${safeId(tenantRef)}`}`;
 }
 
+function providerAvailabilityId(providerInstallationId: string, scope: CreateProviderAvailabilityRequest["scope"]): string {
+  return `pav_${createHash("sha256").update(`${providerInstallationId}:${providerAvailabilityScopeRef({ scope })}`).digest("hex").slice(0, 24)}`;
+}
+
+function providerAvailabilityScopeRef(availability: Pick<ProviderAvailability, "scope">): string {
+  if (availability.scope.type === "project") return `project:${availability.scope.projectId}`;
+  if (availability.scope.type === "actor") return `actor:${availability.scope.actorRef}`;
+  if (availability.scope.type === "tenant") return `tenant:${availability.scope.tenantRef}`;
+  return `external_system:${availability.scope.externalSystemId}`;
+}
+
 function providerBundleToProductIntegrationManifest(bundle: ProviderBundle): ProductIntegrationManifest {
-  const toolProviderUrl = bundle.endpoints?.toolProviderUrl;
-  const callbackUrl = bundle.endpoints?.callbackUrl;
-  const toolProviders = bundle.capabilities.toolProviders ?? [`${bundle.providerId}.*`];
-  const contextProviders = bundle.capabilities.contextProviders ?? [`${bundle.providerId}.context.default`];
+  const baseUrl = bundle.transport.baseUrl;
+  const toolCapabilityNames = bundle.capabilities.tools?.map((tool) => tool.name) ?? [];
+  const contextCapabilityKeys = bundle.capabilities.contexts?.map((context) => context.key) ?? [];
   return {
     productId: bundle.providerId,
     displayName: bundle.displayName,
     version: bundle.version,
     toolProvider: {
       protocol: "http",
-      ...(toolProviderUrl === undefined ? {} : { baseUrl: toolProviderUrl }),
-      auth: bundle.auth.mode,
-      allowedToolNamespaces: toolProviders,
+      ...(baseUrl === undefined ? {} : { baseUrl }),
+      auth: bundle.transport.auth.mode,
+      allowedToolNamespaces: toolCapabilityNames,
       timeoutMs: 5000,
       retryPolicy: { maxAttempts: 3 },
       redactionPolicy: `${bundle.providerId}.default`
     },
     callback: {
-      protocol: callbackUrl === undefined ? "none" : "webhook",
-      ...(callbackUrl === undefined ? {} : { url: callbackUrl }),
-      auth: bundle.auth.mode === "hmac" || bundle.auth.mode === "mTLS" ? bundle.auth.mode : "none",
-      ...(bundle.capabilities.callbackProviders?.length === 0 ? { eventTypes: [] } : {})
+      protocol: baseUrl === undefined || (bundle.capabilities.callbacks?.length ?? 0) === 0 ? "none" : "webhook",
+      ...(baseUrl === undefined ? {} : { url: `${baseUrl.replace(/\/$/, "")}${bundle.transport.callbacksDeliverPath ?? "/waggle-provider/v1/callbacks/deliver"}` }),
+      auth: bundle.transport.auth.mode === "hmac" || bundle.transport.auth.mode === "mTLS" ? bundle.transport.auth.mode : "none",
+      ...(bundle.capabilities.callbacks === undefined ? {} : { eventTypes: bundle.capabilities.callbacks.map((callback) => callback.eventType) })
     },
     contextProvider: {
-      ...(bundle.endpoints?.contextProviderUrl === undefined ? {} : { endpoint: bundle.endpoints.contextProviderUrl }),
-      acceptedContextKeys: contextProviders,
+      ...(baseUrl === undefined ? {} : { endpoint: `${baseUrl.replace(/\/$/, "")}${bundle.transport.contextsFetchPath ?? "/waggle-provider/v1/contexts/fetch"}` }),
+      acceptedContextKeys: contextCapabilityKeys,
       maxContextBytes: 65_536,
       redactionPolicy: `${bundle.providerId}.default`
     },
@@ -319,22 +466,18 @@ function providerBundleRegistryView(record: { readonly productId: string; readon
 
 function productIntegrationToProviderBundle(manifest: ProductIntegrationManifest): ProviderBundle {
   return {
-    schemaVersion: "waggle.provider-bundle.compat.v0.1",
+    schemaVersion: "waggle.provider-bundle.v0.2",
     providerId: manifest.productId,
     version: manifest.version ?? "0.0.0",
     displayName: manifest.displayName,
-    auth: { mode: manifest.toolProvider.auth, credentialScope: "provider_transport_only" },
+    transport: { protocol: "http", ...(manifest.toolProvider.baseUrl === undefined ? {} : { baseUrl: manifest.toolProvider.baseUrl }), auth: { mode: manifest.toolProvider.auth, credentialScope: "provider_transport_only" } },
     capabilities: {
-      toolProviders: manifest.toolProvider.allowedToolNamespaces,
-      contextProviders: manifest.contextProvider.acceptedContextKeys,
-      callbackProviders: manifest.callback.protocol === "none" ? [] : [manifest.productId],
-      confirmationBridges: [manifest.confirmationBridge.type]
+      tools: [],
+      contexts: productIntegrationContextDefinitions(manifest),
+      callbacks: manifest.callback.protocol === "none" ? [] : (manifest.callback.eventTypes ?? []).map((eventType) => ({ eventType, schemaRef: `${eventType}.schema` })),
+      confirmations: []
     },
-    endpoints: {
-      ...(manifest.toolProvider.baseUrl === undefined ? {} : { toolProviderUrl: manifest.toolProvider.baseUrl }),
-      ...(manifest.contextProvider.endpoint === undefined ? {} : { contextProviderUrl: manifest.contextProvider.endpoint }),
-      ...(manifest.callback.url === undefined ? {} : { callbackUrl: manifest.callback.url })
-    },
+    compatibility: { waggleProtocol: "waggle.v1", providerSchema: "waggle.provider-bundle.v0.2" },
     riskDefaults: { read: "allow", propose: "allow", write: "product_confirmation_required", destructive: "deny" }
   };
 }
@@ -369,13 +512,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function isStringRecord(value: unknown): value is Record<string, string> {
-  return isRecord(value) && Object.values(value).every((entry) => typeof entry === "string" && entry.length > 0);
-}
-
 function readString(value: Record<string, unknown>, key: string): string | undefined {
   const found = value[key];
   return typeof found === "string" && found.length > 0 ? found : undefined;
+}
+
+function readStringArray(value: unknown): readonly string[] | undefined {
+  return Array.isArray(value) && value.every((entry) => typeof entry === "string" && entry.length > 0) ? value : undefined;
 }
 
 function safeId(value: string): string {

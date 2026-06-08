@@ -40,13 +40,14 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
       textColumn("external_system_id"),
       textColumn("tenant_ref", true),
       textColumn("auth_ref", true),
-      jsonbColumn("endpoints"),
+      jsonbColumn("transport"),
       textColumn("status", false, "'pending'"),
       jsonbColumn("health"),
+      jsonbColumn("contract_test_result"),
       timestampColumn("created_at"),
       timestampColumn("updated_at")
     ],
-    jsonColumns: ["endpoints", "health"],
+    jsonColumns: ["transport", "health", "contract_test_result"],
     ownsBusinessData: false
   },
   {
@@ -87,20 +88,40 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
     ownsBusinessData: false
   },
   {
-    name: "provider_bindings",
+    name: "provider_availability",
     primaryKey: ["id"],
     columns: [
       textColumn("id"),
-      textColumn("project_id"),
       textColumn("provider_installation_id"),
-      jsonbColumn("enabled_capabilities", false, "'[]'::jsonb"),
-      jsonbColumn("agent_package_ids", false, "'[]'::jsonb"),
-      jsonbColumn("policy_overrides"),
+      jsonbColumn("scope"),
+      jsonbColumn("allowed_provider_families", false, "'[]'::jsonb"),
+      jsonbColumn("allowed_capabilities", false, "'[]'::jsonb"),
+      jsonbColumn("policy_hints"),
       textColumn("status", false, "'active'"),
       timestampColumn("created_at"),
       timestampColumn("updated_at")
     ],
-    jsonColumns: ["enabled_capabilities", "agent_package_ids", "policy_overrides"],
+    jsonColumns: ["scope", "allowed_provider_families", "allowed_capabilities", "policy_hints"],
+    ownsBusinessData: false
+  },
+  {
+    name: "session_provider_profiles",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("project_id"),
+      textColumn("session_id"),
+      textColumn("agent_package_id"),
+      textColumn("profile_name"),
+      jsonbColumn("enabled_optional_tools", false, "'[]'::jsonb"),
+      jsonbColumn("enabled_optional_contexts", false, "'[]'::jsonb"),
+      jsonbColumn("enabled_optional_callbacks", false, "'[]'::jsonb"),
+      textColumn("selected_confirmation_bridge", true),
+      jsonbColumn("policy_overrides"),
+      timestampColumn("created_at"),
+      timestampColumn("updated_at")
+    ],
+    jsonColumns: ["enabled_optional_tools", "enabled_optional_contexts", "enabled_optional_callbacks", "policy_overrides"],
     ownsBusinessData: false
   },
   {
@@ -300,6 +321,7 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
       jsonbColumn("denied_tools", false, "'[]'::jsonb"),
       jsonbColumn("ask_tools", false, "'[]'::jsonb"),
       jsonbColumn("confirmation_rules", false, "'[]'::jsonb"),
+      jsonbColumn("provider_rules"),
       jsonbColumn("sandbox_rules", false, "'[]'::jsonb"),
       definePostgresColumn("audit_required", "boolean", false, "true"),
       textColumn("policy_hash"),
@@ -312,7 +334,32 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
       timestampColumn("expires_at"),
       timestampColumn("revoked_at", true, undefined)
     ],
-    jsonColumns: ["allowed_tools", "denied_tools", "ask_tools", "confirmation_rules", "sandbox_rules", "verification"],
+    jsonColumns: ["allowed_tools", "denied_tools", "ask_tools", "confirmation_rules", "provider_rules", "sandbox_rules", "verification"],
+    ownsBusinessData: false
+  },
+  {
+    name: "run_provider_surfaces",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("run_id"),
+      textColumn("project_id"),
+      textColumn("session_id"),
+      textColumn("agent_package_id"),
+      textColumn("actor_ref"),
+      jsonbColumn("provider_installations", false, "'[]'::jsonb"),
+      jsonbColumn("tools", false, "'[]'::jsonb"),
+      jsonbColumn("contexts", false, "'[]'::jsonb"),
+      jsonbColumn("callbacks", false, "'[]'::jsonb"),
+      jsonbColumn("confirmations", false, "'[]'::jsonb"),
+      textColumn("policy_hash"),
+      textColumn("provider_schema_hash"),
+      timestampColumn("resolved_at"),
+      timestampColumn("expires_at"),
+      jsonbColumn("explain", false, "'[]'::jsonb"),
+      timestampColumn("created_at")
+    ],
+    jsonColumns: ["provider_installations", "tools", "contexts", "callbacks", "confirmations", "explain"],
     ownsBusinessData: false
   },
   {
@@ -350,6 +397,24 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
       timestampColumn("updated_at")
     ],
     jsonColumns: ["input", "output", "redactions"],
+    ownsBusinessData: false
+  },
+  {
+    name: "provider_invocation_records",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"), textColumn("run_id"), textColumn("tool_call_id"), textColumn("provider_id"), textColumn("provider_installation_id"), textColumn("tool_name"), textColumn("request_id"), textColumn("idempotency_key", true), textColumn("status"), definePostgresColumn("latency_ms", "integer", true), textColumn("input_hash", true), textColumn("output_hash", true), jsonbColumn("redaction_summary"), textColumn("audit_ref", true), timestampColumn("created_at")
+    ],
+    jsonColumns: ["redaction_summary"],
+    ownsBusinessData: false
+  },
+  {
+    name: "context_fetch_records",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"), textColumn("run_id"), textColumn("context_fetch_id"), textColumn("provider_id"), textColumn("provider_installation_id"), textColumn("context_key"), textColumn("request_id"), textColumn("status"), textColumn("snapshot_version", true), textColumn("hash", true), textColumn("summary", true), jsonbColumn("redaction_summary"), textColumn("evidence_policy"), timestampColumn("created_at")
+    ],
+    jsonColumns: ["redaction_summary"],
     ownsBusinessData: false
   },
   {
@@ -532,8 +597,8 @@ export const waggleMvpPostgresIndexDefinitions: readonly PostgresIndexDefinition
   { name: "idx_projects_status_created", table: "projects", columns: ["status", "created_at"] },
   { name: "idx_project_agent_package_bindings_project", table: "project_agent_package_bindings", columns: ["project_id", "enabled"] },
   { name: "idx_project_agent_package_bindings_package", table: "project_agent_package_bindings", columns: ["package_id"] },
-  { name: "idx_provider_bindings_project_status", table: "provider_bindings", columns: ["project_id", "status"] },
-  { name: "idx_provider_bindings_installation", table: "provider_bindings", columns: ["provider_installation_id"] },
+  { name: "idx_provider_availability_installation_status", table: "provider_availability", columns: ["provider_installation_id", "status"] },
+  { name: "idx_session_provider_profiles_session", table: "session_provider_profiles", columns: ["session_id", "agent_package_id"] },
   { name: "idx_filesystem_bindings_project_status", table: "filesystem_bindings", columns: ["project_id", "status"] },
   { name: "idx_workspaces_project_status", table: "workspaces", columns: ["project_id", "status"] },
   { name: "idx_run_workspace_views_run", table: "run_workspace_views", columns: ["run_id"], unique: true },
@@ -545,6 +610,7 @@ export const waggleMvpPostgresIndexDefinitions: readonly PostgresIndexDefinition
   { name: "idx_agent_sessions_workspace_actor", table: "agent_sessions", columns: ["workspace_id", "actor_user_id"] },
   { name: "idx_agent_runs_session_created", table: "agent_runs", columns: ["session_id", "created_at"] },
   { name: "idx_agent_runs_status_created", table: "agent_runs", columns: ["status", "created_at"] },
+  { name: "idx_run_provider_surfaces_run", table: "run_provider_surfaces", columns: ["run_id"], unique: true },
   { name: "idx_rpb_run_id", table: "run_permission_boundaries", columns: ["run_id"], unique: true },
   { name: "idx_rpb_session_id", table: "run_permission_boundaries", columns: ["session_id"] },
   { name: "idx_rpb_product_workspace", table: "run_permission_boundaries", columns: ["product_id", "workspace_id"] },

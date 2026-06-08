@@ -1,4 +1,5 @@
 import type { JsonObject } from "./json.js";
+import type { AgentPackageProviderRequirement } from "./product-integration.js";
 
 export type RuntimeAdapterId = "pi" | "pi-core" | "pi-coding-sdk" | "openai-agents" | "opencode" | "openclaw" | "codex" | "claude-code" | "mock" | "custom";
 export type AgentPackageKind = "agent" | "team" | "flow";
@@ -64,6 +65,7 @@ export interface AgentPackageManifest {
   toolManifest: {
     allowedTools: string[];
   };
+  providerRequirements?: AgentPackageProviderRequirement;
   tools?: AgentPackageToolRef[];
   policy: AgentPackagePolicy;
   memoryScope: JsonObject;
@@ -126,6 +128,7 @@ export interface AgentPackageBundleManifest {
     readonly completionGate?: readonly string[];
   };
   readonly tools: readonly AgentPackageToolRef[];
+  readonly providerRequirements?: AgentPackageProviderRequirement;
   readonly permissions: {
     readonly defaultToolDecision: "allow" | "ask" | "deny";
     readonly rules: readonly PermissionRule[];

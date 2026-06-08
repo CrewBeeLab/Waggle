@@ -21,9 +21,10 @@ CREATE TABLE IF NOT EXISTS provider_installations (
   external_system_id text NOT NULL,
   tenant_ref text,
   auth_ref text,
-  endpoints jsonb NOT NULL DEFAULT '{}'::jsonb,
+  transport jsonb NOT NULL DEFAULT '{}'::jsonb,
   status text NOT NULL DEFAULT 'pending',
   health jsonb NOT NULL DEFAULT '{}'::jsonb,
+  contract_test_result jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (id)
@@ -58,14 +59,30 @@ CREATE TABLE IF NOT EXISTS project_agent_package_bindings (
   PRIMARY KEY (id)
 );
 
-CREATE TABLE IF NOT EXISTS provider_bindings (
+CREATE TABLE IF NOT EXISTS provider_availability (
+  id text NOT NULL,
+  provider_installation_id text NOT NULL,
+  scope jsonb NOT NULL DEFAULT '{}'::jsonb,
+  allowed_provider_families jsonb NOT NULL DEFAULT '[]'::jsonb,
+  allowed_capabilities jsonb NOT NULL DEFAULT '[]'::jsonb,
+  policy_hints jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status text NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS session_provider_profiles (
   id text NOT NULL,
   project_id text NOT NULL,
-  provider_installation_id text NOT NULL,
-  enabled_capabilities jsonb NOT NULL DEFAULT '[]'::jsonb,
-  agent_package_ids jsonb NOT NULL DEFAULT '[]'::jsonb,
+  session_id text NOT NULL,
+  agent_package_id text NOT NULL,
+  profile_name text NOT NULL,
+  enabled_optional_tools jsonb NOT NULL DEFAULT '[]'::jsonb,
+  enabled_optional_contexts jsonb NOT NULL DEFAULT '[]'::jsonb,
+  enabled_optional_callbacks jsonb NOT NULL DEFAULT '[]'::jsonb,
+  selected_confirmation_bridge text,
   policy_overrides jsonb NOT NULL DEFAULT '{}'::jsonb,
-  status text NOT NULL DEFAULT 'active',
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (id)
@@ -229,6 +246,7 @@ CREATE TABLE IF NOT EXISTS run_permission_boundaries (
   denied_tools jsonb NOT NULL DEFAULT '[]'::jsonb,
   ask_tools jsonb NOT NULL DEFAULT '[]'::jsonb,
   confirmation_rules jsonb NOT NULL DEFAULT '[]'::jsonb,
+  provider_rules jsonb NOT NULL DEFAULT '{}'::jsonb,
   sandbox_rules jsonb NOT NULL DEFAULT '[]'::jsonb,
   audit_required boolean NOT NULL DEFAULT true,
   policy_hash text NOT NULL,
@@ -241,6 +259,27 @@ CREATE TABLE IF NOT EXISTS run_permission_boundaries (
   expires_at timestamptz NOT NULL DEFAULT now(),
   revoked_at timestamptz,
   PRIMARY KEY (boundary_id)
+);
+
+CREATE TABLE IF NOT EXISTS run_provider_surfaces (
+  id text NOT NULL,
+  run_id text NOT NULL,
+  project_id text NOT NULL,
+  session_id text NOT NULL,
+  agent_package_id text NOT NULL,
+  actor_ref text NOT NULL,
+  provider_installations jsonb NOT NULL DEFAULT '[]'::jsonb,
+  tools jsonb NOT NULL DEFAULT '[]'::jsonb,
+  contexts jsonb NOT NULL DEFAULT '[]'::jsonb,
+  callbacks jsonb NOT NULL DEFAULT '[]'::jsonb,
+  confirmations jsonb NOT NULL DEFAULT '[]'::jsonb,
+  policy_hash text NOT NULL,
+  provider_schema_hash text NOT NULL,
+  resolved_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL DEFAULT now(),
+  explain jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
 );
 
 CREATE TABLE IF NOT EXISTS tool_definitions (
@@ -269,6 +308,43 @@ CREATE TABLE IF NOT EXISTS tool_calls (
   redactions jsonb NOT NULL DEFAULT '{}'::jsonb,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS provider_invocation_records (
+  id text NOT NULL,
+  run_id text NOT NULL,
+  tool_call_id text NOT NULL,
+  provider_id text NOT NULL,
+  provider_installation_id text NOT NULL,
+  tool_name text NOT NULL,
+  request_id text NOT NULL,
+  idempotency_key text,
+  status text NOT NULL,
+  latency_ms integer,
+  input_hash text,
+  output_hash text,
+  redaction_summary jsonb NOT NULL DEFAULT '{}'::jsonb,
+  audit_ref text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS context_fetch_records (
+  id text NOT NULL,
+  run_id text NOT NULL,
+  context_fetch_id text NOT NULL,
+  provider_id text NOT NULL,
+  provider_installation_id text NOT NULL,
+  context_key text NOT NULL,
+  request_id text NOT NULL,
+  status text NOT NULL,
+  snapshot_version text,
+  hash text,
+  summary text,
+  redaction_summary jsonb NOT NULL DEFAULT '{}'::jsonb,
+  evidence_policy text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (id)
 );
 
@@ -416,9 +492,9 @@ CREATE INDEX IF NOT EXISTS idx_project_agent_package_bindings_project ON project
 
 CREATE INDEX IF NOT EXISTS idx_project_agent_package_bindings_package ON project_agent_package_bindings (package_id);
 
-CREATE INDEX IF NOT EXISTS idx_provider_bindings_project_status ON provider_bindings (project_id, status);
+CREATE INDEX IF NOT EXISTS idx_provider_availability_installation_status ON provider_availability (provider_installation_id, status);
 
-CREATE INDEX IF NOT EXISTS idx_provider_bindings_installation ON provider_bindings (provider_installation_id);
+CREATE INDEX IF NOT EXISTS idx_session_provider_profiles_session ON session_provider_profiles (session_id, agent_package_id);
 
 CREATE INDEX IF NOT EXISTS idx_filesystem_bindings_project_status ON filesystem_bindings (project_id, status);
 
@@ -441,6 +517,8 @@ CREATE INDEX IF NOT EXISTS idx_agent_sessions_workspace_actor ON agent_sessions 
 CREATE INDEX IF NOT EXISTS idx_agent_runs_session_created ON agent_runs (session_id, created_at);
 
 CREATE INDEX IF NOT EXISTS idx_agent_runs_status_created ON agent_runs (status, created_at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_run_provider_surfaces_run ON run_provider_surfaces (run_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_rpb_run_id ON run_permission_boundaries (run_id);
 

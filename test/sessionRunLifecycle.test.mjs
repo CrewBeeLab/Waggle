@@ -66,7 +66,7 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
   assert.ok(boundary.deniedTools.includes("model_provider.*"));
   assert.equal((await repositories.runQueue.get("run_queue_run_lifecycle_unit_1")).status, "queued");
   assert.equal((await repositories.idempotencyKeys.get("create_run:session_lifecycle_unit_1:idem_lifecycle_unit_1")).resultRef, "run_lifecycle_unit_1");
-  assert.deepEqual((await repositories.traceEvents.list()).filter((event) => event.runId === run.id).map((event) => event.sequence), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual((await repositories.traceEvents.list()).filter((event) => event.runId === run.id).map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7]);
 
   const duplicate = await runs.create({
     id: "run_lifecycle_unit_duplicate_not_used",
@@ -174,6 +174,7 @@ test("LocalRunExecutionService executes queued run through Tool Proxy to termina
     "run.created",
     "run.session_resolved",
     "run.package_loaded",
+    "provider_surface_resolved",
     "run.permission_boundary_compiled",
     "run.context_packed",
     "run.worker_scheduled",
@@ -337,7 +338,7 @@ test("AgentRun cancellation and failure paths are terminal and sanitize evidence
   assert.equal(failed.status, "failed");
   assert.equal(failed.failure.reason, "provider token=[redacted] failed");
   assert.equal((await repositories.runQueue.get("run_queue_run_lifecycle_unit_2")).status, "failed");
-  assert.equal((await repositories.traceEvents.list()).find((event) => event.type === "run.failed").sequence, 7);
+  assert.equal((await repositories.traceEvents.list()).find((event) => event.type === "run.failed").sequence, 8);
   assert.equal((await repositories.outboxEvents.list()).find((event) => event.aggregateId === "run_lifecycle_unit_2")?.eventType, "run.failed");
   assert.equal((await repositories.callbackDeliveries.list()).find((delivery) => delivery.runId === "run_lifecycle_unit_2")?.status, "pending");
   await assert.rejects(() => runs.cancel("run_lifecycle_unit_2"), { name: "AgentRunAlreadyTerminalError" });

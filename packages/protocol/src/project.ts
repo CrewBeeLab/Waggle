@@ -1,4 +1,5 @@
 import type { JsonObject } from "./json.js";
+import type { RunProviderRequest } from "./product-integration.js";
 
 export type ProjectStatus = "active" | "archived" | "deleted";
 
@@ -170,6 +171,7 @@ export interface CreateProjectRunRequest {
   readonly input: JsonObject;
   readonly contextRefs?: readonly string[];
   readonly requestedPermissions?: readonly JsonObject[];
+  readonly providerRequest?: RunProviderRequest;
   readonly callback?: {
     readonly onEvent?: string;
     readonly onResult?: string;

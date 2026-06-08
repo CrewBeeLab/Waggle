@@ -9,12 +9,14 @@ import type {
   MemoryRecord,
   ProductIntegrationManifest,
   ProductIntegrationRegistryRecord,
-  ProviderBinding,
+  ProviderAvailability,
   ProviderInstallation,
   ReleaseRecord,
   ProjectRecord,
+  RunProviderSurface,
   RunWorkspaceView,
   RunTraceEvent,
+  SessionProviderProfile,
   ToolDefinition,
   WorkspaceFileOperation,
   WorkspaceRecord,
@@ -23,10 +25,12 @@ import type {
 import type {
   AuditRecord,
   CallbackDeliveryRecord,
+  ContextFetchRecord,
   IdempotencyKeyRecord,
   MemoryProposalRecord,
   OutboxEventRecord,
   PermissionDecisionRecord,
+  ProviderInvocationRecord,
   RetentionRecord,
   RunPermissionBoundaryStorageRecord,
   RunQueueRecord,
@@ -69,7 +73,8 @@ export interface RegistryRepositories {
 export interface ProjectWorkspaceRepositories {
   readonly projects: WaggleRepository<ProjectRecord>;
   readonly projectAgentPackageBindings: WaggleRepository<AgentPackageBinding>;
-  readonly providerBindings: WaggleRepository<ProviderBinding>;
+  readonly providerAvailability: WaggleRepository<ProviderAvailability>;
+  readonly sessionProviderProfiles: WaggleRepository<SessionProviderProfile>;
   readonly filesystemBindings: WaggleRepository<FileSystemBinding>;
   readonly workspaces: WaggleRepository<WorkspaceRecord>;
   readonly runWorkspaceViews: WaggleRepository<RunWorkspaceView>;
@@ -80,8 +85,11 @@ export interface ProjectWorkspaceRepositories {
 export interface RuntimeStateRepositories {
   readonly agentSessions: WaggleRepository<AgentSessionRecord>;
   readonly agentRuns: WaggleRepository<AgentRunRecord>;
+  readonly runProviderSurfaces: WaggleRepository<RunProviderSurface>;
   readonly runPermissionBoundaries: WaggleRepository<RunPermissionBoundaryStorageRecord>;
   readonly toolCalls: WaggleRepository<ToolCallRecord>;
+  readonly providerInvocationRecords: WaggleRepository<ProviderInvocationRecord>;
+  readonly contextFetchRecords: WaggleRepository<ContextFetchRecord>;
   readonly permissionDecisions: WaggleRepository<PermissionDecisionRecord>;
   readonly traceEvents: WaggleRepository<RunTraceEvent>;
   readonly auditRecords: WaggleRepository<AuditRecord>;
