@@ -7,6 +7,43 @@ export const createProjectRunRequestSchemaDescriptor = createSdkSchemaDescriptor
 export const projectArtifactViewSchemaDescriptor = createSdkSchemaDescriptor("ProjectArtifactView", "waggle.sdk.ProjectArtifactView");
 export const projectArtifactsResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectArtifactsResponse", "waggle.sdk.ProjectArtifactsResponse");
 export const fileSystemBindingSchemaDescriptor = createSdkSchemaDescriptor("FileSystemBinding", "waggle.sdk.FileSystemBinding");
+export const projectTemplateSchemaDescriptor = createSdkSchemaDescriptor("ProjectTemplate", "waggle.sdk.ProjectTemplate");
+export const projectTemplatesResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectTemplatesResponse", "waggle.sdk.ProjectTemplatesResponse");
+export const projectTemplatePreviewRequestSchemaDescriptor = createSdkSchemaDescriptor("ProjectTemplatePreviewRequest", "waggle.sdk.ProjectTemplatePreviewRequest");
+export const projectTemplatePreviewResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectTemplatePreviewResponse", "waggle.sdk.ProjectTemplatePreviewResponse");
+export const projectCapabilityBindingSchemaDescriptor = createSdkSchemaDescriptor("ProjectCapabilityBinding", "waggle.sdk.ProjectCapabilityBinding");
+export const createProjectCapabilityBindingRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateProjectCapabilityBindingRequest", "waggle.sdk.CreateProjectCapabilityBindingRequest");
+export const patchProjectCapabilityBindingRequestSchemaDescriptor = createSdkSchemaDescriptor("PatchProjectCapabilityBindingRequest", "waggle.sdk.PatchProjectCapabilityBindingRequest");
+export const projectCapabilityBindingsResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectCapabilityBindingsResponse", "waggle.sdk.ProjectCapabilityBindingsResponse");
+export const projectCapabilityBindingResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectCapabilityBindingResponse", "waggle.sdk.ProjectCapabilityBindingResponse");
+export const projectFilesystemResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectFilesystemResponse", "waggle.sdk.ProjectFilesystemResponse");
+export const projectFilesystemVerificationResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectFilesystemVerificationResponse", "waggle.sdk.ProjectFilesystemVerificationResponse");
+export const capabilityDefinitionsResponseSchemaDescriptor = createSdkSchemaDescriptor("CapabilityDefinitionsResponse", "waggle.sdk.CapabilityDefinitionsResponse");
+
+const projectFilesystemConfigSchema = {
+  type: "object",
+  required: ["driver"],
+  properties: {
+    driver: { enum: ["host_local", "sandbox_virtual"] },
+    rootRef: { type: "string" },
+    accessMode: { enum: ["read_only", "staged_write", "read_write"] }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+const projectCapabilityBindingInputSchema = {
+  type: "object",
+  required: ["providerId", "capabilities"],
+  properties: {
+    providerId: { type: "string" },
+    providerInstallationId: { type: "string" },
+    capabilities: { type: "array", items: { type: "string" } },
+    configRef: { type: "string" },
+    config: { type: "object" },
+    policyOverrides: { type: "object" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
 
 export const createProjectRequestJsonSchema = {
   $id: createProjectRequestSchemaDescriptor.id,
@@ -26,15 +63,174 @@ export const createProjectRequestJsonSchema = {
     },
     templateId: { type: "string" },
     metadata: { type: "object" },
-    filesystem: {
-      type: "object",
-      properties: {
-        driver: { enum: ["host_local", "sandbox_virtual"] },
-        rootRef: { type: "string" },
-        accessMode: { enum: ["read_only", "staged_write", "read_write"] }
-      }
-    },
+    filesystem: projectFilesystemConfigSchema,
+    capabilityBindings: { type: "array", items: projectCapabilityBindingInputSchema },
     policy: { type: "object" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const createProjectCapabilityBindingRequestJsonSchema = {
+  $id: createProjectCapabilityBindingRequestSchemaDescriptor.id,
+  ...projectCapabilityBindingInputSchema
+} satisfies JsonSchema;
+
+export const patchProjectCapabilityBindingRequestJsonSchema = {
+  $id: patchProjectCapabilityBindingRequestSchemaDescriptor.id,
+  type: "object",
+  properties: {
+    capabilities: { type: "array", items: { type: "string" } },
+    configRef: { type: "string" },
+    config: { type: "object" },
+    policyOverrides: { type: "object" },
+    status: { enum: ["active", "disabled"] }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectCapabilityBindingJsonSchema = {
+  $id: projectCapabilityBindingSchemaDescriptor.id,
+  type: "object",
+  required: ["id", "projectId", "providerId", "capabilities", "status", "createdAt", "updatedAt"],
+  properties: {
+    id: { type: "string" },
+    projectId: { type: "string" },
+    providerId: { type: "string" },
+    providerInstallationId: { type: "string" },
+    capabilities: { type: "array", items: { type: "string" } },
+    configRef: { type: "string" },
+    config: { type: "object" },
+    policyOverrides: { type: "object" },
+    status: { enum: ["active", "disabled"] },
+    createdAt: { type: "string" },
+    updatedAt: { type: "string" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectCapabilityBindingsResponseJsonSchema = {
+  $id: projectCapabilityBindingsResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "bindings"],
+  properties: {
+    projectId: { type: "string" },
+    bindings: { type: "array", items: { $ref: projectCapabilityBindingSchemaDescriptor.id } }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectCapabilityBindingResponseJsonSchema = {
+  $id: projectCapabilityBindingResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "binding"],
+  properties: {
+    projectId: { type: "string" },
+    binding: { $ref: projectCapabilityBindingSchemaDescriptor.id }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectFilesystemResponseJsonSchema = {
+  $id: projectFilesystemResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "filesystem"],
+  properties: {
+    projectId: { type: "string" },
+    filesystem: { $ref: fileSystemBindingSchemaDescriptor.id }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectFilesystemVerificationResponseJsonSchema = {
+  $id: projectFilesystemVerificationResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "verification"],
+  properties: {
+    projectId: { type: "string" },
+    filesystem: { $ref: fileSystemBindingSchemaDescriptor.id },
+    verification: { type: "object" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const capabilityDefinitionsResponseJsonSchema = {
+  $id: capabilityDefinitionsResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["capabilities"],
+  properties: {
+    capabilities: {
+      type: "array",
+      items: {
+        type: "object",
+        required: ["providerId", "displayName", "builtIn", "capabilities"],
+        properties: {
+          providerId: { type: "string" },
+          displayName: { type: "string" },
+          builtIn: { type: "boolean" },
+          capabilities: { type: "array", items: { type: "string" } },
+          defaultPolicy: { type: "object" },
+          description: { type: "string" }
+        },
+        additionalProperties: false
+      }
+    }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectTemplateJsonSchema = {
+  $id: projectTemplateSchemaDescriptor.id,
+  type: "object",
+  required: ["id", "version", "displayName", "description", "status", "defaultPolicy", "defaultFilesystem", "defaultCapabilityBindings", "createdAt", "updatedAt"],
+  properties: {
+    id: { type: "string" },
+    version: { type: "string" },
+    displayName: { type: "string" },
+    description: { type: "string" },
+    status: { enum: ["active", "deprecated"] },
+    defaultPolicy: { type: "object" },
+    defaultFilesystem: projectFilesystemConfigSchema,
+    defaultCapabilityBindings: { type: "array", items: projectCapabilityBindingInputSchema },
+    defaultAgentPackages: { type: "object" },
+    providerSetupHints: { type: "array", items: { type: "object" } },
+    createdAt: { type: "string" },
+    updatedAt: { type: "string" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectTemplatesResponseJsonSchema = {
+  $id: projectTemplatesResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["templates"],
+  properties: { templates: { type: "array", items: { $ref: projectTemplateSchemaDescriptor.id } } },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectTemplatePreviewRequestJsonSchema = {
+  $id: projectTemplatePreviewRequestSchemaDescriptor.id,
+  type: "object",
+  properties: {
+    displayName: { type: "string" },
+    metadata: { type: "object" },
+    filesystem: projectFilesystemConfigSchema,
+    policy: { type: "object" },
+    capabilityBindings: { type: "array", items: projectCapabilityBindingInputSchema }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectTemplatePreviewResponseJsonSchema = {
+  $id: projectTemplatePreviewResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["template", "project", "policy", "filesystem", "capabilityBindings", "metadata"],
+  properties: {
+    template: { $ref: projectTemplateSchemaDescriptor.id },
+    project: { $ref: createProjectRequestSchemaDescriptor.id },
+    policy: { type: "object" },
+    filesystem: projectFilesystemConfigSchema,
+    capabilityBindings: { type: "array", items: projectCapabilityBindingInputSchema },
+    metadata: { type: "object" }
   },
   additionalProperties: false
 } satisfies JsonSchema;

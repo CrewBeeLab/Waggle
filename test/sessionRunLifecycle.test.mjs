@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { AgentRunRepositoryService, AgentSessionRepositoryService, CallbackDeliveryService, LocalRunExecutionService, WaggleRuntimeToolExecutor, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
+import { defaultProjectPolicy } from "../packages/protocol/dist/index.js";
 
 function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -36,6 +37,27 @@ async function createLifecycleServices(now = () => "2026-05-30T00:00:00.000Z") {
     sessions: new AgentSessionRepositoryService(repositories, now),
     runs: new AgentRunRepositoryService(repositories, now)
   };
+}
+
+async function seedProjectWithCapabilities(repositories, projectId, now = () => "2026-05-30T00:00:00.000Z") {
+  const timestamp = now();
+  await repositories.projects.upsert({
+    id: projectId,
+    displayName: projectId,
+    status: "active",
+    policy: defaultProjectPolicy,
+    createdAt: timestamp,
+    updatedAt: timestamp
+  });
+  await repositories.projectCapabilityBindings.upsert({
+    id: `pcb_${projectId}_runtime`,
+    projectId,
+    providerId: "waggle.runtime",
+    capabilities: ["tool_proxy", "model_gateway", "event_sink"],
+    status: "active",
+    createdAt: timestamp,
+    updatedAt: timestamp
+  });
 }
 
 test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, and monotonic trace", async () => {
@@ -201,6 +223,7 @@ test("LocalRunExecutionService packs OpenCode-like session and project history i
   let tick = 0;
   const now = () => `2026-05-30T00:10:${String(tick++).padStart(2, "0")}.000Z`;
   const { repositories, sessions, runs } = await createLifecycleServices(now);
+  await seedProjectWithCapabilities(repositories, "project_context_history_unit_1", now);
   await sessions.create({
     id: "session_context_history_unit_1",
     projectId: "project_context_history_unit_1",

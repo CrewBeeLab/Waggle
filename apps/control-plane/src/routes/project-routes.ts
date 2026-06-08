@@ -1,12 +1,25 @@
 import type { ControlPlaneRoute } from "./route-contract.js";
 
 export const projectApiRoutes: readonly ControlPlaneRoute[] = [
+  { method: "GET", path: "/waggle/v1/project-templates", ownerModule: "projects", description: "List built-in ProjectTemplate recipes", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/project-templates/:templateId", ownerModule: "projects", description: "Read a ProjectTemplate recipe", audience: "product_backend" },
+  { method: "POST", path: "/waggle/v1/project-templates/:templateId/preview", ownerModule: "projects", description: "Preview ProjectTemplate defaults without creating a Project", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/capabilities", ownerModule: "projects", description: "List built-in Capability providers", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/capabilities/:providerId", ownerModule: "projects", description: "Read a built-in Capability provider definition", audience: "product_backend" },
+  { method: "POST", path: "/waggle/v1/capabilities/validate", ownerModule: "projects", description: "Validate a Project CapabilityBinding request", audience: "product_backend" },
   { method: "GET", path: "/waggle/v1/projects", ownerModule: "projects", description: "List Projects visible to a Client Surface", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/projects", ownerModule: "projects", description: "Create a Project and its default internal Workspace", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/projects:upsert", ownerModule: "projects", description: "Idempotently create or update a Project by externalRef", audience: "product_backend" },
   { method: "GET", path: "/waggle/v1/projects/:projectId", ownerModule: "projects", description: "Read Project metadata without requiring external workspaceId knowledge", audience: "product_backend" },
   { method: "PATCH", path: "/waggle/v1/projects/:projectId", ownerModule: "projects", description: "Patch Project metadata and ProjectPolicy", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/projects/:projectId/archive", ownerModule: "projects", description: "Archive a Project without exposing internal Workspace operations", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/projects/:projectId/capabilities", ownerModule: "projects", description: "List CapabilityBindings for a Project", audience: "product_backend" },
+  { method: "POST", path: "/waggle/v1/projects/:projectId/capabilities", ownerModule: "projects", description: "Bind a Capability provider to a Project", audience: "product_backend" },
+  { method: "PATCH", path: "/waggle/v1/projects/:projectId/capabilities/:bindingId", ownerModule: "projects", description: "Patch a Project CapabilityBinding", audience: "product_backend" },
+  { method: "POST", path: "/waggle/v1/projects/:projectId/capabilities/:bindingId/disable", ownerModule: "projects", description: "Disable a Project CapabilityBinding", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/projects/:projectId/filesystem", ownerModule: "workspaces", description: "Read the active Project FileSystemBinding", audience: "product_backend" },
+  { method: "POST", path: "/waggle/v1/projects/:projectId/filesystem/bind", ownerModule: "workspaces", description: "Bind or replace the active Project FileSystemBinding", audience: "product_backend" },
+  { method: "POST", path: "/waggle/v1/projects/:projectId/filesystem/verify", ownerModule: "workspaces", description: "Verify a Project FileSystemBinding", audience: "product_backend" },
   { method: "GET", path: "/waggle/v1/projects/:projectId/doctor", ownerModule: "projects", description: "Read Project-first workspace, package, and run readiness diagnostics", audience: "developer_console" },
   { method: "GET", path: "/waggle/v1/projects/:projectId/agent-packages", ownerModule: "projects", description: "List AgentPackages available for a Project", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/projects/:projectId/agent-packages", ownerModule: "projects", description: "Bind an AgentPackage to a Project without exposing Workspace internals", audience: "product_backend" },
@@ -18,6 +31,7 @@ export const projectApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "POST", path: "/waggle/v1/projects/:projectId/runs", ownerModule: "projects", description: "Create an AgentRun on a Project through internal Workspace resolution", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/runs", ownerModule: "projects", description: "Create an AgentRun by Waggle projectId", audience: "product_backend" },
   { method: "GET", path: "/waggle/internal/v1/projects/:projectId/workspaces", ownerModule: "workspaces", description: "Debug Project to Workspace mapping", audience: "developer_console" },
+  { method: "GET", path: "/waggle/v1/dev/projects/:projectId/filesystem", ownerModule: "workspaces", description: "Debug Project filesystem bindings and workspace mapping", audience: "developer_console" },
   { method: "GET", path: "/waggle/internal/v1/workspaces/:workspaceId", ownerModule: "workspaces", description: "Debug internal WorkspaceRecord", audience: "developer_console" },
   { method: "GET", path: "/waggle/internal/v1/runs/:runId/workspace-view", ownerModule: "workspaces", description: "Debug run-scoped RunWorkspaceView", audience: "developer_console" }
 ];

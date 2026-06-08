@@ -253,6 +253,9 @@ function requestSchemaNameForRoute(path: string): string | undefined {
   if (path === "/waggle/v1/provider-availability") return "CreateProviderAvailabilityRequest";
   if (path === "/waggle/v1/provider-availability/:availabilityId") return "PatchProviderAvailabilityRequest";
   if (path === "/waggle/v1/contexts/validate") return "ContextDefinitionsValidationRequest";
+  if (path === "/waggle/v1/project-templates/:templateId/preview") return "ProjectTemplatePreviewRequest";
+  if (path === "/waggle/v1/capabilities/validate" || path === "/waggle/v1/projects/:projectId/capabilities") return "CreateProjectCapabilityBindingRequest";
+  if (path === "/waggle/v1/projects/:projectId/capabilities/:bindingId") return "PatchProjectCapabilityBindingRequest";
   if (path === "/waggle/v1/projects" || path === "/waggle/v1/projects:upsert") return "CreateProjectRequest";
   if (path === "/waggle/v1/projects/:projectId") return "CreateProjectRequest";
   if (path === "/waggle/v1/projects/:projectId/runs" || path === "/waggle/v1/runs") return "CreateProjectRunRequest";
@@ -306,6 +309,14 @@ function responseSchemaNameForRoute(method: string, path: string): string | unde
   if (method === "GET" && path === "/waggle/v1/providers/:providerId/tools") return "ProviderToolsResponse";
   if (method === "GET" && path === "/waggle/v1/providers/:providerId/contexts") return "ProviderContextsResponse";
   if (method === "POST" && path === "/waggle/v1/contexts/validate") return "ContextDefinitionsValidationResponse";
+  if (method === "GET" && path === "/waggle/v1/project-templates") return "ProjectTemplatesResponse";
+  if (method === "GET" && path === "/waggle/v1/project-templates/:templateId") return "ProjectTemplate";
+  if (method === "POST" && path === "/waggle/v1/project-templates/:templateId/preview") return "ProjectTemplatePreviewResponse";
+  if (method === "GET" && path === "/waggle/v1/capabilities") return "CapabilityDefinitionsResponse";
+  if (method === "GET" && path === "/waggle/v1/projects/:projectId/capabilities") return "ProjectCapabilityBindingsResponse";
+  if ((method === "POST" && path === "/waggle/v1/projects/:projectId/capabilities") || (method === "PATCH" && path === "/waggle/v1/projects/:projectId/capabilities/:bindingId") || (method === "POST" && path === "/waggle/v1/projects/:projectId/capabilities/:bindingId/disable")) return "ProjectCapabilityBindingResponse";
+  if (method === "GET" && path === "/waggle/v1/projects/:projectId/filesystem") return "ProjectFilesystemResponse";
+  if ((method === "POST" && path === "/waggle/v1/projects/:projectId/filesystem/bind") || (method === "POST" && path === "/waggle/v1/projects/:projectId/filesystem/verify")) return "ProjectFilesystemVerificationResponse";
   if (method === "POST" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunRecord";
   if (method === "GET" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunListResponse";
   if (method === "GET" && path === "/waggle/v1/runs/:runId") return "AgentRunRecord";

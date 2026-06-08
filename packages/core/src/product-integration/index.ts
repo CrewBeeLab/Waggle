@@ -1,5 +1,6 @@
 export * from "./product-integration-registry-service.js";
 export * from "./product-integration-validation.js";
+export * from "./provider-http-client.js";
 export * from "./provider-resolver-service.js";
 
 export const productIntegrationResponsibilities = [

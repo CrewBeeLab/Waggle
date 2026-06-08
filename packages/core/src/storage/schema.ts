@@ -3,6 +3,7 @@ export type WaggleRepositoryTableName =
   | "provider_installations"
   | "projects"
   | "project_agent_package_bindings"
+  | "project_capability_bindings"
   | "provider_availability"
   | "session_provider_profiles"
   | "filesystem_bindings"
@@ -100,6 +101,7 @@ export const waggleRepositoryTables: readonly PostgresTableContract[] = [
   { name: "provider_installations", primaryKey: "id", jsonColumns: ["transport", "health", "contract_test_result"], ownsBusinessData: false },
   { name: "projects", primaryKey: "id", jsonColumns: ["policy", "metadata"], ownsBusinessData: false },
   { name: "project_agent_package_bindings", primaryKey: "id", jsonColumns: ["default_for", "policy_override"], ownsBusinessData: false },
+  { name: "project_capability_bindings", primaryKey: "id", jsonColumns: ["capabilities", "config", "policy_overrides"], ownsBusinessData: false },
   { name: "provider_availability", primaryKey: "id", jsonColumns: ["scope", "allowed_provider_families", "allowed_capabilities", "policy_hints"], ownsBusinessData: false },
   { name: "session_provider_profiles", primaryKey: "id", jsonColumns: ["enabled_optional_tools", "enabled_optional_contexts", "enabled_optional_callbacks", "policy_overrides"], ownsBusinessData: false },
   { name: "filesystem_bindings", primaryKey: "id", jsonColumns: [], ownsBusinessData: false },

@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createControlPlaneApp, loadControlPlaneConfigFromEnv } from "../apps/control-plane/dist/index.js";
+import { LocalRunExecutionService } from "../packages/core/dist/index.js";
 
 function readJson(path) {
   return JSON.parse(readFileSync(new URL(path, import.meta.url), "utf8"));
@@ -549,6 +551,40 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal("workspace" in project, false);
     assert.equal("defaultWorkspaceId" in project, false);
 
+    const templatesResponse = await app.inject({ method: "GET", url: "/waggle/v1/project-templates" });
+    assert.equal(templatesResponse.statusCode, 200);
+    assert.ok(templatesResponse.json().templates.some((template) => template.id === "desktop-default"));
+
+    const templateResponse = await app.inject({ method: "GET", url: "/waggle/v1/project-templates/desktop-default" });
+    assert.equal(templateResponse.statusCode, 200);
+    assert.equal(templateResponse.json().id, "desktop-default");
+
+    const templatePreviewResponse = await app.inject({ method: "POST", url: "/waggle/v1/project-templates/product-provider-default/preview", payload: { displayName: "Preview Product Project" } });
+    assert.equal(templatePreviewResponse.statusCode, 200);
+    assert.equal(templatePreviewResponse.json().metadata.createdFromTemplate, "product-provider-default");
+    assert.equal(templatePreviewResponse.json().filesystem.driver, "sandbox_virtual");
+
+    const capabilitiesResponse = await app.inject({ method: "GET", url: "/waggle/v1/capabilities" });
+    assert.equal(capabilitiesResponse.statusCode, 200);
+    assert.ok(capabilitiesResponse.json().capabilities.some((capability) => capability.providerId === "waggle.filesystem"));
+
+    const projectCapabilitiesResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/capabilities` });
+    assert.equal(projectCapabilitiesResponse.statusCode, 200);
+    assert.ok(projectCapabilitiesResponse.json().bindings.some((binding) => binding.providerId === "waggle.filesystem" && binding.capabilities.includes("workspace.read")));
+    assert.ok(projectCapabilitiesResponse.json().bindings.some((binding) => binding.providerId === "waggle.runtime" && binding.capabilities.includes("tool_proxy")));
+
+    const filesystemResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/filesystem` });
+    assert.equal(filesystemResponse.statusCode, 200);
+    assert.equal(filesystemResponse.json().filesystem.driver, "host_local");
+
+    const filesystemVerifyResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/filesystem/verify` });
+    assert.equal(filesystemVerifyResponse.statusCode, 200);
+    assert.equal(filesystemVerifyResponse.json().verification.status, "ok");
+
+    const bindCapabilityResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/capabilities`, payload: { providerId: "waggle.project-memory", capabilities: ["memory.read"] } });
+    assert.equal(bindCapabilityResponse.statusCode, 201);
+    assert.equal(bindCapabilityResponse.json().binding.providerId, "waggle.project-memory");
+
     const upsertProjectResponse = await app.inject({
       method: "POST",
       url: "/waggle/v1/projects:upsert",
@@ -564,6 +600,35 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(upsertProjectResponse.json().project.projectId, project.projectId);
     assert.equal(upsertProjectResponse.json().project.displayName, "Yong Honeydo Project Updated");
     assert.equal("workspace" in upsertProjectResponse.json().project, false);
+
+    const productTemplateUpsertResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects:upsert",
+      payload: {
+        displayName: "Yong Honeydo Project Product Mode",
+        externalRef: "honeydo:user:yong:default",
+        external: { provider: "honeydo", tenantRef: "honeydo-user-yong", projectRef: "default" },
+        templateId: "product-provider-default"
+      }
+    });
+    assert.equal(productTemplateUpsertResponse.statusCode, 200);
+    const productTemplateCapabilitiesResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/capabilities` });
+    assert.equal(productTemplateCapabilitiesResponse.statusCode, 200);
+    assert.equal(productTemplateCapabilitiesResponse.json().bindings.some((binding) => binding.providerId === "waggle.shell" && binding.status === "active"), false);
+    assert.equal(productTemplateCapabilitiesResponse.json().bindings.some((binding) => binding.providerId === "waggle.project-memory" && binding.status === "active"), true);
+
+    const desktopTemplateRestoreResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects:upsert",
+      payload: {
+        displayName: "Yong Honeydo Project Updated",
+        externalRef: "honeydo:user:yong:default",
+        external: { provider: "honeydo", tenantRef: "honeydo-user-yong", projectRef: "default" },
+        templateId: "desktop-default",
+        filesystem: { driver: "host_local", rootRef: tempDir, accessMode: "staged_write" }
+      }
+    });
+    assert.equal(desktopTemplateRestoreResponse.statusCode, 200);
 
     const patchProjectResponse = await app.inject({ method: "PATCH", url: `/waggle/v1/projects/${project.projectId}`, payload: { displayName: "Yong Honeydo Project Patched" } });
     assert.equal(patchProjectResponse.statusCode, 200);
@@ -1109,13 +1174,87 @@ test("Control Plane manages ProductIntegration registry records", async () => {
 
 test("Control Plane exposes ProviderBundle-first registration and discovery", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
+  const providerTokenEnv = "WAGGLE_TEST_PROVIDER_TOKEN";
+  const previousProviderToken = process.env[providerTokenEnv];
+  process.env[providerTokenEnv] = "provider-test-token";
+  let providerResolveCalls = 0;
+  const providerServer = createServer((request, response) => {
+    if (request.method === "GET" && request.url === "/health") {
+      if (request.headers.authorization !== "Bearer provider-test-token") {
+        response.writeHead(401, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: "unauthorized" }));
+        return;
+      }
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ status: "ok", providerId: "provider-test", protocolVersion: "waggle.provider.v0.2" }));
+      return;
+    }
+    if (request.method === "POST" && request.url === "/waggle/capabilities/resolve") {
+      if (request.headers.authorization !== "Bearer provider-test-token") {
+        response.writeHead(401, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: "unauthorized" }));
+        return;
+      }
+      providerResolveCalls += 1;
+      let body = "";
+      request.on("data", (chunk) => { body += String(chunk); });
+      request.on("end", () => {
+        const envelope = JSON.parse(body);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({
+          requestId: envelope.requestId,
+          status: "ok",
+          output: {
+            enabledTools: ["sample.read"],
+            enabledContexts: ["provider-test.current_snapshot"],
+            enabledCallbacks: ["provider-test.callbacks"],
+            enabledConfirmationBridges: ["provider-test.confirmation"],
+            policyHints: { confirmationRequired: ["sample.read"] },
+            expiresAt: "2026-06-07T00:15:00.000Z"
+          },
+          producedAt: "2026-06-07T00:00:00.000Z"
+        }));
+      });
+      return;
+    }
+    if (request.method === "POST" && request.url === "/waggle/context") {
+      if (request.headers.authorization !== "Bearer provider-test-token") {
+        response.writeHead(401, { "content-type": "application/json" });
+        response.end(JSON.stringify({ error: "unauthorized" }));
+        return;
+      }
+      let body = "";
+      request.on("data", (chunk) => { body += String(chunk); });
+      request.on("end", () => {
+        const envelope = JSON.parse(body);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({
+          requestId: envelope.requestId,
+          status: "ok",
+          output: {
+            contextKey: envelope.payload.contextKey,
+            value: { todos: [{ title: "Provider supplied context" }] },
+            snapshotVersion: "snapshot_v1",
+            evidence: { policy: "store_ref_hash", hash: "sha256:provider-context" }
+          },
+          producedAt: "2026-06-07T00:00:01.000Z"
+        }));
+      });
+      return;
+    }
+    response.writeHead(404, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: "not_found" }));
+  });
+  await new Promise((resolve) => providerServer.listen(0, "127.0.0.1", resolve));
+  const providerPort = providerServer.address().port;
+  const providerBaseUrl = `http://127.0.0.1:${providerPort}`;
   const config = loadControlPlaneConfigFromEnv({
     WAGGLE_PROFILE: "desktop-local",
     WAGGLE_STORAGE_DRIVER: "sqlite",
     WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
   });
 
-  const { app } = await createControlPlaneApp({ config });
+  const { app, services } = await createControlPlaneApp({ config });
   try {
     const bundle = {
       schemaVersion: "waggle.provider-bundle.v0.2",
@@ -1125,11 +1264,13 @@ test("Control Plane exposes ProviderBundle-first registration and discovery", as
       metadata: { owner: "provider-platform" },
       transport: {
         protocol: "http",
-        baseUrl: "https://provider-test.local",
+        baseUrl: providerBaseUrl,
+        healthPath: "/health",
+        capabilitiesResolvePath: "/waggle/capabilities/resolve",
         toolsInvokePath: "/waggle/tools",
         contextsFetchPath: "/waggle/context",
         callbacksDeliverPath: "/waggle/callbacks",
-        auth: { mode: "hmac", audience: "waggle-tool-proxy", credentialScope: "provider_transport_only" }
+        auth: { mode: "service_token", audience: "waggle-tool-proxy", credentialScope: "provider_transport_only" }
       },
       capabilities: {
         tools: [{
@@ -1216,7 +1357,7 @@ test("Control Plane exposes ProviderBundle-first registration and discovery", as
         providerVersion: "0.1.0",
         externalSystemId: "provider-test-prod",
         tenantRef: "tenant_1",
-        authRef: "secret://providers/provider-test-prod",
+        authRef: `env://${providerTokenEnv}`,
         transport: bundle.transport
       }
     });
@@ -1238,15 +1379,26 @@ test("Control Plane exposes ProviderBundle-first registration and discovery", as
     const verifyInstallationResponse = await app.inject({ method: "POST", url: `/waggle/v1/providers/installations/${installationResponse.json().id}/verify` });
     assert.equal(verifyInstallationResponse.statusCode, 200);
     assert.equal(verifyInstallationResponse.json().status, "active");
+    assert.equal(verifyInstallationResponse.json().health.checks.includes("provider_health_http_ok"), true);
 
     const providerAvailabilityResponse = await app.inject({
       method: "POST",
       url: "/waggle/v1/provider-availability",
-      payload: { providerInstallationId: installationResponse.json().id, scope: { type: "project", projectId }, allowedCapabilities: ["sample.*"], policyHints: { write: "product_confirmation_required" } }
+      payload: { providerInstallationId: installationResponse.json().id, scope: { type: "project", projectId }, allowedCapabilities: ["sample.*", "provider-test.*"], policyHints: { write: "product_confirmation_required" } }
     });
     assert.equal(providerAvailabilityResponse.statusCode, 201);
     assert.equal(providerAvailabilityResponse.json().status, "active");
     assert.equal(providerAvailabilityResponse.json().scope.projectId, projectId);
+
+    await services.storage.repositories.agentPackages.upsert({ ...samplePackageManifest, packageId: "provider-test.assistant", id: "provider-test.assistant", providerRequirements: { agentPackageId: "provider-test.assistant", version: samplePackageManifest.version, requiredTools: ["sample.read"], requiredContexts: ["provider-test.current_snapshot"], requiredCallbacks: ["provider-test.callbacks"], requiredConfirmationBridges: ["provider-test.confirmation"], businessEffects: { mode: "proposal_only", confirmationOwner: "product" } } });
+    const providerRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: "provider-test.assistant", actorRef: "provider-user", input: { message: "resolve provider capabilities" }, providerRequest: { requestedTools: ["sample.read"], requestedContexts: ["provider-test.current_snapshot"], requestedCallbacks: ["provider-test.callbacks"], requestedConfirmationBridge: "provider-test.confirmation" } } });
+    assert.equal(providerRunResponse.statusCode, 201);
+    assert.equal(providerResolveCalls, 1);
+    const providerSurfaceExplainResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${providerRunResponse.json().runId}/provider-surface/explain` });
+    assert.equal(providerSurfaceExplainResponse.statusCode, 200);
+    assert.ok(providerSurfaceExplainResponse.json().explain.some((entry) => entry.code === "provider_capabilities_resolved"));
+    await new LocalRunExecutionService(services.storage.repositories, { defaultModel: localFauxModel }).executeRun({ runId: providerRunResponse.json().runId, workerId: "provider-context-worker", poolId: "provider-context-pool" });
+    assert.equal((await services.storage.repositories.contextFetchRecords.list()).some((record) => record.runId === providerRunResponse.json().runId && record.contextKey === "provider-test.current_snapshot" && record.status === "fetched"), true);
 
     const providerAvailabilityListResponse = await app.inject({ method: "GET", url: `/waggle/v1/provider-availability?scopeType=project&scopeRef=${projectId}` });
     assert.equal(providerAvailabilityListResponse.statusCode, 200);
@@ -1276,7 +1428,10 @@ test("Control Plane exposes ProviderBundle-first registration and discovery", as
     assert.equal(unsafeBundleResponse.statusCode, 400);
     assert.equal(unsafeBundleResponse.json().error, "invalid_provider_bundle");
   } finally {
+    if (previousProviderToken === undefined) delete process.env[providerTokenEnv];
+    else process.env[providerTokenEnv] = previousProviderToken;
     await app.close();
+    await new Promise((resolve) => providerServer.close(resolve));
     rmSync(tempDir, { recursive: true, force: true });
   }
 });

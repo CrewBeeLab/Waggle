@@ -9,6 +9,7 @@ import type {
   MemoryRecord,
   ProductIntegrationManifest,
   ProductIntegrationRegistryRecord,
+  ProjectCapabilityBinding,
   ProviderAvailability,
   ProviderInstallation,
   ReleaseRecord,
@@ -73,6 +74,7 @@ export interface RegistryRepositories {
 export interface ProjectWorkspaceRepositories {
   readonly projects: WaggleRepository<ProjectRecord>;
   readonly projectAgentPackageBindings: WaggleRepository<AgentPackageBinding>;
+  readonly projectCapabilityBindings: WaggleRepository<ProjectCapabilityBinding>;
   readonly providerAvailability: WaggleRepository<ProviderAvailability>;
   readonly sessionProviderProfiles: WaggleRepository<SessionProviderProfile>;
   readonly filesystemBindings: WaggleRepository<FileSystemBinding>;

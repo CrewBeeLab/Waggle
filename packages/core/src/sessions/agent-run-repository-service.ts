@@ -24,7 +24,7 @@ export interface CreateAgentRunInput {
 }
 
 export class AgentRunRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "projects" | "productIntegrations" | "providerAvailability" | "providerInstallations" | "sessionProviderProfiles" | "runProviderSurfaces" | "toolDefinitions" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue" | "outboxEvents" | "callbackDeliveries">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "projects" | "projectCapabilityBindings" | "productIntegrations" | "providerAvailability" | "providerInstallations" | "sessionProviderProfiles" | "runProviderSurfaces" | "toolDefinitions" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue" | "outboxEvents" | "callbackDeliveries">, private readonly now: () => string = () => new Date().toISOString()) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
     const idempotency = await this.resolveIdempotentCreate(input);
@@ -47,6 +47,11 @@ export class AgentRunRepositoryService {
     const workspaceId = input.workspaceId ?? session.workspaceId;
     const actorUserId = input.actorUserId ?? session.actorUserId;
     const project = projectId === undefined ? undefined : await this.repositories.projects.get(projectId);
+    if (projectId !== undefined && project === undefined) {
+      throw new Error(`project_not_found:${projectId}`);
+    }
+    const capabilityBindings = projectId === undefined ? [] : (await this.repositories.projectCapabilityBindings.list()).filter((binding) => binding.projectId === projectId && binding.status === "active");
+    if (projectId !== undefined) assertRequiredCapabilitiesAvailable(manifest, capabilityBindings.flatMap((binding) => binding.capabilities));
     const providerResolution = await new ProviderResolverService(this.repositories, this.now).resolveRunProviderSurface({
       ...(project === undefined ? {} : { project }),
       session,
@@ -69,7 +74,7 @@ export class AgentRunRepositoryService {
       confirmationRules: confirmationRulesForManifest(manifest),
       providerRules: providerResolution.providerRules,
       sandboxRules: sandboxRulesForManifest(manifest),
-      policyHash: stableHash(manifest.policy),
+      policyHash: stableHash({ packagePolicy: manifest.policy, capabilityBindingRefs: capabilityBindings.map((binding) => ({ id: binding.id, providerId: binding.providerId, capabilities: binding.capabilities })) }),
       compiledAt: timestamp
     });
     const record: AgentRunRecord = {
@@ -251,6 +256,21 @@ interface PersistRunCreationEvidenceInput {
 }
 
 interface RunCreationEvidenceInput extends PersistRunCreationEvidenceInput {}
+
+export class RequiredCapabilityMissingError extends Error {
+  readonly code = "project_required_capability_missing";
+  constructor(readonly missingCapabilities: readonly string[]) {
+    super(`AgentPackage required capabilities are not bound to the Project: ${missingCapabilities.join(", ")}`);
+  }
+}
+
+function assertRequiredCapabilitiesAvailable(manifest: AgentPackageManifest, availableCapabilities: readonly string[]): void {
+  const requiredCapabilities = manifest.environment?.requiredCapabilities ?? [];
+  if (requiredCapabilities.length === 0) return;
+  const available = new Set(availableCapabilities);
+  const missing = requiredCapabilities.filter((capability) => !available.has(capability));
+  if (missing.length > 0) throw new RequiredCapabilityMissingError(missing);
+}
 
 function createRunCreationTraceEvents({ record, manifest, policyHash, timestamp }: RunCreationEvidenceInput): readonly RunTraceEvent[] {
   const basePayload: JsonObject = {

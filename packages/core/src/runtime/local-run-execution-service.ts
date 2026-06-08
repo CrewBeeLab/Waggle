@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type {
   AgentPackageManifest,
   AgentRunRecord,
@@ -18,6 +18,7 @@ import type {
   ToolDefinition
 } from "@crewbeelab/waggle-protocol";
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
+import { ProviderHttpClient, providerCredentialResolverFromEnv } from "../product-integration/provider-http-client.js";
 import type { AuditRecord, RunQueueRecord, WaggleRepositories, WorkerHeartbeatRecord, WorkerLeaseRecord } from "../storage/repositories.js";
 import { AgentRunRepositoryService } from "../sessions/agent-run-repository-service.js";
 import { storageRecordToRunPermissionBoundary } from "../sessions/run-permission-boundary-repository-service.js";
@@ -380,6 +381,8 @@ export class LocalRunExecutionService {
       messages.push(message);
     }
 
+    messages.push(...await this.createProviderContextMessages(run));
+
     const summary = readJsonObject(session?.metadata, "sessionSummary");
     if (summary !== undefined) {
       messages.push({ role: "user", content: `Session summary for resume:\n${stringifyContext(summary)}`, metadata: { source: "session_summary", sessionId: run.sessionId } });
@@ -427,6 +430,49 @@ export class LocalRunExecutionService {
     }
 
     return messages.slice(-40);
+  }
+
+  private async createProviderContextMessages(run: AgentRunRecord): Promise<readonly RuntimeMessage[]> {
+    const surface = (await this.repositories.runProviderSurfaces.list()).find((candidate) => candidate.runId === run.id);
+    if (surface === undefined || surface.contexts.length === 0) return [];
+    const messages: RuntimeMessage[] = [];
+    const client = new ProviderHttpClient({ now: this.now, credentialResolver: providerCredentialResolverFromEnv });
+    for (const context of surface.contexts.filter((candidate) => candidate.freshness === "run_start")) {
+      const installation = await this.repositories.providerInstallations.get(context.providerInstallationId);
+      if (installation === undefined || installation.status !== "active") continue;
+      const contextFetchId = `ctx_${run.id}_${safeContextId(context.contextKey)}`;
+      const response = await client.fetchContext({
+        installation,
+        projectId: run.projectId ?? surface.projectId,
+        sessionId: run.sessionId,
+        runId: run.id,
+        agentPackageId: run.packageRef.id,
+        actorRef: run.actorUserId,
+        payload: { contextFetchId, contextKey: context.contextKey, ...(context.maxBytes === undefined ? {} : { maxBytes: context.maxBytes }), ...(context.maxItems === undefined ? {} : { maxItems: context.maxItems }), freshness: "run_start" }
+      });
+      const output = response?.output;
+      const timestamp = this.now();
+      await this.repositories.contextFetchRecords.upsert({
+        id: contextFetchId,
+        runId: run.id,
+        contextFetchId,
+        providerId: context.providerId,
+        providerInstallationId: context.providerInstallationId,
+        contextKey: context.contextKey,
+        requestId: response?.requestId ?? contextFetchId,
+        status: response?.status === "ok" || response?.status === "degraded" ? "fetched" : "failed",
+        ...(output?.snapshotVersion === undefined ? {} : { snapshotVersion: output.snapshotVersion }),
+        ...(output === undefined ? {} : { hash: output.evidence?.hash ?? stableValueHash(output.value) }),
+        ...(output?.evidence?.summary === undefined ? {} : { summary: output.evidence.summary }),
+        ...(response?.redactionSummary === undefined ? {} : { redactionSummary: { ...response.redactionSummary } }),
+        evidencePolicy: output?.evidence?.policy ?? context.evidencePolicy,
+        createdAt: timestamp
+      });
+      if (output !== undefined && (response?.status === "ok" || response?.status === "degraded")) {
+        messages.push({ role: "user", content: `Provider context ${context.contextKey}:\n${JSON.stringify({ value: output.value, evidence: output.evidence ?? {} }, null, 2)}`, metadata: { source: "provider_context", providerId: context.providerId, providerInstallationId: context.providerInstallationId, contextKey: context.contextKey, runId: run.id } });
+      }
+    }
+    return messages;
   }
 
   private async persistSessionHistory({ run, runtimeResult, timestamp }: { readonly run: AgentRunRecord; readonly runtimeResult: RuntimeExecutionResult; readonly timestamp: string }): Promise<void> {
@@ -724,6 +770,14 @@ function readString(value: unknown, key: string): string | undefined {
 
 function stringifyContext(value: JsonObject): string {
   return JSON.stringify(value, (_key, found) => typeof found === "string" ? sanitizeFailureReason(found) : found, 2);
+}
+
+function stableValueHash(value: unknown): string {
+  return `sha256:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
+}
+
+function safeContextId(value: string): string {
+  return value.replace(/[^A-Za-z0-9_.-]+/g, "_").slice(0, 80);
 }
 
 function toolCallSummary(toolCall: { readonly toolName: string; readonly status: string; readonly output?: JsonObject }): string {

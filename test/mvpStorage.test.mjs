@@ -47,6 +47,7 @@ test("MVP Postgres schema covers required Phase 1 tables", () => {
     "provider_installations",
     "projects",
     "project_agent_package_bindings",
+    "project_capability_bindings",
     "provider_availability",
     "session_provider_profiles",
     "filesystem_bindings",
@@ -122,6 +123,12 @@ test("MVP Postgres schema defines concrete P0 columns and indexes", () => {
     assert.ok(filesystemBindingTable.columns.some((column) => column.name === requiredFilesystemColumn), requiredFilesystemColumn);
   }
 
+  const projectCapabilityBindingTable = tableDefinitionsByName.get("project_capability_bindings");
+  assert.ok(projectCapabilityBindingTable);
+  for (const requiredCapabilityBindingColumn of ["project_id", "provider_id", "provider_installation_id", "capabilities", "config_ref", "config", "policy_overrides", "status"]) {
+    assert.ok(projectCapabilityBindingTable.columns.some((column) => column.name === requiredCapabilityBindingColumn), requiredCapabilityBindingColumn);
+  }
+
   const workspaceTable = tableDefinitionsByName.get("workspaces");
   assert.ok(workspaceTable);
   for (const requiredWorkspaceColumn of ["project_id", "root_uri", "state_root", "policy", "metadata", "access_mode"]) {
@@ -135,7 +142,7 @@ test("MVP Postgres schema defines concrete P0 columns and indexes", () => {
   }
 
   const indexNames = waggleMvpPostgresIndexDefinitions.map((index) => index.name);
-  for (const requiredIndex of ["idx_provider_availability_installation_status", "idx_session_provider_profiles_session", "idx_run_provider_surfaces_run", "idx_rpb_run_id", "idx_agent_sessions_product_session", "idx_tool_calls_run_id", "idx_trace_events_run_seq", "idx_audit_records_run_id", "idx_idempotency_keys_scope_key", "idx_run_queue_status_available", "idx_worker_leases_expires_at", "idx_outbox_events_status_available", "idx_callback_deliveries_idempotency", "idx_retention_records_delete_after"]) {
+  for (const requiredIndex of ["idx_project_capability_bindings_project", "idx_provider_availability_installation_status", "idx_session_provider_profiles_session", "idx_run_provider_surfaces_run", "idx_rpb_run_id", "idx_agent_sessions_product_session", "idx_tool_calls_run_id", "idx_trace_events_run_seq", "idx_audit_records_run_id", "idx_idempotency_keys_scope_key", "idx_run_queue_status_available", "idx_worker_leases_expires_at", "idx_outbox_events_status_available", "idx_callback_deliveries_idempotency", "idx_retention_records_delete_after"]) {
     assert.ok(indexNames.includes(requiredIndex), requiredIndex);
   }
 
@@ -149,6 +156,7 @@ test("MVP Postgres initial migration SQL renders P0 schema and indexes", () => {
 
   for (const requiredSnippet of [
     "CREATE TABLE IF NOT EXISTS product_integrations",
+    "CREATE TABLE IF NOT EXISTS project_capability_bindings",
     "CREATE TABLE IF NOT EXISTS agent_runs",
     "CREATE TABLE IF NOT EXISTS run_permission_boundaries",
     "CREATE TABLE IF NOT EXISTS idempotency_keys",

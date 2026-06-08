@@ -14,6 +14,114 @@ export type ProjectTemplateId = "desktop-default" | "product-provider-default" |
 
 export type FileSystemBindingDriver = "host_local" | "sandbox_virtual";
 
+export type ProjectCapabilityBindingStatus = "active" | "disabled";
+
+export interface ProjectCapabilityBindingInput {
+  readonly providerId: string;
+  readonly providerInstallationId?: string;
+  readonly capabilities: readonly string[];
+  readonly configRef?: string;
+  readonly config?: JsonObject;
+  readonly policyOverrides?: JsonObject;
+}
+
+export interface ProjectCapabilityBinding {
+  readonly id: string;
+  readonly projectId: string;
+  readonly providerId: string;
+  readonly providerInstallationId?: string;
+  readonly capabilities: readonly string[];
+  readonly configRef?: string;
+  readonly config?: JsonObject;
+  readonly policyOverrides?: JsonObject;
+  readonly status: ProjectCapabilityBindingStatus;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CapabilityDefinition {
+  readonly providerId: string;
+  readonly displayName: string;
+  readonly builtIn: boolean;
+  readonly capabilities: readonly string[];
+  readonly defaultPolicy?: JsonObject;
+  readonly description?: string;
+}
+
+export interface CapabilityDefinitionsResponse {
+  readonly capabilities: readonly CapabilityDefinition[];
+}
+
+export interface ProjectCapabilityBindingsResponse {
+  readonly projectId: string;
+  readonly bindings: readonly ProjectCapabilityBinding[];
+}
+
+export interface ProjectCapabilityBindingResponse {
+  readonly projectId: string;
+  readonly binding: ProjectCapabilityBinding;
+}
+
+export interface ProjectFilesystemResponse {
+  readonly projectId: string;
+  readonly filesystem: FileSystemBinding;
+}
+
+export interface ProjectFilesystemVerificationResponse {
+  readonly projectId: string;
+  readonly filesystem?: FileSystemBinding;
+  readonly verification: JsonObject;
+}
+
+export interface CreateProjectCapabilityBindingRequest extends ProjectCapabilityBindingInput {}
+
+export interface PatchProjectCapabilityBindingRequest {
+  readonly capabilities?: readonly string[];
+  readonly configRef?: string;
+  readonly config?: JsonObject;
+  readonly policyOverrides?: JsonObject;
+  readonly status?: ProjectCapabilityBindingStatus;
+}
+
+export interface ProjectTemplate {
+  readonly id: ProjectTemplateId;
+  readonly version: string;
+  readonly displayName: string;
+  readonly description: string;
+  readonly status: "active" | "deprecated";
+  readonly defaultPolicy: ProjectPolicy;
+  readonly defaultFilesystem: ProjectFileSystemConfig;
+  readonly defaultCapabilityBindings: readonly ProjectCapabilityBindingInput[];
+  readonly defaultAgentPackages?: {
+    readonly default?: string;
+    readonly optional?: readonly string[];
+  };
+  readonly providerSetupHints?: readonly JsonObject[];
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface ProjectTemplatesResponse {
+  readonly templates: readonly ProjectTemplate[];
+}
+
+export interface ProjectTemplatePreviewRequest {
+  readonly displayName?: string;
+  readonly metadata?: ProjectMetadata;
+  readonly filesystem?: ProjectFileSystemConfig;
+  readonly policy?: Partial<ProjectPolicy>;
+  readonly capabilityBindings?: readonly ProjectCapabilityBindingInput[];
+}
+
+export interface ProjectTemplatePreviewResponse {
+  readonly template: ProjectTemplate;
+  readonly project: CreateProjectRequest;
+  readonly policy: ProjectPolicy;
+  readonly filesystem: ProjectFileSystemConfig;
+  readonly capabilityBindings: readonly ProjectCapabilityBindingInput[];
+  readonly metadata: ProjectMetadata;
+}
+
 export interface ProjectFileSystemConfig {
   readonly driver: FileSystemBindingDriver;
   readonly rootRef?: string;
@@ -85,6 +193,104 @@ export const defaultProjectPolicy: ProjectPolicy = {
   maxRunDurationSeconds: 900
 };
 
+export const waggleFilesystemCapabilities = [
+  "workspace.tree",
+  "workspace.read",
+  "workspace.search",
+  "workspace.glob",
+  "workspace.patch",
+  "workspace.diff",
+  "workspace.artifact.create"
+] as const;
+
+export const builtinCapabilityDefinitions: readonly CapabilityDefinition[] = [
+  {
+    providerId: "waggle.runtime",
+    displayName: "Waggle Runtime Governance",
+    builtIn: true,
+    capabilities: ["tool_proxy", "model_gateway", "event_sink"],
+    description: "Core governed runtime capabilities available to AgentRuns through Waggle Control Plane."
+  },
+  {
+    providerId: "waggle.filesystem",
+    displayName: "Waggle Filesystem",
+    builtIn: true,
+    capabilities: waggleFilesystemCapabilities,
+    description: "Project default filesystem for scratch, artifacts, patches, context, and evidence."
+  },
+  {
+    providerId: "waggle.shell",
+    displayName: "Waggle Shell",
+    builtIn: true,
+    capabilities: ["shell.exec"],
+    defaultPolicy: { defaultDecision: "ask", dangerousCommands: "deny" },
+    description: "Direct Mode shell execution capability. Product Mode should deny by default."
+  },
+  {
+    providerId: "waggle.desktop-confirmation",
+    displayName: "Waggle Desktop Confirmation",
+    builtIn: true,
+    capabilities: ["direct.permission.ask", "direct.diff.review"],
+    description: "Direct Mode permission ask and diff review capability."
+  },
+  {
+    providerId: "waggle.project-memory",
+    displayName: "Waggle Project Memory",
+    builtIn: true,
+    capabilities: ["memory.read", "memory.write_proposal"],
+    description: "Project-scoped memory read and write-proposal capability."
+  }
+];
+
+const templateClock = "2026-06-07T00:00:00.000Z";
+
+export const builtinProjectTemplates: readonly ProjectTemplate[] = [
+  {
+    id: "desktop-default",
+    version: "1.0.0",
+    displayName: "Desktop / CLI default",
+    description: "Direct Mode template for Waggle Desktop, CLI, and local task agents.",
+    status: "active",
+    defaultPolicy: {
+      ...defaultProjectPolicy,
+      confirmation: { ...defaultProjectPolicy.confirmation, defaultDecision: "ask", shellCommand: "ask", businessEffect: "ask" },
+      capabilities: { filesystem: "staged_write", shell: "ask", network: "deny" }
+    },
+    defaultFilesystem: { driver: "sandbox_virtual", accessMode: "staged_write" },
+    defaultCapabilityBindings: [
+      { providerId: "waggle.runtime", capabilities: ["tool_proxy", "model_gateway", "event_sink"] },
+      { providerId: "waggle.filesystem", capabilities: waggleFilesystemCapabilities },
+      { providerId: "waggle.shell", capabilities: ["shell.exec"], policyOverrides: { defaultDecision: "ask", dangerousCommands: "deny" } },
+      { providerId: "waggle.desktop-confirmation", capabilities: ["direct.permission.ask", "direct.diff.review"] }
+    ],
+    defaultAgentPackages: { default: "waggle.general-task-agent", optional: ["waggle.coding-agent", "crewbee.coding-team"] },
+    createdAt: templateClock,
+    updatedAt: templateClock
+  },
+  {
+    id: "product-provider-default",
+    version: "1.0.0",
+    displayName: "Product Provider default",
+    description: "Product-integrated Mode template for external products with product-owned confirmation.",
+    status: "active",
+    defaultPolicy: {
+      ...defaultProjectPolicy,
+      confirmation: { ...defaultProjectPolicy.confirmation, defaultDecision: "manual_review", destructiveWrite: "deny", shellCommand: "deny", businessEffect: "manual_review" },
+      capabilities: { filesystem: "staged_write", shell: "deny", network: "deny" }
+    },
+    defaultFilesystem: { driver: "sandbox_virtual", accessMode: "staged_write" },
+    defaultCapabilityBindings: [
+      { providerId: "waggle.runtime", capabilities: ["tool_proxy", "model_gateway", "event_sink"] },
+      { providerId: "waggle.filesystem", capabilities: waggleFilesystemCapabilities },
+      { providerId: "waggle.project-memory", capabilities: ["memory.read", "memory.write_proposal"] }
+    ],
+    defaultAgentPackages: { default: "product.default-agent-package" },
+    providerSetupHints: [{ kind: "provider_availability", message: "Bind product ProviderInstallations through /waggle/v1/provider-availability before product runs." }],
+    createdAt: templateClock,
+    updatedAt: templateClock
+  }
+];
+
 export interface ProjectRecord {
   readonly id: string;
   readonly displayName: string;
@@ -133,6 +339,7 @@ export interface CreateProjectRequest {
   readonly templateId?: ProjectTemplateId;
   readonly metadata?: ProjectMetadata;
   readonly filesystem?: ProjectFileSystemConfig;
+  readonly capabilityBindings?: readonly ProjectCapabilityBindingInput[];
   readonly policy?: Partial<ProjectPolicy>;
 }
 

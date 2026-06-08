@@ -9,6 +9,8 @@ import type {
   ProjectRecord,
   ProviderAvailability,
   ProviderBundle,
+  ProviderCapabilityResolveOutput,
+  ProviderCapabilityResolvePayload,
   ProviderInstallation,
   ProviderPermissionRules,
   ProviderSurfaceExplain,
@@ -16,6 +18,7 @@ import type {
   RunProviderSurface,
   ToolDefinition
 } from "@crewbeelab/waggle-protocol";
+import { ProviderHttpClient, providerCredentialResolverFromEnv } from "./provider-http-client.js";
 import type { WaggleRepositories } from "../storage/repositories.js";
 
 export class ProviderResolutionError extends Error {
@@ -47,7 +50,7 @@ export class ProviderResolverService {
     const requirement = providerRequirementForManifest(input.manifest);
     validateRunProviderRequest(requirement, input.runProviderRequest);
     const candidates = await this.loadCandidateInstallations(input);
-    const catalog = await this.loadCatalog(candidates);
+    const catalog = await this.resolveProviderCatalog(input, requirement, await this.loadCatalog(candidates));
     const selected = selectCapabilities({ requirement, catalog, ...(input.runProviderRequest === undefined ? {} : { request: input.runProviderRequest }) });
     const missing = missingRequiredCapabilities(requirement, selected);
     if (missing.length > 0) {
@@ -55,8 +58,11 @@ export class ProviderResolverService {
     }
 
     const explain: ProviderSurfaceExplain[] = [
-      { code: "provider_surface_resolved", level: "info", message: "RunProviderSurface resolved from ProviderAvailability, AgentPackage requirements, and RunProviderRequest.", details: { providerInstallationCount: candidates.length, toolCount: selected.tools.length, contextCount: selected.contexts.length } }
+      { code: "provider_surface_resolved", level: "info", message: "RunProviderSurface resolved from ProviderAvailability, AgentPackage requirements, RunProviderRequest, and provider capabilities.resolve responses where configured.", details: { providerInstallationCount: candidates.length, toolCount: selected.tools.length, contextCount: selected.contexts.length } }
     ];
+    for (const resolved of catalog.filter((candidate) => candidate.resolveOutput !== undefined)) {
+      explain.push({ code: "provider_capabilities_resolved", level: "info", message: "Provider capabilities.resolve influenced this run provider surface.", details: { providerInstallationId: resolved.installation.id, providerId: resolved.installation.providerId, policyHints: resolved.resolveOutput?.policyHints } });
+    }
     if (selected.degraded.length > 0) {
       explain.push({ code: "provider_surface_optional_degraded", level: "warning", message: "Optional provider capabilities were not available for this run.", details: { degraded: selected.degraded } });
     }
@@ -128,10 +134,10 @@ export class ProviderResolverService {
         confirmationOwner: "product"
       });
       }),
-      policyHash: stableHash({ requirement, request: input.runProviderRequest }),
+      policyHash: stableHash({ requirement, request: input.runProviderRequest, providerPolicyHints: catalog.map((candidate) => candidate.resolveOutput?.policyHints ?? candidate.availability.policyHints) }),
       providerSchemaHash: stableHash(catalog.map(({ bundle }) => ({ providerId: bundle.providerId, version: bundle.version, capabilities: bundle.capabilities }))),
       resolvedAt: timestamp,
-      expiresAt: new Date(Date.parse(timestamp) + 15 * 60 * 1000).toISOString(),
+      expiresAt: earliestExpiry(catalog.map((candidate) => candidate.resolveOutput?.expiresAt), new Date(Date.parse(timestamp) + 15 * 60 * 1000).toISOString()),
       explain
     };
     await this.repositories.runProviderSurfaces.create(surface);
@@ -163,14 +169,69 @@ export class ProviderResolverService {
     }
     return result;
   }
+
+  private async resolveProviderCatalog(input: ResolveRunProviderSurfaceInput, requirement: AgentPackageProviderRequirement, catalog: readonly CandidateCatalog[]): Promise<readonly CandidateCatalog[]> {
+    const client = new ProviderHttpClient({ now: this.now, credentialResolver: providerCredentialResolverFromEnv });
+    const resolved: CandidateCatalog[] = [];
+    for (const candidate of catalog) {
+      const payload = providerCapabilityResolvePayload(input, requirement);
+      const output = await client.resolveCapabilities({ installation: candidate.installation, payload, requirement });
+      resolved.push(output === undefined ? candidate : { ...candidate, bundle: applyCapabilityResolveOutput(candidate.bundle, output), resolveOutput: output });
+    }
+    return resolved;
+  }
 }
 
 interface CandidateInstallation { readonly availability: ProviderAvailability; readonly installation: ProviderInstallation }
-interface CandidateCatalog extends CandidateInstallation { readonly bundle: ProviderBundle }
+interface CandidateCatalog extends CandidateInstallation { readonly bundle: ProviderBundle; readonly resolveOutput?: ProviderCapabilityResolveOutput }
 interface NamedCapability<T> { readonly name: string; readonly installation: ProviderInstallation; readonly value?: T }
 
 function providerRequirementForManifest(manifest: AgentPackageManifest): AgentPackageProviderRequirement {
   return manifest.providerRequirements ?? { agentPackageId: manifest.packageId, version: manifest.version };
+}
+
+function providerCapabilityResolvePayload(input: ResolveRunProviderSurfaceInput, requirement: AgentPackageProviderRequirement): ProviderCapabilityResolvePayload {
+  return {
+    project: {
+      projectId: input.project?.id ?? input.session.projectId ?? "project_unknown",
+      ...(input.project?.external?.externalRef === undefined ? {} : { externalRef: input.project.external.externalRef }),
+      ...(input.project?.external === undefined ? {} : { external: { provider: input.project.external.provider, ...(input.project.external.tenantRef === undefined ? {} : { tenantRef: input.project.external.tenantRef }), ...(input.project.external.projectRef === undefined ? {} : { projectRef: input.project.external.projectRef }) } })
+    },
+    session: { sessionId: input.session.id, agentPackageId: input.manifest.packageId },
+    run: {
+      runId: input.runId,
+      agentPackageId: input.manifest.packageId,
+      actorRef: input.actorRef,
+      ...(input.runProviderRequest?.requestedTools === undefined ? {} : { requestedTools: input.runProviderRequest.requestedTools }),
+      ...(input.runProviderRequest?.requestedContexts === undefined ? {} : { requestedContexts: input.runProviderRequest.requestedContexts }),
+      ...(input.runProviderRequest?.requestedCallbacks === undefined ? {} : { requestedCallbacks: input.runProviderRequest.requestedCallbacks }),
+      ...(input.runProviderRequest?.requestedConfirmationBridge === undefined ? {} : { requestedConfirmationBridge: input.runProviderRequest.requestedConfirmationBridge }),
+      ...(input.runProviderRequest?.contextHints === undefined ? {} : { contextHints: input.runProviderRequest.contextHints })
+    },
+    packageRequirements: requirement,
+    boundaryDraft: { confirmationOwner: defaultConfirmationOwner(requirement), directMode: defaultConfirmationOwner(requirement) === "waggle", productMode: defaultConfirmationOwner(requirement) === "product" }
+  };
+}
+
+function defaultConfirmationOwner(requirement: AgentPackageProviderRequirement): "waggle" | "product" {
+  return requirement.businessEffects?.confirmationOwner === "product" ? "product" : "waggle";
+}
+
+function applyCapabilityResolveOutput(bundle: ProviderBundle, output: ProviderCapabilityResolveOutput): ProviderBundle {
+  return {
+    ...bundle,
+    capabilities: {
+      ...bundle.capabilities,
+      ...(output.enabledTools === undefined ? {} : { tools: bundle.capabilities.tools?.filter((tool) => output.enabledTools?.includes(tool.name)) ?? [] }),
+      ...(output.enabledContexts === undefined ? {} : { contexts: bundle.capabilities.contexts?.filter((context) => output.enabledContexts?.includes(context.key)) ?? [] }),
+      ...(output.enabledCallbacks === undefined ? {} : { callbacks: bundle.capabilities.callbacks?.filter((callback) => output.enabledCallbacks?.includes(callback.eventType)) ?? [] }),
+      ...(output.enabledConfirmationBridges === undefined ? {} : { confirmations: bundle.capabilities.confirmations?.filter((confirmation) => output.enabledConfirmationBridges?.includes(confirmation.providerId) || confirmation.productUiContract.cardKinds.some((cardKind) => output.enabledConfirmationBridges?.includes(cardKind))) ?? [] })
+    }
+  };
+}
+
+function earliestExpiry(values: readonly (string | undefined)[], fallback: string): string {
+  return values.filter((value): value is string => value !== undefined).reduce((earliest, value) => Date.parse(value) < Date.parse(earliest) ? value : earliest, fallback);
 }
 
 function validateRunProviderRequest(requirement: AgentPackageProviderRequirement, request: RunProviderRequest | undefined): void {

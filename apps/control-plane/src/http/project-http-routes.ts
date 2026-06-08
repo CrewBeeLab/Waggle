@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { ProviderResolutionError } from "@crewbeelab/waggle-core";
-import type { AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectRunRequest, JsonObject, ProjectArtifactView, ProjectRecord, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import { realpath, stat } from "node:fs/promises";
+import { ProviderResolutionError, RequiredCapabilityMissingError } from "@crewbeelab/waggle-core";
+import { builtinCapabilityDefinitions } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectCapabilityBindingRequest, CreateProjectRequest, CreateProjectRunRequest, FileSystemBinding, PatchProjectCapabilityBindingRequest, ProjectArtifactView, ProjectRecord, ProjectTemplatePreviewRequest, WorkspaceRecord, JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCreateProjectBody, parseCreateProjectRunBody, parseCreateProjectSessionBody, parsePatchProjectBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -32,6 +34,36 @@ interface BindAgentPackageRequest {
 }
 
 export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttpRoutesInput): void {
+  app.get("/waggle/v1/project-templates", async () => ({ templates: services.projects.templates() }));
+
+  app.get<{ Params: { readonly templateId: string } }>("/waggle/v1/project-templates/:templateId", async (request, reply) => {
+    const template = services.projects.template(request.params.templateId);
+    if (template === undefined) return reply.code(404).send({ error: "project_template_not_found", templateId: request.params.templateId });
+    return template;
+  });
+
+  app.post<{ Params: { readonly templateId: string } }>("/waggle/v1/project-templates/:templateId/preview", async (request, reply) => {
+    const body = parseProjectTemplatePreviewBody(request.body);
+    if (body === undefined) return reply.code(400).send({ error: "invalid_project_template_preview_request" });
+    const preview = services.projects.previewTemplate(request.params.templateId, body);
+    if (preview === undefined) return reply.code(404).send({ error: "project_template_not_found", templateId: request.params.templateId });
+    return preview;
+  });
+
+  app.get("/waggle/v1/capabilities", async () => ({ capabilities: builtinCapabilityDefinitions }));
+
+  app.get<{ Params: { readonly providerId: string } }>("/waggle/v1/capabilities/:providerId", async (request, reply) => {
+    const capability = builtinCapabilityDefinitions.find((definition) => definition.providerId === request.params.providerId);
+    if (capability === undefined) return reply.code(404).send({ error: "capability_provider_not_found", providerId: request.params.providerId });
+    return { capability };
+  });
+
+  app.post("/waggle/v1/capabilities/validate", async (request, reply) => {
+    const body = parseCapabilityBindingBody(request.body);
+    if (body === undefined) return reply.code(400).send({ valid: false, error: "invalid_capability_binding_request" });
+    return { valid: true, binding: body, knownProvider: builtinCapabilityDefinitions.some((definition) => definition.providerId === body.providerId) };
+  });
+
   app.get("/waggle/v1/projects", async (request, reply) => {
     const url = new URL(request.url, "http://waggle.local");
     if (url.searchParams.has("sourceType") || url.searchParams.has("rootPath") || url.searchParams.has("rootUri")) {
@@ -95,6 +127,61 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     }
     const workspace = project.defaultWorkspaceId === undefined ? undefined : await services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
     return { project: publicProjectView(project, workspace) };
+  });
+
+  app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/capabilities", async (request, reply) => {
+    const bindings = await services.projects.listCapabilityBindings(request.params.projectId);
+    if (bindings === undefined) return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    return { projectId: request.params.projectId, bindings };
+  });
+
+  app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/capabilities", async (request, reply) => {
+    const body = parseCapabilityBindingBody(request.body);
+    if (body === undefined) return reply.code(400).send({ error: "invalid_project_capability_binding_request" });
+    const binding = await services.projects.bindCapability(request.params.projectId, body);
+    if (binding === undefined) return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    return reply.code(201).send({ projectId: request.params.projectId, binding });
+  });
+
+  app.patch<{ Params: ProjectParams & { readonly bindingId: string } }>("/waggle/v1/projects/:projectId/capabilities/:bindingId", async (request, reply) => {
+    const body = parseCapabilityBindingPatchBody(request.body);
+    if (body === undefined) return reply.code(400).send({ error: "invalid_project_capability_binding_patch_request" });
+    const binding = await services.projects.patchCapabilityBinding(request.params.projectId, request.params.bindingId, body);
+    if (binding === undefined) return reply.code(404).send({ error: "project_capability_binding_not_found", projectId: request.params.projectId, bindingId: request.params.bindingId });
+    return { projectId: request.params.projectId, binding };
+  });
+
+  app.post<{ Params: ProjectParams & { readonly bindingId: string } }>("/waggle/v1/projects/:projectId/capabilities/:bindingId/disable", async (request, reply) => {
+    const binding = await services.projects.disableCapabilityBinding(request.params.projectId, request.params.bindingId);
+    if (binding === undefined) return reply.code(404).send({ error: "project_capability_binding_not_found", projectId: request.params.projectId, bindingId: request.params.bindingId });
+    return { projectId: request.params.projectId, binding };
+  });
+
+  app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/filesystem", async (request, reply) => {
+    const binding = await services.projects.activeFilesystemBinding(request.params.projectId);
+    if (binding === undefined) return reply.code(404).send({ error: "filesystem_binding_not_found", projectId: request.params.projectId });
+    return { projectId: request.params.projectId, filesystem: binding };
+  });
+
+  app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/filesystem/bind", async (request, reply) => {
+    const filesystem = parseProjectFilesystemBody(request.body);
+    if (filesystem === undefined) return reply.code(400).send({ error: "invalid_filesystem_binding_request" });
+    const verification = await verifyFilesystemConfig(filesystem);
+    if (verification.status === "failed") return reply.code(400).send({ error: "filesystem_binding_verify_failed", verification });
+    const binding = await services.projects.bindFilesystem(request.params.projectId, filesystem, verification.canonicalRoot);
+    if (binding === undefined) return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    return reply.code(201).send({ projectId: request.params.projectId, filesystem: { ...binding, ...(verification.canonicalRoot === undefined ? {} : { canonicalRoot: verification.canonicalRoot }) }, verification });
+  });
+
+  app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/filesystem/verify", async (request, reply) => {
+    const project = await services.projects.get(request.params.projectId);
+    if (project === undefined) return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    const requested = parseProjectFilesystemBody(request.body);
+    const binding = requested === undefined ? await services.projects.activeFilesystemBinding(project.id) : undefined;
+    const filesystem = requested ?? (binding === undefined ? undefined : filesystemConfigFromBinding(binding));
+    if (filesystem === undefined) return reply.code(404).send({ error: "filesystem_binding_not_found", projectId: project.id });
+    const verification = await verifyFilesystemConfig(filesystem);
+    return { projectId: project.id, verification, filesystem: binding };
   });
 
   app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/doctor", async (request, reply) => {
@@ -261,6 +348,20 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     return projectWorkspacesDebugResponse(services, request.params.projectId, reply);
   });
 
+  app.get<{ Params: ProjectParams }>("/waggle/v1/dev/projects/:projectId/filesystem", async (request, reply) => {
+    const project = await services.projects.get(request.params.projectId);
+    if (project === undefined) return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
+    const [bindings, workspaces] = await Promise.all([
+      services.storage.repositories.filesystemBindings.list(),
+      services.storage.repositories.workspaces.list()
+    ]);
+    return {
+      projectId: project.id,
+      filesystemBindings: bindings.filter((binding) => binding.projectId === project.id),
+      workspaces: workspaces.filter((workspace) => workspace.projectId === project.id)
+    };
+  });
+
   app.get<{ Params: WorkspaceParams }>("/waggle/internal/v1/workspaces/:workspaceId", async (request, reply) => {
     const workspace = await services.storage.repositories.workspaces.get(request.params.workspaceId);
     if (workspace === undefined) {
@@ -344,6 +445,90 @@ function parseBindAgentPackageBody(value: unknown): BindAgentPackageRequest | un
   return { packageId: value.packageId, ...(versionRange === undefined ? {} : { versionRange }), ...(enabled === undefined ? {} : { enabled }), ...(defaultFor === undefined ? {} : { defaultFor }), ...(policyOverride === undefined ? {} : { policyOverride }) };
 }
 
+function parseProjectTemplatePreviewBody(value: unknown): ProjectTemplatePreviewRequest | undefined {
+  if (value === undefined || value === null) return {};
+  if (!isRecord(value)) return undefined;
+  if ("kind" in value || "source" in value || "projectType" in value || "workspace" in value) return undefined;
+  const displayName = readNonEmptyString(value.displayName);
+  const filesystem = parseProjectFilesystemBody(value.filesystem);
+  if ("filesystem" in value && filesystem === undefined) return undefined;
+  const capabilityBindings = parseCapabilityBindingInputs(value.capabilityBindings);
+  if ("capabilityBindings" in value && capabilityBindings === undefined) return undefined;
+  return {
+    ...(displayName === undefined ? {} : { displayName }),
+    ...(isRecord(value.metadata) ? { metadata: value.metadata } : {}),
+    ...(filesystem === undefined ? {} : { filesystem }),
+    ...(isRecord(value.policy) ? { policy: value.policy } : {}),
+    ...(capabilityBindings === undefined ? {} : { capabilityBindings })
+  };
+}
+
+function parseCapabilityBindingBody(value: unknown): CreateProjectCapabilityBindingRequest | undefined {
+  if (!isRecord(value)) return undefined;
+  const providerId = readNonEmptyString(value.providerId);
+  const providerInstallationId = readNonEmptyString(value.providerInstallationId);
+  const capabilities = readStringArray(value.capabilities)?.filter((capability) => capability.length > 0);
+  if (providerId === undefined || capabilities === undefined || capabilities.length === 0) return undefined;
+  const configRef = readNonEmptyString(value.configRef);
+  return {
+    providerId,
+    ...(providerInstallationId === undefined ? {} : { providerInstallationId }),
+    capabilities,
+    ...(configRef === undefined ? {} : { configRef }),
+    ...(isRecord(value.config) ? { config: value.config } : {}),
+    ...(isRecord(value.policyOverrides) ? { policyOverrides: value.policyOverrides } : {})
+  };
+}
+
+function parseCapabilityBindingInputs(value: unknown): readonly CreateProjectCapabilityBindingRequest[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const bindings = value.map(parseCapabilityBindingBody);
+  return bindings.every((binding): binding is CreateProjectCapabilityBindingRequest => binding !== undefined) ? bindings : undefined;
+}
+
+function parseCapabilityBindingPatchBody(value: unknown): PatchProjectCapabilityBindingRequest | undefined {
+  if (!isRecord(value)) return undefined;
+  const capabilities = readStringArray(value.capabilities)?.filter((capability) => capability.length > 0);
+  if ("capabilities" in value && (capabilities === undefined || capabilities.length === 0)) return undefined;
+  const configRef = readNonEmptyString(value.configRef);
+  const status = value.status === "active" || value.status === "disabled" ? value.status : undefined;
+  if ("status" in value && status === undefined) return undefined;
+  const patch: PatchProjectCapabilityBindingRequest = {
+    ...(capabilities === undefined ? {} : { capabilities }),
+    ...(configRef === undefined ? {} : { configRef }),
+    ...(isRecord(value.config) ? { config: value.config } : {}),
+    ...(isRecord(value.policyOverrides) ? { policyOverrides: value.policyOverrides } : {}),
+    ...(status === undefined ? {} : { status })
+  };
+  return Object.keys(patch).length === 0 ? undefined : patch;
+}
+
+function parseProjectFilesystemBody(value: unknown): CreateProjectRequest["filesystem"] | undefined {
+  if (!isRecord(value)) return undefined;
+  const driver = value.driver === "host_local" || value.driver === "sandbox_virtual" ? value.driver : undefined;
+  if (driver === undefined) return undefined;
+  const rootRef = readNonEmptyString(value.rootRef);
+  if (driver === "host_local" && rootRef === undefined) return undefined;
+  const accessMode = value.accessMode === "read_only" || value.accessMode === "staged_write" || value.accessMode === "read_write" ? value.accessMode : undefined;
+  return { driver, ...(rootRef === undefined ? {} : { rootRef }), ...(accessMode === undefined ? {} : { accessMode }) };
+}
+
+function filesystemConfigFromBinding(binding: FileSystemBinding): NonNullable<CreateProjectRequest["filesystem"]> {
+  return { driver: binding.driver, ...(binding.rootRef === undefined ? {} : { rootRef: binding.rootRef }), accessMode: binding.accessMode };
+}
+
+async function verifyFilesystemConfig(filesystem: NonNullable<CreateProjectRequest["filesystem"]>): Promise<{ readonly status: "ok" | "failed"; readonly driver: string; readonly canonicalRoot?: string; readonly checks: readonly JsonObject[] }> {
+  if (filesystem.driver === "sandbox_virtual") return { status: "ok", driver: filesystem.driver, checks: [{ code: "sandbox_virtual_allocatable", level: "ok", message: "Sandbox virtual filesystem root will be Waggle-managed." }] };
+  try {
+    const stats = await stat(filesystem.rootRef ?? "");
+    if (!stats.isDirectory()) return { status: "failed", driver: filesystem.driver, checks: [{ code: "host_local_root_not_directory", level: "error", message: "host_local rootRef must be an existing directory." }] };
+    const canonicalRoot = await realpath(filesystem.rootRef ?? "");
+    return { status: "ok", driver: filesystem.driver, canonicalRoot, checks: [{ code: "host_local_root_directory", level: "ok", message: "host_local rootRef exists and is a directory." }] };
+  } catch (error) {
+    return { status: "failed", driver: filesystem.driver, checks: [{ code: "host_local_root_unavailable", level: "error", message: error instanceof Error ? error.message : "host_local rootRef could not be verified." }] };
+  }
+}
+
 function projectAgentPackageBindingId(projectId: string, packageId: string): string {
   return `pab_${createHash("sha256").update(`${projectId}:${packageId}`).digest("hex").slice(0, 24)}`;
 }
@@ -416,6 +601,9 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
   } catch (error) {
     if (error instanceof ProviderResolutionError) {
       return reply.code(409).send({ error: error.code, message: error.message, details: error.details });
+    }
+    if (error instanceof RequiredCapabilityMissingError) {
+      return reply.code(409).send({ error: error.code, message: error.message, missingCapabilities: error.missingCapabilities });
     }
     throw error;
   }

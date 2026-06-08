@@ -3,6 +3,8 @@ import {
   ProductIntegrationAlreadyExistsError,
   ProductIntegrationNotFoundError,
   ProductIntegrationValidationError,
+  ProviderHttpClient,
+  providerCredentialResolverFromEnv,
   validateProviderBundle
 } from "@crewbeelab/waggle-core";
 import type { ContextDefinition, ContextDefinitionsValidationRequest, ContextDefinitionsValidationResponse, CreateProviderAvailabilityRequest, CreateProviderInstallationRequest, PatchProviderAvailabilityRequest, ProductIntegrationManifest, ProviderAvailability, ProviderAvailabilityResponse, ProviderBundle, ProviderBundleRegistryRecord, ProviderBundlesResponse, ProviderContextsResponse, ProviderInstallation, ProviderInstallationsResponse, ProviderToolsResponse } from "@crewbeelab/waggle-protocol";
@@ -104,14 +106,15 @@ export function registerProductIntegrationHttpRoutes({ app, services }: Register
     if (bundle === undefined) {
       return reply.code(404).send({ error: "provider_bundle_not_found", providerId: installation.providerId });
     }
+    const verification = await new ProviderHttpClient({ credentialResolver: providerCredentialResolverFromEnv }).verifyInstallation(installation);
     const updated: ProviderInstallation = {
       ...installation,
-      status: "active",
-      health: { status: "healthy", checkedAt: new Date().toISOString(), checks: ["provider_bundle_registered", "transport_metadata_present"] },
+      status: verification.ok ? "active" : "pending",
+      health: { status: verification.status, checkedAt: verification.checkedAt, checks: ["provider_bundle_registered", ...verification.checks], errors: verification.errors, ...(verification.metadata === undefined ? {} : { metadata: verification.metadata }) },
       updatedAt: new Date().toISOString()
     };
     await services.storage.repositories.providerInstallations.upsert(updated);
-    return updated;
+    return verification.ok ? updated : reply.code(409).send({ error: "provider_installation_verify_failed", installation: updated, verification });
   });
 
   app.post<{ Params: { readonly installationId: string } }>("/waggle/v1/providers/installations/:installationId/suspend", async (request, reply) => {

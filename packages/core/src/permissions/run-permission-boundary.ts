@@ -95,7 +95,9 @@ function isExternalProviderTool(toolName: string, providerRules: ProviderPermiss
 
 export const runPermissionBoundarySources = [
   "Waggle global safety policy",
-  "ProductIntegration policy",
+  "ProjectPolicy",
+  "ProjectCapabilityBinding",
+  "ProviderAvailability",
   "AgentPackage permissions",
   "ToolRegistry risk/effect metadata",
   "User and workspace permission",

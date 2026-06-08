@@ -88,6 +88,25 @@ export const waggleMvpPostgresTableDefinitions: readonly PostgresTableDefinition
     ownsBusinessData: false
   },
   {
+    name: "project_capability_bindings",
+    primaryKey: ["id"],
+    columns: [
+      textColumn("id"),
+      textColumn("project_id"),
+      textColumn("provider_id"),
+      textColumn("provider_installation_id", true),
+      jsonbColumn("capabilities", false, "'[]'::jsonb"),
+      textColumn("config_ref", true),
+      jsonbColumn("config"),
+      jsonbColumn("policy_overrides"),
+      textColumn("status", false, "'active'"),
+      timestampColumn("created_at"),
+      timestampColumn("updated_at")
+    ],
+    jsonColumns: ["capabilities", "config", "policy_overrides"],
+    ownsBusinessData: false
+  },
+  {
     name: "provider_availability",
     primaryKey: ["id"],
     columns: [
@@ -597,6 +616,8 @@ export const waggleMvpPostgresIndexDefinitions: readonly PostgresIndexDefinition
   { name: "idx_projects_status_created", table: "projects", columns: ["status", "created_at"] },
   { name: "idx_project_agent_package_bindings_project", table: "project_agent_package_bindings", columns: ["project_id", "enabled"] },
   { name: "idx_project_agent_package_bindings_package", table: "project_agent_package_bindings", columns: ["package_id"] },
+  { name: "idx_project_capability_bindings_project", table: "project_capability_bindings", columns: ["project_id", "status"] },
+  { name: "idx_project_capability_bindings_provider", table: "project_capability_bindings", columns: ["provider_id", "status"] },
   { name: "idx_provider_availability_installation_status", table: "provider_availability", columns: ["provider_installation_id", "status"] },
   { name: "idx_session_provider_profiles_session", table: "session_provider_profiles", columns: ["session_id", "agent_package_id"] },
   { name: "idx_filesystem_bindings_project_status", table: "filesystem_bindings", columns: ["project_id", "status"] },

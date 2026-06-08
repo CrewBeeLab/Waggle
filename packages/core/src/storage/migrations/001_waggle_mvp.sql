@@ -59,6 +59,21 @@ CREATE TABLE IF NOT EXISTS project_agent_package_bindings (
   PRIMARY KEY (id)
 );
 
+CREATE TABLE IF NOT EXISTS project_capability_bindings (
+  id text NOT NULL,
+  project_id text NOT NULL,
+  provider_id text NOT NULL,
+  provider_installation_id text,
+  capabilities jsonb NOT NULL DEFAULT '[]'::jsonb,
+  config_ref text,
+  config jsonb NOT NULL DEFAULT '{}'::jsonb,
+  policy_overrides jsonb NOT NULL DEFAULT '{}'::jsonb,
+  status text NOT NULL DEFAULT 'active',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (id)
+);
+
 CREATE TABLE IF NOT EXISTS provider_availability (
   id text NOT NULL,
   provider_installation_id text NOT NULL,
@@ -491,6 +506,10 @@ CREATE INDEX IF NOT EXISTS idx_projects_status_created ON projects (status, crea
 CREATE INDEX IF NOT EXISTS idx_project_agent_package_bindings_project ON project_agent_package_bindings (project_id, enabled);
 
 CREATE INDEX IF NOT EXISTS idx_project_agent_package_bindings_package ON project_agent_package_bindings (package_id);
+
+CREATE INDEX IF NOT EXISTS idx_project_capability_bindings_project ON project_capability_bindings (project_id, status);
+
+CREATE INDEX IF NOT EXISTS idx_project_capability_bindings_provider ON project_capability_bindings (provider_id, status);
 
 CREATE INDEX IF NOT EXISTS idx_provider_availability_installation_status ON provider_availability (provider_installation_id, status);
 

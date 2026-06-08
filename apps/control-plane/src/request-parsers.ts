@@ -1,4 +1,4 @@
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectPolicy, RunProviderRequest, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectCapabilityBindingInput, ProjectPolicy, RunProviderRequest, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export interface CreateSessionBody {
   readonly id?: string;
@@ -206,18 +206,25 @@ export function parseCreateProjectBody(value: unknown): CreateProjectRequest | u
   const filesystem = readProjectFilesystemConfig(value.filesystem);
   if ("filesystem" in value && filesystem === undefined) return undefined;
   const templateId = readNonEmptyStringField(value, "templateId");
+  const capabilityBindings = readProjectCapabilityBindingInputs(value.capabilityBindings);
+  if ("capabilityBindings" in value && capabilityBindings === undefined) return undefined;
+  const policy = isJsonObject(value.policy) ? value.policy as Partial<ProjectPolicy> : isJsonObject(value.policyOverrides) ? value.policyOverrides as Partial<ProjectPolicy> : undefined;
   return {
     displayName,
     ...readProjectExternalFields(value),
     ...(templateId === undefined ? {} : { templateId }),
     ...(isJsonObject(value.metadata) ? { metadata: value.metadata } : {}),
     ...(filesystem === undefined ? {} : { filesystem }),
-    ...(isJsonObject(value.policy) ? { policy: value.policy as Partial<ProjectPolicy> } : {})
+    ...(capabilityBindings === undefined ? {} : { capabilityBindings }),
+    ...(policy === undefined ? {} : { policy })
   };
 }
 
 export function parsePatchProjectBody(value: unknown): PatchProjectRequest | undefined {
   if (!isJsonObject(value)) {
+    return undefined;
+  }
+  if ("kind" in value || "source" in value || "projectType" in value || "workspace" in value) {
     return undefined;
   }
   const displayName = readNonEmptyStringField(value, "displayName");
@@ -478,6 +485,28 @@ function readProjectFilesystemConfig(value: unknown): CreateProjectRequest["file
   if (driver === "host_local" && rootRef === undefined) return undefined;
   const accessMode = value.accessMode === "read_only" || value.accessMode === "staged_write" || value.accessMode === "read_write" ? value.accessMode : undefined;
   return { driver, ...(rootRef === undefined ? {} : { rootRef }), ...(accessMode === undefined ? {} : { accessMode }) };
+}
+
+function readProjectCapabilityBindingInputs(value: unknown): readonly ProjectCapabilityBindingInput[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const bindings: ProjectCapabilityBindingInput[] = [];
+  for (const item of value) {
+    if (!isJsonObject(item)) return undefined;
+    const providerId = readNonEmptyStringField(item, "providerId");
+    const providerInstallationId = readNonEmptyStringField(item, "providerInstallationId");
+    const capabilities = readStringArray(item.capabilities)?.filter((capability) => capability.length > 0);
+    if (providerId === undefined || capabilities === undefined || capabilities.length === 0) return undefined;
+    const configRef = readNonEmptyStringField(item, "configRef");
+    bindings.push({
+      providerId,
+      ...(providerInstallationId === undefined ? {} : { providerInstallationId }),
+      capabilities,
+      ...(configRef === undefined ? {} : { configRef }),
+      ...(isJsonObject(item.config) ? { config: item.config } : {}),
+      ...(isJsonObject(item.policyOverrides) ? { policyOverrides: item.policyOverrides } : {})
+    });
+  }
+  return bindings;
 }
 
 function readProjectRunExternal(value: JsonObject): NonNullable<CreateProjectRunRequest["external"]> {
