@@ -4,6 +4,7 @@ import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 export const changeProposalSchemaDescriptor = createSdkSchemaDescriptor("ChangeProposal", "waggle.sdk.ChangeProposal");
 export const businessEffectProposalSchemaDescriptor = createSdkSchemaDescriptor("BusinessEffectProposal", "waggle.sdk.BusinessEffectProposal");
 export const confirmationResultSchemaDescriptor = createSdkSchemaDescriptor("ConfirmationResult", "waggle.sdk.ConfirmationResult");
+export const confirmationDecisionRequestSchemaDescriptor = createSdkSchemaDescriptor("ConfirmationDecisionRequest", "waggle.sdk.ConfirmationDecisionRequest");
 export const productConfirmationDecisionSchemaDescriptor = createSdkSchemaDescriptor("ProductConfirmationDecision", "waggle.sdk.ProductConfirmationDecision");
 export const productCommitResultSchemaDescriptor = createSdkSchemaDescriptor("ProductCommitResult", "waggle.sdk.ProductCommitResult");
 
@@ -109,6 +110,19 @@ export const confirmationResultJsonSchema = {
         businessEffectIds: { type: "array", items: { type: "string" } }
       }
     },
+    metadata: { type: "object" }
+  }
+} satisfies JsonSchema;
+
+export const confirmationDecisionRequestJsonSchema = {
+  $id: confirmationDecisionRequestSchemaDescriptor.id,
+  type: "object",
+  required: ["decision"],
+  properties: {
+    decision: { enum: ["approve", "deny", "confirmed", "rejected", "edited", "expired"] },
+    confirmedBy: { type: "string" },
+    decidedBy: { type: "string" },
+    reason: { type: "string" },
     metadata: { type: "object" }
   }
 } satisfies JsonSchema;

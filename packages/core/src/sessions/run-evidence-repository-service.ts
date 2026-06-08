@@ -9,7 +9,7 @@ export interface RunPermissionView {
 }
 
 export class RunEvidenceRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "workspaceFileOperations" | "outboxEvents" | "callbackDeliveries">) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "runProviderSurfaces" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "workspaceFileOperations" | "outboxEvents" | "callbackDeliveries">) {}
 
   async listProductRunEvents(runId: string): Promise<readonly RunEvent[]> {
     const run = await this.repositories.agentRuns.get(runId);

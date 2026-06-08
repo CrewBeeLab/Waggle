@@ -1390,10 +1390,28 @@ test("Control Plane exposes ProviderBundle-first registration and discovery", as
     assert.equal(providerAvailabilityResponse.json().status, "active");
     assert.equal(providerAvailabilityResponse.json().scope.projectId, projectId);
 
+    await services.storage.repositories.agentPackages.upsert({ ...samplePackageManifest, packageId: "provider-test.profiled", id: "provider-test.profiled", providerRequirements: { agentPackageId: "provider-test.profiled", version: samplePackageManifest.version, optionalTools: ["sample.read"] } });
+    const profiledSessionResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/sessions`, payload: { agentPackageId: "provider-test.profiled", actorRef: "provider-user" } });
+    assert.equal(profiledSessionResponse.statusCode, 201);
+    const profiledSessionId = profiledSessionResponse.json().session.sessionId;
+    const providerProfileResponse = await app.inject({ method: "POST", url: `/waggle/v1/sessions/${profiledSessionId}/provider-profile`, payload: { profileName: "profiled", enabledOptionalTools: ["sample.read"] } });
+    assert.equal(providerProfileResponse.statusCode, 201);
+    assert.equal(providerProfileResponse.json().profileName, "profiled");
+    const readProviderProfileResponse = await app.inject({ method: "GET", url: `/waggle/v1/sessions/${profiledSessionId}/provider-profile` });
+    assert.equal(readProviderProfileResponse.statusCode, 200);
+    assert.deepEqual(readProviderProfileResponse.json().enabledOptionalTools, ["sample.read"]);
+    const profiledRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/sessions/${profiledSessionId}/runs`, payload: { input: { message: "use profile selected provider tool" }, idempotencyKey: "profiled-run-001" } });
+    assert.equal(profiledRunResponse.statusCode, 201);
+    const profiledSurfaceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${profiledRunResponse.json().id}/provider-surface` });
+    assert.equal(profiledSurfaceResponse.statusCode, 200);
+    assert.equal(profiledSurfaceResponse.json().runProviderSurface.tools.some((tool) => tool.toolName === "sample.read"), true);
+    assert.equal(profiledSurfaceResponse.json().runProviderSurface.explain.some((entry) => entry.code === "session_provider_profile_applied"), true);
+    assert.equal(providerResolveCalls, 1);
+
     await services.storage.repositories.agentPackages.upsert({ ...samplePackageManifest, packageId: "provider-test.assistant", id: "provider-test.assistant", providerRequirements: { agentPackageId: "provider-test.assistant", version: samplePackageManifest.version, requiredTools: ["sample.read"], requiredContexts: ["provider-test.current_snapshot"], requiredCallbacks: ["provider-test.callbacks"], requiredConfirmationBridges: ["provider-test.confirmation"], businessEffects: { mode: "proposal_only", confirmationOwner: "product" } } });
     const providerRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: "provider-test.assistant", actorRef: "provider-user", input: { message: "resolve provider capabilities" }, providerRequest: { requestedTools: ["sample.read"], requestedContexts: ["provider-test.current_snapshot"], requestedCallbacks: ["provider-test.callbacks"], requestedConfirmationBridge: "provider-test.confirmation" } } });
     assert.equal(providerRunResponse.statusCode, 201);
-    assert.equal(providerResolveCalls, 1);
+    assert.equal(providerResolveCalls, 2);
     const providerSurfaceExplainResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${providerRunResponse.json().runId}/provider-surface/explain` });
     assert.equal(providerSurfaceExplainResponse.statusCode, 200);
     assert.ok(providerSurfaceExplainResponse.json().explain.some((entry) => entry.code === "provider_capabilities_resolved"));

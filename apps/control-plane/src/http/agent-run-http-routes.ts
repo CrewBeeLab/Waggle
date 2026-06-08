@@ -1,4 +1,4 @@
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderResolutionError, RunExecutionError, evaluateToolCall } from "@crewbeelab/waggle-core";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
 import type { JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
@@ -306,14 +306,33 @@ async function listRunConfirmations(services: ControlPlaneServices, runId: strin
       proposal,
       traceRef: event.id
     };
+    const descriptor = recorded.has(proposalId) || proposal === undefined ? undefined : await describeRunConfirmation(services, runId, proposalId, proposal);
     const recordedPayload = recorded.get(proposalId);
-    confirmations.push(recordedPayload === undefined ? confirmation : { ...confirmation, decision: recordedPayload });
+    confirmations.push(recordedPayload === undefined ? { ...confirmation, ...(descriptor === undefined ? {} : { descriptor }) } : { ...confirmation, decision: recordedPayload });
   }
   for (const [proposalId, recordedPayload] of recorded) {
     if (confirmations.some((confirmation) => confirmation.id === proposalId)) continue;
     confirmations.push({ id: proposalId, runId, type: "business_effect", status: "decided", decision: recordedPayload });
   }
   return confirmations;
+}
+
+async function describeRunConfirmation(services: ControlPlaneServices, runId: string, proposalId: string, proposal: JsonObject): Promise<JsonObject | undefined> {
+  const surface = await findRunProviderSurface(services, runId);
+  const bridge = surface?.confirmations[0];
+  if (surface === undefined || bridge === undefined) return undefined;
+  const installation = await services.storage.repositories.providerInstallations.get(bridge.providerInstallationId);
+  if (installation === undefined || installation.status !== "active") return undefined;
+  const response = await new ProviderHttpClient({ credentialResolver: providerCredentialResolverFromEnv }).describeConfirmation({
+    installation,
+    projectId: surface.projectId,
+    sessionId: surface.sessionId,
+    runId,
+    agentPackageId: surface.agentPackageId,
+    actorRef: surface.actorRef,
+    payload: { proposalId, proposalType: readStringField(proposal, "kind") ?? "business_effect", proposal, requestedBridge: bridge.bridgeName }
+  });
+  return response?.status === "ok" && response.output !== undefined ? response.output as unknown as JsonObject : undefined;
 }
 
 async function recordConfirmationResponse(services: ControlPlaneServices, runId: string, requestBody: unknown, reply: FastifyReply): Promise<unknown> {

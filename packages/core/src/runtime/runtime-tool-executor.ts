@@ -1,7 +1,9 @@
 import { createHmac, randomUUID } from "node:crypto";
-import type { AgentRunRecord, JsonObject, ProductIntegrationManifest, RuntimeToolCallInput, RuntimeToolCallResult, RuntimeToolExecutor, RunTraceEvent, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, JsonObject, ProductIntegrationManifest, ProviderInstallation, ResolvedToolCapability, RuntimeToolCallInput, RuntimeToolCallResult, RuntimeToolExecutor, RunProviderSurface, RunTraceEvent, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import { evaluateToolCall } from "../permissions/permission-guard.js";
 import { isJsonRecord } from "../json/json-contract.js";
+import { ProviderHttpClient, providerCredentialResolverFromEnv } from "../product-integration/provider-http-client.js";
 import { isToolAllowedByProductIntegration } from "../product-integration/product-integration-validation.js";
 import type { AuditRecord, IdempotencyKeyRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";
 import { WorkspaceToolService } from "../workspaces/workspace-tools.js";
@@ -26,7 +28,7 @@ export const runtimeToolExecutorBoundaries = {
   returnsRawToolOutputToModel: false
 } as const;
 
-export interface RuntimeToolExecutorRepositories extends Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "toolDefinitions" | "runProviderSurfaces" | "providerInvocationRecords" | "toolCalls" | "permissionDecisions" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "workspaces" | "runWorkspaceViews" | "workspaceFileOperations"> {}
+export interface RuntimeToolExecutorRepositories extends Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "providerInstallations" | "toolDefinitions" | "runProviderSurfaces" | "providerInvocationRecords" | "toolCalls" | "permissionDecisions" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "workspaces" | "runWorkspaceViews" | "workspaceFileOperations" | "outboxEvents" | "callbackDeliveries"> {}
 
 export interface ProductToolProviderClient {
   call(input: ProductToolProviderCallInput): Promise<ProductToolProviderCallResult>;
@@ -47,6 +49,12 @@ export interface ProductToolProviderCallInput {
 
 export interface ProductToolProviderCallResult {
   readonly output: JsonObject;
+}
+
+interface ResolvedRunProviderTool {
+  readonly surface: RunProviderSurface;
+  readonly resolvedTool: ResolvedToolCapability;
+  readonly installation: ProviderInstallation;
 }
 
 export type ProductToolProviderFetch = (url: string, init: ProductToolProviderFetchInit) => Promise<ProductToolProviderFetchResponse>;
@@ -440,15 +448,18 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
       return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: providerSurfaceDecision.reason, details: providerSurfaceDecision.details });
     }
 
-    const productIntegration = await this.repositories.productIntegrations.get(run.productId);
-    if (productIntegration === undefined) {
-      return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "product_integration_not_found", details: { productId: run.productId } });
-    }
-    if (productIntegration.status === "disabled") {
-      return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "product_integration_disabled", details: { productId: run.productId } });
-    }
-    if (!isToolAllowedByProductIntegration(toolDefinition.name, productIntegration.manifest)) {
-      return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "tool_outside_product_integration_namespace", details: { toolName: toolDefinition.name, productId: run.productId } });
+    const resolvedProviderTool = await this.resolvedRunProviderTool(input, toolDefinition);
+    if (resolvedProviderTool === undefined) {
+      const productIntegration = await this.repositories.productIntegrations.get(run.productId);
+      if (productIntegration === undefined) {
+        return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "product_integration_not_found", details: { productId: run.productId } });
+      }
+      if (productIntegration.status === "disabled") {
+        return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "product_integration_disabled", details: { productId: run.productId } });
+      }
+      if (!isToolAllowedByProductIntegration(toolDefinition.name, productIntegration.manifest)) {
+        return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "tool_outside_product_integration_namespace", details: { toolName: toolDefinition.name, productId: run.productId } });
+      }
     }
 
     const inputObject = isJsonRecord(input.input) ? input.input : undefined;
@@ -486,6 +497,7 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
         proposalId: proposal.id
       });
       const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.ask", details: { reason: decision.reason, toolCallRecordId: toolCall.id, proposalId: proposal.id } });
+      await this.scheduleProviderConfirmationCallbacks({ run, input, toolCallId, timestamp, proposal });
       return {
         status: "ask",
         reason: decision.reason,
@@ -501,7 +513,7 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     let providerResult: ProductToolProviderCallResult;
     try {
       const workspaceResult = await new WorkspaceToolService({ repositories: this.repositories, now: this.now }).execute({ run, toolCallId, toolName: input.toolName, input: inputObject });
-      providerResult = workspaceResult ?? await this.productToolProvider.call({
+      providerResult = workspaceResult ?? (resolvedProviderTool === undefined ? await this.productToolProvider.call({
           productId: run.productId,
           runId: input.runId,
           sessionId: run.sessionId,
@@ -512,7 +524,7 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
           input: inputObject,
           ...(input.signal === undefined ? {} : { signal: input.signal }),
           ...(idempotencyKey === undefined ? {} : { idempotencyKey })
-        });
+        }) : await this.invokeRunProviderTool({ input, run, toolCallId, timestamp, inputObject, toolDefinition, resolvedProviderTool, ...(idempotencyKey === undefined ? {} : { idempotencyKey }) }));
     } catch (error) {
       const normalized = normalizeProductToolProviderError(error);
       await this.persistToolCall({ input, toolCallId, timestamp, status: "failed", inputObject });
@@ -555,6 +567,50 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     if (new Date(surface.expiresAt).getTime() <= new Date(this.now()).getTime()) return { reason: "run_provider_surface_expired", details: { runProviderSurfaceId: surface.id, expiresAt: surface.expiresAt } };
     if (!surface.tools.some((tool) => tool.toolName === input.toolName && tool.agentCallable)) return { reason: "tool_not_in_run_provider_surface", details: { toolName: input.toolName, runProviderSurfaceId: surface.id } };
     return undefined;
+  }
+
+  private async resolvedRunProviderTool(input: RuntimeToolCallInput, toolDefinition: ToolDefinition): Promise<ResolvedRunProviderTool | undefined> {
+    const providerRules = input.runPermissionBoundary.providerRules;
+    const isProviderTool = toolDefinition.implementationType === "product_provider" || (typeof toolDefinition.providerRef === "string" && !toolDefinition.providerRef.startsWith("waggle."));
+    if (!isProviderTool || providerRules === undefined || !providerRules.allowedTools.includes(input.toolName)) return undefined;
+    const surface = await this.repositories.runProviderSurfaces.get(providerRules.runProviderSurfaceId);
+    const resolvedTool = surface?.tools.find((tool) => tool.toolName === input.toolName && tool.agentCallable);
+    if (surface === undefined || resolvedTool === undefined) return undefined;
+    const installation = await this.repositories.providerInstallations.get(resolvedTool.providerInstallationId);
+    if (installation === undefined || installation.status !== "active") throw new ProductToolProviderCallError("provider_installation_not_active");
+    return { surface, resolvedTool, installation };
+  }
+
+  private async invokeRunProviderTool(input: { readonly input: RuntimeToolCallInput; readonly run: AgentRunRecord; readonly toolCallId: string; readonly timestamp: string; readonly inputObject: JsonObject; readonly toolDefinition: ToolDefinition; readonly resolvedProviderTool: ResolvedRunProviderTool; readonly idempotencyKey?: string }): Promise<ProductToolProviderCallResult> {
+    const response = await new ProviderHttpClient({ now: this.now, credentialResolver: providerCredentialResolverFromEnv }).invokeTool({
+      installation: input.resolvedProviderTool.installation,
+      projectId: input.run.projectId ?? input.resolvedProviderTool.surface.projectId,
+      sessionId: input.run.sessionId,
+      runId: input.run.id,
+      agentPackageId: input.run.packageRef.id,
+      actorRef: input.run.actorUserId,
+      runProviderSurfaceId: input.resolvedProviderTool.surface.id,
+      runPermissionBoundaryId: input.input.runPermissionBoundary.boundaryId,
+      ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
+      payload: {
+        toolCallId: input.toolCallId,
+        toolName: input.toolDefinition.name,
+        input: input.inputObject,
+        schemaHash: stableHash(input.toolDefinition.inputSchema),
+        boundaryHash: input.input.runPermissionBoundary.policyHash,
+        productMode: input.resolvedProviderTool.resolvedTool.confirmationOwner === "product",
+        directMode: input.resolvedProviderTool.resolvedTool.confirmationOwner !== "product"
+      }
+    });
+    if (response === undefined || response.status !== "ok" || response.output === undefined) throw new ProductToolProviderCallError("provider_tool_invoke_failed");
+    if (!isJsonRecord(response.output.result)) throw new ProductToolProviderCallError("provider_tool_output_not_json_object");
+    return { output: response.output.result };
+  }
+
+  private async scheduleProviderConfirmationCallbacks(input: { readonly run: AgentRunRecord; readonly input: RuntimeToolCallInput; readonly toolCallId: string; readonly timestamp: string; readonly proposal: JsonObject }): Promise<void> {
+    const payload = { runId: input.run.id, toolCallId: input.toolCallId, toolName: input.input.toolName, businessEffectProposal: input.proposal };
+    await scheduleDurableCallbackEvent(this.repositories, { aggregateType: "run", aggregateId: `${input.run.id}_${input.toolCallId}_business_effect_proposed`, productId: input.run.productId, runId: input.run.id, eventType: "business_effect.proposed", payload, now: input.timestamp });
+    await scheduleDurableCallbackEvent(this.repositories, { aggregateType: "run", aggregateId: `${input.run.id}_${input.toolCallId}_confirmation_required`, productId: input.run.productId, runId: input.run.id, eventType: "confirmation.required", payload, now: input.timestamp });
   }
 
   private async persistProviderInvocationRecord({ input, toolCallId, timestamp, toolDefinition, inputObject, output, status }: { readonly input: RuntimeToolCallInput; readonly toolCallId: string; readonly timestamp: string; readonly toolDefinition: ToolDefinition; readonly inputObject: JsonObject; readonly output: JsonObject; readonly status: "executed" | "failed" | "denied" }): Promise<void> {

@@ -16,6 +16,7 @@ import type {
   ProviderSurfaceExplain,
   RunProviderRequest,
   RunProviderSurface,
+  SessionProviderProfile,
   ToolDefinition
 } from "@crewbeelab/waggle-protocol";
 import { ProviderHttpClient, providerCredentialResolverFromEnv } from "./provider-http-client.js";
@@ -48,10 +49,12 @@ export class ProviderResolverService {
   async resolveRunProviderSurface(input: ResolveRunProviderSurfaceInput): Promise<ResolveRunProviderSurfaceResult> {
     const timestamp = this.now();
     const requirement = providerRequirementForManifest(input.manifest);
-    validateRunProviderRequest(requirement, input.runProviderRequest);
+    const sessionProviderProfile = await this.loadSessionProviderProfile(input);
+    const providerRequest = providerRequestForProfile(sessionProviderProfile, input.runProviderRequest);
+    validateRunProviderRequest(requirement, providerRequest);
     const candidates = await this.loadCandidateInstallations(input);
-    const catalog = await this.resolveProviderCatalog(input, requirement, await this.loadCatalog(candidates));
-    const selected = selectCapabilities({ requirement, catalog, ...(input.runProviderRequest === undefined ? {} : { request: input.runProviderRequest }) });
+    const catalog = await this.resolveProviderCatalog(input, requirement, providerRequest, sessionProviderProfile, await this.loadCatalog(candidates));
+    const selected = selectCapabilities({ requirement, catalog, ...(providerRequest === undefined ? {} : { request: providerRequest }) });
     const missing = missingRequiredCapabilities(requirement, selected);
     if (missing.length > 0) {
       throw new ProviderResolutionError("provider_required_capability_missing", "Required provider capability missing", { missing });
@@ -60,6 +63,9 @@ export class ProviderResolverService {
     const explain: ProviderSurfaceExplain[] = [
       { code: "provider_surface_resolved", level: "info", message: "RunProviderSurface resolved from ProviderAvailability, AgentPackage requirements, RunProviderRequest, and provider capabilities.resolve responses where configured.", details: { providerInstallationCount: candidates.length, toolCount: selected.tools.length, contextCount: selected.contexts.length } }
     ];
+    if (sessionProviderProfile !== undefined) {
+      explain.push({ code: "session_provider_profile_applied", level: "info", message: "SessionProviderProfile contributed optional provider capability selections.", details: { sessionProviderProfileId: sessionProviderProfile.id, profileName: sessionProviderProfile.profileName } });
+    }
     for (const resolved of catalog.filter((candidate) => candidate.resolveOutput !== undefined)) {
       explain.push({ code: "provider_capabilities_resolved", level: "info", message: "Provider capabilities.resolve influenced this run provider surface.", details: { providerInstallationId: resolved.installation.id, providerId: resolved.installation.providerId, policyHints: resolved.resolveOutput?.policyHints } });
     }
@@ -134,7 +140,7 @@ export class ProviderResolverService {
         confirmationOwner: "product"
       });
       }),
-      policyHash: stableHash({ requirement, request: input.runProviderRequest, providerPolicyHints: catalog.map((candidate) => candidate.resolveOutput?.policyHints ?? candidate.availability.policyHints) }),
+      policyHash: stableHash({ requirement, request: providerRequest, sessionProviderProfileId: sessionProviderProfile?.id, providerPolicyHints: catalog.map((candidate) => candidate.resolveOutput?.policyHints ?? candidate.availability.policyHints) }),
       providerSchemaHash: stableHash(catalog.map(({ bundle }) => ({ providerId: bundle.providerId, version: bundle.version, capabilities: bundle.capabilities }))),
       resolvedAt: timestamp,
       expiresAt: earliestExpiry(catalog.map((candidate) => candidate.resolveOutput?.expiresAt), new Date(Date.parse(timestamp) + 15 * 60 * 1000).toISOString()),
@@ -170,11 +176,15 @@ export class ProviderResolverService {
     return result;
   }
 
-  private async resolveProviderCatalog(input: ResolveRunProviderSurfaceInput, requirement: AgentPackageProviderRequirement, catalog: readonly CandidateCatalog[]): Promise<readonly CandidateCatalog[]> {
+  private async loadSessionProviderProfile(input: ResolveRunProviderSurfaceInput): Promise<SessionProviderProfile | undefined> {
+    return (await this.repositories.sessionProviderProfiles.list()).find((profile) => profile.sessionId === input.session.id && profile.projectId === (input.project?.id ?? input.session.projectId) && profile.agentPackageId === input.manifest.packageId);
+  }
+
+  private async resolveProviderCatalog(input: ResolveRunProviderSurfaceInput, requirement: AgentPackageProviderRequirement, providerRequest: RunProviderRequest | undefined, sessionProviderProfile: SessionProviderProfile | undefined, catalog: readonly CandidateCatalog[]): Promise<readonly CandidateCatalog[]> {
     const client = new ProviderHttpClient({ now: this.now, credentialResolver: providerCredentialResolverFromEnv });
     const resolved: CandidateCatalog[] = [];
     for (const candidate of catalog) {
-      const payload = providerCapabilityResolvePayload(input, requirement);
+      const payload = providerCapabilityResolvePayload(input, requirement, providerRequest, sessionProviderProfile);
       const output = await client.resolveCapabilities({ installation: candidate.installation, payload, requirement });
       resolved.push(output === undefined ? candidate : { ...candidate, bundle: applyCapabilityResolveOutput(candidate.bundle, output), resolveOutput: output });
     }
@@ -190,27 +200,44 @@ function providerRequirementForManifest(manifest: AgentPackageManifest): AgentPa
   return manifest.providerRequirements ?? { agentPackageId: manifest.packageId, version: manifest.version };
 }
 
-function providerCapabilityResolvePayload(input: ResolveRunProviderSurfaceInput, requirement: AgentPackageProviderRequirement): ProviderCapabilityResolvePayload {
+function providerCapabilityResolvePayload(input: ResolveRunProviderSurfaceInput, requirement: AgentPackageProviderRequirement, providerRequest: RunProviderRequest | undefined, sessionProviderProfile: SessionProviderProfile | undefined): ProviderCapabilityResolvePayload {
   return {
     project: {
       projectId: input.project?.id ?? input.session.projectId ?? "project_unknown",
       ...(input.project?.external?.externalRef === undefined ? {} : { externalRef: input.project.external.externalRef }),
       ...(input.project?.external === undefined ? {} : { external: { provider: input.project.external.provider, ...(input.project.external.tenantRef === undefined ? {} : { tenantRef: input.project.external.tenantRef }), ...(input.project.external.projectRef === undefined ? {} : { projectRef: input.project.external.projectRef }) } })
     },
-    session: { sessionId: input.session.id, agentPackageId: input.manifest.packageId },
+    session: { sessionId: input.session.id, agentPackageId: input.manifest.packageId, ...(sessionProviderProfile === undefined ? {} : { sessionProviderProfileId: sessionProviderProfile.id }) },
     run: {
       runId: input.runId,
       agentPackageId: input.manifest.packageId,
       actorRef: input.actorRef,
-      ...(input.runProviderRequest?.requestedTools === undefined ? {} : { requestedTools: input.runProviderRequest.requestedTools }),
-      ...(input.runProviderRequest?.requestedContexts === undefined ? {} : { requestedContexts: input.runProviderRequest.requestedContexts }),
-      ...(input.runProviderRequest?.requestedCallbacks === undefined ? {} : { requestedCallbacks: input.runProviderRequest.requestedCallbacks }),
-      ...(input.runProviderRequest?.requestedConfirmationBridge === undefined ? {} : { requestedConfirmationBridge: input.runProviderRequest.requestedConfirmationBridge }),
-      ...(input.runProviderRequest?.contextHints === undefined ? {} : { contextHints: input.runProviderRequest.contextHints })
+      ...(providerRequest?.requestedTools === undefined ? {} : { requestedTools: providerRequest.requestedTools }),
+      ...(providerRequest?.requestedContexts === undefined ? {} : { requestedContexts: providerRequest.requestedContexts }),
+      ...(providerRequest?.requestedCallbacks === undefined ? {} : { requestedCallbacks: providerRequest.requestedCallbacks }),
+      ...(providerRequest?.requestedConfirmationBridge === undefined ? {} : { requestedConfirmationBridge: providerRequest.requestedConfirmationBridge }),
+      ...(providerRequest?.contextHints === undefined ? {} : { contextHints: providerRequest.contextHints })
     },
     packageRequirements: requirement,
     boundaryDraft: { confirmationOwner: defaultConfirmationOwner(requirement), directMode: defaultConfirmationOwner(requirement) === "waggle", productMode: defaultConfirmationOwner(requirement) === "product" }
   };
+}
+
+function providerRequestForProfile(profile: SessionProviderProfile | undefined, request: RunProviderRequest | undefined): RunProviderRequest | undefined {
+  if (profile === undefined) return request;
+  const merged: RunProviderRequest = {
+    requestedTools: uniqueStrings([...(profile.enabledOptionalTools ?? []), ...(request?.requestedTools ?? [])]),
+    requestedContexts: uniqueStrings([...(profile.enabledOptionalContexts ?? []), ...(request?.requestedContexts ?? [])]),
+    requestedCallbacks: uniqueStrings([...(profile.enabledOptionalCallbacks ?? []), ...(request?.requestedCallbacks ?? [])]),
+    ...(request?.requestedConfirmationBridge !== undefined ? { requestedConfirmationBridge: request.requestedConfirmationBridge } : profile.selectedConfirmationBridge === undefined ? {} : { requestedConfirmationBridge: profile.selectedConfirmationBridge }),
+    ...(request?.contextHints === undefined ? {} : { contextHints: request.contextHints }),
+    ...(request?.businessEffectHints === undefined ? {} : { businessEffectHints: request.businessEffectHints }),
+    ...(request?.reason === undefined ? { reason: `SessionProviderProfile:${profile.profileName}` } : { reason: request.reason })
+  };
+  return Object.keys(merged).some((key) => {
+    const value = merged[key as keyof RunProviderRequest];
+    return Array.isArray(value) ? value.length > 0 : value !== undefined;
+  }) ? merged : undefined;
 }
 
 function defaultConfirmationOwner(requirement: AgentPackageProviderRequirement): "waggle" | "product" {
@@ -339,4 +366,8 @@ function providerRiskLevel(value: unknown) {
 
 function stableHash(value: unknown): string {
   return `sha256:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
+}
+
+function uniqueStrings(values: readonly string[]): readonly string[] {
+  return Array.from(new Set(values.filter((value) => value.length > 0)));
 }

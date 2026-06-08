@@ -1,4 +1,4 @@
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectCapabilityBindingInput, ProjectPolicy, RunProviderRequest, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, CreateSessionProviderProfileRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectCapabilityBindingInput, ProjectPolicy, RunProviderRequest, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export interface CreateSessionBody {
   readonly id?: string;
@@ -114,6 +114,24 @@ export function parseCancelRunBody(value: unknown): CancelRunBody {
   }
   const reason = readNonEmptyStringField(value, "reason");
   return reason === undefined ? {} : { reason };
+}
+
+export function parseCreateSessionProviderProfileBody(value: unknown): CreateSessionProviderProfileRequest | undefined {
+  if (!isJsonObject(value)) return undefined;
+  const profileName = readNonEmptyStringField(value, "profileName");
+  if (profileName === undefined) return undefined;
+  const enabledOptionalTools = readStringArray(value.enabledOptionalTools);
+  const enabledOptionalContexts = readStringArray(value.enabledOptionalContexts);
+  const enabledOptionalCallbacks = readStringArray(value.enabledOptionalCallbacks);
+  const selectedConfirmationBridge = readNonEmptyStringField(value, "selectedConfirmationBridge");
+  return {
+    profileName,
+    ...(enabledOptionalTools === undefined ? {} : { enabledOptionalTools }),
+    ...(enabledOptionalContexts === undefined ? {} : { enabledOptionalContexts }),
+    ...(enabledOptionalCallbacks === undefined ? {} : { enabledOptionalCallbacks }),
+    ...(selectedConfirmationBridge === undefined ? {} : { selectedConfirmationBridge }),
+    ...(isJsonObject(value.policyOverrides) ? { policyOverrides: value.policyOverrides } : {})
+  };
 }
 
 export function parseExecuteRunBody(value: unknown): ExecuteRunBody {

@@ -260,7 +260,9 @@ function requestSchemaNameForRoute(path: string): string | undefined {
   if (path === "/waggle/v1/projects/:projectId") return "CreateProjectRequest";
   if (path === "/waggle/v1/projects/:projectId/runs" || path === "/waggle/v1/runs") return "CreateProjectRunRequest";
   if (path === "/waggle/v1/sessions/:sessionId/runs") return "RunRequest";
+  if (path === "/waggle/v1/sessions/:sessionId/provider-profile") return "CreateSessionProviderProfileRequest";
   if (path === "/waggle/v1/tools/validate") return "ToolDefinition";
+  if (path.includes("/confirmations/:confirmationId/decide") || path === "/waggle/v1/confirmations/:confirmationId/decide") return "ConfirmationDecisionRequest";
   if (path.includes("/confirm")) return "ConfirmationResult";
   if (path.includes("/release")) return "ReleaseRequest";
   if (path.includes("/memory/propose-write")) return "MemoryRecord";
@@ -319,6 +321,7 @@ function responseSchemaNameForRoute(method: string, path: string): string | unde
   if ((method === "POST" && path === "/waggle/v1/projects/:projectId/filesystem/bind") || (method === "POST" && path === "/waggle/v1/projects/:projectId/filesystem/verify")) return "ProjectFilesystemVerificationResponse";
   if (method === "POST" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunRecord";
   if (method === "GET" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunListResponse";
+  if (path === "/waggle/v1/sessions/:sessionId/provider-profile") return "SessionProviderProfile";
   if (method === "GET" && path === "/waggle/v1/runs/:runId") return "AgentRunRecord";
   if (path === "/waggle/v1/runs/:runId/events") return "RunEventsResponse";
   if (path === "/waggle/v1/runs/:runId/trace") return "RunTraceResponse";

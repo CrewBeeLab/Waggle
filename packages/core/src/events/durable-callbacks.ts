@@ -1,5 +1,6 @@
 import { createHmac } from "node:crypto";
 import type { JsonObject, ProductIntegrationManifest } from "@crewbeelab/waggle-protocol";
+import { ProviderHttpClient, providerCredentialResolverFromEnv } from "../product-integration/provider-http-client.js";
 import type { CallbackDeliveryRecord, OutboxEventRecord, WaggleRepositories } from "../storage/repositories.js";
 
 const callbackHeaderNames = {
@@ -23,7 +24,7 @@ export interface DurableCallbackInput {
   readonly now: string;
 }
 
-export async function scheduleDurableCallbackEvent(repositories: Pick<WaggleRepositories, "productIntegrations" | "outboxEvents" | "callbackDeliveries">, input: DurableCallbackInput): Promise<{ readonly outbox: OutboxEventRecord; readonly callback?: CallbackDeliveryRecord }> {
+export async function scheduleDurableCallbackEvent(repositories: Pick<WaggleRepositories, "productIntegrations" | "outboxEvents" | "callbackDeliveries" | "runProviderSurfaces">, input: DurableCallbackInput): Promise<{ readonly outbox: OutboxEventRecord; readonly callback?: CallbackDeliveryRecord }> {
   const outboxId = `outbox_${input.aggregateType}_${input.aggregateId}_${safeId(input.eventType)}`;
   const outbox: OutboxEventRecord = {
     id: outboxId,
@@ -44,7 +45,10 @@ export async function scheduleDurableCallbackEvent(repositories: Pick<WaggleRepo
   if (callback !== undefined) {
     await repositories.callbackDeliveries.upsert(callback);
   }
-  return callback === undefined ? { outbox } : { outbox, callback };
+  const providerCallbacks = input.runId === undefined ? [] : providerCallbackDeliveries(await repositories.runProviderSurfaces.list(), outbox, input);
+  for (const providerCallback of providerCallbacks) await repositories.callbackDeliveries.upsert(providerCallback);
+  const firstCallback = callback ?? providerCallbacks[0];
+  return firstCallback === undefined ? { outbox } : { outbox, callback: firstCallback };
 }
 
 export interface CallbackDeliveryServiceOptions {
@@ -74,7 +78,7 @@ export class CallbackDeliveryService {
   private readonly now: () => string;
   private readonly hmacSecret: CallbackDeliveryServiceOptions["hmacSecret"];
 
-  constructor(private readonly repositories: Pick<WaggleRepositories, "productIntegrations" | "outboxEvents" | "callbackDeliveries">, options: CallbackDeliveryServiceOptions = {}) {
+  constructor(private readonly repositories: Pick<WaggleRepositories, "productIntegrations" | "providerInstallations" | "runProviderSurfaces" | "outboxEvents" | "callbackDeliveries">, options: CallbackDeliveryServiceOptions = {}) {
     this.fetchImpl = options.fetch ?? globalThis.fetch;
     this.now = options.now ?? (() => new Date().toISOString());
     this.hmacSecret = options.hmacSecret;
@@ -94,27 +98,24 @@ export class CallbackDeliveryService {
       if (outbox !== undefined) await this.repositories.outboxEvents.upsert({ ...outbox, status: "dead_letter", updatedAt: timestamp });
       return { deliveryId: deadLetter.id, status: deadLetter.status, attempts: deadLetter.attempts, outboxEventId: delivery.outboxEventId, ...(deadLetter.lastError === undefined ? {} : { lastError: deadLetter.lastError }) };
     }
-    const integration = await this.repositories.productIntegrations.get(delivery.productId);
-    if (integration === undefined) {
-      const deadLetter = markDeliveryFailed(delivery, timestamp, "missing_product_integration_for_callback", true);
-      await this.repositories.callbackDeliveries.upsert(deadLetter);
-      await this.repositories.outboxEvents.upsert({ ...outbox, status: "dead_letter", updatedAt: timestamp });
-      return { deliveryId: deadLetter.id, status: deadLetter.status, attempts: deadLetter.attempts, outboxEventId: delivery.outboxEventId, ...(deadLetter.lastError === undefined ? {} : { lastError: deadLetter.lastError }) };
-    }
-
     const delivering: CallbackDeliveryRecord = { ...delivery, status: "delivering", updatedAt: timestamp };
     await this.repositories.callbackDeliveries.upsert(delivering);
     await this.repositories.outboxEvents.upsert({ ...outbox, status: "delivering", attempts: outbox.attempts + 1, updatedAt: timestamp });
 
     try {
-      const request = await createCallbackRequest({ delivery, outbox, manifest: integration.manifest, timestamp, hmacSecret: this.hmacSecret });
-      const response = await this.fetchImpl(delivery.callbackUrl, {
-        method: "POST",
-        headers: request.headers,
-        body: request.body
-      });
-      if (!response.ok) {
-        throw new Error(`callback_http_${response.status}`);
+      const providerInstallationId = providerCallbackInstallationId(delivery.callbackUrl);
+      if (providerInstallationId !== undefined) {
+        await this.deliverProviderCallback({ delivery, outbox, providerInstallationId });
+      } else {
+        const integration = await this.repositories.productIntegrations.get(delivery.productId);
+        if (integration === undefined) throw new Error("missing_product_integration_for_callback");
+        const request = await createCallbackRequest({ delivery, outbox, manifest: integration.manifest, timestamp, hmacSecret: this.hmacSecret });
+        const response = await this.fetchImpl(delivery.callbackUrl, {
+          method: "POST",
+          headers: request.headers,
+          body: request.body
+        });
+        if (!response.ok) throw new Error(`callback_http_${response.status}`);
       }
       const delivered: CallbackDeliveryRecord = { ...delivering, status: "delivered", attempts: delivering.attempts + 1, updatedAt: this.now() };
       await this.repositories.callbackDeliveries.upsert(delivered);
@@ -126,6 +127,23 @@ export class CallbackDeliveryService {
       await this.repositories.outboxEvents.upsert({ ...outbox, status: failed.status === "dead_letter" ? "dead_letter" : "failed", attempts: outbox.attempts + 1, updatedAt: failed.updatedAt });
       return { deliveryId: failed.id, status: failed.status, attempts: failed.attempts, outboxEventId: outbox.id, ...(failed.lastError === undefined ? {} : { lastError: failed.lastError }) };
     }
+  }
+
+  private async deliverProviderCallback(input: { readonly delivery: CallbackDeliveryRecord; readonly outbox: OutboxEventRecord; readonly providerInstallationId: string }): Promise<void> {
+    const installation = await this.repositories.providerInstallations.get(input.providerInstallationId);
+    if (installation === undefined || installation.status !== "active") throw new Error("provider_callback_installation_not_active");
+    const surface = (await this.repositories.runProviderSurfaces.list()).find((candidate) => candidate.runId === input.delivery.runId && (candidate.callbacks.some((callback) => callback.providerInstallationId === installation.id && callback.eventType === input.outbox.eventType) || isConfirmationCallbackEvent(input.outbox.eventType) && candidate.confirmations.some((confirmation) => confirmation.providerInstallationId === installation.id)));
+    if (surface === undefined || input.delivery.runId === undefined) throw new Error("provider_callback_surface_missing");
+    const response = await new ProviderHttpClient({ now: this.now, credentialResolver: providerCredentialResolverFromEnv }).deliverCallback({
+      installation,
+      projectId: surface.projectId,
+      sessionId: surface.sessionId,
+      runId: input.delivery.runId,
+      agentPackageId: surface.agentPackageId,
+      actorRef: surface.actorRef,
+      payload: { eventId: input.outbox.id, eventType: input.outbox.eventType, sequence: 0, runId: input.delivery.runId, payload: input.outbox.payload, idempotencyKey: input.delivery.idempotencyKey }
+    });
+    if (response === undefined || !(response.status === "ok" || response.status === "degraded") || response.output?.accepted !== true) throw new Error("provider_callback_delivery_rejected");
   }
 }
 
@@ -197,6 +215,38 @@ function createCallbackDelivery(manifest: ProductIntegrationManifest, outbox: Ou
     createdAt: timestamp,
     updatedAt: timestamp
   };
+}
+
+function providerCallbackDeliveries(surfaces: readonly { readonly runId: string; readonly callbacks: readonly { readonly eventType: string; readonly providerInstallationId: string; readonly providerId: string }[]; readonly confirmations: readonly { readonly providerInstallationId: string; readonly providerId: string }[] }[], outbox: OutboxEventRecord, input: DurableCallbackInput): readonly CallbackDeliveryRecord[] {
+  const targets = new Map<string, { readonly providerInstallationId: string; readonly providerId: string }>();
+  for (const surface of surfaces.filter((candidate) => candidate.runId === input.runId)) {
+    for (const callback of surface.callbacks.filter((candidate) => candidate.eventType === input.eventType)) targets.set(callback.providerInstallationId, callback);
+    if (isConfirmationCallbackEvent(input.eventType)) {
+      for (const confirmation of surface.confirmations) targets.set(confirmation.providerInstallationId, confirmation);
+    }
+  }
+  return Array.from(targets.values()).map((target) => ({
+    id: `callback_provider_${outbox.id}_${target.providerInstallationId}`,
+    outboxEventId: outbox.id,
+    productId: target.providerId,
+    ...(input.runId === undefined ? {} : { runId: input.runId }),
+    callbackUrl: `provider://${target.providerInstallationId}/callbacks.deliver`,
+    status: "pending",
+    idempotencyKey: `callback:${outbox.id}:${target.providerInstallationId}`,
+    attempts: 0,
+    nextAttemptAt: input.now,
+    createdAt: input.now,
+    updatedAt: input.now
+  }));
+}
+
+function isConfirmationCallbackEvent(eventType: string): boolean {
+  return eventType === "business_effect.proposed" || eventType === "confirmation.required";
+}
+
+function providerCallbackInstallationId(callbackUrl: string | undefined): string | undefined {
+  if (callbackUrl === undefined || !callbackUrl.startsWith("provider://") || !callbackUrl.endsWith("/callbacks.deliver")) return undefined;
+  return callbackUrl.slice("provider://".length, -"/callbacks.deliver".length);
 }
 
 function markDeliveryFailed(delivery: CallbackDeliveryRecord, timestamp: string, error: string, deadLetter: boolean): CallbackDeliveryRecord {

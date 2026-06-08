@@ -114,3 +114,11 @@ export interface ConfirmationResult {
   };
   readonly metadata?: JsonObject;
 }
+
+export interface ConfirmationDecisionRequest {
+  readonly decision: "approve" | "deny" | "confirmed" | "rejected" | "edited" | "expired";
+  readonly confirmedBy?: string;
+  readonly decidedBy?: string;
+  readonly reason?: string;
+  readonly metadata?: JsonObject;
+}

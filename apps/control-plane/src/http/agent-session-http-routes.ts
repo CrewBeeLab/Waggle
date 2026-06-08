@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { parseCreateSessionBody, parseUpdateSessionBody } from "../request-parsers.js";
+import { parseCreateSessionBody, parseCreateSessionProviderProfileBody, parseUpdateSessionBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
 import { publicAgentRunView } from "./public-agent-run-view.js";
 
@@ -80,6 +80,38 @@ export function registerAgentSessionHttpRoutes({ app, services }: RegisterAgentS
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId });
     }
     return sessionWorld;
+  });
+
+  app.post<{ Params: SessionParams }>("/waggle/v1/sessions/:sessionId/provider-profile", async (request, reply) => {
+    const session = await services.sessions.get(request.params.sessionId);
+    if (session === undefined) return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId });
+    if (session.projectId === undefined) return reply.code(409).send({ error: "session_project_required", sessionId: request.params.sessionId });
+    const body = parseCreateSessionProviderProfileBody(request.body);
+    if (body === undefined) return reply.code(400).send({ error: "invalid_session_provider_profile_request" });
+    const now = new Date().toISOString();
+    const profile = {
+      id: `spp_${session.id}`,
+      projectId: session.projectId,
+      sessionId: session.id,
+      agentPackageId: session.packageRef.id,
+      profileName: body.profileName,
+      ...(body.enabledOptionalTools === undefined ? {} : { enabledOptionalTools: body.enabledOptionalTools }),
+      ...(body.enabledOptionalContexts === undefined ? {} : { enabledOptionalContexts: body.enabledOptionalContexts }),
+      ...(body.enabledOptionalCallbacks === undefined ? {} : { enabledOptionalCallbacks: body.enabledOptionalCallbacks }),
+      ...(body.selectedConfirmationBridge === undefined ? {} : { selectedConfirmationBridge: body.selectedConfirmationBridge }),
+      ...(body.policyOverrides === undefined ? {} : { policyOverrides: body.policyOverrides }),
+      createdAt: (await services.storage.repositories.sessionProviderProfiles.get(`spp_${session.id}`))?.createdAt ?? now,
+      updatedAt: now
+    };
+    await services.storage.repositories.sessionProviderProfiles.upsert(profile);
+    return reply.code(201).send(profile);
+  });
+
+  app.get<{ Params: SessionParams }>("/waggle/v1/sessions/:sessionId/provider-profile", async (request, reply) => {
+    if (await services.sessions.get(request.params.sessionId) === undefined) return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId });
+    const profile = (await services.storage.repositories.sessionProviderProfiles.list()).find((candidate) => candidate.sessionId === request.params.sessionId);
+    if (profile === undefined) return reply.code(404).send({ error: "session_provider_profile_not_found", sessionId: request.params.sessionId });
+    return profile;
   });
 
   app.post<{ Params: SessionParams }>("/waggle/v1/sessions/:sessionId/compact", async (request, reply) => {

@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import type { AgentPackageProviderRequirement, CallbackDeliverOutput, CallbackDeliverPayload, ConfirmationDescribeOutput, ConfirmationDescribePayload, ContextFetchOutput, ContextFetchPayload, ProviderAuthMode, ProviderCapabilityResolveOutput, ProviderCapabilityResolvePayload, ProviderInstallation, ProviderRequestEnvelope, ProviderResponseEnvelope } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageProviderRequirement, CallbackDeliverOutput, CallbackDeliverPayload, ConfirmationDescribeOutput, ConfirmationDescribePayload, ContextFetchOutput, ContextFetchPayload, ProviderAuthMode, ProviderCapabilityResolveOutput, ProviderCapabilityResolvePayload, ProviderInstallation, ProviderRequestEnvelope, ProviderResponseEnvelope, ToolInvokeOutput, ToolInvokePayload } from "@crewbeelab/waggle-protocol";
 
 export interface ProviderHttpVerificationResult {
   readonly ok: boolean;
@@ -78,6 +78,11 @@ export class ProviderHttpClient {
     return this.#postEnvelope(input.installation, input.installation.transport.contextsFetchPath, `ctx_${input.payload.contextFetchId}`, input.payload, input, `contexts.fetch:${input.runId}:${input.payload.contextKey}`);
   }
 
+  async invokeTool(input: { readonly installation: ProviderInstallation; readonly projectId: string; readonly sessionId?: string; readonly runId: string; readonly agentPackageId: string; readonly actorRef: string; readonly runProviderSurfaceId: string; readonly runPermissionBoundaryId: string; readonly payload: ToolInvokePayload; readonly idempotencyKey?: string }): Promise<ProviderResponseEnvelope<ToolInvokeOutput> | undefined> {
+    if (input.installation.transport.toolsInvokePath === undefined) return undefined;
+    return this.#postEnvelope(input.installation, input.installation.transport.toolsInvokePath, `tool_${input.payload.toolCallId}`, input.payload, input, input.idempotencyKey ?? `tools.invoke:${input.runId}:${input.payload.toolCallId}`);
+  }
+
   async deliverCallback(input: { readonly installation: ProviderInstallation; readonly projectId: string; readonly sessionId?: string; readonly runId: string; readonly agentPackageId?: string; readonly actorRef?: string; readonly payload: CallbackDeliverPayload }): Promise<ProviderResponseEnvelope<CallbackDeliverOutput> | undefined> {
     if (input.installation.transport.callbacksDeliverPath === undefined) return undefined;
     return this.#postEnvelope(input.installation, input.installation.transport.callbacksDeliverPath, `cb_${input.payload.eventId}`, input.payload, input, input.payload.idempotencyKey);
@@ -88,7 +93,7 @@ export class ProviderHttpClient {
     return this.#postEnvelope(input.installation, input.installation.transport.confirmationsDescribePath, `conf_${input.payload.proposalId}`, input.payload, input, `confirmations.describe:${input.runId}:${input.payload.proposalId}`);
   }
 
-  async #postEnvelope<TPayload, TOutput>(installation: ProviderInstallation, routePath: string, requestId: string, payload: TPayload, runRef: { readonly projectId: string; readonly sessionId?: string; readonly runId?: string; readonly agentPackageId?: string; readonly actorRef?: string }, idempotencyKey: string): Promise<ProviderResponseEnvelope<TOutput> | undefined> {
+  async #postEnvelope<TPayload, TOutput>(installation: ProviderInstallation, routePath: string, requestId: string, payload: TPayload, runRef: { readonly projectId: string; readonly sessionId?: string; readonly runId?: string; readonly agentPackageId?: string; readonly actorRef?: string; readonly runProviderSurfaceId?: string; readonly runPermissionBoundaryId?: string }, idempotencyKey: string): Promise<ProviderResponseEnvelope<TOutput> | undefined> {
     const endpoint = providerEndpoint(installation, routePath);
     if (endpoint === undefined) return undefined;
     const envelope: ProviderRequestEnvelope<TPayload> = {
@@ -100,7 +105,9 @@ export class ProviderHttpClient {
         ...(runRef.sessionId === undefined ? {} : { sessionId: runRef.sessionId }),
         ...(runRef.runId === undefined ? {} : { runId: runRef.runId }),
         ...(runRef.agentPackageId === undefined ? {} : { agentPackageId: runRef.agentPackageId }),
-        ...(runRef.actorRef === undefined ? {} : { actorRef: runRef.actorRef })
+        ...(runRef.actorRef === undefined ? {} : { actorRef: runRef.actorRef }),
+        ...(runRef.runProviderSurfaceId === undefined ? {} : { runProviderSurfaceId: runRef.runProviderSurfaceId }),
+        ...(runRef.runPermissionBoundaryId === undefined ? {} : { runPermissionBoundaryId: runRef.runPermissionBoundaryId })
       },
       idempotencyKey,
       sentAt: this.#now(),

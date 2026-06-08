@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
   AgentRunRepositoryService,
   AgentSessionRepositoryService,
+  CallbackDeliveryService,
   HttpProductToolProviderClient,
   ProjectService,
   RunPermissionBoundaryRepositoryService,
@@ -117,6 +119,102 @@ test("RuntimeToolExecutor executes allowed tool through Tool Proxy evidence path
   assert.equal((await repositories.permissionDecisions.get("permission_decision_tool_call_allowed_1")).decision, "allow");
   assert.ok((await repositories.traceEvents.list()).some((event) => event.runId === run.id && event.type === "tool.call.completed"));
   assert.ok((await repositories.auditRecords.list()).some((record) => record.action === "tool_call.executed"));
+});
+
+test("RuntimeToolExecutor invokes RunProviderSurface tools through HTTP Provider Protocol", async () => {
+  const workspaceRoot = mkdtempSync(join(tmpdir(), "waggle-provider-tool-"));
+  const providerTokenEnv = "WAGGLE_TEST_RUNTIME_PROVIDER_TOKEN";
+  const previousProviderToken = process.env[providerTokenEnv];
+  process.env[providerTokenEnv] = "runtime-provider-token";
+  const providerCalls = [];
+  const providerServer = createServer((request, response) => {
+    if (request.method !== "POST" || request.url !== "/waggle-provider/v1/tools/invoke") {
+      response.writeHead(404, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: "not_found" }));
+      return;
+    }
+    if (request.headers.authorization !== "Bearer runtime-provider-token") {
+      response.writeHead(401, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: "unauthorized" }));
+      return;
+    }
+    let body = "";
+    request.on("data", (chunk) => { body += String(chunk); });
+    request.on("end", () => {
+      const envelope = JSON.parse(body);
+      providerCalls.push(envelope);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({
+        requestId: envelope.requestId,
+        status: "ok",
+        output: { toolCallId: envelope.payload.toolCallId, result: { matches: [{ id: "provider_match_1" }] }, resultSchemaHash: "sha256:test" },
+        producedAt: "2026-05-31T00:00:00.000Z"
+      }));
+    });
+  });
+  await new Promise((resolve) => providerServer.listen(0, "127.0.0.1", resolve));
+  const providerPort = providerServer.address().port;
+  try {
+    const productToolProvider = { call: async () => { throw new Error("legacy product tool provider should not be called for RunProviderSurface tools"); } };
+    const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ workspaceRoot, productToolProvider });
+    const readTool = await repositories.toolDefinitions.get("sample.read");
+    assert.ok(readTool);
+    await repositories.toolDefinitions.upsert({ ...readTool, implementationType: "product_provider", providerRef: "provider-test" });
+    await repositories.providerInstallations.upsert({
+      id: "pinst_runtime_tool_1",
+      providerId: "provider-test",
+      providerVersion: "0.1.0",
+      externalSystemId: "provider-test-runtime",
+      status: "active",
+      authRef: `env://${providerTokenEnv}`,
+      transport: { protocol: "http", baseUrl: `http://127.0.0.1:${providerPort}`, toolsInvokePath: "/waggle-provider/v1/tools/invoke", auth: { mode: "service_token", credentialScope: "provider_transport_only" } },
+      health: { status: "healthy" },
+      createdAt: "2026-05-31T00:00:00.000Z",
+      updatedAt: "2026-05-31T00:00:00.000Z"
+    });
+    await repositories.runProviderSurfaces.upsert({
+      id: "rps_runtime_tool_1",
+      runId: run.id,
+      projectId: run.projectId ?? "prj_runtime_tool_1",
+      sessionId: run.sessionId,
+      agentPackageId: run.packageRef.id,
+      actorRef: run.actorUserId,
+      providerInstallations: [{ installationId: "pinst_runtime_tool_1", providerId: "provider-test", providerVersion: "0.1.0", healthAtResolution: "healthy" }],
+      tools: [{ toolName: "sample.read", providerId: "provider-test", providerInstallationId: "pinst_runtime_tool_1", inputSchemaHash: "sha256:input", outputSchemaHash: "sha256:output", effect: "read", riskLevel: "low", defaultDecision: "allow", confirmationOwner: "none", idempotencyRequired: false, agentCallable: true }],
+      contexts: [],
+      callbacks: [],
+      confirmations: [],
+      policyHash: "sha256:policy",
+      providerSchemaHash: "sha256:provider",
+      resolvedAt: "2026-05-31T00:00:00.000Z",
+      expiresAt: "2026-05-31T00:10:00.000Z",
+      explain: [{ code: "test_surface", level: "info", message: "test provider surface" }]
+    });
+    const boundaryWithProviderSurface = { ...runPermissionBoundary, providerRules: { runProviderSurfaceId: "rps_runtime_tool_1", allowedTools: ["sample.read"], deniedTools: [], confirmationRequiredTools: [], allowedContexts: [], allowedCallbacks: [], confirmationOwnerByTool: { "sample.read": "none" } } };
+
+    const result = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary: boundaryWithProviderSurface,
+      toolName: "sample.read",
+      toolCallId: "tool_call_provider_protocol_1",
+      input: { query: "provider protocol" }
+    }));
+
+    assert.equal(result.status, "ok");
+    assert.deepEqual(result.output.matches, [{ id: "provider_match_1" }]);
+    assert.equal(providerCalls.length, 1);
+    assert.equal(providerCalls[0].payload.toolName, "sample.read");
+    assert.equal(providerCalls[0].runRef.runProviderSurfaceId, "rps_runtime_tool_1");
+    assert.equal(providerCalls[0].runRef.runPermissionBoundaryId, runPermissionBoundary.boundaryId);
+    const invocationRecord = await repositories.providerInvocationRecords.get("pinv_tool_call_provider_protocol_1");
+    assert.ok(invocationRecord);
+    assert.equal(invocationRecord.providerInstallationId, "pinst_runtime_tool_1");
+  } finally {
+    if (previousProviderToken === undefined) delete process.env[providerTokenEnv];
+    else process.env[providerTokenEnv] = previousProviderToken;
+    await new Promise((resolve) => providerServer.close(resolve));
+    rmSync(workspaceRoot, { recursive: true, force: true });
+  }
 });
 
 test("RuntimeToolExecutor executes governed Workspace tools through Workspace Guard", async () => {
@@ -668,11 +766,35 @@ test("RuntimeToolExecutor denies protected or schema-invalid tool calls fail clo
 });
 
 test("RuntimeToolExecutor returns ask without provider execution when boundary requires confirmation", async () => {
+  const providerTokenEnv = "WAGGLE_TEST_CONFIRMATION_CALLBACK_TOKEN";
+  const previousProviderToken = process.env[providerTokenEnv];
+  process.env[providerTokenEnv] = "confirmation-callback-token";
+  const callbackEvents = [];
+  const providerServer = createServer((request, response) => {
+    if (request.method !== "POST" || request.url !== "/waggle-provider/v1/callbacks/deliver" || request.headers.authorization !== "Bearer confirmation-callback-token") {
+      response.writeHead(401, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: "unauthorized" }));
+      return;
+    }
+    let body = "";
+    request.on("data", (chunk) => { body += String(chunk); });
+    request.on("end", () => {
+      const envelope = JSON.parse(body);
+      callbackEvents.push(envelope.payload.eventType);
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ requestId: envelope.requestId, status: "ok", output: { accepted: true }, producedAt: "2026-05-31T00:00:00.000Z" }));
+    });
+  });
+  await new Promise((resolve) => providerServer.listen(0, "127.0.0.1", resolve));
+  const providerPort = providerServer.address().port;
   const askManifest = {
     ...manifest,
     tools: manifest.tools.map((tool) => tool.name === "sample.propose" ? { ...tool, decision: "ask" } : tool)
   };
-  const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ packageManifest: askManifest });
+  try {
+  const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ packageManifest: askManifest, productIntegration: { ...productIntegrationManifest, callback: { protocol: "none", auth: "none" } } });
+  await repositories.providerInstallations.upsert({ id: "pinst_confirmation_callback_1", providerId: "provider-test", providerVersion: "0.1.0", externalSystemId: "provider-test-confirmation", status: "active", authRef: `env://${providerTokenEnv}`, transport: { protocol: "http", baseUrl: `http://127.0.0.1:${providerPort}`, callbacksDeliverPath: "/waggle-provider/v1/callbacks/deliver", auth: { mode: "service_token", credentialScope: "provider_transport_only" } }, health: { status: "healthy" }, createdAt: "2026-05-31T00:00:00.000Z", updatedAt: "2026-05-31T00:00:00.000Z" });
+  await repositories.runProviderSurfaces.upsert({ id: "rps_confirmation_callback_1", runId: run.id, projectId: run.projectId ?? "project_unknown", sessionId: run.sessionId, agentPackageId: run.packageRef.id, actorRef: run.actorUserId, providerInstallations: [{ installationId: "pinst_confirmation_callback_1", providerId: "provider-test", providerVersion: "0.1.0", healthAtResolution: "healthy" }], tools: [], contexts: [], callbacks: [], confirmations: [{ bridgeName: "provider-test.confirmation", providerId: "provider-test", providerInstallationId: "pinst_confirmation_callback_1", proposalTypes: ["business_effect"], supportedDecisions: ["approve", "reject", "revise_via_chat", "expire"], schemaHash: "sha256:confirmation", confirmationOwner: "product" }], policyHash: "sha256:policy", providerSchemaHash: "sha256:provider", resolvedAt: "2026-05-31T00:00:00.000Z", expiresAt: "2026-05-31T00:10:00.000Z", explain: [] });
 
   const result = await executor.execute(createRuntimeToolCallInput({
     run,
@@ -691,6 +813,17 @@ test("RuntimeToolExecutor returns ask without provider execution when boundary r
   assert.ok(artifactEvent);
   assert.equal(artifactEvent.payload.businessEffectProposal.kind, "business_effect_proposal");
   assert.ok(traceEvents.some((event) => event.type === "run.waiting_for_confirmation" && event.payload.proposalId === artifactEvent.payload.businessEffectProposal.id));
+  assert.deepEqual((await repositories.outboxEvents.list()).map((event) => event.eventType).sort(), ["business_effect.proposed", "confirmation.required"]);
+  assert.deepEqual((await repositories.callbackDeliveries.list()).map((delivery) => delivery.callbackUrl).sort(), [`provider://pinst_confirmation_callback_1/callbacks.deliver`, `provider://pinst_confirmation_callback_1/callbacks.deliver`]);
+  const deliveryService = new CallbackDeliveryService(repositories, { now: () => "2026-05-31T00:00:01.000Z" });
+  assert.equal((await deliveryService.deliverNext()).status, "delivered");
+  assert.equal((await deliveryService.deliverNext()).status, "delivered");
+  assert.deepEqual(callbackEvents.sort(), ["business_effect.proposed", "confirmation.required"]);
+  } finally {
+    if (previousProviderToken === undefined) delete process.env[providerTokenEnv];
+    else process.env[providerTokenEnv] = previousProviderToken;
+    await new Promise((resolve) => providerServer.close(resolve));
+  }
 });
 
 test("RuntimeToolExecutor enforces tool-call idempotency for proposal tools", async () => {

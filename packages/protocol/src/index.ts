@@ -27,7 +27,7 @@ export type { ConfirmationRule, PermissionBoundaryDecision, ProviderPermissionRu
 export { runPermissionBoundaryInvariants } from "./run-permission-boundary.js";
 export type { MemoryRecord } from "./memory.js";
 export type { RunEvent, RunEventType, RunTraceEvent } from "./trace.js";
-export type { BusinessEffect, BusinessEffectProposal, ChangeProposal, ConfirmationResult, EvidenceRef, ProductCommitResult, ProductConfirmationDecision, ProductUiProposalContract, ProposedBusinessAction, SourceRef } from "./proposal.js";
+export type { BusinessEffect, BusinessEffectProposal, ChangeProposal, ConfirmationDecisionRequest, ConfirmationResult, EvidenceRef, ProductCommitResult, ProductConfirmationDecision, ProductUiProposalContract, ProposedBusinessAction, SourceRef } from "./proposal.js";
 export type { ExplainRuleRef, PermissionExplainResult, RunPermissionBoundaryExplain, SandboxExplainResult, SchedulerExplainResult, SessionWorldExplainResult, ToolCallExplainResult } from "./explain.js";
 export type { ReleaseRecord, ReleaseRequest } from "./release.js";
 export type { WaggleProfile, StorageCapabilities, StorageCapabilityLevel, StorageCoordinationMode, StorageDriver, StorageHealth, StorageMigrationInput, StorageMigrationResult, StorageProfileInfo } from "./storage.js";
