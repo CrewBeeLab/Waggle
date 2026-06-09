@@ -1,0 +1,55 @@
+import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+
+function readOption(name, fallback) {
+  const index = process.argv.indexOf(name);
+  return index === -1 ? fallback : process.argv[index + 1];
+}
+
+function copyIfExists(from, to) {
+  if (existsSync(from)) {
+    mkdirSync(dirname(to), { recursive: true });
+    cpSync(from, to, { recursive: true });
+  }
+}
+
+const channel = readOption("--channel", "development");
+const outDir = readOption("--out-dir", join("dist", "packages"));
+const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
+const bundleName = `waggle-${packageJson.version}-${channel}`;
+const bundleDir = join(outDir, bundleName);
+
+if (!existsSync("apps/control-plane/dist/main.js")) {
+  console.error("Missing compiled Control Plane. Run `corepack pnpm build:ts` first.");
+  process.exit(1);
+}
+if (!existsSync("dist/waggle.manifest.json")) {
+  console.error("Missing dist/waggle.manifest.json. Run `corepack pnpm build` first.");
+  process.exit(1);
+}
+
+rmSync(bundleDir, { recursive: true, force: true });
+mkdirSync(bundleDir, { recursive: true });
+
+for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "README.md", ".env.example"]) copyIfExists(file, join(bundleDir, basename(file)));
+for (const dir of ["config", "charts", "docs", "scripts"]) copyIfExists(dir, join(bundleDir, dir));
+copyIfExists("dist/waggle.manifest.json", join(bundleDir, "dist", "waggle.manifest.json"));
+for (const workspace of ["apps/control-plane", "apps/runner", "apps/cli", "apps/dev-console", "packages/protocol", "packages/core", "packages/runtime-pi"]) {
+  copyIfExists(join(workspace, "package.json"), join(bundleDir, workspace, "package.json"));
+  copyIfExists(join(workspace, "dist"), join(bundleDir, workspace, "dist"));
+}
+
+writeFileSync(join(bundleDir, "release-manifest.json"), JSON.stringify({
+  name: packageJson.name,
+  version: packageJson.version,
+  channel,
+  createdAt: new Date().toISOString(),
+  start: "node scripts/start.mjs --environment <development|release> --database <sqlite|postgres>",
+  deploy: "node scripts/deploy.mjs --environment <development|release> --target <local|kubernetes> --database <sqlite|postgres>"
+}, null, 2));
+
+const archivePath = join(outDir, `${bundleName}.tgz`);
+const tar = spawnSync("tar", ["-czf", archivePath, "-C", outDir, bundleName], { stdio: "inherit" });
+if (tar.status === 0) console.log(`Waggle package created: ${archivePath}`);
+else console.log(`Waggle package directory created: ${bundleDir} (tar unavailable or failed)`);

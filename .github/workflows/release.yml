@@ -1,0 +1,88 @@
+name: Release package
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release package channel"
+        required: false
+        default: "release"
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+  PNPM_VERSION: "11.1.2"
+
+jobs:
+  release-package:
+    name: Build release package and deploy plans
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: waggle
+          POSTGRES_PASSWORD: waggle
+          POSTGRES_DB: waggle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      WAGGLE_DATABASE_URL: postgresql://waggle:waggle@localhost:5432/waggle
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@${PNPM_VERSION} --activate
+
+      - name: Install dependencies
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Validate release tag matches package version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          TAG_VERSION=${GITHUB_REF_NAME#v}
+          if [[ "$VERSION" != "$TAG_VERSION" ]]; then
+            echo "package.json version ($VERSION) must match tag ($TAG_VERSION)"
+            exit 1
+          fi
+
+      - name: Run release checks
+        run: corepack pnpm check
+
+      - name: Smoke deploy with SQLite
+        run: node scripts/deploy-smoke.mjs --environment release --profile server --database sqlite
+
+      - name: Smoke deploy with PostgreSQL
+        run: node scripts/deploy-smoke.mjs --environment release --profile server --database postgres
+
+      - name: Package release bundle
+        run: node scripts/package.mjs --channel ${{ github.event.inputs.channel || 'release' }}
+
+      - name: Plan Kubernetes release deploy with PostgreSQL
+        run: node scripts/deploy.mjs --environment release --target kubernetes --profile server --database postgres --dry-run
+
+      - name: Upload release package artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: waggle-release-package
+          path: dist/packages/

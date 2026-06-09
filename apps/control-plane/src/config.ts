@@ -115,7 +115,7 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
     ? {
         profile,
         driver,
-        explicitOverride: driver !== defaultStorageDriverForProfile(profile),
+        explicitOverride: false,
         postgres: {
           urlEnv: "WAGGLE_DATABASE_URL",
           pool: {
@@ -129,7 +129,7 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
     : {
         profile,
         driver,
-        explicitOverride: driver !== defaultStorageDriverForProfile(profile),
+        explicitOverride: false,
         sqlite: {
           file: env[storageEnvironmentVariables.sqliteFile] ?? defaultSqliteConfig.file,
           wal: true,

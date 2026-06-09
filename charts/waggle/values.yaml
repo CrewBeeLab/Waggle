@@ -1,7 +1,29 @@
 waggle:
+  deployment:
+    environment: development
+    profile: developer-lite
+
+  storage:
+    # Storage is selected independently from deployment profile.
+    # Valid values: sqlite, postgres.
+    driver: sqlite
+    sqlite:
+      file: /var/lib/waggle/waggle.sqlite
+      persistence:
+        enabled: true
+        size: 5Gi
+        storageClassName: ""
+    postgres:
+      databaseUrlSecretName: waggle-postgres
+      databaseUrlSecretKey: database-url
+
   controlPlane:
     image: waggle-control-plane
+    imagePullPolicy: IfNotPresent
     replicas: 1
+    service:
+      type: ClusterIP
+      port: 8080
 
   devConsole:
     enabled: true

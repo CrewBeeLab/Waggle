@@ -1,5 +1,5 @@
 import type { StorageProfileInfo } from "@crewbeelab/waggle-protocol";
-import { defaultServerStorageConfig } from "@crewbeelab/waggle-core";
+import { defaultDesktopLocalStorageConfig } from "@crewbeelab/waggle-core";
 import { capabilitiesForStorageDriver, storageProfileFor } from "@crewbeelab/waggle-core";
 import type { ControlPlaneRoute } from "./route-contract.js";
 
@@ -23,8 +23,8 @@ export const systemStorageCapabilityRoutePlan = {
 } as const;
 
 export const defaultSystemStorageProfileInfo: StorageProfileInfo = {
-  profile: defaultServerStorageConfig.profile,
-  driver: defaultServerStorageConfig.driver,
-  role: storageProfileFor(defaultServerStorageConfig.profile).controlPlaneRole,
-  capabilities: capabilitiesForStorageDriver(defaultServerStorageConfig.driver)
+  profile: defaultDesktopLocalStorageConfig.profile,
+  driver: defaultDesktopLocalStorageConfig.driver,
+  role: storageProfileFor(defaultDesktopLocalStorageConfig.profile).controlPlaneRole,
+  capabilities: capabilitiesForStorageDriver(defaultDesktopLocalStorageConfig.driver)
 };

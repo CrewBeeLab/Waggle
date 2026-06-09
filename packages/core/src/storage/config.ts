@@ -103,9 +103,9 @@ export function validateStorageRuntimeConfig(config: WaggleStorageRuntimeConfig)
 }
 
 export const storageStartupValidationPlan = {
-  serverProfileRequiresPostgres: true,
+  storageDriverIndependentFromProfile: true,
+  supportedPersistentDrivers: ["sqlite", "postgres"],
   desktopLocalDefaultDriver: "sqlite",
-  explicitOverrideRequiredForNonDefaultLocalDriver: true,
   sqliteRequiresSingleWriter: true,
   postgresUrlSource: "WAGGLE_DATABASE_URL"
 } as const;

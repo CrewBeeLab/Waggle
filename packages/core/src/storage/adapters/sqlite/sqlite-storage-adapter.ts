@@ -3,7 +3,7 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/waggle-protocol";
+import type { StorageHealth, StorageMigrationInput, StorageMigrationResult, WaggleProfile } from "@crewbeelab/waggle-protocol";
 import type { SqliteStorageConfig } from "../../config.js";
 import { sqliteLocalStorageCapabilities } from "../../profile.js";
 import type { WaggleRepository, WaggleRepositories } from "../../repositories.js";
@@ -98,14 +98,15 @@ class SqliteJsonRepository<TEntity> implements WaggleRepository<TEntity> {
 export class SqliteStorageAdapter implements StorageAdapter {
   readonly id = "sqlite-storage-adapter";
   readonly driver = "sqlite";
-  readonly profile = "desktop-local";
+  readonly profile: WaggleProfile;
   readonly capabilities = sqliteLocalStorageCapabilities;
   readonly writeQueue = new LocalWriteQueue();
   readonly repositories: WaggleRepositories;
   #database: DatabaseSync | undefined;
   #transactionDepth = 0;
 
-  constructor(readonly config: SqliteStorageConfig) {
+  constructor(readonly config: SqliteStorageConfig, readonly options: CreateSqliteStorageAdapterOptions = {}) {
+    this.profile = options.profile ?? "desktop-local";
     this.repositories = createRepositorySetWithFactory({
       create: <TEntity>(id: string, keyOf: RepositoryKeyOf<TEntity>) => new SqliteJsonRepository<TEntity>(id, keyOf, () => this.requireDatabase(), this.writeQueue, () => this.#transactionDepth > 0)
     });
@@ -135,10 +136,10 @@ export class SqliteStorageAdapter implements StorageAdapter {
 
   async health(): Promise<StorageHealth> {
     if (this.#database === undefined) {
-      return { driver: "sqlite", profile: "desktop-local", status: "unavailable", details: { connected: false } };
+      return { driver: "sqlite", profile: this.profile, status: "unavailable", details: { connected: false } };
     }
     const row = this.#database.prepare("SELECT 1 AS ok").get();
-    return { driver: "sqlite", profile: "desktop-local", status: readColumnNumber(row, "ok") === 1 ? "healthy" : "degraded", migrationVersion: this.readCurrentMigrationVersion(), details: { connected: true, singleWriter: true, pendingWrites: this.writeQueue.pending } };
+    return { driver: "sqlite", profile: this.profile, status: readColumnNumber(row, "ok") === 1 ? "healthy" : "degraded", migrationVersion: this.readCurrentMigrationVersion(), details: { connected: true, singleWriter: true, pendingWrites: this.writeQueue.pending } };
   }
 
   async migrate(input: StorageMigrationInput = {}): Promise<StorageMigrationResult> {
@@ -148,13 +149,13 @@ export class SqliteStorageAdapter implements StorageAdapter {
     const migrationId = input.targetVersion ?? waggleInitialMigration.id;
     const existing = database.prepare("SELECT id FROM schema_migration_history WHERE id = ?").get(migrationId);
     if (input.dryRun === true) {
-      return { driver: "sqlite", profile: "desktop-local", toVersion: migrationId, appliedMigrationIds: [], status: "dry_run" };
+      return { driver: "sqlite", profile: this.profile, toVersion: migrationId, appliedMigrationIds: [], status: "dry_run" };
     }
     if (existing !== undefined) {
-      return { driver: "sqlite", profile: "desktop-local", fromVersion: migrationId, toVersion: migrationId, appliedMigrationIds: [], status: "already_current" };
+      return { driver: "sqlite", profile: this.profile, fromVersion: migrationId, toVersion: migrationId, appliedMigrationIds: [], status: "already_current" };
     }
     database.prepare("INSERT INTO schema_migration_history (id, applied_at, driver) VALUES (?, ?, ?)").run(migrationId, new Date().toISOString(), "sqlite");
-    return { driver: "sqlite", profile: "desktop-local", toVersion: migrationId, appliedMigrationIds: [migrationId], status: "applied" };
+    return { driver: "sqlite", profile: this.profile, toVersion: migrationId, appliedMigrationIds: [migrationId], status: "applied" };
   }
 
   async transaction<T>(fn: (tx: StorageTransaction) => Promise<T>, options: TransactionOptions = {}): Promise<T> {
@@ -164,7 +165,7 @@ export class SqliteStorageAdapter implements StorageAdapter {
       database.exec(readOnly ? "BEGIN" : "BEGIN IMMEDIATE");
       this.#transactionDepth += 1;
       try {
-        const result = await fn({ id: `tx_${randomUUID()}`, driver: "sqlite", profile: "desktop-local", readOnly });
+        const result = await fn({ id: `tx_${randomUUID()}`, driver: "sqlite", profile: this.profile, readOnly });
         database.exec("COMMIT");
         return result;
       } catch (error) {
@@ -204,8 +205,12 @@ function ensureSqliteParentDirectory(file: string): void {
   mkdirSync(dirname(file), { recursive: true });
 }
 
-export function createSqliteStorageAdapter(config: SqliteStorageConfig): SqliteStorageAdapter {
-  return new SqliteStorageAdapter(config);
+export interface CreateSqliteStorageAdapterOptions {
+  readonly profile?: WaggleProfile;
+}
+
+export function createSqliteStorageAdapter(config: SqliteStorageConfig, options: CreateSqliteStorageAdapterOptions = {}): SqliteStorageAdapter {
+  return new SqliteStorageAdapter(config, options);
 }
 
 export const sqliteStorageDriverPlan = {

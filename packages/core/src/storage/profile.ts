@@ -5,6 +5,7 @@ export type WaggleStorageEdition = "local" | "server" | "test";
 export interface WaggleStorageProfileDefinition {
   readonly profile: WaggleProfile;
   readonly defaultDriver: StorageDriver;
+  readonly supportedDrivers: readonly StorageDriver[];
   readonly edition: WaggleStorageEdition;
   readonly controlPlaneRole: "local_control_plane" | "server_control_plane" | "test_contract";
   readonly capabilities: StorageCapabilities;
@@ -69,6 +70,7 @@ export const waggleStorageProfiles: readonly WaggleStorageProfileDefinition[] = 
   {
     profile: "desktop-local",
     defaultDriver: "sqlite",
+    supportedDrivers: ["sqlite", "postgres"],
     edition: "local",
     controlPlaneRole: "local_control_plane",
     capabilities: sqliteLocalStorageCapabilities,
@@ -77,6 +79,7 @@ export const waggleStorageProfiles: readonly WaggleStorageProfileDefinition[] = 
   {
     profile: "developer-lite",
     defaultDriver: "sqlite",
+    supportedDrivers: ["sqlite", "postgres"],
     edition: "local",
     controlPlaneRole: "local_control_plane",
     capabilities: sqliteLocalStorageCapabilities,
@@ -84,7 +87,8 @@ export const waggleStorageProfiles: readonly WaggleStorageProfileDefinition[] = 
   },
   {
     profile: "developer-server",
-    defaultDriver: "postgres",
+    defaultDriver: "sqlite",
+    supportedDrivers: ["sqlite", "postgres"],
     edition: "server",
     controlPlaneRole: "server_control_plane",
     capabilities: postgresServerStorageCapabilities,
@@ -92,7 +96,8 @@ export const waggleStorageProfiles: readonly WaggleStorageProfileDefinition[] = 
   },
   {
     profile: "server",
-    defaultDriver: "postgres",
+    defaultDriver: "sqlite",
+    supportedDrivers: ["sqlite", "postgres"],
     edition: "server",
     controlPlaneRole: "server_control_plane",
     capabilities: postgresServerStorageCapabilities,
@@ -102,11 +107,10 @@ export const waggleStorageProfiles: readonly WaggleStorageProfileDefinition[] = 
 
 export const storageProfileArchitecturePlan = {
   name: "Waggle Storage Profile Architecture",
-  localFactLedger: "sqlite",
-  serverFactLedger: "postgres",
+  factLedgerSelection: "WAGGLE_STORAGE_DRIVER selects sqlite or postgres independently from WAGGLE_PROFILE",
   sharedContract: "Storage Port / Repository Contract",
-  sqliteRole: "Local Control Plane",
-  postgresRole: "Server Control Plane",
+  sqliteRole: "embedded/local or single-node fact ledger for any profile",
+  postgresRole: "networked/distributed fact ledger for any profile",
   equalizedSemantics: ["core_object_model", "api_contract", "agent_package_semantics", "session_run_tool_trace_chain"],
   nonEqualizedCapabilities: ["multi_instance", "distributed_worker_queue", "high_availability", "enterprise_retention"],
   redisPosition: "post_mvp_optional_fanout_cache",
@@ -140,16 +144,8 @@ export function validateStorageProfileSelection(input: StorageProfileSelection):
   const definition = storageProfileFor(input.profile);
   const explicitOverride = input.explicitOverride === true;
 
-  if (input.profile === "server" && input.driver !== "postgres") {
-    errors.push("server profile requires PostgreSQL storage");
-  }
-
-  if (input.profile === "developer-server" && input.driver !== "postgres") {
-    errors.push("developer-server profile requires PostgreSQL storage");
-  }
-
-  if ((input.profile === "desktop-local" || input.profile === "developer-lite") && input.driver !== definition.defaultDriver && !explicitOverride) {
-    errors.push(`${input.profile} profile is designed for SQLite storage unless explicit override mode is enabled`);
+  if (!definition.supportedDrivers.includes(input.driver)) {
+    errors.push(`${input.profile} profile does not support ${input.driver} storage`);
   }
 
   if (input.driver === "memory" && input.profile !== "developer-lite" && !explicitOverride) {

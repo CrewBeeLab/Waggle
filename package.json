@@ -10,7 +10,9 @@
     "packages/*"
   ],
   "scripts": {
+    "setup": "node scripts/install.mjs",
     "start": "npm run build:ts && node apps/control-plane/dist/main.js",
+    "start:control-plane": "node scripts/start.mjs",
     "diagnostics": "npm run build:ts && node scripts/diagnostics.mjs",
     "test": "npm run build:ts && node --test",
     "test:contract": "npm run build:ts && node --test test/framework.test.mjs test/mvpStorage.test.mjs test/permissionGuard.test.mjs",
@@ -20,6 +22,11 @@
     "verify:sdk-drift": "node scripts/verify-sdk-contract-drift.mjs",
     "build": "npm run build:ts && npm run build:contracts && npm run verify:build",
     "typecheck": "node scripts/typecheck.mjs",
+    "package:dev": "npm run build && node scripts/package.mjs --channel development",
+    "package:release": "npm run check && node scripts/package.mjs --channel release",
+    "deploy:smoke": "node scripts/deploy-smoke.mjs",
+    "deploy:dev": "node scripts/deploy.mjs --environment development --target local --database sqlite",
+    "deploy:release": "node scripts/deploy.mjs --environment release --target kubernetes --database postgres --dry-run",
     "check": "npm run diagnostics && npm test && npm run typecheck && npm run build"
   },
   "engines": {

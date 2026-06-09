@@ -346,11 +346,14 @@ test("in-memory MVP repositories store durable coordination records by stable ke
   assert.equal((await repositories.retentionRecords.get("retention_run_1"))?.retentionClass, "standard");
 });
 
-test("storage profiles separate local SQLite and server PostgreSQL capabilities", () => {
+test("storage profiles allow either SQLite or PostgreSQL while drivers define capabilities", () => {
   assert.equal(defaultStorageDriverForProfile("desktop-local"), "sqlite");
   assert.equal(defaultStorageDriverForProfile("developer-lite"), "sqlite");
-  assert.equal(defaultStorageDriverForProfile("developer-server"), "postgres");
-  assert.equal(defaultStorageDriverForProfile("server"), "postgres");
+  assert.equal(defaultStorageDriverForProfile("developer-server"), "sqlite");
+  assert.equal(defaultStorageDriverForProfile("server"), "sqlite");
+  for (const profile of waggleStorageProfiles) {
+    assert.deepEqual(profile.supportedDrivers, ["sqlite", "postgres"]);
+  }
 
   assert.equal(sqliteLocalStorageCapabilities.level, 1);
   assert.equal(sqliteLocalStorageCapabilities.supportsSingleWriterQueue, true);
@@ -420,12 +423,11 @@ test("storage runtime config validates profile driver and secret-safe environmen
 
   assert.equal(validateStorageRuntimeConfig(defaultDesktopLocalStorageConfig).valid, true);
   assert.equal(validateStorageRuntimeConfig(defaultServerStorageConfig).valid, true);
-  assert.equal(storageStartupValidationPlan.serverProfileRequiresPostgres, true);
+  assert.equal(storageStartupValidationPlan.storageDriverIndependentFromProfile, true);
   assert.equal(storageStartupValidationPlan.sqliteRequiresSingleWriter, true);
 
   const invalidServer = validateStorageRuntimeConfig({ profile: "server", driver: "sqlite", explicitOverride: false, sqlite: defaultDesktopLocalStorageConfig.sqlite });
-  assert.equal(invalidServer.valid, false);
-  assert.ok(invalidServer.errors.includes("server profile requires PostgreSQL storage"));
+  assert.equal(invalidServer.valid, true);
 });
 
 test("SQLite storage adapter uses real node:sqlite driver and persists repository records", async () => {

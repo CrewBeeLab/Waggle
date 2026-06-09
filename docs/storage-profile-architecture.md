@@ -1,16 +1,23 @@
 # Waggle Storage Profile Architecture
 
-Waggle supports SQLite and PostgreSQL as first-class storage backends. SQLite is used for CrewBeeStudio Desktop, Developer Local, and single-machine Local Control Plane. PostgreSQL is used for Honeydo-style external product integration, private deployment, and Server Control Plane. Both backends share the core Waggle object model, Repository Contract, API semantics, and runtime chain, but deployment, concurrency, multi-instance, and enterprise operations capabilities are separated by Storage Capability Level rather than promised as identical.
+Waggle supports SQLite and PostgreSQL as first-class storage backends. The database driver is selected explicitly with `WAGGLE_STORAGE_DRIVER=sqlite|postgres` and is independent from Desktop, Server, development, or release deployment shape. Both backends share the core Waggle object model, Repository Contract, API semantics, and runtime chain, but concurrency, multi-instance, and enterprise operations capabilities are separated by Storage Capability Level rather than promised as identical.
 
 ## 1. Final decision
 
-Waggle does not split into `waggle-sqlite` and `waggle-postgres` code branches. It remains one codebase, one Waggle Core, one SDK/API/object model, one Storage Port / Repository Contract, and profile-specific storage adapters.
+Waggle does not split into `waggle-sqlite` and `waggle-postgres` code branches. It remains one codebase, one Waggle Core, one SDK/API/object model, one Storage Port / Repository Contract, and two selectable storage drivers.
 
 ```text
-desktop-local    -> SQLite     -> Local Control Plane
-developer-lite   -> SQLite     -> Local Control Plane
-developer-server -> PostgreSQL -> Server Control Plane
-server           -> PostgreSQL -> Server Control Plane
+WAGGLE_PROFILE        -> deployment/runtime scenario
+WAGGLE_STORAGE_DRIVER -> sqlite | postgres fact ledger
+
+desktop-local    + sqlite   OK
+desktop-local    + postgres OK
+developer-lite   + sqlite   OK
+developer-lite   + postgres OK
+developer-server + sqlite   OK
+developer-server + postgres OK
+server           + sqlite   OK
+server           + postgres OK
 ```
 
 The shared contract covers ProductIntegration, AgentPackage, AgentSession, AgentRun, RunPermissionBoundary, ToolCall, PermissionDecision, Trace, Audit, Memory, Proposal, Release, and Artifact references. The capability contract intentionally does not equalize multi-process writing, distributed worker queue, high availability, tenant isolation, or enterprise retention.
@@ -23,14 +30,14 @@ The shared contract covers ProductIntegration, AgentPackage, AgentSession, Agent
 | 1 | SQLite | Local Control Plane | complete local session/run/message/tool/permission/trace/audit persistence; local queue/outbox; single-writer durability | multi-machine sharing, multi-control-plane instances, distributed worker queue, HA |
 | 2 | PostgreSQL | Server Control Plane | multi-product, multi-workspace, multi-session, multi-worker, distributed run queue, worker lease, outbox, webhook delivery, audit, release/rollback | desktop zero-config simplicity |
 
-SQLite is not a low-grade PostgreSQL. It is the correct local-first backend for Desktop and Developer Local. PostgreSQL is the correct server-first backend for external products and private deployments.
+SQLite is not a low-grade PostgreSQL. It is the embedded/single-node backend. PostgreSQL is the networked/distributed backend. Either can be selected for any deployment profile; the selected driver determines the operational capability level.
 
 ## 3. Configuration contract
 
-Local profile:
+SQLite configuration:
 
 ```yaml
-profile: desktop-local
+profile: developer-lite
 storage:
   driver: sqlite
   sqlite:
@@ -42,7 +49,7 @@ storage:
       intervalMs: 30000
 ```
 
-Server profile:
+PostgreSQL configuration:
 
 ```yaml
 profile: server
@@ -66,7 +73,7 @@ WAGGLE_SQLITE_FILE
 WAGGLE_DATABASE_URL
 ```
 
-Startup validation is fail-closed for server profile: `server` and `developer-server` require PostgreSQL. `desktop-local` and `developer-lite` default to SQLite; non-default drivers require explicit override and inherit the selected driver's capability level.
+Startup validation is fail-closed by driver, not by Desktop/Server profile. `sqlite` requires a SQLite config and single-writer boundary. `postgres` requires a PostgreSQL config and `WAGGLE_DATABASE_URL`. The profile does not force the database driver.
 
 ## 4. Shared core data model
 

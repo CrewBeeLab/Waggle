@@ -1,0 +1,85 @@
+name: Development package and deploy smoke
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "24"
+  PNPM_VERSION: "11.1.2"
+
+jobs:
+  dev-sqlite:
+    name: Development package with SQLite smoke
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@${PNPM_VERSION} --activate
+
+      - name: Install dependencies
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Build development package
+        run: corepack pnpm package:dev
+
+      - name: Smoke deploy with SQLite
+        run: node scripts/deploy-smoke.mjs --environment development --profile developer-lite --database sqlite
+
+      - name: Plan local development deploy
+        run: node scripts/deploy.mjs --environment development --target local --database sqlite --dry-run
+
+  dev-postgres:
+    name: Development PostgreSQL smoke
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: waggle
+          POSTGRES_PASSWORD: waggle
+          POSTGRES_DB: waggle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      WAGGLE_DATABASE_URL: postgresql://waggle:waggle@localhost:5432/waggle
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - name: Enable pnpm
+        run: |
+          corepack enable
+          corepack prepare pnpm@${PNPM_VERSION} --activate
+
+      - name: Install dependencies
+        run: corepack pnpm install --frozen-lockfile
+
+      - name: Build TypeScript references
+        run: corepack pnpm build:ts
+
+      - name: Smoke deploy with PostgreSQL
+        run: node scripts/deploy-smoke.mjs --environment development --profile developer-lite --database postgres

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import pg from "pg";
 import type { Pool, PoolClient, QueryResult } from "pg";
-import type { StorageHealth, StorageMigrationInput, StorageMigrationResult } from "@crewbeelab/waggle-protocol";
+import type { StorageHealth, StorageMigrationInput, StorageMigrationResult, WaggleProfile } from "@crewbeelab/waggle-protocol";
 import type { PostgresStorageConfig } from "../../config.js";
 import { postgresServerStorageCapabilities } from "../../profile.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
@@ -66,17 +66,19 @@ class PostgresJsonRepository<TEntity> implements WaggleRepository<TEntity> {
 
 export interface CreatePostgresStorageAdapterOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
+  readonly profile?: WaggleProfile;
 }
 
 export class PostgresStorageAdapter implements StorageAdapter {
   readonly id = "postgres-storage-adapter";
   readonly driver = "postgres";
-  readonly profile = "server";
+  readonly profile: WaggleProfile;
   readonly capabilities = postgresServerStorageCapabilities;
   readonly repositories: WaggleRepositories;
   #pool: Pool | undefined;
 
   constructor(readonly config: PostgresStorageConfig, readonly options: CreatePostgresStorageAdapterOptions = {}) {
+    this.profile = options.profile ?? "server";
     this.repositories = createRepositorySetWithFactory({
       create: <TEntity>(id: string, keyOf: RepositoryKeyOf<TEntity>) => new PostgresJsonRepository<TEntity>(id, keyOf, () => this.requirePool())
     });
@@ -107,11 +109,11 @@ export class PostgresStorageAdapter implements StorageAdapter {
 
   async health(): Promise<StorageHealth> {
     if (this.#pool === undefined) {
-      return { driver: "postgres", profile: "server", status: "unavailable", details: { connected: false } };
+      return { driver: "postgres", profile: this.profile, status: "unavailable", details: { connected: false } };
     }
     await this.#pool.query("SELECT 1 AS ok");
     const migrationVersion = await this.readCurrentMigrationVersion();
-    return { driver: "postgres", profile: "server", status: "healthy", migrationVersion, details: { connected: true, poolMax: this.config.pool.max } };
+    return { driver: "postgres", profile: this.profile, status: "healthy", migrationVersion, details: { connected: true, poolMax: this.config.pool.max } };
   }
 
   async migrate(input: StorageMigrationInput = {}): Promise<StorageMigrationResult> {
@@ -123,10 +125,10 @@ export class PostgresStorageAdapter implements StorageAdapter {
       await client.query(postgresMigrationHistorySql);
       const existing = await client.query("SELECT id FROM schema_migration_history WHERE id = $1", [migrationId]);
       if (input.dryRun === true) {
-        return { driver: "postgres", profile: "server", toVersion: migrationId, appliedMigrationIds: [], status: "dry_run" };
+        return { driver: "postgres", profile: this.profile, toVersion: migrationId, appliedMigrationIds: [], status: "dry_run" };
       }
       if (existing.rowCount !== 0) {
-        return { driver: "postgres", profile: "server", fromVersion: migrationId, toVersion: migrationId, appliedMigrationIds: [], status: "already_current" };
+        return { driver: "postgres", profile: this.profile, fromVersion: migrationId, toVersion: migrationId, appliedMigrationIds: [], status: "already_current" };
       }
 
       await client.query("BEGIN");
@@ -136,7 +138,7 @@ export class PostgresStorageAdapter implements StorageAdapter {
       await client.query("INSERT INTO schema_migration_history (id, applied_at, driver) VALUES ($1, now(), $2)", [migrationId, "postgres"]);
       await client.query("COMMIT");
       transactionStarted = false;
-      return { driver: "postgres", profile: "server", toVersion: migrationId, appliedMigrationIds: [migrationId], status: "applied" };
+      return { driver: "postgres", profile: this.profile, toVersion: migrationId, appliedMigrationIds: [migrationId], status: "applied" };
     } catch (error) {
       if (transactionStarted) {
         await client.query("ROLLBACK");
@@ -159,7 +161,7 @@ export class PostgresStorageAdapter implements StorageAdapter {
       } else {
         await client.query("BEGIN");
       }
-      const result = await fn({ id: `tx_${randomUUID()}`, driver: "postgres", profile: "server", readOnly: options.readOnly === true });
+      const result = await fn({ id: `tx_${randomUUID()}`, driver: "postgres", profile: this.profile, readOnly: options.readOnly === true });
       await client.query("COMMIT");
       return result;
     } catch (error) {

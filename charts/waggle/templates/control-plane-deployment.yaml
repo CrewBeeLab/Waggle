@@ -1,0 +1,74 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: waggle-control-plane
+  labels:
+    app.kubernetes.io/name: waggle-control-plane
+    app.kubernetes.io/part-of: waggle
+spec:
+  replicas: {{ .Values.waggle.controlPlane.replicas }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: waggle-control-plane
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: waggle-control-plane
+        app.kubernetes.io/part-of: waggle
+    spec:
+      containers:
+        - name: control-plane
+          image: {{ .Values.waggle.controlPlane.image | quote }}
+          imagePullPolicy: {{ .Values.waggle.controlPlane.imagePullPolicy | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: WAGGLE_DEPLOYMENT_ENV
+              value: {{ .Values.waggle.deployment.environment | quote }}
+            - name: WAGGLE_PROFILE
+              value: {{ .Values.waggle.deployment.profile | quote }}
+            - name: WAGGLE_STORAGE_DRIVER
+              value: {{ .Values.waggle.storage.driver | quote }}
+            - name: WAGGLE_HTTP_HOST
+              value: "0.0.0.0"
+            - name: WAGGLE_HTTP_PORT
+              value: "8080"
+            {{- if eq .Values.waggle.storage.driver "sqlite" }}
+            - name: WAGGLE_SQLITE_FILE
+              value: {{ .Values.waggle.storage.sqlite.file | quote }}
+            {{- end }}
+            {{- if eq .Values.waggle.storage.driver "postgres" }}
+            - name: WAGGLE_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.waggle.storage.postgres.databaseUrlSecretName | quote }}
+                  key: {{ .Values.waggle.storage.postgres.databaseUrlSecretKey | quote }}
+            {{- end }}
+          readinessProbe:
+            httpGet:
+              path: /waggle/v1/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /waggle/v1/health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+          {{- if eq .Values.waggle.storage.driver "sqlite" }}
+          volumeMounts:
+            - name: waggle-sqlite
+              mountPath: /var/lib/waggle
+          {{- end }}
+      {{- if eq .Values.waggle.storage.driver "sqlite" }}
+      volumes:
+        - name: waggle-sqlite
+          {{- if .Values.waggle.storage.sqlite.persistence.enabled }}
+          persistentVolumeClaim:
+            claimName: waggle-sqlite
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
+      {{- end }}
