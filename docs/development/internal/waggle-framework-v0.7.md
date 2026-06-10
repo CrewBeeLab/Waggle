@@ -4,7 +4,7 @@
 
 > 重要状态说明：本文同时描述“目标框架流程”和“当前仓库已实现流程”。Waggle 代码库里仍有大量 `contract_skeleton` 或 plan 类型模块；凡是尚未形成可执行闭环的部分，本文会明确标注为“当前骨架/计划中”。
 >
-> 最新 Project / Workspace 设计基线见 `docs/internal/waggle-project-workspace-v0.3.md`：**Project 对外，Workspace 对内；外部产品不需要理解 workspaceId；MVP 先做受控 Workspace + Tool Proxy + Workspace Guard，不默认 Docker/Kubernetes sandbox。** 本文中旧的 workspaceId / ProductIntegration 主路径描述仅代表当前 v0.7 代码事实或迁移前状态，不再作为目标模型。
+> 最新 Project / Workspace 设计基线见 `docs/development/internal/waggle-project-workspace-v0.3.md`：**Project 对外，Workspace 对内；外部产品不需要理解 workspaceId；MVP 先做受控 Workspace + Tool Proxy + Workspace Guard，不默认 Docker/Kubernetes sandbox。** 本文中旧的 workspaceId / ProductIntegration 主路径描述仅代表当前 v0.7 代码事实或迁移前状态，不再作为目标模型。
 
 ## 0. 本文生成与后续完善计划
 

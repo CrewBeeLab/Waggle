@@ -94,22 +94,29 @@ const requiredFiles = [
   "charts/waggle/templates/runner-job.yaml",
   "charts/waggle/templates/sqlite-pvc.yaml",
   "charts/waggle/templates/networkpolicy-sandbox.yaml",
-  "docs/architecture.md",
-  "docs/current-implementation.md",
-  "docs/api-contract.md",
-  "docs/permission-model.md",
-  "docs/sandbox-runtime.md",
-  "docs/memory-plane.md",
-  "docs/tool-registry.md",
-  "docs/pi-adapter.md",
-  "docs/pi-runtime-adapter-integration.md",
-  "docs/deployment.md",
-  "docs/data-model.md",
-  "docs/storage-profile-architecture.md",
-  "docs/observability.md",
-  "docs/engineering-framework.md",
-  "docs/testing-strategy.md",
-  "docs/control-plane-mvp-plan.md",
+  "docs/README.md",
+  "docs/development/README.md",
+  "docs/development/architecture.md",
+  "docs/development/current-implementation.md",
+  "docs/development/api-contract.md",
+  "docs/development/permission-model.md",
+  "docs/development/sandbox-runtime.md",
+  "docs/development/memory-plane.md",
+  "docs/development/tool-registry.md",
+  "docs/development/pi-adapter.md",
+  "docs/development/pi-runtime-adapter-integration.md",
+  "docs/development/data-model.md",
+  "docs/development/storage-profile-architecture.md",
+  "docs/development/observability.md",
+  "docs/development/engineering-framework.md",
+  "docs/development/testing-strategy.md",
+  "docs/development/control-plane-mvp-plan.md",
+  "docs/user-guides/README.md",
+  "docs/user-guides/deployment.md",
+  "docs/user-guides/cicd.md",
+  "docs/user-guides/linux-server-build-deploy.md",
+  "docs/user-guides/windows-desktop-build-deploy.md",
+  "docs/user-guides/model-configuration.md",
   "examples/sample-agent-package/agent.package.json",
   "examples/sample-product-integration/README.md",
   "examples/product-tool-provider-template/README.md",
@@ -327,7 +334,7 @@ if (typeof packageJson.devDependencies?.typescript !== "string") {
 const workspaceManifest = readJson("workspace.manifest.json");
 const productPositioning = readText("../docs/product-positioning.md");
 const mvpPrd = readText("../docs/mvp-prd.md");
-const engineeringFramework = readText("docs/engineering-framework.md");
+const engineeringFramework = readText("docs/development/engineering-framework.md");
 for (const requiredPositioningSnippet of [
   "Waggle Product Positioning",
   "governed Agent Harness / Agent Control Plane",
@@ -382,7 +389,7 @@ for (const requiredEngineeringFrameworkSnippet of [
   "Protocol / SDK-first MVP baseline"
 ]) {
   if (!engineeringFramework.includes(requiredEngineeringFrameworkSnippet)) {
-    errors.push(`docs/engineering-framework.md must include framework snippet: ${requiredEngineeringFrameworkSnippet}`);
+    errors.push(`docs/development/engineering-framework.md must include framework snippet: ${requiredEngineeringFrameworkSnippet}`);
   }
 }
 

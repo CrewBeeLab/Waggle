@@ -259,7 +259,7 @@ test("SDK and core skeletons expose schemas, product integration, sessions, work
   assert.ok(readText("packages/core/src/storage/config.ts").includes("WAGGLE_DATABASE_URL"));
   assert.ok(readText("packages/core/src/storage/adapters/sqlite/sqlite-storage-adapter.ts").includes("node:sqlite"));
   assert.ok(readText("packages/core/src/storage/adapters/postgres/postgres-storage-adapter.ts").includes("from \"pg\""));
-  assert.ok(readText("docs/storage-profile-architecture.md").includes("Waggle Storage Profile Architecture"));
+  assert.ok(readText("docs/development/storage-profile-architecture.md").includes("Waggle Storage Profile Architecture"));
 });
 
 test("framework contracts are encoded in protocol and core surfaces", () => {

@@ -1,14 +1,28 @@
-# Waggle Repository Docs
+# Waggle Documentation
 
-This directory owns Waggle implementation documentation: Control Plane APIs, runtime governance, storage, Tool Proxy, Permission Guard, observability, deployment, and current implementation status.
+This directory is organized into two audiences:
 
-Each document in this directory should be readable on its own. Workspace-wide public-contract docs also exist in root `../../docs/` and `../../compatibility-matrix.md`; treat those as sibling views for SDK/Protocol readers, not prerequisites for understanding Waggle implementation docs.
+- [User and Operations Guides](./user-guides/README.md): build, package, deployment, Desktop local usage, Linux server operations, and model configuration.
+- [Development Documentation](./development/README.md): architecture, product/engineering design, implementation plans, protocol/API contracts, storage architecture, runtime design, and testing strategy.
+
+Workspace-wide product and public-contract documents may also exist outside this repository directory. Treat those as sibling views for product, SDK, and protocol readers, not as replacements for the Waggle implementation docs here.
+
+## Start here
+
+| Need | Document |
+| --- | --- |
+| Full CI/CD, package, database, development/release guide | [user-guides/cicd.md](./user-guides/cicd.md) |
+| Deploy Waggle on a Linux server or Kubernetes | [user-guides/linux-server-build-deploy.md](./user-guides/linux-server-build-deploy.md) |
+| Build and run Waggle on Windows Desktop | [user-guides/windows-desktop-build-deploy.md](./user-guides/windows-desktop-build-deploy.md) |
+| Configure LLM provider/model/API key | [user-guides/model-configuration.md](./user-guides/model-configuration.md) |
+| Understand the deployment tracks | [user-guides/deployment.md](./user-guides/deployment.md) |
+| Understand implementation architecture | [development/architecture.md](./development/architecture.md) |
+| Understand storage capability levels | [development/storage-profile-architecture.md](./development/storage-profile-architecture.md) |
+
+## Repository documentation rules
 
 - Source of public contracts: `packages/protocol`.
-- Product positioning and MVP PRD: `../../docs/product-positioning.md` and `../../docs/mvp-prd.md`.
-- MVP production plan: `../../docs/mvp-production-plan.md`.
-- Public SDK surface: `../../docs/sdk-public-surface.md`.
-- Contract-change process: `../../docs/contract-change-process.md`.
-- Compatibility matrix and protocol SHA: `../../compatibility-matrix.md`.
-
-Do not add local mirror copies of root product, PRD, SDK, or integration documents. Each retained file here should explain its own Waggle implementation surface without requiring a pointer document.
+- Do not reintroduce local mirror copies of root product, PRD, SDK, or integration documents.
+- Keep operator/user documents under `docs/user-guides/`.
+- Keep design, plans, architecture, and implementation documents under `docs/development/`.
+- Secrets must be documented as references or environment variables; never include real API keys or tokens.

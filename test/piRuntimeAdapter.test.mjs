@@ -126,7 +126,7 @@ test("runner exposes run envelope, dual adapter, and shutdown framework seams", 
 });
 
 test("PI documentation and exported API mention required bridges", () => {
-  const doc = readText("docs/pi-runtime-adapter-integration.md");
+  const doc = readText("docs/development/pi-runtime-adapter-integration.md");
   const index = readText("packages/runtime-pi/src/index.ts");
 
   assert.ok(doc.includes("Waggle should not be a wrapper around PI"));
