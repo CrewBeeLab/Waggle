@@ -3,11 +3,12 @@ export type { AgentPackageBinding, CapabilityDefinition, CapabilityDefinitionsRe
 export { builtinCapabilityDefinitions, builtinProjectTemplates, defaultProjectPolicy, waggleFilesystemCapabilities } from "./project.js";
 export type { GitWorkspaceMetadata, NetworkPolicy, RunWorkspaceView, ShellPolicy, TouchedFileBefore, WorkspaceAccessMode, WorkspaceBackend, WorkspaceFileOperation, WorkspacePolicy, WorkspaceRecord, WorkspaceRole, WorkspaceSnapshot } from "./workspace.js";
 export { defaultWorkspacePolicy } from "./workspace.js";
-export type { ModelCredentialRef, ModelCredentialRefKind, ModelSelection, ResolvedRuntimeModelSelection } from "./model.js";
+export type { ModelCredentialRecord, ModelCredentialRef, ModelCredentialRefKind, ModelCredentialSource, ModelDefinition, ModelPermissionRules, ModelProfile, ModelProfileScope, ModelProviderConfig, ModelProviderKind, ModelSelection, ModelSettings, ResolvedRuntimeModelSelection, RunModelRequest, RunModelSurface } from "./model.js";
 export type { RunRequest, RunStatus } from "./run.js";
 export type {
   AgentPackageManifest,
   AgentPackageBundleManifest,
+  AgentPackageModelRequirement,
   AgentPackagePolicy,
   AgentPackageToolRef,
   AgentPackageBundleChecksum,

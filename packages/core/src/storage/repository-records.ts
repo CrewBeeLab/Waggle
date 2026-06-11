@@ -99,6 +99,7 @@ export interface RunPermissionBoundaryStorageRecord {
   readonly askTools: readonly string[];
   readonly confirmationRules: readonly JsonObject[];
   readonly providerRules?: JsonObject;
+  readonly modelRules?: JsonObject;
   readonly sandboxRules: readonly JsonObject[];
   readonly auditRequired: boolean;
   readonly policyHash: string;

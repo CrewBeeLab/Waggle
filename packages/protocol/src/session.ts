@@ -109,6 +109,7 @@ export interface AgentRunRecord {
   readonly status: RunStatus;
   readonly inputRef: string;
   readonly model?: ModelSelection;
+  readonly runModelSurfaceId?: string;
   readonly runPermissionBoundaryId?: string;
   readonly workspaceViewId?: string;
   readonly workerId?: string;

@@ -1,5 +1,5 @@
 import type { JsonObject } from "./json.js";
-import type { ModelSelection } from "./model.js";
+import type { ModelSelection, RunModelRequest } from "./model.js";
 import type { CreateProjectRunRequest } from "./project.js";
 
 export type RunStatus =
@@ -23,6 +23,7 @@ export type RunStatus =
 export interface RunRequest extends Omit<CreateProjectRunRequest, "projectId"> {
   readonly projectId: string;
   readonly model?: ModelSelection;
+  readonly modelRequest?: RunModelRequest;
   readonly context?: JsonObject;
   readonly contextPatch?: JsonObject;
 }

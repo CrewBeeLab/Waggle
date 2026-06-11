@@ -19,6 +19,7 @@ export const agentPackageManifestJsonSchema = {
     runtime: { type: "object" },
     profile: { type: "object" },
     toolManifest: { type: "object" },
+    model: { type: "object" },
     tools: { type: "array" },
     policy: { type: "object" },
     memoryScope: { type: "object" },

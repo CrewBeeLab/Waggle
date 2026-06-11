@@ -7,6 +7,9 @@ import type {
   ChangeProposal,
   FileSystemBinding,
   MemoryRecord,
+  ModelCredentialRecord,
+  ModelProfile,
+  ModelProviderConfig,
   ProductIntegrationManifest,
   ProductIntegrationRegistryRecord,
   ProjectCapabilityBinding,
@@ -15,6 +18,7 @@ import type {
   ReleaseRecord,
   ProjectRecord,
   RunProviderSurface,
+  RunModelSurface,
   RunWorkspaceView,
   RunTraceEvent,
   SessionProviderProfile,
@@ -65,6 +69,7 @@ export interface WaggleRepository<TEntity> {
 
 export interface RegistryRepositories {
   readonly productIntegrations: WaggleRepository<ProductIntegrationRegistryRecord>;
+  readonly modelProviderConfigs: WaggleRepository<ModelProviderConfig>;
   readonly providerInstallations: WaggleRepository<ProviderInstallation>;
   readonly agentPackages: WaggleRepository<AgentPackageManifest>;
   readonly agentPackageVersions: WaggleRepository<AgentPackageVersion>;
@@ -87,6 +92,7 @@ export interface ProjectWorkspaceRepositories {
 export interface RuntimeStateRepositories {
   readonly agentSessions: WaggleRepository<AgentSessionRecord>;
   readonly agentRuns: WaggleRepository<AgentRunRecord>;
+  readonly runModelSurfaces: WaggleRepository<RunModelSurface>;
   readonly runProviderSurfaces: WaggleRepository<RunProviderSurface>;
   readonly runPermissionBoundaries: WaggleRepository<RunPermissionBoundaryStorageRecord>;
   readonly toolCalls: WaggleRepository<ToolCallRecord>;
@@ -98,6 +104,8 @@ export interface RuntimeStateRepositories {
 }
 
 export interface GovernanceRepositories {
+  readonly modelProfiles: WaggleRepository<ModelProfile>;
+  readonly modelCredentials: WaggleRepository<ModelCredentialRecord>;
   readonly memoryRecords: WaggleRepository<MemoryRecord>;
   readonly memoryProposals: WaggleRepository<MemoryProposalRecord>;
   readonly changeProposals: WaggleRepository<ChangeProposal>;

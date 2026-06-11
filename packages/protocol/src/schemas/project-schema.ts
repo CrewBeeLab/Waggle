@@ -270,6 +270,25 @@ export const createProjectRunRequestJsonSchema = {
     contextRefs: { type: "array", items: { type: "string" } },
     requestedPermissions: { type: "array", items: { type: "object" } },
     providerRequest: { $ref: runProviderRequestSchemaDescriptor.id },
+    modelRequest: {
+      type: "object",
+      properties: {
+        providerId: { type: "string" },
+        modelId: { type: "string" },
+        smallModelId: { type: "string" },
+        baseUrl: { type: "string" },
+        settings: { type: "object" },
+        credential: {
+          oneOf: [
+            { type: "object", required: ["type", "secretRef"], properties: { type: { const: "secret_ref" }, secretRef: { type: "string" } }, additionalProperties: false },
+            { type: "object", required: ["type", "envKey"], properties: { type: { const: "env_ref" }, envKey: { type: "string" } }, additionalProperties: false },
+            { type: "object", required: ["type", "apiKey", "persist"], properties: { type: { const: "inline_api_key" }, apiKey: { type: "string" }, persist: { const: false }, ttlSeconds: { type: "number" } }, additionalProperties: false }
+          ]
+        },
+        reason: { type: "string" }
+      },
+      additionalProperties: false
+    },
     callback: { type: "object" },
     external: { type: "object" },
     idempotencyKey: { type: "string" }

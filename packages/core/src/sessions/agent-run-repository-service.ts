@@ -1,6 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, JsonObject, ModelSelection, PackageRef, RunPermissionBoundary, RunProviderRequest, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageManifest, AgentRunRecord, JsonObject, ModelSelection, PackageRef, RunModelRequest, RunPermissionBoundary, RunProviderRequest, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
+import type { ModelCredentialSecretStore } from "../models/model-credential-store.js";
+import { RunModelResolverService } from "../models/run-model-resolver-service.js";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
 import { ProviderResolverService } from "../product-integration/provider-resolver-service.js";
 import type { AuditRecord, IdempotencyKeyRecord, RunPermissionBoundaryStorageRecord, RunQueueRecord, WaggleRepositories } from "../storage/repositories.js";
@@ -18,13 +20,14 @@ export interface CreateAgentRunInput {
   readonly contextPatch?: JsonObject;
   readonly providerRequest?: RunProviderRequest;
   readonly model?: ModelSelection;
+  readonly modelRequest?: RunModelRequest;
   readonly idempotencyKey?: string;
   readonly workerId?: string;
   readonly workspaceViewId?: string;
 }
 
 export class AgentRunRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "projects" | "projectCapabilityBindings" | "productIntegrations" | "providerAvailability" | "providerInstallations" | "sessionProviderProfiles" | "runProviderSurfaces" | "toolDefinitions" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue" | "outboxEvents" | "callbackDeliveries">, private readonly now: () => string = () => new Date().toISOString()) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "projects" | "projectCapabilityBindings" | "productIntegrations" | "providerAvailability" | "providerInstallations" | "sessionProviderProfiles" | "runProviderSurfaces" | "runModelSurfaces" | "modelCredentials" | "toolDefinitions" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue" | "outboxEvents" | "callbackDeliveries">, private readonly now: () => string = () => new Date().toISOString(), private readonly options: { readonly defaultModel?: ModelSelection; readonly modelSecretStore?: ModelCredentialSecretStore } = {}) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
     const idempotency = await this.resolveIdempotentCreate(input);
@@ -60,6 +63,17 @@ export class AgentRunRepositoryService {
       manifest,
       ...(input.providerRequest === undefined ? {} : { runProviderRequest: input.providerRequest })
     });
+    const modelResolution = await new RunModelResolverService(this.repositories, this.options.modelSecretStore, this.now).resolve({
+      runId,
+      ...(projectId === undefined ? {} : { projectId }),
+      sessionId: session.id,
+      actorRef: actorUserId,
+      manifest,
+      defaultModel: this.options.defaultModel ?? { providerId: "local_faux", model: "local-deterministic-runtime" },
+      ...(input.model === undefined ? {} : { legacyModel: input.model }),
+      ...(input.modelRequest === undefined ? {} : { runModelRequest: input.modelRequest }),
+      now: timestamp
+    });
     const boundary = compileRunPermissionBoundary({
       runId,
       sessionId: session.id,
@@ -73,8 +87,9 @@ export class AgentRunRepositoryService {
       askTools: askToolsForManifest(manifest),
       confirmationRules: confirmationRulesForManifest(manifest),
       providerRules: providerResolution.providerRules,
+      modelRules: modelResolution.modelRules,
       sandboxRules: sandboxRulesForManifest(manifest),
-      policyHash: stableHash({ packagePolicy: manifest.policy, capabilityBindingRefs: capabilityBindings.map((binding) => ({ id: binding.id, providerId: binding.providerId, capabilities: binding.capabilities })) }),
+      policyHash: stableHash({ packagePolicy: manifest.policy, packageModel: manifest.model ?? {}, modelRules: modelResolution.modelRules, capabilityBindingRefs: capabilityBindings.map((binding) => ({ id: binding.id, providerId: binding.providerId, capabilities: binding.capabilities })) }),
       compiledAt: timestamp
     });
     const record: AgentRunRecord = {
@@ -87,7 +102,8 @@ export class AgentRunRepositoryService {
       packageRef,
       status: "worker_scheduled",
       inputRef: input.inputRef ?? `input_ref_${runId}`,
-      ...(input.model === undefined ? {} : { model: input.model }),
+      model: modelResolution.modelSelection,
+      runModelSurfaceId: modelResolution.surface.id,
       runPermissionBoundaryId: boundary.boundaryId,
       ...(input.workspaceViewId === undefined ? {} : { workspaceViewId: input.workspaceViewId }),
       environmentId: session.environmentId,
@@ -104,7 +120,10 @@ export class AgentRunRepositoryService {
         ...(input.contextPatch === undefined ? {} : { contextPatch: input.contextPatch }),
         ...(input.providerRequest === undefined ? {} : { providerRequest: input.providerRequest }),
         runProviderSurfaceId: providerResolution.runProviderSurface.id,
-        ...(input.model === undefined ? {} : { modelSelection: sanitizeModelSelectionForMetadata(input.model) })
+        runModelSurfaceId: modelResolution.surface.id,
+        modelSelection: sanitizeModelSelectionForMetadata(modelResolution.modelSelection),
+        modelSurface: sanitizeRunModelSurfaceForMetadata(modelResolution.surface),
+        ...(input.modelRequest === undefined ? {} : { modelRequest: sanitizeRunModelRequestForMetadata(input.modelRequest) })
       },
       ...(input.idempotencyKey === undefined ? {} : { idempotencyKey: input.idempotencyKey }),
       ...(input.workerId === undefined ? {} : { workerId: input.workerId })
@@ -400,7 +419,32 @@ function createIdempotencyComparableRequest(input: CreateAgentRunInput): JsonObj
     input: input.input ?? {},
     contextPatch: input.contextPatch ?? {},
     providerRequest: input.providerRequest ?? {},
-    model: input.model ?? {}
+      model: input.model ?? {},
+      modelRequest: sanitizeRunModelRequestForMetadata(input.modelRequest)
+  };
+}
+
+function sanitizeRunModelRequestForMetadata(request: RunModelRequest | undefined): JsonObject {
+  if (request === undefined) return {};
+  return {
+    ...(request.providerId === undefined ? {} : { providerId: request.providerId }),
+    ...(request.modelId === undefined ? {} : { modelId: request.modelId }),
+    ...(request.smallModelId === undefined ? {} : { smallModelId: request.smallModelId }),
+    ...(request.baseUrl === undefined ? {} : { baseUrl: request.baseUrl }),
+    ...(request.settings === undefined ? {} : { settings: request.settings }),
+    ...(request.reason === undefined ? {} : { reason: request.reason }),
+    ...(request.credential === undefined ? {} : { credential: request.credential.type === "inline_api_key" ? { type: "inline_api_key", persist: false, ttlSeconds: request.credential.ttlSeconds, redacted: true } : { ...request.credential } })
+  };
+}
+
+function sanitizeRunModelSurfaceForMetadata(surface: { readonly id: string; readonly providerId: string; readonly modelId: string; readonly credentialSource: string; readonly credentialFingerprint?: string; readonly resolvedFrom: readonly string[] }): JsonObject {
+  return {
+    id: surface.id,
+    providerId: surface.providerId,
+    modelId: surface.modelId,
+    credentialSource: surface.credentialSource,
+    ...(surface.credentialFingerprint === undefined ? {} : { credentialFingerprint: surface.credentialFingerprint }),
+    resolvedFrom: [...surface.resolvedFrom]
   };
 }
 
@@ -471,6 +515,7 @@ function toRunPermissionBoundaryStorageRecord({ boundary, manifest }: RunPermiss
     askTools: boundary.askTools,
     confirmationRules: boundary.confirmationRules.map((rule) => ({ ...rule })),
     ...(boundary.providerRules === undefined ? {} : { providerRules: { ...boundary.providerRules } }),
+    ...(boundary.modelRules === undefined ? {} : { modelRules: { ...boundary.modelRules } }),
     sandboxRules: boundary.sandboxRules.map((rule) => ({ ...rule })),
     auditRequired: boundary.auditRequired,
     policyHash: boundary.policyHash,

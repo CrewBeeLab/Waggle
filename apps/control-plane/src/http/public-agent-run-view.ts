@@ -10,6 +10,7 @@ export interface PublicAgentRunView {
   readonly status: AgentRunRecord["status"];
   readonly inputRef: string;
   readonly model?: AgentRunRecord["model"];
+  readonly runModelSurfaceId?: string;
   readonly runPermissionBoundaryId?: string;
   readonly workerId?: string;
   readonly environmentId?: string;
@@ -34,6 +35,7 @@ export function publicAgentRunView(run: AgentRunRecord): PublicAgentRunView {
     status: run.status,
     inputRef: run.inputRef,
     ...(run.model === undefined ? {} : { model: run.model }),
+    ...(run.runModelSurfaceId === undefined ? {} : { runModelSurfaceId: run.runModelSurfaceId }),
     ...(run.runPermissionBoundaryId === undefined ? {} : { runPermissionBoundaryId: run.runPermissionBoundaryId }),
     ...(run.workerId === undefined ? {} : { workerId: run.workerId }),
     ...(run.environmentId === undefined ? {} : { environmentId: run.environmentId }),

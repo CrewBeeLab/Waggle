@@ -1,4 +1,4 @@
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, RunModelPolicyError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
 import type { JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
@@ -75,6 +75,20 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     return { runId: request.params.runId, explain: surface.explain };
   });
 
+  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/run-model-surface", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    const surface = await findRunModelSurface(services, request.params.runId);
+    if (surface === undefined) return reply.code(404).send({ error: "run_model_surface_not_found", runId: request.params.runId });
+    return { runModelSurface: surface };
+  });
+
+  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/run-model-surface/explain", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    const surface = await findRunModelSurface(services, request.params.runId);
+    if (surface === undefined) return reply.code(404).send({ error: "run_model_surface_not_found", runId: request.params.runId });
+    return { runId: request.params.runId, explain: surface.explain };
+  });
+
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/events", async (request, reply) => {
     if (!await runExists(services, request.params.runId)) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
@@ -115,9 +129,10 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     if (run === undefined) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    const [boundary, providerSurface, events, trace, audit, toolCalls, permissionDecisions, permissions, confirmations, workspaceOperations, artifacts, diff] = await Promise.all([
+    const [boundary, providerSurface, modelSurface, events, trace, audit, toolCalls, permissionDecisions, permissions, confirmations, workspaceOperations, artifacts, diff] = await Promise.all([
       services.runPermissionBoundaries.getForRun(request.params.runId),
       findRunProviderSurface(services, request.params.runId),
+      findRunModelSurface(services, request.params.runId),
       services.runEvidence.listProductRunEvents(request.params.runId),
       services.runEvidence.listTraceEvents(request.params.runId),
       services.runEvidence.listAuditRecords(request.params.runId),
@@ -138,6 +153,7 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       },
       ...(boundary === undefined ? {} : { runPermissionBoundary: boundary }),
       ...(providerSurface === undefined ? {} : { runProviderSurface: providerSurface }),
+      ...(modelSurface === undefined ? {} : { runModelSurface: modelSurface }),
       events,
       trace,
       audit,
@@ -335,6 +351,10 @@ async function describeRunConfirmation(services: ControlPlaneServices, runId: st
   return response?.status === "ok" && response.output !== undefined ? response.output as unknown as JsonObject : undefined;
 }
 
+async function findRunModelSurface(services: ControlPlaneServices, runId: string) {
+  return (await services.storage.repositories.runModelSurfaces.list()).find((surface) => surface.runId === runId);
+}
+
 async function recordConfirmationResponse(services: ControlPlaneServices, runId: string, requestBody: unknown, reply: FastifyReply): Promise<unknown> {
   if (!await runExists(services, runId)) {
     return reply.code(404).send({ error: "run_not_found", runId });
@@ -371,6 +391,9 @@ async function createRunResponse(services: ControlPlaneServices, body: CreateRun
       return reply.code(409).send({ error: "idempotency_conflict", scope: error.scope, key: error.key });
     }
     if (error instanceof ProviderResolutionError) {
+      return reply.code(409).send({ error: error.code, message: error.message, details: error.details });
+    }
+    if (error instanceof RunModelPolicyError) {
       return reply.code(409).send({ error: error.code, message: error.message, details: error.details });
     }
     throw error;

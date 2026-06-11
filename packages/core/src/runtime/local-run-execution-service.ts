@@ -276,12 +276,13 @@ export class LocalRunExecutionService {
       runPermissionBoundary,
       ...(workspaceView === undefined ? {} : { workspace: workspaceView }),
       sandbox,
-      model: {
-        ...resolveRuntimeModelSelection(run.model, this.defaultModel),
-        gateway: "waggle_model_gateway",
-        source: run.model === undefined ? "waggle_default" : "run_request",
-        rawProviderKeysAvailableToRunner: false
-      },
+        model: {
+          ...resolveRuntimeModelSelection(run.model, this.defaultModel),
+          gateway: "waggle_model_gateway",
+          source: run.runModelSurfaceId === undefined ? (run.model === undefined ? "waggle_default" : "run_request") : "run_model_surface",
+          ...(run.runModelSurfaceId === undefined ? {} : { runModelSurfaceId: run.runModelSurfaceId }),
+          rawProviderKeysAvailableToRunner: false
+        },
       eventSink: new RepositoryRuntimeEventSink(this.repositories, run.id, this.now),
       toolExecutor: new WaggleRuntimeToolExecutor(this.repositories, this.productToolProvider, this.now),
       abortSignal

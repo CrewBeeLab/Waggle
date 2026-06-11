@@ -20,6 +20,19 @@ export const runRequestZodSchema = z.object({
       productId: z.string().optional()
     }).strict().optional()
   }).strict().optional(),
+  modelRequest: z.object({
+    providerId: z.string().optional(),
+    modelId: z.string().optional(),
+    smallModelId: z.string().optional(),
+    baseUrl: z.string().optional(),
+    settings: z.record(z.string(), z.unknown()).optional(),
+    credential: z.discriminatedUnion("type", [
+      z.object({ type: z.literal("secret_ref"), secretRef: z.string() }).strict(),
+      z.object({ type: z.literal("env_ref"), envKey: z.string() }).strict(),
+      z.object({ type: z.literal("inline_api_key"), apiKey: z.string(), persist: z.literal(false), ttlSeconds: z.number().optional() }).strict()
+    ]).optional(),
+    reason: z.string().optional()
+  }).strict().optional(),
   callback: z.object({ onEvent: z.string().optional(), onResult: z.string().optional(), onBusinessEffectProposal: z.string().optional() }).optional(),
   external: z.record(z.string(), z.unknown()).optional(),
   idempotencyKey: z.string().optional()
@@ -43,6 +56,20 @@ export const createProjectRunRequestZodSchema = z.object({
   input: z.record(z.string(), z.unknown()),
   contextRefs: z.array(z.string()).optional(),
   requestedPermissions: z.array(z.record(z.string(), z.unknown())).optional(),
+  providerRequest: z.record(z.string(), z.unknown()).optional(),
+  modelRequest: z.object({
+    providerId: z.string().optional(),
+    modelId: z.string().optional(),
+    smallModelId: z.string().optional(),
+    baseUrl: z.string().optional(),
+    settings: z.record(z.string(), z.unknown()).optional(),
+    credential: z.discriminatedUnion("type", [
+      z.object({ type: z.literal("secret_ref"), secretRef: z.string() }).strict(),
+      z.object({ type: z.literal("env_ref"), envKey: z.string() }).strict(),
+      z.object({ type: z.literal("inline_api_key"), apiKey: z.string(), persist: z.literal(false), ttlSeconds: z.number().optional() }).strict()
+    ]).optional(),
+    reason: z.string().optional()
+  }).strict().optional(),
   callback: z.record(z.string(), z.unknown()).optional(),
   external: z.record(z.string(), z.unknown()).optional(),
   idempotencyKey: z.string().optional()

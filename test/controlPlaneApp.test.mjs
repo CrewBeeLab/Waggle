@@ -256,8 +256,10 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(createRunResponse.json().status, "worker_scheduled");
     assert.equal(createRunResponse.json().idempotencyKey, "idem_run_test_http_1");
     assert.deepEqual(createRunResponse.json().model, bigModelSelection);
+    assert.equal(createRunResponse.json().runModelSurfaceId, "rms_run_test_http_1");
     assert.equal(createRunResponse.json().metadata.contextPacked, true);
     assert.equal("apiKey" in createRunResponse.json().metadata.modelSelection, false);
+    assert.equal(createRunResponse.json().metadata.modelSurface.credentialSource, "env");
     assert.ok(createRunResponse.json().runPermissionBoundaryId.startsWith("rpb_"));
     assert.equal("workspaceId" in createRunResponse.json(), false);
     assert.equal("workspaceViewId" in createRunResponse.json(), false);
@@ -301,8 +303,18 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(boundaryResponse.json().kind, "RunPermissionBoundary");
     assert.equal(boundaryResponse.json().boundaryId, createRunResponse.json().runPermissionBoundaryId);
     assert.equal(boundaryResponse.json().runId, "run_test_http_1");
+    assert.equal(boundaryResponse.json().modelRules.runModelSurfaceId, "rms_run_test_http_1");
+    assert.deepEqual(boundaryResponse.json().modelRules.allowedProviderIds, ["zai"]);
+    assert.equal(boundaryResponse.json().modelRules.rawCredentialVisibleToRuntime, false);
     assert.deepEqual(boundaryResponse.json().allowedTools, ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.patch", "workspace.diff", "workspace.revert", "workspace.artifact.create"]);
     assert.ok(boundaryResponse.json().sandboxRules.some((rule) => rule.profileRef === "product-api-no-sandbox"));
+
+    const modelSurfaceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/run-model-surface" });
+    assert.equal(modelSurfaceResponse.statusCode, 200);
+    assert.equal(modelSurfaceResponse.json().runModelSurface.providerId, "zai");
+    assert.equal(modelSurfaceResponse.json().runModelSurface.modelId, "glm-5.1");
+    assert.equal(modelSurfaceResponse.json().runModelSurface.credentialSource, "env");
+    assert.equal("apiKey" in modelSurfaceResponse.json().runModelSurface, false);
 
     const eventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/events" });
     assert.equal(eventsResponse.statusCode, 200);
@@ -509,6 +521,75 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     });
     assert.equal(rawModelKeyInBaseUrlResponse.statusCode, 400);
     assert.equal(rawModelKeyInBaseUrlResponse.json().error, "invalid_run_request");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane stores run model inline API keys as redacted run-scoped secrets", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-model-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const session = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions",
+      payload: {
+        id: "session_model_inline_key",
+        productId: "sample.product",
+        productSessionId: "product_session_model_inline_key",
+        workspaceId: "workspace_model_inline_key",
+        actorUserId: "user_model_inline_key",
+        packageRef: { id: "sample.assistant", version: "0.7.0" }
+      }
+    });
+    assert.equal(session.statusCode, 201);
+
+    const run = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_model_inline_key/runs",
+      payload: {
+        id: "run_model_inline_key",
+        input: { type: "message", message: "Use BYOK only for this run" },
+        modelRequest: {
+          providerId: "zai",
+          modelId: "glm-5.1",
+          credential: { type: "inline_api_key", apiKey: "sk-inline-test-secret", persist: false, ttlSeconds: 60 },
+          reason: "test run scoped byok"
+        }
+      }
+    });
+    assert.equal(run.statusCode, 201);
+    assert.equal(JSON.stringify(run.json()).includes("sk-inline-test-secret"), false);
+    assert.equal(run.json().metadata.modelRequest.credential.redacted, true);
+    assert.equal(run.json().metadata.modelSurface.credentialSource, "run_ephemeral");
+
+    const surface = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_model_inline_key/run-model-surface" });
+    assert.equal(surface.statusCode, 200);
+    assert.equal(surface.json().runModelSurface.credentialSource, "run_ephemeral");
+    assert.match(surface.json().runModelSurface.credentialRef, /^secret:\/\/waggle\/runs\/run_model_inline_key\/model\/zai$/);
+    assert.equal(JSON.stringify(surface.json()).includes("sk-inline-test-secret"), false);
+
+    const evidence = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_model_inline_key/evidence" });
+    assert.equal(evidence.statusCode, 200);
+    assert.equal(evidence.json().runModelSurface.credentialSource, "run_ephemeral");
+    assert.equal(JSON.stringify(evidence.json()).includes("sk-inline-test-secret"), false);
+
+    const invalidPersistentInline = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_model_inline_key/runs",
+      payload: {
+        id: "run_model_inline_key_invalid",
+        input: { type: "message", message: "Should fail" },
+        modelRequest: { providerId: "zai", modelId: "glm-5.1", credential: { type: "inline_api_key", apiKey: "sk-inline-test-secret", persist: true } }
+      }
+    });
+    assert.equal(invalidPersistentInline.statusCode, 400);
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });

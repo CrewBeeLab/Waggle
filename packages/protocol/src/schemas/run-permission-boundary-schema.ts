@@ -23,6 +23,7 @@ export const runPermissionBoundaryJsonSchema = {
     askTools: { type: "array", items: { type: "string" } },
     confirmationRules: { type: "array" },
     providerRules: { type: "object" },
+    modelRules: { type: "object" },
     sandboxRules: { type: "array" },
     auditRequired: { type: "boolean" },
     policyHash: { type: "string" },

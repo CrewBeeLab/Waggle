@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
-import { ProviderResolutionError, RequiredCapabilityMissingError } from "@crewbeelab/waggle-core";
+import { ProviderResolutionError, RequiredCapabilityMissingError, RunModelPolicyError } from "@crewbeelab/waggle-core";
 import { builtinCapabilityDefinitions } from "@crewbeelab/waggle-protocol";
 import type { AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectCapabilityBindingRequest, CreateProjectRequest, CreateProjectRunRequest, FileSystemBinding, PatchProjectCapabilityBindingRequest, ProjectArtifactView, ProjectRecord, ProjectTemplatePreviewRequest, WorkspaceRecord, JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -567,7 +567,7 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
   const inputRef = idempotencySuffix === undefined ? `input_ref_${runId}` : `input_ref_${idempotencySuffix}`;
 
   if (request.idempotencyKey !== undefined && workspaceViewId !== undefined) {
-    const idempotent = await resolveIdempotentProjectRun({ services, sessionId: session.id, idempotencyKey: request.idempotencyKey, workspaceId: workspace.id, workspaceViewId, actorUserId: request.actorRef, inputRef, input: request.input });
+      const idempotent = await resolveIdempotentProjectRun({ services, sessionId: session.id, idempotencyKey: request.idempotencyKey, workspaceId: workspace.id, workspaceViewId, actorUserId: request.actorRef, inputRef, input: request.input, modelRequest: request.modelRequest });
     if (idempotent?.status === "conflict") {
       return reply.code(409).send({ error: "idempotency_conflict", scope: "create_run", idempotencyKey: request.idempotencyKey });
     }
@@ -596,6 +596,7 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
     inputRef,
     workspaceViewId: workspaceView.id,
     ...(request.providerRequest === undefined ? {} : { providerRequest: request.providerRequest }),
+    ...(request.modelRequest === undefined ? {} : { modelRequest: request.modelRequest }),
     ...(request.idempotencyKey === undefined ? {} : { idempotencyKey: request.idempotencyKey })
     });
   } catch (error) {
@@ -605,13 +606,16 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
     if (error instanceof RequiredCapabilityMissingError) {
       return reply.code(409).send({ error: error.code, message: error.message, missingCapabilities: error.missingCapabilities });
     }
+    if (error instanceof RunModelPolicyError) {
+      return reply.code(409).send({ error: error.code, message: error.message, details: error.details });
+    }
     throw error;
   }
 
   return reply.code(201).send(publicProjectRunView(run, resolvedProject, workspaceView));
 }
 
-async function resolveIdempotentProjectRun(input: { readonly services: ControlPlaneServices; readonly sessionId: string; readonly idempotencyKey: string; readonly workspaceId: string; readonly workspaceViewId: string; readonly actorUserId: string; readonly inputRef: string; readonly input: JsonObject }): Promise<{ readonly status: "conflict" } | { readonly status: "found"; readonly run?: AgentRunRecord } | undefined> {
+async function resolveIdempotentProjectRun(input: { readonly services: ControlPlaneServices; readonly sessionId: string; readonly idempotencyKey: string; readonly workspaceId: string; readonly workspaceViewId: string; readonly actorUserId: string; readonly inputRef: string; readonly input: JsonObject; readonly modelRequest?: CreateProjectRunRequest["modelRequest"] }): Promise<{ readonly status: "conflict" } | { readonly status: "found"; readonly run?: AgentRunRecord } | undefined> {
   const record = await input.services.storage.repositories.idempotencyKeys.get(`create_run:${input.sessionId}:${input.idempotencyKey}`);
   if (record === undefined) {
     return undefined;
@@ -626,7 +630,8 @@ async function resolveIdempotentProjectRun(input: { readonly services: ControlPl
     input: input.input,
     contextPatch: {},
     providerRequest: {},
-    model: {}
+    model: {},
+    modelRequest: input.modelRequest === undefined ? {} : sanitizeProjectRunModelRequest(input.modelRequest)
   });
   if (record.requestHash !== requestHash) {
     return { status: "conflict" };
@@ -636,6 +641,18 @@ async function resolveIdempotentProjectRun(input: { readonly services: ControlPl
   }
   const run = await input.services.runs.get(record.resultRef);
   return run === undefined ? { status: "found" } : { status: "found", run };
+}
+
+function sanitizeProjectRunModelRequest(request: NonNullable<CreateProjectRunRequest["modelRequest"]>): JsonObject {
+  return {
+    ...(request.providerId === undefined ? {} : { providerId: request.providerId }),
+    ...(request.modelId === undefined ? {} : { modelId: request.modelId }),
+    ...(request.smallModelId === undefined ? {} : { smallModelId: request.smallModelId }),
+    ...(request.baseUrl === undefined ? {} : { baseUrl: request.baseUrl }),
+    ...(request.settings === undefined ? {} : { settings: request.settings }),
+    ...(request.reason === undefined ? {} : { reason: request.reason }),
+    ...(request.credential === undefined ? {} : { credential: request.credential.type === "inline_api_key" ? { type: "inline_api_key", persist: false, ttlSeconds: request.credential.ttlSeconds, redacted: true } : { ...request.credential } })
+  };
 }
 
 async function resolveProjectForRun(services: ControlPlaneServices, request: CreateProjectRunRequest): Promise<ProjectRecord | undefined> {

@@ -5,6 +5,7 @@ import type {
   AgentPackageAuthorTeamSource,
   AgentPackageAuthorToolSource,
   AgentPackageManifest,
+  AgentPackageModelRequirement,
   AgentPackagePolicy,
   AgentPackageToolRef,
   ExecutionEnvironmentType,
@@ -319,6 +320,7 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
     toolManifest: {
       allowedTools: [...sourcePackage.tools.uses]
     },
+    ...compileModelRequirement(source),
     tools: toolRefs,
     policy,
     memoryScope: {
@@ -378,6 +380,26 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
     sourceFormat: "agent_package_author_sources",
     warnings: sourcePackage.projection?.targets.includes("waggle") === false ? ["AgentPackage author projection does not include waggle"] : []
   };
+}
+
+function compileModelRequirement(source: AgentPackageAuthorSourceBundle): Pick<AgentPackageManifest, "model"> | Record<string, never> {
+  const modelRef = source.package.runtime.model ?? source.agent?.model_preference;
+  if (modelRef === undefined) return {};
+  const parsed = parseModelRef(modelRef);
+  if (parsed === undefined) return {};
+  const model: AgentPackageModelRequirement = {
+    default: { provider: parsed.providerId, model: parsed.modelId },
+    allowed: [{ provider: parsed.providerId, models: [parsed.modelId] }],
+    credential: { source: "env_allowed", persistRunKey: false },
+    settings: { reasoningEffort: "medium" }
+  };
+  return { model };
+}
+
+function parseModelRef(value: string): { readonly providerId: string; readonly modelId: string } | undefined {
+  const separator = value.indexOf("/");
+  if (separator <= 0 || separator === value.length - 1) return undefined;
+  return { providerId: value.slice(0, separator), modelId: value.slice(separator + 1) };
 }
 
 export const agentPackageAuthorSourceSupportPlan = {

@@ -72,6 +72,7 @@ export const agentRunRecordJsonSchema = {
     status: { enum: ["created", "project_resolved", "workspace_resolved", "session_resolved", "package_loaded", "permission_boundary_compiled", "workspace_view_created", "context_packed", "worker_scheduled", "running", "waiting_for_tool", "waiting_for_confirmation", "succeeded", "failed", "cancelled", "expired"] },
     inputRef: { type: "string" },
     model: { type: "object" },
+    runModelSurfaceId: { type: "string" },
     runPermissionBoundaryId: { type: "string" },
     workerId: { type: "string" },
     environmentId: { type: "string" },

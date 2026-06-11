@@ -8,6 +8,7 @@ import { createWaggleInteractiveClient, type ClientProjectRef, type WaggleIntera
 import { createLocalProjectRef } from "@crewbeelab/waggle-sdk/node";
 import type { RunViewState } from "@crewbeelab/waggle-sdk/view";
 import { ensureLocalControlPlaneSidecar, serveLocalControlPlane } from "./local-control-plane-sidecar.js";
+import { globalConfigPath, localAuthPath, projectModelConfigTemplate, readResolvedCliModelConfig, redactRunModelRequest, resolveProjectRoot, writeProviderEnvCredential, writeProviderLocalApiKey, writeUserModelSelection } from "./model-config.js";
 import { readCliConfig, readProjectBinding, writeProjectBinding } from "./project-binding-store.js";
 import { handlePendingRunConfirmations } from "./run-confirmation-flow.js";
 
@@ -46,6 +47,8 @@ export async function runCliMain(argv: readonly string[]): Promise<void> {
   if (command === "doctor") return doctor(parseOptions(argv.slice(1)));
   if (command === "init") return initProject(parseOptions(argv.slice(1)));
   if (command === "serve") return serve(parseOptions(argv.slice(1)));
+  if (command === "connect") return connectCommand(argv.slice(1));
+  if (command === "models") return modelsCommand(argv.slice(1));
   if (command === "project") return projectCommand(argv.slice(1));
   if (command === "sessions") return sessionsCommand(argv.slice(1));
   if (command === "run") return runCommand(argv.slice(1));
@@ -90,12 +93,65 @@ function initProject(options: CliOptions): void {
   if (!existsSync(waggleMd)) {
     writeFileSync(waggleMd, "# Project Instructions\n\n## Project Goal\n\n## Architecture Notes\n\n## Important Files\n\n## Test Commands\n\n## Safety Notes\n\n## Do Not Touch\n", "utf8");
   }
+  const waggleJson = join(projectRoot, "waggle.json");
+  if (!existsSync(waggleJson)) {
+    writeFileSync(waggleJson, JSON.stringify(projectModelConfigTemplate(), null, 2), "utf8");
+  }
   writeProjectBinding(projectRoot, {
     ...readProjectBinding(projectRoot),
     localProjectRoot: projectRoot,
     controlPlaneUrl: options.server
   });
   console.log(`Initialized Waggle project at ${projectRoot}`);
+}
+
+async function connectCommand(argv: readonly string[]): Promise<void> {
+  const providerId = firstPositional(argv);
+  if (providerId === undefined) throw new Error("missing provider id. Usage: waggle connect <providerId> --env <API_KEY_ENV> [--base-url <url>]");
+  const envKey = readFlag(argv, "--env") ?? readFlag(argv, "--env-key");
+  const baseURL = readFlag(argv, "--base-url");
+  const apiKey = readFlag(argv, "--api-key");
+  if (envKey === undefined && apiKey === undefined) throw new Error("Use --env <API_KEY_ENV> or --api-key <key>. Config files never store raw keys; --api-key is stored in local auth fallback.");
+  if (envKey !== undefined && apiKey !== undefined) throw new Error("Use only one credential source: --env or --api-key");
+  if (envKey !== undefined) {
+    writeProviderEnvCredential({ providerId, envKey, ...(baseURL === undefined ? {} : { baseURL }) });
+    console.log(`Connected ${providerId} via {env:${envKey}} in ${globalConfigPath()}`);
+    return;
+  }
+  if (apiKey !== undefined) {
+    writeProviderLocalApiKey({ providerId, apiKey, ...(baseURL === undefined ? {} : { baseURL }) });
+    console.log(`Connected ${providerId} via local auth fallback ${localAuthPath()}; config stores only {waggle_auth:${providerId}}`);
+  }
+}
+
+async function modelsCommand(argv: readonly string[]): Promise<void> {
+  const subcommand = argv[0]?.startsWith("-") ? "list" : argv[0] ?? "list";
+  const args = subcommand === "list" && argv[0]?.startsWith("-") ? argv : argv.slice(1);
+  const options = parseOptions(args);
+  const projectRoot = resolveProjectRoot(options.project);
+  if (subcommand === "list") {
+    const resolved = readResolvedCliModelConfig(projectRoot);
+    return printJsonOrText(options.format, { configPath: globalConfigPath(), authPath: localAuthPath(), projectRoot, sources: resolved.sources, model: resolved.config.model, small_model: resolved.config.small_model, providers: Object.keys(resolved.config.provider ?? {}), modelRequest: redactRunModelRequest(resolved.modelRequest) });
+  }
+  if (subcommand === "use") {
+    const model = firstPositional(args);
+    if (model === undefined) throw new Error("missing model ref. Usage: waggle models use <provider/model>");
+    writeUserModelSelection({ model });
+    console.log(`Default model set to ${model} in ${globalConfigPath()}`);
+    return;
+  }
+  if (subcommand === "use-small") {
+    const smallModel = firstPositional(args);
+    if (smallModel === undefined) throw new Error("missing small model ref. Usage: waggle models use-small <provider/model>");
+    writeUserModelSelection({ smallModel });
+    console.log(`Small model set to ${smallModel} in ${globalConfigPath()}`);
+    return;
+  }
+  if (subcommand === "doctor") {
+    const resolved = readResolvedCliModelConfig(projectRoot);
+    return printJsonOrText(options.format, { status: resolved.modelRequest === undefined ? "no_model_config" : "ok", rawKeysInConfigAllowed: false, sources: resolved.sources, modelRequest: redactRunModelRequest(resolved.modelRequest) });
+  }
+  throw new Error(`unknown models command: ${subcommand}`);
 }
 
 async function projectCommand(argv: readonly string[]): Promise<void> {
@@ -161,7 +217,8 @@ async function runTaskInternal(task: string, options: CliOptions): Promise<strin
   try {
     const client = prepared.client;
     const project = await resolveProjectForOptions(client, options);
-    const run = await client.createRun({ projectId: project.projectId, agentPackageId, actorRef: options.actor, input: { task, client: "waggle-cli" }, idempotencyKey: `cli_${Date.now()}` });
+    const resolvedModel = readResolvedCliModelConfig(resolveProjectRoot(options.project));
+    const run = await client.createRun({ projectId: project.projectId, agentPackageId, actorRef: options.actor, input: { task, client: "waggle-cli" }, ...(resolvedModel.modelRequest === undefined ? {} : { modelRequest: resolvedModel.modelRequest }), idempotencyKey: `cli_${Date.now()}` });
     emit(options, { type: "run.created", runId: run.runId, projectId: project.projectId, status: run.status });
     if (options.execute) await client.executeRun(run.runId);
 
@@ -457,8 +514,10 @@ Commands:
   waggle                         Start chat-lite for the current project
   waggle <path>                  Start chat-lite for a local project path
   waggle doctor                  Check server/runtime/model/worker compatibility
+  waggle connect <provider> --env <KEY_ENV>
+  waggle models list|use|use-small|doctor
   waggle serve                   Start a local Control Plane HTTP server
-  waggle init [--project <path>] Create WAGGLE.md and .waggle/project.json
+  waggle init [--project <path>] Create WAGGLE.md, waggle.json, and .waggle/project.json
   waggle project list            List projects
   waggle project create [path]    Create a Project through the Control Plane
   waggle project upsert [path]    Idempotently create/update a Project
@@ -483,6 +542,9 @@ Flags:
   --external-ref <ref>            External idempotency reference for upsert
   --external-provider <provider>  External product/provider id
   --root-path <path>              Bind waggle.filesystem to a host-local root
+  --env <API_KEY_ENV>             Store LLM provider env credential reference
+  --api-key <key>                 Store LLM provider key in local auth fallback
+  --base-url <url>                Provider base URL for waggle connect
   --format text|json|ndjson      Output format
   --stream sse|polling           Event transport preference
   --non-interactive              Stop with pending confirmation instead of prompting

@@ -1,4 +1,5 @@
 import type { JsonObject } from "./json.js";
+import type { ModelSettings } from "./model.js";
 import type { AgentPackageProviderRequirement } from "./product-integration.js";
 
 export type RuntimeAdapterId = "pi" | "pi-core" | "pi-coding-sdk" | "openai-agents" | "opencode" | "openclaw" | "codex" | "claude-code" | "mock" | "custom";
@@ -65,6 +66,7 @@ export interface AgentPackageManifest {
   toolManifest: {
     allowedTools: string[];
   };
+  model?: AgentPackageModelRequirement;
   providerRequirements?: AgentPackageProviderRequirement;
   tools?: AgentPackageToolRef[];
   policy: AgentPackagePolicy;
@@ -74,6 +76,14 @@ export interface AgentPackageManifest {
   outputContract?: { schemaRef: string; finalResponsePolicy: "message" | "artifact" | "business_effect_proposal" | "mixed" };
   traceEvents: string[];
   evals: string[];
+}
+
+export interface AgentPackageModelRequirement {
+  readonly default?: { readonly provider: string; readonly model: string };
+  readonly small?: { readonly provider: string; readonly model: string };
+  readonly allowed?: readonly { readonly provider: string; readonly models: readonly string[] }[];
+  readonly credential?: { readonly source: "saved" | "run_required" | "env_allowed" | "none"; readonly persistRunKey?: false };
+  readonly settings?: ModelSettings;
 }
 
 export interface AgentPackageVersion {
@@ -128,6 +138,7 @@ export interface AgentPackageBundleManifest {
     readonly completionGate?: readonly string[];
   };
   readonly tools: readonly AgentPackageToolRef[];
+  readonly model?: AgentPackageModelRequirement;
   readonly providerRequirements?: AgentPackageProviderRequirement;
   readonly permissions: {
     readonly defaultToolDecision: "allow" | "ask" | "deny";

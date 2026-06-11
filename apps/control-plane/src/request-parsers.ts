@@ -1,4 +1,4 @@
-import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, CreateSessionProviderProfileRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectCapabilityBindingInput, ProjectPolicy, RunProviderRequest, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageAuthorSourceBundle, AgentPackageManifest, CreateProjectRequest, CreateProjectRunRequest, CreateSessionProviderProfileRequest, JsonObject, ModelCredentialRef, ModelSelection, PackageRef, PatchProjectRequest, ProductIntegrationManifest, ProjectCapabilityBindingInput, ProjectPolicy, RunModelRequest, RunProviderRequest, ToolDefinition } from "@crewbeelab/waggle-protocol";
 
 export interface CreateSessionBody {
   readonly id?: string;
@@ -24,6 +24,7 @@ export interface CreateRunBody {
   readonly contextPatch?: JsonObject;
   readonly providerRequest?: RunProviderRequest;
   readonly model?: ModelSelection;
+  readonly modelRequest?: RunModelRequest;
   readonly idempotencyKey?: string;
 }
 
@@ -190,6 +191,10 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
   if ("model" in value && model === undefined) {
     return undefined;
   }
+  const modelRequest = readRunModelRequest(value.modelRequest);
+  if ("modelRequest" in value && modelRequest === undefined) {
+    return undefined;
+  }
   const idempotencyKey = readNonEmptyStringField(value, "idempotencyKey") ?? (isJsonObject(value.runOptions) ? readNonEmptyStringField(value.runOptions, "idempotencyKey") : undefined);
   if ("workerId" in value) {
     return undefined;
@@ -206,6 +211,7 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
     ...(isJsonObject(value.contextPatch) ? { contextPatch: value.contextPatch } : {}),
     ...(isJsonObject(value.providerRequest) ? { providerRequest: readRunProviderRequest(value.providerRequest) } : {}),
     ...(model === undefined ? {} : { model }),
+    ...(modelRequest === undefined ? {} : { modelRequest }),
     ...(idempotencyKey === undefined ? {} : { idempotencyKey })
   };
 }
@@ -290,6 +296,8 @@ export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: st
   }
   const contextRefs = readStringArray(value.contextRefs);
   const providerRequest = isJsonObject(value.providerRequest) ? readRunProviderRequest(value.providerRequest) : undefined;
+  const modelRequest = readRunModelRequest(value.modelRequest);
+  if ("modelRequest" in value && modelRequest === undefined) return undefined;
   const idempotencyKey = readNonEmptyStringField(value, "idempotencyKey");
   return {
     ...(projectId === undefined ? {} : { projectId }),
@@ -300,10 +308,69 @@ export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: st
     ...(contextRefs === undefined ? {} : { contextRefs }),
     ...(Array.isArray(value.requestedPermissions) && value.requestedPermissions.every(isJsonObject) ? { requestedPermissions: value.requestedPermissions } : {}),
     ...(providerRequest === undefined ? {} : { providerRequest }),
+    ...(modelRequest === undefined ? {} : { modelRequest }),
     ...(isJsonObject(value.callback) ? { callback: value.callback } : {}),
     ...(isJsonObject(value.external) ? { external: readProjectRunExternal(value.external) } : {}),
     ...(idempotencyKey === undefined ? {} : { idempotencyKey })
   };
+}
+
+function readRunModelRequest(value: unknown): RunModelRequest | undefined {
+  if (!isJsonObject(value)) return undefined;
+  const providerId = readNonEmptyStringField(value, "providerId");
+  const modelId = readNonEmptyStringField(value, "modelId") ?? readNonEmptyStringField(value, "model");
+  const smallModelId = readNonEmptyStringField(value, "smallModelId") ?? readNonEmptyStringField(value, "small_model");
+  const baseUrl = readNonEmptyStringField(value, "baseUrl") ?? readNonEmptyStringField(value, "baseURL");
+  if (isUnsafeModelBaseUrl(baseUrl)) return undefined;
+  const settings = readModelSettings(value.settings);
+  const credential = readRunModelCredentialRequest(value.credential);
+  if ("credential" in value && credential === undefined) return undefined;
+  const reason = readNonEmptyStringField(value, "reason");
+  const request: RunModelRequest = {
+    ...(providerId === undefined ? {} : { providerId }),
+    ...(modelId === undefined ? {} : { modelId }),
+    ...(smallModelId === undefined ? {} : { smallModelId }),
+    ...(baseUrl === undefined ? {} : { baseUrl }),
+    ...(settings === undefined ? {} : { settings }),
+    ...(credential === undefined ? {} : { credential }),
+    ...(reason === undefined ? {} : { reason })
+  };
+  return Object.keys(request).length === 0 ? undefined : request;
+}
+
+function readModelSettings(value: unknown): RunModelRequest["settings"] | undefined {
+  if (!isJsonObject(value)) return undefined;
+  const temperature = readNumber(value.temperature);
+  const maxOutputTokens = readNumber(value.maxOutputTokens);
+  const reasoningEffort: NonNullable<RunModelRequest["settings"]>["reasoningEffort"] | undefined = value.reasoningEffort === "none" || value.reasoningEffort === "low" || value.reasoningEffort === "medium" || value.reasoningEffort === "high" ? value.reasoningEffort : undefined;
+  const verbosity: NonNullable<RunModelRequest["settings"]>["verbosity"] | undefined = value.verbosity === "low" || value.verbosity === "medium" || value.verbosity === "high" ? value.verbosity : undefined;
+  const settings: NonNullable<RunModelRequest["settings"]> = {
+    ...(temperature === undefined ? {} : { temperature }),
+    ...(maxOutputTokens === undefined ? {} : { maxOutputTokens }),
+    ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
+    ...(verbosity === undefined ? {} : { verbosity })
+  };
+  return Object.keys(settings).length === 0 ? undefined : settings;
+}
+
+function readRunModelCredentialRequest(value: unknown): RunModelRequest["credential"] | undefined {
+  if (!isJsonObject(value)) return undefined;
+  if (value.type === "secret_ref") {
+    const secretRef = readNonEmptyStringField(value, "secretRef");
+    return secretRef === undefined ? undefined : { type: "secret_ref", secretRef };
+  }
+  if (value.type === "env_ref") {
+    const envKey = readNonEmptyStringField(value, "envKey");
+    return envKey === undefined ? undefined : { type: "env_ref", envKey };
+  }
+  if (value.type === "inline_api_key") {
+    const apiKey = readNonEmptyStringField(value, "apiKey");
+    const persist = value.persist === false ? false : undefined;
+    const ttlSeconds = readNumber(value.ttlSeconds);
+    if (apiKey === undefined || persist !== false) return undefined;
+    return { type: "inline_api_key", apiKey, persist: false, ...(ttlSeconds === undefined ? {} : { ttlSeconds }) };
+  }
+  return undefined;
 }
 
 function readRunProviderRequest(value: JsonObject): RunProviderRequest {
@@ -482,6 +549,10 @@ function isJsonObject(value: unknown): value is JsonObject {
 function readNonEmptyStringField(value: JsonObject, key: string): string | undefined {
   const found = value[key];
   return typeof found === "string" && found.length > 0 ? found : undefined;
+}
+
+function readNumber(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
 }
 
 function readPackageRef(value: unknown): PackageRef | undefined {

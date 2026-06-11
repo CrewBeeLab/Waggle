@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,6 +68,38 @@ test("waggle CLI project, sessions, and evidence commands use HTTP client surfac
   } finally {
     rmSync(projectRoot, { recursive: true, force: true });
     await close(server);
+  }
+});
+
+test("waggle CLI local auth fallback resolves to run-scoped inline model credential", async () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), "waggle-cli-model-auth-"));
+  const originalConfigHome = process.env.WAGGLE_CONFIG_HOME;
+  const originalDataHome = process.env.WAGGLE_DATA_HOME;
+  process.env.WAGGLE_CONFIG_HOME = join(tempRoot, "config");
+  process.env.WAGGLE_DATA_HOME = join(tempRoot, "data");
+  try {
+    const { writeProviderLocalApiKey, writeUserModelSelection, readResolvedCliModelConfig, globalConfigPath, localAuthPath } = await import("../dist/model-config.js");
+    writeUserModelSelection({ model: "openrouter/openai/gpt-5.5", smallModel: "openrouter/openai/gpt-5.5-mini" });
+    writeProviderLocalApiKey({ providerId: "openrouter", apiKey: "sk-local-auth-test", baseURL: "https://openrouter.ai/api/v1" });
+
+    const resolved = readResolvedCliModelConfig(tempRoot);
+    assert.deepEqual(resolved.modelRequest, {
+      providerId: "openrouter",
+      modelId: "openai/gpt-5.5",
+      smallModelId: "openai/gpt-5.5-mini",
+      baseUrl: "https://openrouter.ai/api/v1",
+      credential: { type: "inline_api_key", apiKey: "sk-local-auth-test", persist: false },
+      reason: "waggle_desktop_config"
+    });
+    assert.match(readFileSync(globalConfigPath(), "utf8"), /\{waggle_auth:openrouter\}/u);
+    assert.doesNotMatch(readFileSync(globalConfigPath(), "utf8"), /sk-local-auth-test/u);
+    assert.match(readFileSync(localAuthPath(), "utf8"), /sk-local-auth-test/u);
+  } finally {
+    if (originalConfigHome === undefined) delete process.env.WAGGLE_CONFIG_HOME;
+    else process.env.WAGGLE_CONFIG_HOME = originalConfigHome;
+    if (originalDataHome === undefined) delete process.env.WAGGLE_DATA_HOME;
+    else process.env.WAGGLE_DATA_HOME = originalDataHome;
+    rmSync(tempRoot, { recursive: true, force: true });
   }
 });
 

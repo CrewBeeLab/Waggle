@@ -4,6 +4,7 @@ import {
   AgentPackageRegistryService,
   AgentSessionRepositoryService,
   CallbackDeliveryService,
+  InMemoryModelCredentialSecretStore,
   LocalRunExecutionService,
   ProjectService,
   ProductIntegrationRegistryService,
@@ -49,6 +50,7 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
   await storage.connect();
   await storage.migrate();
   await seedControlPlaneContractFixtures(config, storage);
+  const modelSecretStore = new InMemoryModelCredentialSecretStore();
 
   return {
     storage,
@@ -58,7 +60,7 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     agentPackages: new AgentPackageRegistryService(storage.repositories),
     tools: new ToolRegistryService(storage.repositories),
     sessions: new AgentSessionRepositoryService(storage.repositories),
-    runs: new AgentRunRepositoryService(storage.repositories),
+    runs: new AgentRunRepositoryService(storage.repositories, () => new Date().toISOString(), { defaultModel: config.modelGateway.defaultModel, modelSecretStore }),
     runExecutions: new LocalRunExecutionService(storage.repositories, {
       defaultModel: config.modelGateway.defaultModel,
       runtimeAdapter: new PiCoreAdapter({
@@ -66,7 +68,9 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
         eventSink: "RuntimeEventSink",
         contextPackager: "Waggle Context Packager",
         modelGateway: "Waggle Model Gateway",
-        modelGatewayClient: createEnvironmentPiModelGateway()
+        modelGatewayClient: createEnvironmentPiModelGateway({
+          secretStoreCredentialResolver: ({ credentialRef }) => modelSecretStore.resolve(credentialRef.ref)
+        })
       })
     }),
     runEvidence: new RunEvidenceRepositoryService(storage.repositories),

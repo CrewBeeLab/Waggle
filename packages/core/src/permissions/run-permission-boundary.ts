@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentPackageManifest, ConfirmationRule, ProviderPermissionRules, RunPermissionBoundary, SandboxRule } from "@crewbeelab/waggle-protocol";
+import type { AgentPackageManifest, ConfirmationRule, ModelPermissionRules, ProviderPermissionRules, RunPermissionBoundary, SandboxRule } from "@crewbeelab/waggle-protocol";
 import { allowedToolsForPackage } from "../registry/package-registry.js";
 
 export interface RunPermissionBoundaryCompileRequest {
@@ -15,6 +15,7 @@ export interface RunPermissionBoundaryCompileRequest {
   readonly askTools?: readonly string[];
   readonly confirmationRules?: readonly ConfirmationRule[];
   readonly providerRules?: ProviderPermissionRules;
+  readonly modelRules?: ModelPermissionRules;
   readonly sandboxRules?: readonly SandboxRule[];
   readonly auditRequired?: boolean;
   readonly policyHash?: string;
@@ -40,6 +41,7 @@ export function compileRunPermissionBoundary({
   askTools = [],
   confirmationRules = [],
   providerRules,
+  modelRules,
   sandboxRules = [],
   auditRequired = true,
   policyHash = "policy_hash_pending",
@@ -78,6 +80,7 @@ export function compileRunPermissionBoundary({
     askTools: [...askTools],
     confirmationRules: [...confirmationRules],
     ...(providerRules === undefined ? {} : { providerRules }),
+    ...(modelRules === undefined ? {} : { modelRules }),
     sandboxRules: [...sandboxRules],
     auditRequired,
     policyHash,

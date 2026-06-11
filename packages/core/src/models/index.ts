@@ -46,3 +46,6 @@ export interface ModelGateway {
   complete(input: ModelCompletionRequest): Promise<ModelCompletionResult>;
   stream(input: ModelStreamRequest): AsyncIterable<ModelStreamEvent>;
 }
+
+export * from "./model-credential-store.js";
+export * from "./run-model-resolver-service.js";

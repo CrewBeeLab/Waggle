@@ -1,6 +1,55 @@
 # LLM Model Configuration
 
-This guide covers only LLM provider/model configuration. It does not cover external product capability providers.
+This guide covers only LLM provider/model configuration. It does not cover external product capability providers. Product capability providers continue to use ProviderBundle / ProviderInstallation / ProviderAvailability / RunProviderSurface. LLM providers use the separate ModelProvider / ModelProfile / ModelCredential / RunModelSurface path.
+
+## Desktop config file
+
+Waggle Desktop and CLI Direct Mode can read a project `waggle.json` file with OpenCode-like model configuration:
+
+```json
+{
+  "$schema": "https://waggle.dev/config.json",
+  "model": "zai/glm-5.1",
+  "small_model": "zai/glm-5.1",
+  "provider": {
+    "zai": {
+      "name": "Z.ai",
+      "kind": "openai-compatible",
+      "options": {
+        "baseURL": "https://open.bigmodel.cn/api/coding/paas/v4",
+        "apiKey": "{env:ZAI_API_KEY}"
+      },
+      "models": {
+        "glm-5.1": { "name": "GLM 5.1" }
+      }
+    }
+  }
+}
+```
+
+Supported config locations, later files override earlier files:
+
+```text
+~/.config/waggle/config.json
+<project>/waggle.json
+<project>/.waggle/config.json
+<project>/.waggle/local.json
+```
+
+Project-shared config may declare provider/model/baseURL/env references. It must not contain raw API keys. `waggle init` creates a starter `waggle.json`.
+
+CLI helpers:
+
+```bash
+waggle connect zai --env ZAI_API_KEY --base-url https://open.bigmodel.cn/api/coding/paas/v4
+waggle connect zai --api-key <provider-key> --base-url https://open.bigmodel.cn/api/coding/paas/v4
+waggle models list
+waggle models use zai/glm-5.1
+waggle models use-small zai/glm-5.1
+waggle models doctor
+```
+
+`waggle connect --env` stores an env credential reference in `~/.config/waggle/config.json`. `waggle connect --api-key` stores the raw key only in the local auth fallback `~/.local/share/waggle/auth.json` and writes `{waggle_auth:<provider>}` into config. It does not write raw keys into project or user config files. During `waggle run`, the CLI sends the local auth key as `modelRequest.inline_api_key` with `persist=false`, and the Control Plane converts it into a run-scoped secretRef.
 
 ## Default model configuration
 
@@ -40,11 +89,13 @@ thinkingLevel: medium
 | Value | Stored in Waggle DB? | Storage location |
 | --- | --- | --- |
 | Default provider/model/base URL | No | Control Plane runtime environment. |
+| Per-run model surface | Yes, sanitized | `RunModelSurface` and `AgentRunRecord.runModelSurfaceId`. |
 | Per-run model selection | Yes, sanitized | `AgentRunRecord.model` / run metadata. |
-| Credential reference | Yes | Model selection metadata, e.g. `{ kind: "env", ref: "ZAI_API_KEY" }`. |
-| Raw provider API key | No | Environment variable or deployment secret store. |
+| Credential reference | Yes | `RunModelSurface.credentialRef`, e.g. `env://ZAI_API_KEY` or `secret://waggle/runs/<runId>/model/<provider>`. |
+| Credential fingerprint | Yes | Short hash prefix for evidence/debugging. |
+| Raw provider API key | No for Waggle DB | Environment variable, local auth fallback, injected secret store, or in-memory run-scoped ephemeral secret. |
 
-## Per-run model override
+## Per-run model override: legacy `model`
 
 Run creation may override the model by passing a `model` object:
 
@@ -65,6 +116,45 @@ Run creation may override the model by passing a `model` object:
 
 The run parser rejects raw credential fields such as `apiKey`, `accessToken`, `authorization`, and `bearerToken`. Use `credentialRef` only.
 
+## Product Mode BYOK: `modelRequest`
+
+External products such as Honeydo can pass a run-scoped model key through `modelRequest`. This is intended for server-to-server Product Mode calls, not for project config files.
+
+```json
+{
+  "projectId": "prj_honeydo_yong",
+  "agentPackageId": "honeydo.todo-manager",
+  "actorRef": "user:yong",
+  "input": { "message": "整理今天会议记录为待办" },
+  "modelRequest": {
+    "providerId": "zai",
+    "modelId": "glm-5.1",
+    "settings": {
+      "reasoningEffort": "medium",
+      "maxOutputTokens": 8192
+    },
+    "credential": {
+      "type": "inline_api_key",
+      "apiKey": "<provider-key>",
+      "persist": false,
+      "ttlSeconds": 7200
+    },
+    "reason": "Product BYOK for this run"
+  }
+}
+```
+
+Ingress handling is fail-closed:
+
+```text
+inline apiKey -> run-scoped ephemeral secret -> secret://waggle/runs/<runId>/model/<provider>
+RunModelSurface -> stores provider/model/settings/secretRef/fingerprint only
+Trace/evidence/callback/logs -> no raw key
+Runtime -> uses ModelGateway only
+```
+
+`persist` must be `false`. The raw key is not stored in the ordinary Waggle database.
+
 ## Credential reference support
 
 The public model contract supports credential reference kinds:
@@ -75,7 +165,7 @@ secret_store
 product_integration
 ```
 
-The default executable resolver supports env-backed credentials. `secret_store` and `product_integration` require an injected resolver; without one, model credential resolution fails closed.
+The default executable resolver supports env-backed credentials. The Control Plane also injects a run-scoped ephemeral secret resolver for `modelRequest.inline_api_key`. Other `secret_store` and `product_integration` refs require an injected resolver; without one, model credential resolution fails closed.
 
 ## Linux example
 
@@ -103,5 +193,7 @@ $env:ZAI_API_KEY = "<real-provider-key>"
 
 - Do not commit provider keys to the repository.
 - Do not put raw provider keys in Run requests.
+- The exception is Product Mode `modelRequest.credential.type=inline_api_key`, which must be server-to-server and `persist=false`; Waggle immediately converts it to a run-scoped secretRef.
 - Do not expose raw provider keys to runners or prompts.
 - Store production keys in the deployment secret store and expose only the required env var to the Control Plane process.
+- LLM ModelProvider is not Product Provider. Do not model LLM keys through ProviderBundle or RunProviderSurface.

@@ -1,5 +1,6 @@
 import type { SandboxRule } from "./sandbox-profile.js";
 import type { JsonObject, JsonSchema } from "./json.js";
+import type { ModelPermissionRules } from "./model.js";
 import type { PackageRef } from "./session.js";
 
 export type PermissionBoundaryDecision = "allow" | "ask" | "deny";
@@ -27,6 +28,7 @@ export interface RunPermissionBoundary {
   readonly askTools: readonly string[];
   readonly confirmationRules: readonly ConfirmationRule[];
   readonly providerRules?: ProviderPermissionRules;
+  readonly modelRules?: ModelPermissionRules;
   readonly sandboxRules: readonly SandboxRule[];
   readonly auditRequired: boolean;
   readonly policyHash: string;
@@ -75,6 +77,7 @@ export interface RunPermissionBoundaryRecord {
   readonly deniedTools: readonly ToolBoundaryRule[];
   readonly confirmationRules: readonly ConfirmationRule[];
   readonly providerRules?: ProviderPermissionRules;
+  readonly modelRules?: ModelPermissionRules;
   readonly sandboxRules: readonly SandboxRule[];
   readonly auditRequirements: readonly string[];
   readonly dataBoundaryRules: readonly JsonObject[];
