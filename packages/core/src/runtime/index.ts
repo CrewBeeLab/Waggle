@@ -5,6 +5,7 @@ export * from "./local-run-execution-service.js";
 export * from "./runtime-adapter.js";
 export * from "./runtime-adapter-registry.js";
 export * from "./runtime-event-sink.js";
+export * from "./product-tool-provider-client.js";
 export * from "./runtime-tool-executor.js";
 
 export const runLifecycle: RunStatus[] = [
