@@ -13,6 +13,8 @@
     "setup": "node scripts/install.mjs",
     "start": "npm run build:ts && node apps/control-plane/dist/main.js",
     "start:control-plane": "node scripts/start.mjs",
+    "restart:control-plane": "node scripts/restart.mjs",
+    "restart:compose": "node scripts/restart.mjs --target compose",
     "diagnostics": "npm run build:ts && node scripts/diagnostics.mjs",
     "test": "npm run build:ts && node --test",
     "test:contract": "npm run build:ts && node --test test/framework.test.mjs test/mvpStorage.test.mjs test/permissionGuard.test.mjs",
