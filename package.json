@@ -26,7 +26,7 @@
     "package:release": "npm run check && node scripts/package.mjs --channel release",
     "deploy:smoke": "node scripts/deploy-smoke.mjs",
     "deploy:dev": "node scripts/deploy.mjs --environment development --target local --database sqlite",
-    "deploy:release": "node scripts/deploy.mjs --environment release --target kubernetes --database postgres --dry-run",
+    "deploy:release": "node scripts/deploy.mjs --environment release --target compose --database postgres --dry-run",
     "check": "npm run diagnostics && npm test && npm run typecheck && npm run build"
   },
   "engines": {

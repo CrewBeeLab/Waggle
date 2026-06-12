@@ -78,8 +78,8 @@ jobs:
       - name: Package release bundle
         run: node scripts/package.mjs --channel ${{ github.event.inputs.channel || 'release' }}
 
-      - name: Plan Kubernetes release deploy with PostgreSQL
-        run: node scripts/deploy.mjs --environment release --target kubernetes --profile server --database postgres --dry-run
+      - name: Plan Docker Compose release deploy with PostgreSQL
+        run: node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --dry-run
 
       - name: Upload release package artifacts
         uses: actions/upload-artifact@v4

@@ -16,8 +16,8 @@ if (!["sqlite", "postgres"].includes(database)) {
   console.error("--database must be sqlite or postgres");
   process.exit(1);
 }
-if (!["local", "kubernetes"].includes(target)) {
-  console.error("--target must be local or kubernetes");
+if (!["local", "compose"].includes(target)) {
+  console.error("--target must be local or compose");
   process.exit(1);
 }
 
@@ -29,19 +29,23 @@ if (target === "local") {
   process.exit(result.status ?? 1);
 }
 
-const releaseName = readOption("--release", `waggle-${environment}`);
-const namespace = readOption("--namespace", `waggle-${environment}`);
-const helmArgs = [
-  "upgrade", "--install", releaseName, "charts/waggle",
-  "--namespace", namespace,
-  "--create-namespace",
-  "--set", `waggle.deployment.environment=${environment}`,
-  "--set", `waggle.deployment.profile=${profile}`,
-  "--set", `waggle.storage.driver=${database}`
-];
-if (dryRun) helmArgs.push("--dry-run");
+if (database !== "postgres") {
+  console.error("Compose deployments use PostgreSQL. Pass --database postgres.");
+  process.exit(1);
+}
 
-console.log(`Kubernetes deploy ${dryRun ? "plan" : "apply"}: helm ${helmArgs.join(" ")}`);
+const composeFile = readOption("--compose-file", "docker-compose.yml");
+const composeArgs = ["compose", "-f", composeFile, "up", "-d", "--build"];
+console.log(`Docker Compose deploy ${dryRun ? "plan" : "apply"}: docker ${composeArgs.join(" ")}`);
 if (dryRun) process.exit(0);
-const result = spawnSync("helm", helmArgs, { stdio: "inherit", shell: process.platform === "win32" });
+const result = spawnSync("docker", composeArgs, {
+  stdio: "inherit",
+  shell: process.platform === "win32",
+  env: {
+    ...process.env,
+    WAGGLE_DEPLOYMENT_ENV: environment,
+    WAGGLE_PROFILE: profile,
+    WAGGLE_STORAGE_DRIVER: "postgres"
+  }
+});
 process.exit(result.status ?? 1);

@@ -1,8 +1,13 @@
 # Windows Desktop Build and Deployment Manual
 
-This manual is for Windows Desktop users who build and run Waggle locally. Waggle currently provides a local Control Plane package and start scripts; a native Windows installer is not part of the current package.
+This manual covers two Windows local paths:
 
-## Recommended Desktop shape
+1. **SQLite Desktop Local**: local Node process, zero external database, default Desktop path.
+2. **PostgreSQL Advanced Local**: Docker Compose + PostgreSQL, used by developers for fast server-like verification.
+
+A native Windows installer is not part of the current package. Future macOS local packaging should follow the same SQLite Desktop Local principles.
+
+## Path A: SQLite Desktop Local
 
 | Component | Recommendation |
 | --- | --- |
@@ -10,13 +15,11 @@ This manual is for Windows Desktop users who build and run Waggle locally. Waggl
 | Shell | PowerShell 5.1+ or PowerShell 7 |
 | Node.js | `>=24.0.0` |
 | Package manager | pnpm `11.1.2` through Corepack |
-| Environment | `development` for local development, `release` for packaged local use |
 | Profile | `desktop-local` |
 | Database | SQLite |
+| Runtime | Local Node process |
 
-## 1. Prepare Windows
-
-Install Node.js 24+, then enable Corepack:
+### 1. Prepare Windows
 
 ```powershell
 node --version
@@ -33,9 +36,7 @@ Set-Location -LiteralPath .\waggle
 corepack pnpm setup
 ```
 
-## 2. Configure local SQLite
-
-For Desktop, use explicit SQLite configuration. Example PowerShell session variables:
+### 2. Configure SQLite Desktop state
 
 ```powershell
 $env:WAGGLE_DEPLOYMENT_ENV = "development"
@@ -48,9 +49,7 @@ $env:WAGGLE_HTTP_PORT = "8080"
 
 SQLite files are created by `scripts/start.mjs` if the parent directory does not exist.
 
-## 3. Configure model provider
-
-Set the default model and keep the real API key in an environment variable:
+### 3. Configure model provider
 
 ```powershell
 $env:WAGGLE_MODEL_PROVIDER_ID = "zai"
@@ -61,9 +60,9 @@ $env:WAGGLE_MODEL_THINKING_LEVEL = "medium"
 $env:ZAI_API_KEY = "<real-provider-key>"
 ```
 
-Do not put raw API keys in Run requests or repository files. Waggle stores model credential references, not raw provider keys.
+Waggle stores model credential references, not raw provider keys in run records.
 
-## 4. Build for local development
+### 4. Build, install, and run locally
 
 ```powershell
 corepack pnpm build:ts
@@ -71,7 +70,7 @@ node scripts/deploy-smoke.mjs --environment development --profile desktop-local 
 node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle\state\desktop\waggle.sqlite --host 127.0.0.1 --port 8080
 ```
 
-Open another terminal and verify:
+Verify from another terminal:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/health
@@ -79,28 +78,15 @@ Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/doctor
 Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/system/storage
 ```
 
-## 5. Build a Desktop development package
+### 5. Build a Desktop package
+
+Development package:
 
 ```powershell
 corepack pnpm package:dev
 ```
 
-Expected output:
-
-```text
-dist\packages\waggle-<version>-development\
-dist\packages\waggle-<version>-development.tgz
-```
-
-Start from the package directory or repository root with explicit Desktop settings:
-
-```powershell
-node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle\state\desktop\waggle.sqlite --host 127.0.0.1 --port 8080
-```
-
-## 6. Build a Desktop release package
-
-Use the full release gate when producing a release-quality local package:
+Release-quality local package:
 
 ```powershell
 corepack pnpm check
@@ -108,42 +94,97 @@ corepack pnpm package:release
 node scripts/deploy-smoke.mjs --environment release --profile desktop-local --database sqlite
 ```
 
-Start release local package:
+Expected output:
+
+```text
+dist\packages\waggle-<version>-development\
+dist\packages\waggle-<version>-development.tgz
+dist\packages\waggle-<version>-release\
+dist\packages\waggle-<version>-release.tgz
+```
+
+Start from the repository root or unpacked package directory:
 
 ```powershell
 node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle\state\release-desktop\waggle.sqlite --host 127.0.0.1 --port 8080
 ```
 
-## 7. Local deploy plan/apply
+## Path B: PostgreSQL Advanced Local on Windows
 
-Print the local plan:
+Use this path when a developer needs PostgreSQL behavior and server-like packaging on Windows. It requires Docker Desktop or another Docker Engine compatible with `docker compose`.
 
-```powershell
-node scripts/deploy.mjs --environment development --target local --profile desktop-local --database sqlite --dry-run
-```
+| Component | Recommendation |
+| --- | --- |
+| OS | Windows 10/11 |
+| Container runtime | Docker Desktop with Compose |
+| Profile | `developer-lite` for fast local verification, `server` for release-like verification |
+| Database | PostgreSQL in Compose |
+| Runtime | Docker Compose services |
 
-Start through the deploy wrapper:
-
-```powershell
-node scripts/deploy.mjs --environment development --target local --profile desktop-local --database sqlite --apply
-```
-
-## 8. PostgreSQL on Desktop
-
-PostgreSQL is supported with `desktop-local`, but it is not the recommended zero-config Desktop path. If needed:
+### 1. Prepare Docker
 
 ```powershell
-$env:WAGGLE_DATABASE_URL = "postgresql://waggle:waggle@localhost:5432/waggle"
-node scripts/deploy-smoke.mjs --environment development --profile desktop-local --database postgres
-node scripts/start.mjs --environment development --profile desktop-local --database postgres
+docker --version
+docker compose version
 ```
 
-## 9. Troubleshooting
+### 2. Configure local Compose variables
+
+Use PowerShell variables or a `.env` file. Example:
+
+```powershell
+$env:WAGGLE_DEPLOYMENT_ENV = "development"
+$env:WAGGLE_PROFILE = "developer-lite"
+$env:WAGGLE_HTTP_PORT = "8080"
+$env:POSTGRES_USER = "waggle"
+$env:POSTGRES_PASSWORD = "waggle"
+$env:POSTGRES_DB = "waggle"
+$env:WAGGLE_DATABASE_URL = "postgresql://waggle:waggle@postgres:5432/waggle"
+```
+
+### 3. Build package and run PostgreSQL smoke
+
+```powershell
+corepack pnpm package:dev
+node scripts/deploy-smoke.mjs --environment development --profile developer-lite --database postgres
+```
+
+### 4. Plan and apply Compose deployment
+
+```powershell
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --dry-run
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
+```
+
+Equivalent direct command:
+
+```powershell
+docker compose -f docker-compose.yml up -d --build
+```
+
+Verify:
+
+```powershell
+docker compose ps
+Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/health
+Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/system/storage
+```
+
+Stop when finished:
+
+```powershell
+docker compose down
+```
+
+Use `docker compose down -v` only when you intentionally want to remove the PostgreSQL volume.
+
+## Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| `Missing apps/control-plane/dist/main.js` | Run `corepack pnpm build:ts` or `corepack pnpm package:dev` first. |
+| `Missing apps/control-plane/dist/main.js` | Run `corepack pnpm build:ts` or a package command first. |
 | SQLite path fails | Use a writable path and quote paths containing spaces. |
-| Health endpoint not reachable | Confirm host/port and that the start process is still running. |
-| Model auth fails | Confirm `$env:WAGGLE_MODEL_CREDENTIAL_ENV` points to an env var that contains the real key. |
-| PowerShell command path issues | Use `-LiteralPath` for paths with spaces and quote values. |
+| Docker Compose cannot start | Confirm Docker Desktop is running and WSL2/virtualization is enabled. |
+| PostgreSQL is unhealthy | Check `docker compose logs postgres` and credentials. |
+| Health endpoint not reachable | Confirm host/port and that the local process or Compose service is still running. |
+| Model auth fails | Confirm `WAGGLE_MODEL_CREDENTIAL_ENV` names an env var containing the real key. |

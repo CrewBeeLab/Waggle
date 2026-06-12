@@ -1,0 +1,10 @@
+.git
+.github
+.waggle
+node_modules
+release
+coverage
+*.log
+*.sqlite
+*.tgz
+tmp

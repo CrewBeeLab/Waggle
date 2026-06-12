@@ -32,8 +32,8 @@ if (!existsSync("dist/waggle.manifest.json")) {
 rmSync(bundleDir, { recursive: true, force: true });
 mkdirSync(bundleDir, { recursive: true });
 
-for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "README.md", ".env.example"]) copyIfExists(file, join(bundleDir, basename(file)));
-for (const dir of ["config", "charts", "docs", "scripts"]) copyIfExists(dir, join(bundleDir, dir));
+for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json", "tsconfig.base.json", "README.md", ".env.example", "Dockerfile", ".dockerignore", "docker-compose.yml"]) copyIfExists(file, join(bundleDir, basename(file)));
+for (const dir of ["config", "docs", "scripts"]) copyIfExists(dir, join(bundleDir, dir));
 copyIfExists("dist/waggle.manifest.json", join(bundleDir, "dist", "waggle.manifest.json"));
 for (const workspace of ["apps/control-plane", "apps/runner", "apps/cli", "apps/dev-console", "packages/protocol", "packages/core", "packages/runtime-pi"]) {
   copyIfExists(join(workspace, "package.json"), join(bundleDir, workspace, "package.json"));
@@ -46,7 +46,7 @@ writeFileSync(join(bundleDir, "release-manifest.json"), JSON.stringify({
   channel,
   createdAt: new Date().toISOString(),
   start: "node scripts/start.mjs --environment <development|release> --database <sqlite|postgres>",
-  deploy: "node scripts/deploy.mjs --environment <development|release> --target <local|kubernetes> --database <sqlite|postgres>"
+  deploy: "node scripts/deploy.mjs --environment <development|release> --target <local|compose> --database <sqlite|postgres>"
 }, null, 2));
 
 const archivePath = join(outDir, `${bundleName}.tgz`);

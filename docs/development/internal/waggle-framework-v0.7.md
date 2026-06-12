@@ -19,7 +19,7 @@
    - 输出目标：将历史对话、产品上下文、tool history、memory refs 如何进入 `RuntimeExecutionInput.contextMessages` 写成可实施设计。
 
 3. **第四轮调研：runner / sandbox / distributed execution**
-   - 深挖 `apps/runner`、`packages/core/src/workers`、`packages/core/src/sandbox`、Helm charts。
+   - 深挖 `apps/runner`、`packages/core/src/workers`、`packages/core/src/sandbox`、Docker Compose deployment files。
    - 输出目标：将 Control Plane 内执行迁移到 Runner/Sandbox Job 的目标架构写成执行计划。
 
 4. **第五轮调研：streaming / callback / SDK client UX**

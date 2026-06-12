@@ -48,7 +48,7 @@
     {
       "id": "high-risk-run-sandbox",
       "scope": "run",
-      "backend": "kubernetes",
+      "backend": "process",
       "filesystem": "rw",
       "network": "allowlist",
       "shell": "deny",

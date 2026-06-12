@@ -41,7 +41,7 @@ test("workspace manifest declares the architecture baseline", () => {
   assert.equal(manifest.apiFramework, "Fastify");
   assert.deepEqual(manifest.schemaStack, ["Zod", "JSON Schema"]);
   assert.ok(manifest.runtimeAdapters.includes("pi"));
-  assert.ok(manifest.deployment.includes("Helm"));
+  assert.ok(manifest.deployment.includes("Docker Compose"));
 });
 
 test("monorepo workspaces contain required apps and packages", () => {
@@ -349,20 +349,17 @@ test("framework contracts are encoded in protocol and core surfaces", () => {
   }
 });
 
-test("Helm sandbox baseline encodes required hardening", () => {
-  const values = readText("charts/waggle/values.yaml");
-  const runnerJob = readText("charts/waggle/templates/runner-job.yaml");
-  const networkPolicy = readText("charts/waggle/templates/networkpolicy-sandbox.yaml");
+test("Docker Compose server baseline uses PostgreSQL and health checks", () => {
+  const dockerfile = readText("Dockerfile");
+  const composeFile = readText("docker-compose.yml");
 
-  assert.ok(values.includes("disableBuiltinTools: true"));
-  assert.ok(values.includes("disableExtensionDiscovery: true"));
-  assert.ok(runnerJob.includes("automountServiceAccountToken: false"));
-  assert.ok(runnerJob.includes("readOnlyRootFilesystem: true"));
-  assert.ok(runnerJob.includes("allowPrivilegeEscalation: false"));
-  assert.ok(runnerJob.includes('drop: ["ALL"]'));
-  assert.ok(networkPolicy.includes("policyTypes:"));
-  assert.ok(networkPolicy.includes("Egress"));
-  assert.ok(networkPolicy.includes("product-tool-provider"));
+  assert.ok(dockerfile.includes("WAGGLE_STORAGE_DRIVER=postgres"));
+  assert.ok(dockerfile.includes("HEALTHCHECK"));
+  assert.ok(composeFile.includes("postgres:16"));
+  assert.ok(composeFile.includes("waggle-postgres-data"));
+  assert.ok(composeFile.includes("WAGGLE_STORAGE_DRIVER: postgres"));
+  assert.ok(composeFile.includes("condition: service_healthy"));
+  assert.ok(composeFile.includes("/waggle/v1/health"));
 });
 
 test("sample package and Product Integration preserve product/backend ownership boundary", () => {

@@ -1,138 +1,118 @@
-# Linux Server Build and Deployment Manual
+# Linux Server Docker Compose Build and Deployment Manual
 
-This manual is for technical operations users who build, package, and deploy Waggle on Linux servers or Kubernetes.
+This manual is for technical operations users who build, package, and deploy Waggle on a single Linux server. The server track uses Docker Compose with PostgreSQL; Kubernetes/k3s is not part of the current default deployment shape.
 
-## Recommended production shape
+## Recommended server shape
 
 | Component | Recommendation |
 | --- | --- |
-| OS | Linux server or Kubernetes nodes |
-| Node.js | `>=24.0.0` |
-| Package manager | pnpm `11.1.2` through Corepack |
+| OS | Linux server or VM |
+| Container runtime | Docker Engine with Docker Compose plugin |
 | Environment | `release` |
 | Profile | `server` |
-| Database | PostgreSQL for server deployments |
-| Deployment target | Kubernetes + Helm for managed server environments |
+| Database | PostgreSQL through the shared Compose file |
+| Deployment target | Docker Compose single-node service |
 
-SQLite is valid on Linux for single-node evaluation, but PostgreSQL is the recommended server backend because it supports the networked/distributed operational model.
+Desktop/local users should use the SQLite path. Advanced local users and single-node server operators share the same `Dockerfile` and `docker-compose.yml`; they differ only by environment values, image tags, ports, and optional reverse proxy.
 
 ## 1. Prepare the server
 
-Install Node.js 24+, Corepack, Git, and PostgreSQL client tooling as appropriate for your distribution.
+Install Docker Engine with the Compose plugin using your organization standard, then verify:
 
 ```bash
-node --version
-corepack enable
-corepack prepare pnpm@11.1.2 --activate
-corepack pnpm --version
+docker --version
+docker compose version
 ```
 
-Clone the repository and install dependencies:
+Clone the repository or unpack the release package:
 
 ```bash
 git clone <waggle-repo-url> waggle
 cd waggle
-corepack pnpm setup
 ```
 
-## 2. Configure PostgreSQL
+## 2. Configure environment
 
-Create a database and user using your organization standard. Example only:
-
-```sql
-CREATE USER waggle WITH PASSWORD 'replace-me';
-CREATE DATABASE waggle OWNER waggle;
-```
-
-Set the database URL on the server or in your secret manager:
+Create a server `.env` file. Values below are examples only; use deployment secrets for real credentials.
 
 ```bash
-export WAGGLE_DATABASE_URL='postgresql://waggle:replace-me@postgres.example.internal:5432/waggle'
+WAGGLE_DEPLOYMENT_ENV=release
+WAGGLE_PROFILE=server
+WAGGLE_HTTP_PORT=8080
+
+POSTGRES_USER=waggle
+POSTGRES_PASSWORD=replace-me
+POSTGRES_DB=waggle
+WAGGLE_DATABASE_URL=postgresql://waggle:replace-me@postgres:5432/waggle
+
+WAGGLE_MODEL_PROVIDER_ID=zai
+WAGGLE_MODEL_ID=glm-5.1
+WAGGLE_MODEL_BASE_URL=https://open.bigmodel.cn/api/coding/paas/v4
+WAGGLE_MODEL_CREDENTIAL_ENV=ZAI_API_KEY
+WAGGLE_MODEL_THINKING_LEVEL=medium
+ZAI_API_KEY=replace-with-real-provider-key
 ```
 
-For Kubernetes, create a secret matching the Helm values:
+The Compose file sets `WAGGLE_STORAGE_DRIVER=postgres` for the server track. Do not use SQLite for the Docker Compose server path.
 
-```bash
-kubectl create namespace waggle-release
-kubectl -n waggle-release create secret generic waggle-postgres \
-  --from-literal=database-url='postgresql://waggle:replace-me@postgres.example.internal:5432/waggle'
-```
+## 3. Build and verify locally
 
-Default chart keys:
-
-```yaml
-waggle:
-  storage:
-    driver: postgres
-    postgres:
-      databaseUrlSecretName: waggle-postgres
-      databaseUrlSecretKey: database-url
-```
-
-## 3. Configure model provider
-
-Waggle does not store raw LLM provider keys in run records. Configure the default model through environment variables and store the real key in the server secret store/environment.
-
-```bash
-export WAGGLE_MODEL_PROVIDER_ID=zai
-export WAGGLE_MODEL_ID=glm-5.1
-export WAGGLE_MODEL_BASE_URL=https://open.bigmodel.cn/api/coding/paas/v4
-export WAGGLE_MODEL_CREDENTIAL_ENV=ZAI_API_KEY
-export WAGGLE_MODEL_THINKING_LEVEL=medium
-export ZAI_API_KEY='<real-provider-key>'
-```
-
-See [LLM Model Configuration](./model-configuration.md) for the complete contract.
-
-## 4. Build and package
-
-Run the full release gate:
+Before deploying, run the release gate if source is available:
 
 ```bash
 corepack pnpm check
 corepack pnpm package:release
+node scripts/deploy-smoke.mjs --environment release --profile server --database postgres
 ```
 
-Expected package:
+If the server only receives an already-built package, run at least the PostgreSQL smoke test against the target environment before switching traffic.
+
+## 4. Plan deployment
+
+`deploy:release` is safe by default and prints the Compose command without starting containers:
+
+```bash
+corepack pnpm deploy:release
+```
+
+Equivalent explicit command:
+
+```bash
+node scripts/deploy.mjs \
+  --environment release \
+  --target compose \
+  --profile server \
+  --database postgres \
+  --dry-run
+```
+
+## 5. Apply deployment
+
+After checking environment variables, image tag, exposed port, and database backup policy:
+
+```bash
+node scripts/deploy.mjs \
+  --environment release \
+  --target compose \
+  --profile server \
+  --database postgres \
+  --apply
+```
+
+The script executes:
 
 ```text
-dist/packages/waggle-<version>-release/
-dist/packages/waggle-<version>-release.tgz
+docker compose -f docker-compose.yml up -d --build
 ```
 
-## 5. Smoke test storage
+## 6. Operational checks
 
-PostgreSQL smoke:
-
-```bash
-node scripts/deploy-smoke.mjs \
-  --environment release \
-  --profile server \
-  --database postgres
-```
-
-Optional SQLite smoke for local fallback validation:
+Check containers and logs:
 
 ```bash
-node scripts/deploy-smoke.mjs \
-  --environment release \
-  --profile server \
-  --database sqlite
-```
-
-## 6. Start a local Linux server process
-
-For a non-Kubernetes Linux server process:
-
-```bash
-export WAGGLE_DEPLOYMENT_ENV=release
-export WAGGLE_PROFILE=server
-export WAGGLE_STORAGE_DRIVER=postgres
-export WAGGLE_HTTP_HOST=0.0.0.0
-export WAGGLE_HTTP_PORT=8080
-export WAGGLE_DATABASE_URL='postgresql://waggle:replace-me@postgres.example.internal:5432/waggle'
-
-node scripts/start.mjs --environment release --profile server --database postgres --host 0.0.0.0 --port 8080
+docker compose ps
+docker compose logs control-plane
+docker compose logs postgres
 ```
 
 Check health:
@@ -143,81 +123,30 @@ curl http://localhost:8080/waggle/v1/doctor
 curl http://localhost:8080/waggle/v1/system/storage
 ```
 
-## 7. Kubernetes deployment plan
+The storage response should report profile `server`, driver `postgres`, and healthy migration state.
 
-Generate a dry-run plan:
+## 7. Optional reverse proxy
 
-```bash
-node scripts/deploy.mjs \
-  --environment release \
-  --target kubernetes \
-  --profile server \
-  --database postgres \
-  --release waggle-release \
-  --namespace waggle-release \
-  --dry-run
-```
+For a single-node server, place Nginx, Caddy, or your organization standard reverse proxy in front of `control-plane` if you need TLS, public hostnames, or centralized access logs. Keep Waggle's direct container port private whenever possible.
 
-Apply after explicit operator approval:
+## 8. Backup, upgrade, and rollback
 
-```bash
-node scripts/deploy.mjs \
-  --environment release \
-  --target kubernetes \
-  --profile server \
-  --database postgres \
-  --release waggle-release \
-  --namespace waggle-release \
-  --apply
-```
-
-The script executes:
-
-```text
-helm upgrade --install <release> charts/waggle --namespace <namespace> --create-namespace ...
-```
-
-## 8. Operational checks
-
-After deployment:
-
-```bash
-kubectl -n waggle-release get pods
-kubectl -n waggle-release get svc
-kubectl -n waggle-release logs deploy/waggle-control-plane
-```
-
-If port-forwarding is acceptable:
-
-```bash
-kubectl -n waggle-release port-forward svc/waggle-control-plane 8080:8080
-curl http://localhost:8080/waggle/v1/health
-```
-
-Verify storage state:
-
-```bash
-curl http://localhost:8080/waggle/v1/system/storage
-```
-
-## 9. Upgrade and rollback
-
-Upgrade path:
+The Compose file persists PostgreSQL data in the `waggle-postgres-data` named volume. Before upgrades:
 
 1. Build and verify the new release package.
-2. Run PostgreSQL deploy smoke against the target database or staging equivalent.
-3. Generate Kubernetes dry-run plan.
-4. Apply after approval.
+2. Back up PostgreSQL using your standard `pg_dump` or managed backup process.
+3. Run PostgreSQL deploy smoke against staging or the target database.
+4. Apply the Compose deployment.
 5. Verify `/waggle/v1/health`, `/waggle/v1/doctor`, and `/waggle/v1/system/storage`.
 
-Rollback is currently handled at the deployment layer with Helm revision rollback and database backup/restore procedures controlled by the operator. Do not downgrade across incompatible migration boundaries without an explicit migration plan.
+Rollback is currently handled by restoring the previous image/package plus the corresponding database backup when a migration boundary is not backward compatible.
 
-## 10. Troubleshooting
+## 9. Troubleshooting
 
 | Symptom | Check |
 | --- | --- |
-| Startup fails with PostgreSQL | Confirm `WAGGLE_DATABASE_URL` is present and reachable. |
-| Storage health not healthy | Run `node scripts/deploy-smoke.mjs --database postgres` with the same env. |
-| Kubernetes deploy only prints a plan | This is expected without `--apply`. |
-| Wrong profile/database appears | Check both env vars and CLI flags; CLI flags override script defaults. |
+| Compose deploy only prints a plan | This is expected without `--apply`. |
+| PostgreSQL is unhealthy | Check `docker compose logs postgres`, credentials, and volume state. |
+| Control Plane cannot connect to database | Confirm `WAGGLE_DATABASE_URL` points at `postgres:5432` inside Compose. |
+| Host port is unavailable | Set `WAGGLE_HTTP_PORT` or `WAGGLE_POSTGRES_PORT` in `.env`. |
 | Model provider auth fails | Confirm `WAGGLE_MODEL_CREDENTIAL_ENV` names the env var that contains the real key. |

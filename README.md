@@ -19,7 +19,7 @@ Waggle exists because Agent capabilities are becoming productized before Agent g
 
 The cross-repository product baseline lives in root `../docs/product-positioning.md`, with MVP production requirements captured in root `../docs/mvp-prd.md`. This repository keeps implementation details in focused framework, API, runtime, storage, permission, and deployment documents under local `docs/`.
 
-The files here are still contract skeletons unless a module explicitly exports executable behavior. The current implementation includes local PI core execution and a first Model Gateway/provider selection path, but there is still no production HTTP server, Kubernetes controller, fully typed PostgreSQL repository implementation, production Tool Proxy network deployment, secret-store-backed model credential resolver, or Developer Console UI yet.
+The files here are still contract skeletons unless a module explicitly exports executable behavior. The current implementation includes local PI core execution and a first Model Gateway/provider selection path, but there is still no Kubernetes controller, fully typed PostgreSQL repository implementation beyond the current storage adapter, production Tool Proxy network deployment, secret-store-backed model credential resolver, or Developer Console UI yet.
 
 ## Repository map
 
@@ -28,8 +28,8 @@ apps/
   control-plane/                  Waggle Fastify API boundary skeleton
   runner/                         Per-run sandbox runner boundary skeleton
   dev-console/                    Developer/Admin console boundary skeleton
-charts/
-  waggle/                        Helm baseline for K3s/Kubernetes deployment
+Dockerfile                       Control Plane container image for Compose server deployments
+docker-compose.yml               Advanced local / single-node server deployment with PostgreSQL
 config/
    security.policy.json            Waggle default-deny security policy
    product-integration.sample.json Generic ProductIntegration seed
@@ -42,7 +42,7 @@ docs/
   current-implementation.md       Current code-level implementation baseline
   api-contract.md                 Control Plane API surface
   permission-model.md             Permission Guard model
-  sandbox-runtime.md              Kubernetes sandbox model
+  sandbox-runtime.md              Sandbox policy model
   memory-plane.md                 Managed memory model
   tool-registry.md                Tool Registry and Tool Proxy model
   pi-adapter.md                   PI Adapter boundary

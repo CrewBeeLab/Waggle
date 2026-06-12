@@ -5,7 +5,7 @@
   "apiFramework": "Fastify",
   "schemaStack": ["Zod", "JSON Schema"],
   "runtimeAdapters": ["pi"],
-  "deployment": ["K3s", "Kubernetes Job", "Helm"],
+  "deployment": ["Desktop SQLite", "Docker Compose", "Single-node Postgres"],
   "observability": ["OpenTelemetry Collector"],
   "apps": [
     {
@@ -55,13 +55,13 @@
     "RunnerWorker defaults to long-running worker lifecycle while RunPermissionBoundary is per-run",
     "sandbox is an isolation policy and can be scoped to tool/run/session/workspace/environment",
     "read-only root filesystem",
-    "no service account token in runner pods",
+    "no service account token in runner execution environments",
     "no shell/filesystem/database/arbitrary-network tools",
     "business writes owned by Product Backend",
     "long-term memory writes are proposal-only",
     "Agent evolution is proposal-only",
     "workspace packages stay limited to protocol, core, and runtime adapters until a module needs independent publication, deployment, dependency isolation, or external consumption",
     "product positioning is the product baseline; files remain contract skeletons unless a module explicitly exports executable runtime behavior",
-    "Waggle core, config, tests, charts, and scripts remain product-agnostic"
+    "Waggle core, config, tests, Docker deployment files, and scripts remain product-agnostic"
   ]
 }

@@ -1,6 +1,10 @@
 # CI/CD Manual
 
-This manual is for Waggle developers and release engineers. It explains the repository CI/CD shape, database selection, build/package commands, and development/release deployment paths for Desktop-style local use and Linux server use.
+This manual explains Waggle CI/CD, package outputs, deployment plans, and the validation matrix for the current deployment decision:
+
+- SQLite Desktop Local for zero-dependency local use.
+- Docker Compose + PostgreSQL for Advanced Local and Server Single Node.
+- No Kubernetes/k3s deployment path in the current default pipeline.
 
 ## Prerequisites
 
@@ -8,8 +12,8 @@ This manual is for Waggle developers and release engineers. It explains the repo
 - Corepack enabled
 - pnpm `11.1.2` through `corepack`
 - GitHub Actions runners use Ubuntu for CI workflows
-- PostgreSQL 16 when testing or deploying the `postgres` storage driver
-- Helm 3 and Kubernetes access when applying Kubernetes release deployments
+- PostgreSQL 16 when testing the `postgres` storage driver
+- Docker Compose when applying Advanced Local or Server Single Node deployments
 
 Local setup:
 
@@ -31,69 +35,43 @@ corepack pnpm check
 
 `check` runs diagnostics, tests, typecheck, and build. Use it as the release gate unless you are intentionally running a narrower inner-loop command.
 
-## Database configuration
+## Validation matrix
 
-The database is selected explicitly and is independent from Desktop/Server profile.
-
-| Variable / flag | Values | Purpose |
+| Track | CI validation | Deployment validation |
 | --- | --- | --- |
-| `WAGGLE_PROFILE` / `--profile` | `desktop-local`, `developer-lite`, `developer-server`, `server` | Runtime/deployment scenario. |
-| `WAGGLE_STORAGE_DRIVER` / `--database` | `sqlite`, `postgres` | Storage backend. |
-| `WAGGLE_SQLITE_FILE` / `--sqlite-file` | file path | SQLite database path. Required for deterministic local layout. |
-| `WAGGLE_DATABASE_URL` / `--database-url` | PostgreSQL URL | Required when using `postgres`. |
-
-SQLite development example:
-
-```bash
-WAGGLE_PROFILE=developer-lite \
-WAGGLE_STORAGE_DRIVER=sqlite \
-WAGGLE_SQLITE_FILE=.waggle/state/development/waggle.sqlite \
-node scripts/start.mjs --environment development --database sqlite
-```
-
-PostgreSQL release example:
-
-```bash
-export WAGGLE_PROFILE=server
-export WAGGLE_STORAGE_DRIVER=postgres
-export WAGGLE_DATABASE_URL=postgresql://waggle:waggle@localhost:5432/waggle
-node scripts/start.mjs --environment release --database postgres
-```
+| SQLite Desktop Local | `deploy-smoke --database sqlite` | Start local Node process and hit health endpoints |
+| PostgreSQL Advanced Local | PostgreSQL service container smoke | `deploy.mjs --target compose --database postgres --dry-run` |
+| PostgreSQL Server Single Node | Release PostgreSQL smoke | Compose dry-run in release workflow; apply manually on target host |
 
 ## Development workflow
 
-The development workflow is optimized for fast feedback and local debugging.
+Development CI optimizes for fast feedback.
 
 ```bash
 corepack pnpm package:dev
 node scripts/deploy-smoke.mjs --environment development --profile developer-lite --database sqlite
 node scripts/deploy.mjs --environment development --target local --database sqlite --dry-run
+node scripts/deploy-smoke.mjs --environment development --profile developer-lite --database postgres
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --dry-run
 ```
 
 GitHub workflow:
 
 - File: `.github/workflows/development.yml`
-- Triggers: `push` to `main`, pull requests to `main`, manual dispatch
+- Triggers: push to `main`, pull requests to `main`, manual dispatch
 - Jobs:
   - `dev-sqlite`: install, build development package, SQLite smoke, local deploy plan
-  - `dev-postgres`: PostgreSQL service container, TypeScript build, PostgreSQL smoke
-
-Development package output:
-
-```text
-dist/packages/waggle-<version>-development/
-dist/packages/waggle-<version>-development.tgz
-```
+  - `dev-postgres`: PostgreSQL service container, TypeScript build, PostgreSQL smoke, Docker Compose deploy plan
 
 ## Release workflow
 
-The release workflow is the packaging and deploy-plan gate for tagged or manually dispatched releases.
+Release CI is the packaging and deployment-plan gate for tags or manually dispatched releases.
 
 ```bash
 corepack pnpm package:release
 node scripts/deploy-smoke.mjs --environment release --profile server --database sqlite
 node scripts/deploy-smoke.mjs --environment release --profile server --database postgres
-node scripts/deploy.mjs --environment release --target kubernetes --profile server --database postgres --dry-run
+node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --dry-run
 ```
 
 GitHub workflow:
@@ -104,19 +82,32 @@ GitHub workflow:
 - Runs `corepack pnpm check`
 - Smoke-tests release startup with SQLite and PostgreSQL
 - Packages release bundle
-- Prints Kubernetes release deploy plan
+- Prints Docker Compose release deploy plan
 - Uploads `dist/packages/` as workflow artifact
 
-Release package output:
+## Package outputs
 
 ```text
+dist/packages/waggle-<version>-development/
+dist/packages/waggle-<version>-development.tgz
 dist/packages/waggle-<version>-release/
 dist/packages/waggle-<version>-release.tgz
 ```
 
+`scripts/package.mjs` includes:
+
+- root `package.json`, lockfile, workspace/tsconfig files, `README.md`, `.env.example`
+- `Dockerfile`, `.dockerignore`, and `docker-compose.yml`
+- `config/`
+- `docs/`
+- `scripts/`
+- `dist/waggle.manifest.json`
+- compiled `dist` output for Control Plane, Runner, CLI, Dev Console, protocol, core, and runtime-pi packages
+- `release-manifest.json`
+
 ## Desktop package path
 
-Waggle currently packages the compiled Control Plane/runtime assets, not a native Windows installer. For Desktop-style use, use profile `desktop-local` and SQLite.
+Desktop-style use relies on profile `desktop-local` and SQLite.
 
 Development Desktop package:
 
@@ -134,47 +125,38 @@ node scripts/deploy-smoke.mjs --environment release --profile desktop-local --da
 node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/release-desktop/waggle.sqlite
 ```
 
-## Linux server package path
+## PostgreSQL Advanced Local package path
 
-For Linux server deployments, build the release package and deploy with PostgreSQL.
+Advanced Local uses the shared Compose file and is intended for development-time quick server-like verification.
+
+```bash
+corepack pnpm package:dev
+node scripts/deploy-smoke.mjs --environment development --profile developer-lite --database postgres
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --dry-run
+```
+
+Apply locally only when Docker Compose is available and you want to start containers:
+
+```bash
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
+```
+
+## Server Single Node release path
+
+Server deployment uses the release package and PostgreSQL through Docker Compose. It is suitable for a cloud VM, an internal server, or a server-side Waggle Control Plane consumed by external product backends.
 
 ```bash
 corepack pnpm package:release
-export WAGGLE_DATABASE_URL=postgresql://waggle:<password>@<host>:5432/waggle
+export WAGGLE_DATABASE_URL=postgresql://waggle:<password>@postgres:5432/waggle
 node scripts/deploy-smoke.mjs --environment release --profile server --database postgres
-node scripts/deploy.mjs --environment release --target kubernetes --profile server --database postgres --dry-run
+node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --dry-run
 ```
 
-Apply only after checking cluster context, namespace, image, database secret, and release values:
+Apply only after checking host context, image, environment variables, database volume/backup, and exposed ports:
 
 ```bash
-node scripts/deploy.mjs --environment release --target kubernetes --profile server --database postgres --apply
+node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply
 ```
-
-## Development vs release configuration
-
-| Concern | Development | Release |
-| --- | --- | --- |
-| `WAGGLE_DEPLOYMENT_ENV` | `development` | `release` |
-| Common profile | `developer-lite` or `desktop-local` | `server` or `desktop-local` for local release |
-| Common database | SQLite first; PostgreSQL smoke in CI | PostgreSQL for Linux server; SQLite allowed for local Desktop |
-| Package command | `corepack pnpm package:dev` | `corepack pnpm package:release` |
-| Deploy command | `corepack pnpm deploy:dev` or explicit local apply | `corepack pnpm deploy:release` then explicit `--apply` |
-| CI trigger | push/PR/manual | tag/manual |
-| Safety posture | fast feedback | full check + smoke + dry-run deploy plan |
-
-## Artifact contents
-
-`scripts/package.mjs` includes:
-
-- root `package.json`, lockfile, workspace file, `README.md`, `.env.example`
-- `config/`
-- `charts/`
-- `docs/`
-- `scripts/`
-- `dist/waggle.manifest.json`
-- compiled `dist` output for Control Plane, Runner, CLI, Dev Console, protocol, core, and runtime-pi packages
-- `release-manifest.json`
 
 ## Release checklist
 
@@ -183,7 +165,7 @@ node scripts/deploy.mjs --environment release --target kubernetes --profile serv
 3. Verify SQLite and PostgreSQL smoke tests.
 4. Build release package.
 5. Inspect `dist/packages/waggle-<version>-release/release-manifest.json`.
-6. For Kubernetes, verify Helm values and database secret.
+6. Verify Docker Compose environment, image tag, Postgres volume, and database backup.
 7. Run dry-run deploy plan.
 8. Apply deployment only after explicit approval.
 

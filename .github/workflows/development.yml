@@ -83,3 +83,6 @@ jobs:
 
       - name: Smoke deploy with PostgreSQL
         run: node scripts/deploy-smoke.mjs --environment development --profile developer-lite --database postgres
+
+      - name: Plan Docker Compose development deploy
+        run: node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --dry-run

@@ -43,10 +43,10 @@ The current repository maps the product framework to implementation layers as fo
 | Product-facing Control Plane | `apps/control-plane` | Executable Project-first, package, product-integration, run, evidence, tool, worker, and explain route set with route inventory drift checks |
 | Runner execution boundary | `apps/runner` | Run envelope loading, PI core/debug adapter seams, sandbox/job boundaries |
 | Dev Console | `apps/dev-console` | Placeholder app boundary only |
-| Deployment hardening | `charts/waggle` | Helm values/job/network policy baseline for sandbox and adapter restrictions |
+| Deployment hardening | `Dockerfile`, `docker-compose.yml` | Docker Compose + PostgreSQL baseline for advanced local and single-node server deployments |
 | Samples and templates | `examples`, `config` | Product-agnostic sample AgentPackage, ProductIntegration, tools, worker pools, sandbox profiles |
 
-The repository does not yet claim enterprise-grade production persistence, callback delivery, Kubernetes job lifecycle orchestration, a full Dev Console UI, or mature multi-runtime parity. Current executable pieces include local/SQLite storage, in-memory repository contracts, real PI core loop smoke coverage, Model Gateway credential-ref threading, governed RuntimeToolExecutor / Tool Proxy execution, mock and HTTP Product Tool Provider clients, and trace/audit evidence suitable for MVP validation.
+The repository does not yet claim enterprise-grade production persistence, callback delivery, Kubernetes job lifecycle orchestration, a full Dev Console UI, or mature multi-runtime parity. Current executable pieces include local/SQLite storage, Docker Compose/PostgreSQL server packaging, in-memory repository contracts, real PI core loop smoke coverage, Model Gateway credential-ref threading, governed RuntimeToolExecutor / Tool Proxy execution, mock and HTTP Product Tool Provider clients, and trace/audit evidence suitable for MVP validation.
 
 ## Control Plane and route alignment
 

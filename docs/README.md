@@ -12,7 +12,7 @@ Workspace-wide product and public-contract documents may also exist outside this
 | Need | Document |
 | --- | --- |
 | Full CI/CD, package, database, development/release guide | [user-guides/cicd.md](./user-guides/cicd.md) |
-| Deploy Waggle on a Linux server or Kubernetes | [user-guides/linux-server-build-deploy.md](./user-guides/linux-server-build-deploy.md) |
+| Deploy Waggle on a Linux server with Docker Compose | [user-guides/linux-server-build-deploy.md](./user-guides/linux-server-build-deploy.md) |
 | Build and run Waggle on Windows Desktop | [user-guides/windows-desktop-build-deploy.md](./user-guides/windows-desktop-build-deploy.md) |
 | Configure LLM provider/model/API key | [user-guides/model-configuration.md](./user-guides/model-configuration.md) |
 | Understand the deployment tracks | [user-guides/deployment.md](./user-guides/deployment.md) |

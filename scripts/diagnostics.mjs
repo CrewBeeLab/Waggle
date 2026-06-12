@@ -22,6 +22,9 @@ const requiredFiles = [
   "package.json",
   "pnpm-workspace.yaml",
   "workspace.manifest.json",
+  "Dockerfile",
+  ".dockerignore",
+  "docker-compose.yml",
   "tsconfig.base.json",
   "tsconfig.json",
   "apps/control-plane/package.json",
@@ -87,13 +90,6 @@ const requiredFiles = [
   "apps/dev-console/package.json",
   "apps/dev-console/tsconfig.json",
   "apps/dev-console/src/index.ts",
-  "charts/waggle/Chart.yaml",
-  "charts/waggle/values.yaml",
-  "charts/waggle/templates/control-plane-deployment.yaml",
-  "charts/waggle/templates/control-plane-service.yaml",
-  "charts/waggle/templates/runner-job.yaml",
-  "charts/waggle/templates/sqlite-pvc.yaml",
-  "charts/waggle/templates/networkpolicy-sandbox.yaml",
   "docs/README.md",
   "docs/development/README.md",
   "docs/development/architecture.md",
@@ -516,36 +512,34 @@ if (securityPolicy.productIntegration?.directBusinessWriteByAgentAllowed !== fal
   errors.push("Product Integration must deny direct business writes by Agent");
 }
 
-const runnerJobTemplate = readText("charts/waggle/templates/runner-job.yaml");
+const dockerfile = readText("Dockerfile");
 for (const requiredSnippet of [
-  "automountServiceAccountToken: false",
-  "readOnlyRootFilesystem: true",
-  "allowPrivilegeEscalation: false",
-  "drop: [\"ALL\"]",
-  "type: RuntimeDefault",
-  "emptyDir: {}"
+  "node:24-bookworm-slim",
+  "corepack prepare pnpm@11.1.2 --activate",
+  "pnpm build:ts",
+  "pnpm build:contracts",
+  "WAGGLE_STORAGE_DRIVER=postgres",
+  "HEALTHCHECK",
+  "scripts/start.mjs"
 ]) {
-  if (!runnerJobTemplate.includes(requiredSnippet)) {
-    errors.push(`runner job template must include: ${requiredSnippet}`);
+  if (!dockerfile.includes(requiredSnippet)) {
+    errors.push(`Dockerfile must include: ${requiredSnippet}`);
   }
 }
 
-const helmValues = readText("charts/waggle/values.yaml");
+const composeFile = readText("docker-compose.yml");
 for (const requiredSnippet of [
-  "defaultAdapter: pi",
-  "disableBuiltinTools: true",
-  "disableExtensionDiscovery: true",
-  "projectSettingsEnabled: false",
-  "sessionFilePersistenceEnabled: false",
-  "authFileEnabled: false",
-  "customToolsSource: waggle-tool-registry",
-  "modelSource: waggle-model-gateway",
-  "defaultDecision: deny",
-  "requireRunPermissionBoundary: true",
-  "requireProposal: true"
+  "postgres:16",
+  "waggle-postgres-data",
+  "WAGGLE_STORAGE_DRIVER: postgres",
+  "WAGGLE_DATABASE_URL",
+  "depends_on:",
+  "condition: service_healthy",
+  "/waggle/v1/health",
+  "restart: unless-stopped"
 ]) {
-  if (!helmValues.includes(requiredSnippet)) {
-    errors.push(`Helm values must include: ${requiredSnippet}`);
+  if (!composeFile.includes(requiredSnippet)) {
+    errors.push(`docker-compose.yml must include: ${requiredSnippet}`);
   }
 }
 
@@ -816,7 +810,7 @@ const forbiddenFormalProductIntegrationAliases = [
   "product-boundary.sample",
   "product-boundary"
 ];
-const executionBoundaryScanRoots = ["apps", "packages", "config", "charts", "scripts", "test", "workspace.manifest.json", "README.md"];
+const executionBoundaryScanRoots = ["apps", "packages", "config", "scripts", "test", "workspace.manifest.json", "README.md", "Dockerfile", "docker-compose.yml"];
 for (const filePath of executionBoundaryScanRoots.flatMap(listFiles)) {
   if (filePath === "scripts/diagnostics.mjs") {
     continue;
@@ -849,7 +843,8 @@ const productAgnosticScanRoots = [
   "apps",
   "packages",
   "config",
-  "charts",
+  "Dockerfile",
+  "docker-compose.yml",
   "scripts",
   "test",
   "README.md",
