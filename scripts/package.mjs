@@ -32,8 +32,8 @@ if (!existsSync("dist/waggle.manifest.json")) {
 rmSync(bundleDir, { recursive: true, force: true });
 mkdirSync(bundleDir, { recursive: true });
 
-for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json", "tsconfig.base.json", "README.md", ".env.example", "Dockerfile", ".dockerignore", "docker-compose.yml"]) copyIfExists(file, join(bundleDir, basename(file)));
-for (const dir of ["config", "docs", "scripts"]) copyIfExists(dir, join(bundleDir, dir));
+for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json", "tsconfig.base.json", "workspace.manifest.json", "README.md", ".env.example", "Dockerfile", ".dockerignore", "docker-compose.yml"]) copyIfExists(file, join(bundleDir, basename(file)));
+for (const dir of ["config", "docs", "examples", "scripts"]) copyIfExists(dir, join(bundleDir, dir));
 copyIfExists("dist/waggle.manifest.json", join(bundleDir, "dist", "waggle.manifest.json"));
 for (const workspace of ["apps/control-plane", "apps/runner", "apps/cli", "apps/dev-console", "packages/protocol", "packages/core", "packages/runtime-pi"]) {
   copyIfExists(join(workspace, "package.json"), join(bundleDir, workspace, "package.json"));

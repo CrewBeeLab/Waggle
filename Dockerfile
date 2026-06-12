@@ -9,10 +9,11 @@ ENV NODE_ENV=production \
     WAGGLE_HTTP_HOST=0.0.0.0 \
     WAGGLE_HTTP_PORT=8080
 
-COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json tsconfig.base.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json tsconfig.base.json workspace.manifest.json ./
 COPY apps ./apps
 COPY packages ./packages
 COPY config ./config
+COPY examples ./examples
 COPY scripts ./scripts
 
 RUN corepack enable \
