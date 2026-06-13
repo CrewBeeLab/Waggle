@@ -59,6 +59,19 @@ Commands in this manual belong to two different phases:
 
 If you already have `waggle-<version>-<channel>.tgz`, you usually do not run `corepack pnpm package:*` again. Unpack the package and run `install/start/deploy/restart` scripts from the unpacked directory.
 
+## Compose project name and PostgreSQL persistence
+
+Waggle uses the fixed Docker Compose project name `crewbeelab-waggle`. The source `docker-compose.yml` declares this project name, and helper scripts pass it to Docker Compose by default. Different checkout directories or different unpacked package directories no longer create different project-scoped PostgreSQL volumes.
+
+Default persistent data for Advanced Local and Server Single Node is the Compose named volume `waggle-postgres-data` under project `crewbeelab-waggle`. These operations keep the database intact:
+
+- `node scripts/deploy.mjs ... --target compose ... --apply`
+- `node scripts/restart.mjs --target compose`
+- `docker compose -f docker-compose.yml up -d --build`
+- `docker compose -f docker-compose.yml down`
+
+Use `docker compose -f docker-compose.yml down -v` only for intentional database cleanup and reinitialization. To reuse a legacy deployment created before the fixed project name, run helper scripts with `--project-name <old-project>` or set `WAGGLE_COMPOSE_PROJECT_NAME=<old-project>`. For direct Compose commands, use `docker compose --project-name <old-project> -f docker-compose.yml ...` or set `COMPOSE_PROJECT_NAME=<old-project>`.
+
 ## Configuration
 
 Copy `.env.example` to `.env` when using Compose. For local process runs, export the same values in the shell if needed.
@@ -74,6 +87,7 @@ Common variables:
 | `WAGGLE_STORAGE_DRIVER` | Storage driver | `sqlite` or `postgres` |
 | `WAGGLE_SQLITE_FILE` | SQLite file path | `.waggle/state/desktop/waggle.sqlite` |
 | `WAGGLE_DATABASE_URL` | PostgreSQL URL | `postgresql://waggle:waggle@postgres:5432/waggle` inside Compose |
+| `WAGGLE_COMPOSE_PROJECT_NAME` | Optional Compose project override | Default `crewbeelab-waggle`; use old project name only for legacy data reuse |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Compose PostgreSQL settings | deployment-specific |
 | `WAGGLE_POSTGRES_PORT` | Host PostgreSQL port | `5432` |
 
@@ -199,7 +213,7 @@ Command reference:
 | `corepack pnpm package:dev` | Builds a development package from source and ensures compiled outputs plus deployment files are present for Docker build context. |
 | `node scripts/deploy-smoke.mjs ... --database postgres` | Validates the PostgreSQL driver path by starting services, running migrations, and checking health. Set `WAGGLE_DATABASE_URL` when targeting a local external PostgreSQL instance. |
 | `node scripts/deploy.mjs ... --dry-run` | Prints the Compose command that would run; does not start containers. Use it to confirm environment/profile/database parameters. |
-| `node scripts/deploy.mjs ... --apply` | Runs `docker compose -f docker-compose.yml up -d --build`, building the image and starting PostgreSQL plus Control Plane. |
+| `node scripts/deploy.mjs ... --apply` | Runs Docker Compose with project `crewbeelab-waggle`, building the image and starting PostgreSQL plus Control Plane. |
 
 Release / production mode:
 
@@ -218,7 +232,7 @@ Equivalent direct command:
 docker compose -f docker-compose.yml up -d --build
 ```
 
-Direct `docker compose` bypasses `deploy.mjs` argument checks. Use it after `.env` and the Compose file have been reviewed.
+Direct `docker compose` bypasses `deploy.mjs` argument checks. The Compose file still pins project `crewbeelab-waggle`; use it after `.env` and the Compose file have been reviewed.
 
 Restart without rebuilding:
 
@@ -226,7 +240,7 @@ Restart without rebuilding:
 node scripts/restart.mjs --target compose --no-build
 ```
 
-`restart.mjs --target compose --no-build` runs `docker compose up -d` without rebuilding the image; it ensures services are running with the current Compose config.
+`restart.mjs --target compose --no-build` runs Docker Compose with project `crewbeelab-waggle` without rebuilding the image; it ensures services are running with the current Compose config.
 
 ## Track C: Server Single Node with Docker Compose + PostgreSQL
 
@@ -316,7 +330,7 @@ Delete PostgreSQL data only when intentional:
 docker compose -f docker-compose.yml down -v
 ```
 
-Result: deletes Compose volumes and local PostgreSQL data. Use only when database cleanup is intentional.
+Result: deletes Compose volumes and local PostgreSQL data for project `crewbeelab-waggle`. Use only when database cleanup is intentional.
 
 Backup/upgrade checklist for Compose production tracks, including Advanced Local release and Server Single Node:
 

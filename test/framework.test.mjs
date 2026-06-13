@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -60,6 +61,12 @@ test("monorepo workspaces contain required apps and packages", () => {
 
   for (const workspaceItem of [...manifest.apps, ...manifest.packages]) {
     assert.ok(existsSync(join(rootPath, workspaceItem.path, "package.json")), workspaceItem.path);
+  }
+});
+
+test("packaged workspace app entrypoints resolve to compiled dist", () => {
+  for (const packagePath of ["apps/control-plane/package.json", "apps/runner/package.json", "apps/dev-console/package.json"]) {
+    assert.equal(readJson(packagePath).main, "dist/index.js", packagePath);
   }
 });
 
@@ -355,11 +362,34 @@ test("Docker Compose server baseline uses PostgreSQL and health checks", () => {
 
   assert.ok(dockerfile.includes("WAGGLE_STORAGE_DRIVER=postgres"));
   assert.ok(dockerfile.includes("HEALTHCHECK"));
+  assert.ok(dockerfile.includes('CMD ["node", "scripts/start.mjs"]'));
+  assert.ok(!dockerfile.includes('--environment", "release'));
+  assert.ok(composeFile.includes("name: crewbeelab-waggle"));
   assert.ok(composeFile.includes("postgres:16"));
   assert.ok(composeFile.includes("waggle-postgres-data"));
   assert.ok(composeFile.includes("WAGGLE_STORAGE_DRIVER: postgres"));
   assert.ok(composeFile.includes("condition: service_healthy"));
   assert.ok(composeFile.includes("/waggle/v1/health"));
+});
+
+test("Compose helper scripts pin project name and allow explicit legacy overrides", () => {
+  const runNode = (args, env = {}) => {
+    const result = spawnSync(process.execPath, args, {
+      cwd: rootPath,
+      env: { ...process.env, ...env },
+      encoding: "utf8"
+    });
+    assert.equal(result.status, 0, result.stderr || result.stdout);
+    return result.stdout;
+  };
+
+  assert.match(runNode(["scripts/deploy.mjs", "--environment", "development", "--target", "compose", "--profile", "developer-lite", "--database", "postgres", "--dry-run"]), /--project-name crewbeelab-waggle/);
+  assert.match(runNode(["scripts/restart.mjs", "--target", "compose", "--dry-run", "--no-build"]), /--project-name crewbeelab-waggle/);
+  assert.doesNotMatch(runNode(["scripts/restart.mjs", "--target", "compose", "--dry-run", "--no-build"]), /--build/);
+
+  assert.match(runNode(["scripts/deploy.mjs", "--target", "compose", "--database", "postgres", "--dry-run"], { WAGGLE_COMPOSE_PROJECT_NAME: "legacy-waggle" }), /--project-name legacy-waggle/);
+  assert.match(runNode(["scripts/restart.mjs", "--target", "compose", "--dry-run"], { COMPOSE_PROJECT_NAME: "compose-env-waggle" }), /--project-name compose-env-waggle/);
+  assert.match(runNode(["scripts/deploy.mjs", "--target", "compose", "--database", "postgres", "--project-name", "explicit-waggle", "--dry-run"], { WAGGLE_COMPOSE_PROJECT_NAME: "legacy-waggle" }), /--project-name explicit-waggle/);
 });
 
 test("sample package and Product Integration preserve product/backend ownership boundary", () => {

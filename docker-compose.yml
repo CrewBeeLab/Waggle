@@ -1,3 +1,5 @@
+name: crewbeelab-waggle
+
 services:
   postgres:
     image: postgres:16

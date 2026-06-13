@@ -2,6 +2,8 @@
 
 本文面向使用 `waggle-<version>-<channel>.tgz` 安装包的部署与运维人员。源码构建、CI/CD、架构设计和 internal 文档不包含在安装包内；如需研发文档，请查看源码仓库的完整 `docs/` 目录。
 
+Waggle Desktop、Honeydo 或其他外部产品通过 `@crewbeelab/waggle-sdk` 接入 Waggle；见 [Waggle SDK 外部产品接入简明指南](./sdk-integration.zh-CN.md)。
+
 ## 包含模块
 
 | 模块 | 包内位置 | 运行方式 | 说明 |
@@ -19,8 +21,8 @@
 | 部署形态 | 必需资源 | 默认端口 | 数据 |
 | --- | --- | --- | --- |
 | Desktop Local | Node.js `>=24`、Corepack/pnpm | Control Plane `8080` | SQLite 文件，默认位于 `.waggle/state/...` |
-| Advanced Local | Windows / 私有机器、Docker Desktop 或 Docker Engine + Compose | Control Plane `8080`，PostgreSQL `5432` | Compose named volume `waggle-postgres-data` |
-| Server Single Node | Linux VM / 服务器、Docker Engine + Compose | Control Plane `8080`，PostgreSQL `5432` | Compose named volume `waggle-postgres-data`，生产需配置备份 |
+| Advanced Local | Windows / 私有机器、Docker Desktop 或 Docker Engine + Compose | Control Plane `8080`，PostgreSQL `5432` | Compose project `crewbeelab-waggle`，named volume `waggle-postgres-data` |
+| Server Single Node | Linux VM / 服务器、Docker Engine + Compose | Control Plane `8080`，PostgreSQL `5432` | Compose project `crewbeelab-waggle`，named volume `waggle-postgres-data`，生产需配置备份 |
 
 端口可通过 `.env` 调整：
 
@@ -28,6 +30,19 @@
 | --- | --- | --- |
 | `WAGGLE_HTTP_PORT` | `8080` | Control Plane 对外 HTTP 端口。 |
 | `WAGGLE_POSTGRES_PORT` | `5432` | PostgreSQL 暴露到宿主机的端口。 |
+
+## Compose 项目名与数据持久化
+
+安装包固定 Docker Compose project name 为 `crewbeelab-waggle`。helper 脚本会把该 project name 传给 Docker Compose；`docker-compose.yml` 也声明同名 project，直接运行 `docker compose -f docker-compose.yml ...` 时不再依赖包目录名。PostgreSQL 数据保存在该 project 下的 named volume `waggle-postgres-data` 中。
+
+以下操作会保留 PostgreSQL 数据：
+
+- `node scripts/deploy.mjs ... --target compose ... --apply`
+- `node scripts/restart.mjs --target compose`
+- `docker compose -f docker-compose.yml up -d --build`
+- `docker compose -f docker-compose.yml down`
+
+这些命令只会重建 / 重启容器，不会删除数据库 volume。只有在同一 project 下执行 `docker compose -f docker-compose.yml down -v` 才会删除 PostgreSQL 数据。若需要复用早期未固定 project name 的旧部署，运行 helper 脚本时传入 `--project-name <old-project>`，或先设置 `WAGGLE_COMPOSE_PROJECT_NAME=<old-project>`。直接运行 Compose 时，使用 `docker compose --project-name <old-project> -f docker-compose.yml ...`，或设置 `COMPOSE_PROJECT_NAME=<old-project>`。
 
 ## 关键配置
 
@@ -46,6 +61,7 @@ cp .env.example .env
 | `WAGGLE_STORAGE_DRIVER` | 存储驱动 | `sqlite` 或 `postgres` |
 | `WAGGLE_SQLITE_FILE` | SQLite 文件路径 | `.waggle/state/desktop/waggle.sqlite` |
 | `WAGGLE_DATABASE_URL` | PostgreSQL 连接串 | Compose 内部使用 `postgresql://waggle:waggle@postgres:5432/waggle` |
+| `WAGGLE_COMPOSE_PROJECT_NAME` | 可选 Compose project 覆盖 | 默认 `crewbeelab-waggle`；仅在复用旧 project 数据时改为旧 project name |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | PostgreSQL 初始化配置 | 按部署环境设置 |
 | `WAGGLE_MODEL_PROVIDER_ID` / `WAGGLE_MODEL_ID` / `WAGGLE_MODEL_BASE_URL` | LLM provider/model 配置 | 按接入模型设置 |
 | `WAGGLE_MODEL_CREDENTIAL_ENV` | 保存真实模型 key 的环境变量名 | 例如 `ZAI_API_KEY` |
@@ -116,7 +132,7 @@ node scripts/deploy.mjs --environment release --target compose --profile server 
 应用部署：
 
 ```bash
-node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply
+node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --project-name crewbeelab-waggle --apply
 ```
 
 | 命令 | 用途 |

@@ -11,6 +11,7 @@ const database = readOption("--database", "sqlite");
 const profile = readOption("--profile", environment === "release" ? "server" : "developer-lite");
 const apply = process.argv.includes("--apply");
 const dryRun = !apply || process.argv.includes("--dry-run");
+const composeProjectName = readOption("--project-name", process.env.WAGGLE_COMPOSE_PROJECT_NAME ?? process.env.COMPOSE_PROJECT_NAME ?? "crewbeelab-waggle");
 
 if (!["sqlite", "postgres"].includes(database)) {
   console.error("--database must be sqlite or postgres");
@@ -35,7 +36,7 @@ if (database !== "postgres") {
 }
 
 const composeFile = readOption("--compose-file", "docker-compose.yml");
-const composeArgs = ["compose", "-f", composeFile, "up", "-d", "--build"];
+const composeArgs = ["compose", "--project-name", composeProjectName, "-f", composeFile, "up", "-d", "--build"];
 console.log(`Docker Compose deploy ${dryRun ? "plan" : "apply"}: docker ${composeArgs.join(" ")}`);
 if (dryRun) process.exit(0);
 const result = spawnSync("docker", composeArgs, {
@@ -43,6 +44,7 @@ const result = spawnSync("docker", composeArgs, {
   shell: process.platform === "win32",
   env: {
     ...process.env,
+    COMPOSE_PROJECT_NAME: composeProjectName,
     WAGGLE_DEPLOYMENT_ENV: environment,
     WAGGLE_PROFILE: profile,
     WAGGLE_STORAGE_DRIVER: "postgres"

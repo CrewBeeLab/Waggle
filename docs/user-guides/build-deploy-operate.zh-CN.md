@@ -59,6 +59,19 @@ Advanced Local 的 release 模式是有效的生产形态。它与 Server Single
 
 如果已经拿到 `waggle-<version>-<channel>.tgz`，无需再次执行 `corepack pnpm package:*`；解压后在包目录执行 `install/start/deploy/restart` 脚本。
 
+## Compose 项目名与 PostgreSQL 持久化
+
+Waggle 固定 Docker Compose project name 为 `crewbeelab-waggle`。源码 `docker-compose.yml` 声明该 project name，helper 脚本也默认把它传给 Docker Compose。不同 checkout 目录或不同版本安装包目录不会再生成不同的 project-scoped PostgreSQL volume。
+
+Advanced Local 与 Server Single Node 的默认持久化位置是 project `crewbeelab-waggle` 下的 Compose named volume `waggle-postgres-data`。以下操作会保留数据库数据：
+
+- `node scripts/deploy.mjs ... --target compose ... --apply`
+- `node scripts/restart.mjs --target compose`
+- `docker compose -f docker-compose.yml up -d --build`
+- `docker compose -f docker-compose.yml down`
+
+仅在明确需要清空数据库并重新初始化时执行 `docker compose -f docker-compose.yml down -v`。如需复用早期未固定 project name 的旧部署，运行 helper 脚本时传入 `--project-name <old-project>`，或设置 `WAGGLE_COMPOSE_PROJECT_NAME=<old-project>`。直接运行 Compose 时，使用 `docker compose --project-name <old-project> -f docker-compose.yml ...`，或设置 `COMPOSE_PROJECT_NAME=<old-project>`。
+
 ## 配置
 
 使用 Compose 时复制 `.env.example` 为 `.env`。本机进程运行时，可在 shell 中导出同名变量。
@@ -74,6 +87,7 @@ Advanced Local 的 release 模式是有效的生产形态。它与 Server Single
 | `WAGGLE_STORAGE_DRIVER` | 存储驱动 | `sqlite` 或 `postgres` |
 | `WAGGLE_SQLITE_FILE` | SQLite 文件路径 | `.waggle/state/desktop/waggle.sqlite` |
 | `WAGGLE_DATABASE_URL` | PostgreSQL URL | Compose 内部为 `postgresql://waggle:waggle@postgres:5432/waggle` |
+| `WAGGLE_COMPOSE_PROJECT_NAME` | 可选 Compose project 覆盖 | 默认 `crewbeelab-waggle`；仅在复用旧 project 数据时改为旧 project name |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Compose PostgreSQL 配置 | 按部署设置 |
 | `WAGGLE_POSTGRES_PORT` | PostgreSQL 宿主端口 | `5432` |
 
@@ -199,7 +213,7 @@ node scripts/deploy.mjs --environment development --target compose --profile dev
 | `corepack pnpm package:dev` | 从源码构建 development 安装包；同时确保 Docker build context 中有编译产物和部署文件。 |
 | `node scripts/deploy-smoke.mjs ... --database postgres` | 使用 PostgreSQL driver 做启动 / 迁移 / 健康验证。若直连本机 PostgreSQL，需要设置 `WAGGLE_DATABASE_URL`。 |
 | `node scripts/deploy.mjs ... --dry-run` | 打印将要执行的 Compose 部署命令，不启动容器；用于确认 environment、profile、database 参数。 |
-| `node scripts/deploy.mjs ... --apply` | 执行 `docker compose -f docker-compose.yml up -d --build`，构建镜像并启动 PostgreSQL 与 Control Plane。 |
+| `node scripts/deploy.mjs ... --apply` | 使用 Compose project `crewbeelab-waggle` 构建镜像并启动 PostgreSQL 与 Control Plane。 |
 
 Release / 生产模式：
 
@@ -218,7 +232,7 @@ release / 生产模式与 development 模式的主要区别：`package:release` 
 docker compose -f docker-compose.yml up -d --build
 ```
 
-直接 `docker compose` 会绕过 `deploy.mjs` 的参数检查，适合 `.env` 与 Compose 文件已完成审核的运维场景。
+直接 `docker compose` 会绕过 `deploy.mjs` 的参数检查；Compose 文件仍固定 project `crewbeelab-waggle`。适合 `.env` 与 Compose 文件已完成审核的运维场景。
 
 不重新构建，仅确保服务运行：
 
@@ -226,7 +240,7 @@ docker compose -f docker-compose.yml up -d --build
 node scripts/restart.mjs --target compose --no-build
 ```
 
-`restart.mjs --target compose --no-build` 执行 `docker compose up -d`，不重新构建镜像，仅确保服务按当前 Compose 配置运行。
+`restart.mjs --target compose --no-build` 使用 Compose project `crewbeelab-waggle` 运行，不重新构建镜像，仅确保服务按当前 Compose 配置运行。
 
 ## 路径 C：Server Single Node + Docker Compose + PostgreSQL
 
@@ -316,7 +330,7 @@ docker compose -f docker-compose.yml down
 docker compose -f docker-compose.yml down -v
 ```
 
-结果：删除 Compose volume 和本地 PostgreSQL 数据。仅用于明确需要清空数据库的场景。
+结果：删除 project `crewbeelab-waggle` 下的 Compose volume 和本地 PostgreSQL 数据。仅用于明确需要清空数据库的场景。
 
 Compose 生产形态备份 / 升级清单，包括 Advanced Local release 和 Server Single Node：
 

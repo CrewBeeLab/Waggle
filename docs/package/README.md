@@ -2,6 +2,8 @@
 
 This guide is for operators using `waggle-<version>-<channel>.tgz`. Source build, CI/CD, architecture, and internal engineering documents are not included in the package. Use the source repository for full engineering documentation.
 
+For Waggle Desktop, Honeydo, and other products that connect to Waggle through `@crewbeelab/waggle-sdk`, see [SDK External Product Integration Guide](./sdk-integration.md).
+
 ## Included modules
 
 | Module | Package path | Runtime | Purpose |
@@ -19,8 +21,8 @@ The P0 package does not expose an end-user GUI. Access is through HTTP APIs.
 | Track | Required resources | Default ports | Data |
 | --- | --- | --- | --- |
 | Desktop Local | Node.js `>=24`, Corepack/pnpm | Control Plane `8080` | SQLite file under `.waggle/state/...` |
-| Advanced Local | Windows/private machine, Docker Desktop or Docker Engine with Compose | Control Plane `8080`, PostgreSQL `5432` | Compose named volume `waggle-postgres-data` |
-| Server Single Node | Linux VM/server, Docker Engine with Compose | Control Plane `8080`, PostgreSQL `5432` | Compose named volume `waggle-postgres-data`; production backup required |
+| Advanced Local | Windows/private machine, Docker Desktop or Docker Engine with Compose | Control Plane `8080`, PostgreSQL `5432` | Compose project `crewbeelab-waggle`, named volume `waggle-postgres-data` |
+| Server Single Node | Linux VM/server, Docker Engine with Compose | Control Plane `8080`, PostgreSQL `5432` | Compose project `crewbeelab-waggle`, named volume `waggle-postgres-data`; production backup required |
 
 Port variables:
 
@@ -28,6 +30,19 @@ Port variables:
 | --- | --- | --- |
 | `WAGGLE_HTTP_PORT` | `8080` | Control Plane HTTP port. |
 | `WAGGLE_POSTGRES_PORT` | `5432` | PostgreSQL host port. |
+
+## Compose project and data persistence
+
+The package pins the Docker Compose project name to `crewbeelab-waggle`. Helper scripts pass this project name to Docker Compose, and `docker-compose.yml` declares the same name for direct `docker compose -f docker-compose.yml ...` usage. PostgreSQL data is stored in the project-scoped named volume `waggle-postgres-data`, so it is no longer selected from the package directory name.
+
+Upgrade-safe operations:
+
+- `node scripts/deploy.mjs ... --target compose ... --apply`
+- `node scripts/restart.mjs --target compose`
+- `docker compose -f docker-compose.yml up -d --build`
+- `docker compose -f docker-compose.yml down`
+
+These commands rebuild or recreate containers while keeping the PostgreSQL volume. Delete data only with `docker compose -f docker-compose.yml down -v` under the same project. To intentionally reuse a legacy pre-fixed project, pass `--project-name <old-project>` to `deploy.mjs` / `restart.mjs`, or set `WAGGLE_COMPOSE_PROJECT_NAME=<old-project>` before running the helper script. For direct Compose commands, use `docker compose --project-name <old-project> -f docker-compose.yml ...` or set `COMPOSE_PROJECT_NAME=<old-project>`.
 
 ## Configuration
 
@@ -46,6 +61,7 @@ Common variables:
 | `WAGGLE_STORAGE_DRIVER` | Storage driver | `sqlite` or `postgres` |
 | `WAGGLE_SQLITE_FILE` | SQLite file path | `.waggle/state/desktop/waggle.sqlite` |
 | `WAGGLE_DATABASE_URL` | PostgreSQL URL | `postgresql://waggle:waggle@postgres:5432/waggle` inside Compose |
+| `WAGGLE_COMPOSE_PROJECT_NAME` | Optional Compose project override | Default `crewbeelab-waggle`; use old project name only for legacy data reuse |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | PostgreSQL initialization | Deployment-specific |
 | `WAGGLE_MODEL_PROVIDER_ID` / `WAGGLE_MODEL_ID` / `WAGGLE_MODEL_BASE_URL` | LLM provider/model | Provider-specific |
 | `WAGGLE_MODEL_CREDENTIAL_ENV` | Environment variable containing the real model key | Example: `ZAI_API_KEY` |
@@ -102,7 +118,7 @@ node scripts/deploy.mjs --environment release --target compose --profile server 
 Apply deployment:
 
 ```bash
-node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply
+node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --project-name crewbeelab-waggle --apply
 ```
 
 Direct Compose equivalent:

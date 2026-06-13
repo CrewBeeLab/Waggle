@@ -12,6 +12,7 @@
 - `scripts/restart.mjs`：重启/刷新本机或 Docker Compose 部署。
 - `scripts/deploy.mjs`：生成或执行 local / compose 部署。
 - `docs/README.zh-CN.md`：安装包用户与运维手册，覆盖模块、配置、端口、安装、启动、关闭、重启、健康检查。
+- `docs/sdk-integration.zh-CN.md`：Waggle Desktop、Honeydo 与其他外部产品通过 `@crewbeelab/waggle-sdk` 接入 Waggle 的简明说明。
 
 ## 服务与端口
 
@@ -19,6 +20,8 @@
 | --- | ---: | --- |
 | Waggle Control Plane HTTP API | `8080` | 健康检查、Doctor、项目/运行/证据 API。可用 `WAGGLE_HTTP_PORT` 修改。 |
 | PostgreSQL | `5432` | Compose 部署使用，保存 Waggle runtime/governance 元数据。可用 `WAGGLE_POSTGRES_PORT` 修改宿主机端口。 |
+
+Compose project name 固定为 `crewbeelab-waggle`。不同版本安装包、不同解压目录执行部署时，默认复用同一组容器与 PostgreSQL named volume，不再依赖目录名。
 
 当前 P0 包不暴露普通用户图形界面；访问方式是 HTTP API。
 
@@ -38,6 +41,7 @@ cp .env.example .env
 - `WAGGLE_HTTP_PORT`：Control Plane 对外端口，默认 `8080`。
 - `WAGGLE_SQLITE_FILE`：SQLite 文件路径，默认 `.waggle/state/development/waggle.sqlite`。
 - `WAGGLE_DATABASE_URL`：PostgreSQL 连接串；本机直连示例为 `postgresql://waggle:waggle@localhost:5432/waggle`。
+- `WAGGLE_COMPOSE_PROJECT_NAME`：可选 Compose project 覆盖；默认 `crewbeelab-waggle`，仅在复用旧 project 数据时改为旧 project name。
 - `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` / `WAGGLE_POSTGRES_PORT`：Compose PostgreSQL 配置。
 - `WAGGLE_MODEL_PROVIDER_ID` / `WAGGLE_MODEL_ID` / `WAGGLE_MODEL_BASE_URL` / `WAGGLE_MODEL_CREDENTIAL_ENV`：模型网关配置。
 - `ZAI_API_KEY`：示例模型提供方密钥变量；生产环境应改为安全密钥注入，不要提交真实密钥。
@@ -105,10 +109,12 @@ node scripts/restart.mjs --target local --environment development --profile deve
 适合 Docker Compose + PostgreSQL：
 
 ```bash
-node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply
+node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --project-name crewbeelab-waggle --apply
 ```
 
 用途：应用 Docker Compose 部署，构建 Control Plane 镜像，启动或更新 PostgreSQL 与 Control Plane 容器。
+
+升级 / 重新部署 / 重启默认保留数据库数据。若需要复用早期未固定 project name 的旧部署，helper 脚本传入 `--project-name <old-project>` 或设置 `WAGGLE_COMPOSE_PROJECT_NAME=<old-project>`；直接运行 Compose 时使用 `docker compose --project-name <old-project> -f docker-compose.yml ...` 或设置 `COMPOSE_PROJECT_NAME=<old-project>`。
 
 或直接使用 Docker Compose：
 
@@ -153,6 +159,8 @@ docker compose -f docker-compose.yml down
 ```bash
 docker compose -f docker-compose.yml down -v
 ```
+
+仅在明确需要清空数据库并重新初始化时执行 `down -v`。
 
 ## 访问与健康检查
 

@@ -527,6 +527,7 @@ for (const requiredSnippet of [
 
 const composeFile = readText("docker-compose.yml");
 for (const requiredSnippet of [
+  "name: crewbeelab-waggle",
   "postgres:16",
   "waggle-postgres-data",
   "WAGGLE_STORAGE_DRIVER: postgres",

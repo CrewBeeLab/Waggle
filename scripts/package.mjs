@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
 function readOption(name, fallback) {
@@ -23,6 +23,20 @@ function copyRequired(from, to) {
   cpSync(from, to, { recursive: true });
 }
 
+function resetDir(path) {
+  try {
+    rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  } catch (error) {
+    if (process.platform !== "win32" || error?.code !== "EPERM") throw error;
+    if (existsSync(path)) {
+      for (const entry of readdirSync(path)) {
+        rmSync(join(path, entry), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      }
+    }
+  }
+  mkdirSync(path, { recursive: true });
+}
+
 const channel = readOption("--channel", "development");
 const outDir = readOption("--out-dir", join("dist", "packages"));
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
@@ -38,8 +52,7 @@ if (!existsSync("dist/waggle.manifest.json")) {
   process.exit(1);
 }
 
-rmSync(bundleDir, { recursive: true, force: true });
-mkdirSync(bundleDir, { recursive: true });
+resetDir(bundleDir);
 
 for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json", "tsconfig.base.json", "workspace.manifest.json", "PACKAGE-QUICKSTART.zh-CN.md", ".env.example", "Dockerfile", ".dockerignore", "docker-compose.yml"]) copyIfExists(file, join(bundleDir, basename(file)));
 for (const dir of ["config", "examples", "scripts"]) copyIfExists(dir, join(bundleDir, dir));
@@ -47,7 +60,9 @@ for (const [from, to] of [
   ["docs/package/README.md", "README.md"],
   ["docs/package/README.zh-CN.md", "README.zh-CN.md"],
   ["docs/package/README.md", "docs/README.md"],
-  ["docs/package/README.zh-CN.md", "docs/README.zh-CN.md"]
+  ["docs/package/README.zh-CN.md", "docs/README.zh-CN.md"],
+  ["docs/package/sdk-integration.md", "docs/sdk-integration.md"],
+  ["docs/package/sdk-integration.zh-CN.md", "docs/sdk-integration.zh-CN.md"]
 ]) copyRequired(from, join(bundleDir, to));
 copyIfExists("dist/waggle.manifest.json", join(bundleDir, "dist", "waggle.manifest.json"));
 for (const workspace of ["apps/control-plane", "apps/runner", "apps/cli", "apps/dev-console", "packages/protocol", "packages/core", "packages/runtime-pi"]) {
@@ -62,12 +77,13 @@ writeFileSync(join(bundleDir, "release-manifest.json"), JSON.stringify({
   createdAt: new Date().toISOString(),
   manual: "docs/README.zh-CN.md",
   quickstart: "PACKAGE-QUICKSTART.zh-CN.md",
-  packageDocs: ["README.md", "README.zh-CN.md", "docs/README.md", "docs/README.zh-CN.md"],
+  packageDocs: ["README.md", "README.zh-CN.md", "docs/README.md", "docs/README.zh-CN.md", "docs/sdk-integration.md", "docs/sdk-integration.zh-CN.md"],
+  composeProjectName: "crewbeelab-waggle",
   scripts: {
     install: "node scripts/install.mjs --production",
     startLocalSqlite: "node scripts/start.mjs --environment development --profile developer-lite --database sqlite",
-    deployComposePostgres: "node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply",
-    restartCompose: "node scripts/restart.mjs --target compose"
+    deployComposePostgres: "node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --project-name crewbeelab-waggle --apply",
+    restartCompose: "node scripts/restart.mjs --target compose --project-name crewbeelab-waggle"
   },
   start: "node scripts/start.mjs --environment <development|release> --database <sqlite|postgres>",
   deploy: "node scripts/deploy.mjs --environment <development|release> --target <local|compose> --database <sqlite|postgres>"
