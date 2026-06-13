@@ -1,91 +1,61 @@
-# CI/CD 手册
+# CI/CD、检查与发布 Gate
 
-本手册说明 Waggle 当前 CI/CD、打包产物、部署计划和验证矩阵。当前部署决策是：
+本文覆盖 CI workflow、必需检查、打包产物和 release gate。各环境执行命令见 [build-deploy-operate.zh-CN.md](./build-deploy-operate.zh-CN.md)。
 
-- SQLite Desktop Local 用于零外部依赖的本机使用。
-- Docker Compose + PostgreSQL 用于 Advanced Local 和 Server Single Node。
-- Kubernetes / k3s 暂时不作为当前默认流水线的一部分。
+## 当前发布形态
 
-## 前置条件
+- Desktop Local：SQLite，本机 Node 进程。
+- Advanced Local 与 Server Single Node：Docker Compose + PostgreSQL。
+- Kubernetes / k3s / Helm 不属于当前默认流水线。
 
-- Node.js `>=24.0.0`
-- 已启用 Corepack
-- 通过 `corepack` 使用 pnpm `11.1.2`
-- GitHub Actions CI workflow 使用 Ubuntu runner
-- 测试 `postgres` 存储驱动时使用 PostgreSQL 16
-- 应用 Advanced Local 或 Server Single Node 部署时需要 Docker Compose
+## 必需本地 gate
 
-本地设置：
+发布包或应用 release 部署前运行：
 
 ```bash
-corepack enable
-corepack prepare pnpm@11.1.2 --activate
-corepack pnpm setup
+corepack pnpm check
 ```
 
-## 打包前必需的本地检查
+`check` 会运行：
 
 ```bash
 corepack pnpm diagnostics
 corepack pnpm test
 corepack pnpm typecheck
 corepack pnpm build
-corepack pnpm check
 ```
 
-`check` 会运行 diagnostics、tests、typecheck 和 build。除非有意运行更窄的内循环命令，否则应将它作为 release gate。
+更窄的命令仅用于开发内循环。
+
+## CI workflow
+
+| Workflow | 文件 | 触发 | 用途 |
+| --- | --- | --- | --- |
+| Development | `.github/workflows/development.yml` | push/PR 到 `main`，手动触发 | 构建 development 包，运行 SQLite/PostgreSQL smoke，打印 local/Compose 部署计划。 |
+| Release | `.github/workflows/release.yml` | `v*` tag，手动触发 | 验证 tag/version，运行 `check`，smoke-test release 启动，构建 release 包，打印 Compose 部署计划，上传 `dist/packages/`。 |
+| CI | `.github/workflows/ci.yml` | 仓库 CI 触发 | 基础仓库检查。 |
 
 ## 验证矩阵
 
-| 路径 | CI 验证 | 部署验证 |
-| --- | --- | --- |
-| SQLite Desktop Local | `deploy-smoke --database sqlite` | 启动本机 Node 进程并访问 health endpoints |
-| PostgreSQL Advanced Local | PostgreSQL service container smoke | `deploy.mjs --target compose --database postgres --dry-run` |
-| PostgreSQL Server Single Node | Release PostgreSQL smoke | release workflow 做 Compose dry-run；目标主机上手动 apply |
+| 范围 | 验证 |
+| --- | --- |
+| 源码完整性 | `diagnostics`、TypeScript build、build manifest verification |
+| 单测 / 契约行为 | 通过 `corepack pnpm test` 执行 `node --test` |
+| 类型安全 | `corepack pnpm typecheck` |
+| SQLite 启动 | `scripts/deploy-smoke.mjs --database sqlite` |
+| PostgreSQL 启动 | PostgreSQL service/container + `scripts/deploy-smoke.mjs --database postgres` |
+| Compose 计划 | `scripts/deploy.mjs --target compose --database postgres --dry-run` |
 
-## 开发工作流
+## 打包产物
 
-开发 CI 面向快速反馈。
+命令：
 
 ```bash
 corepack pnpm package:dev
-node scripts/deploy-smoke.mjs --environment development --profile developer-lite --database sqlite
-node scripts/deploy.mjs --environment development --target local --database sqlite --dry-run
-node scripts/deploy-smoke.mjs --environment development --profile developer-lite --database postgres
-node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --dry-run
-```
-
-GitHub workflow：
-
-- 文件：`.github/workflows/development.yml`
-- 触发：推送到 `main`、面向 `main` 的 pull request、手动触发
-- Jobs：
-  - `dev-sqlite`：安装、构建 development 包、SQLite smoke、本地部署计划
-  - `dev-postgres`：PostgreSQL service container、TypeScript 构建、PostgreSQL smoke、Docker Compose 部署计划
-
-## 发布工作流
-
-Release CI 是针对 tag 或手动触发 release 的打包与部署计划 gate。
-
-```bash
 corepack pnpm package:release
-node scripts/deploy-smoke.mjs --environment release --profile server --database sqlite
-node scripts/deploy-smoke.mjs --environment release --profile server --database postgres
-node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --dry-run
 ```
 
-GitHub workflow：
-
-- 文件：`.github/workflows/release.yml`
-- 触发：`v*` tag 与手动触发
-- 从 tag 运行时验证 tag / version 对齐
-- 运行 `corepack pnpm check`
-- 使用 SQLite 和 PostgreSQL 对 release 启动做 smoke test
-- 打包 release bundle
-- 打印 Docker Compose release 部署计划
-- 将 `dist/packages/` 上传为 workflow artifact
-
-## 打包产物
+输出：
 
 ```text
 dist/packages/waggle-<version>-development/
@@ -94,79 +64,24 @@ dist/packages/waggle-<version>-release/
 dist/packages/waggle-<version>-release.tgz
 ```
 
-`scripts/package.mjs` 包含：
+包内容包括：
 
-- 根目录 `package.json`、lockfile、workspace / tsconfig 文件、`README.md`、`.env.example`
-- `Dockerfile`、`.dockerignore` 和 `docker-compose.yml`
-- `config/`
-- `docs/`
-- `scripts/`
+- 根目录 `package.json`、lockfile、workspace / tsconfig 文件、`workspace.manifest.json`、`README.md`、`.env.example`、`PACKAGE-QUICKSTART.zh-CN.md`
+- `Dockerfile`、`.dockerignore`、`docker-compose.yml`
+- `config/`、`docs/`、`examples/`、`scripts/`
 - `dist/waggle.manifest.json`
-- Control Plane、Runner、CLI、Dev Console、protocol、core 和 runtime-pi packages 的编译后 `dist` 输出
+- Control Plane、Runner、CLI、Dev Console、protocol、core、runtime-pi packages 的编译后 `dist` 输出
 - `release-manifest.json`
-
-## Desktop 包路径
-
-Desktop 风格使用 `desktop-local` profile 和 SQLite。
-
-开发 Desktop 包：
-
-```bash
-corepack pnpm package:dev
-node scripts/deploy-smoke.mjs --environment development --profile desktop-local --database sqlite
-node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite
-```
-
-Release Desktop 包：
-
-```bash
-corepack pnpm package:release
-node scripts/deploy-smoke.mjs --environment release --profile desktop-local --database sqlite
-node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/release-desktop/waggle.sqlite
-```
-
-## PostgreSQL Advanced Local 包路径
-
-Advanced Local 使用共用 Compose 文件，用于开发过程中的快速 server-like 验证。
-
-```bash
-corepack pnpm package:dev
-node scripts/deploy-smoke.mjs --environment development --profile developer-lite --database postgres
-node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --dry-run
-```
-
-只有在 Docker Compose 可用且确实要启动容器时才本地 apply：
-
-```bash
-node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
-```
-
-## Server Single Node release 路径
-
-服务器部署使用 release 包，并通过 Docker Compose 使用 PostgreSQL。适用于云 VM、内网服务器，或外部产品后端接入的服务端 Waggle Control Plane。
-
-```bash
-corepack pnpm package:release
-export WAGGLE_DATABASE_URL=postgresql://waggle:<password>@postgres:5432/waggle
-node scripts/deploy-smoke.mjs --environment release --profile server --database postgres
-node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --dry-run
-```
-
-只有在检查 host context、image、环境变量、数据库 volume / backup 和暴露端口后才应用：
-
-```bash
-node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply
-```
 
 ## Release checklist
 
 1. 确认 `package.json` version 已最终确定。
-2. 在本地或通过 CI 运行 `corepack pnpm check`。
-3. 验证 SQLite 和 PostgreSQL smoke tests。
-4. 构建 release 包。
-5. 检查 `dist/packages/waggle-<version>-release/release-manifest.json`。
-6. 验证 Docker Compose environment、image tag、Postgres volume 和数据库备份。
-7. 运行 dry-run 部署计划。
+2. 在本地或 CI 运行 `corepack pnpm check`。
+3. 使用 `corepack pnpm package:release` 构建 release 包。
+4. 检查 `dist/packages/waggle-<version>-release/release-manifest.json`。
+5. 验证 SQLite 和 PostgreSQL smoke checks。
+6. 验证 Compose dry-run 输出。
+7. 确认目标环境变量、image tag、暴露端口、PostgreSQL volume 和备份策略。
 8. 只有在获得明确批准后才应用部署。
 
 ## SDK 发布边界

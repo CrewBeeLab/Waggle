@@ -2,7 +2,7 @@
 
 This directory is organized into two audiences:
 
-- [User and Operations Guides](./user-guides/README.md): build, package, deployment, Desktop local usage, Linux server operations, and model configuration.
+- [User and Operations Guides](./user-guides/README.md): build, package, deployment, operations, and model configuration.
 - [Development Documentation](./development/README.md): architecture, product/engineering design, implementation plans, protocol/API contracts, storage architecture, runtime design, and testing strategy.
 
 Workspace-wide product and public-contract documents may also exist outside this repository directory. Treat those as sibling views for product, SDK, and protocol readers, not as replacements for the Waggle implementation docs here.
@@ -11,11 +11,9 @@ Workspace-wide product and public-contract documents may also exist outside this
 
 | Need | Document |
 | --- | --- |
-| Full CI/CD, package, database, development/release guide | [user-guides/cicd.md](./user-guides/cicd.md) |
-| Deploy Waggle on a Linux server with Docker Compose | [user-guides/linux-server-build-deploy.md](./user-guides/linux-server-build-deploy.md) |
-| Build and run Waggle on Windows Desktop | [user-guides/windows-desktop-build-deploy.md](./user-guides/windows-desktop-build-deploy.md) |
+| Build, deploy, restart, and operate Waggle in every supported environment | [user-guides/build-deploy-operate.md](./user-guides/build-deploy-operate.md) |
+| Understand CI workflows, required checks, package artifacts, and release gates | [user-guides/cicd.md](./user-guides/cicd.md) |
 | Configure LLM provider/model/API key | [user-guides/model-configuration.md](./user-guides/model-configuration.md) |
-| Understand the deployment tracks | [user-guides/deployment.md](./user-guides/deployment.md) |
 | Understand implementation architecture | [development/architecture.md](./development/architecture.md) |
 | Understand storage capability levels | [development/storage-profile-architecture.md](./development/storage-profile-architecture.md) |
 

@@ -1,6 +1,6 @@
 # User and Operations Guides
 
-These documents are for developers, operators, and Desktop users who need to build, package, install, deploy, or configure Waggle.
+These documents are for developers, operators, and Desktop users who need to build, package, install, deploy, operate, or configure Waggle.
 
 简体中文版本：[README.zh-CN.md](./README.zh-CN.md)
 
@@ -8,16 +8,13 @@ These documents are for developers, operators, and Desktop users who need to bui
 
 | Document | Audience | Purpose |
 | --- | --- | --- |
-| [deployment.md](./deployment.md) | all users/operators | Top-level deployment overview and quick starts. |
-| [cicd.md](./cicd.md) | Waggle developers / release engineers | Complete CI/CD, database selection, package, development/release, Desktop/Linux build paths. |
-| [linux-server-build-deploy.md](./linux-server-build-deploy.md) | technical operations users | Linux server Docker Compose + PostgreSQL build/deploy/operate manual. |
-| [windows-desktop-build-deploy.md](./windows-desktop-build-deploy.md) | Windows Desktop users / developers | SQLite Desktop Local and PostgreSQL Advanced Local build/run/package manual. |
+| [build-deploy-operate.md](./build-deploy-operate.md) | all users/operators | Single manual for Desktop Local, Advanced Local, and Server Single Node build/deploy/operations. |
+| [cicd.md](./cicd.md) | Waggle developers / release engineers | CI workflows, required checks, package artifacts, and release gates. |
 | [model-configuration.md](./model-configuration.md) | operators / developers | LLM provider/model/API key configuration. |
 
 ## Common commands
 
 ```bash
-corepack pnpm setup
 corepack pnpm check
 corepack pnpm package:dev
 corepack pnpm package:release
