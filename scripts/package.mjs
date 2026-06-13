@@ -14,6 +14,15 @@ function copyIfExists(from, to) {
   }
 }
 
+function copyRequired(from, to) {
+  if (!existsSync(from)) {
+    console.error(`Missing required package input: ${from}`);
+    process.exit(1);
+  }
+  mkdirSync(dirname(to), { recursive: true });
+  cpSync(from, to, { recursive: true });
+}
+
 const channel = readOption("--channel", "development");
 const outDir = readOption("--out-dir", join("dist", "packages"));
 const packageJson = JSON.parse(readFileSync("package.json", "utf8"));
@@ -32,8 +41,14 @@ if (!existsSync("dist/waggle.manifest.json")) {
 rmSync(bundleDir, { recursive: true, force: true });
 mkdirSync(bundleDir, { recursive: true });
 
-for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json", "tsconfig.base.json", "workspace.manifest.json", "README.md", "PACKAGE-QUICKSTART.zh-CN.md", ".env.example", "Dockerfile", ".dockerignore", "docker-compose.yml"]) copyIfExists(file, join(bundleDir, basename(file)));
-for (const dir of ["config", "docs", "examples", "scripts"]) copyIfExists(dir, join(bundleDir, dir));
+for (const file of ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "tsconfig.json", "tsconfig.base.json", "workspace.manifest.json", "PACKAGE-QUICKSTART.zh-CN.md", ".env.example", "Dockerfile", ".dockerignore", "docker-compose.yml"]) copyIfExists(file, join(bundleDir, basename(file)));
+for (const dir of ["config", "examples", "scripts"]) copyIfExists(dir, join(bundleDir, dir));
+for (const [from, to] of [
+  ["docs/package/README.md", "README.md"],
+  ["docs/package/README.zh-CN.md", "README.zh-CN.md"],
+  ["docs/package/README.md", "docs/README.md"],
+  ["docs/package/README.zh-CN.md", "docs/README.zh-CN.md"]
+]) copyRequired(from, join(bundleDir, to));
 copyIfExists("dist/waggle.manifest.json", join(bundleDir, "dist", "waggle.manifest.json"));
 for (const workspace of ["apps/control-plane", "apps/runner", "apps/cli", "apps/dev-console", "packages/protocol", "packages/core", "packages/runtime-pi"]) {
   copyIfExists(join(workspace, "package.json"), join(bundleDir, workspace, "package.json"));
@@ -45,7 +60,9 @@ writeFileSync(join(bundleDir, "release-manifest.json"), JSON.stringify({
   version: packageJson.version,
   channel,
   createdAt: new Date().toISOString(),
-  manual: "PACKAGE-QUICKSTART.zh-CN.md",
+  manual: "docs/README.zh-CN.md",
+  quickstart: "PACKAGE-QUICKSTART.zh-CN.md",
+  packageDocs: ["README.md", "README.zh-CN.md", "docs/README.md", "docs/README.zh-CN.md"],
   scripts: {
     install: "node scripts/install.mjs --production",
     startLocalSqlite: "node scripts/start.mjs --environment development --profile developer-lite --database sqlite",

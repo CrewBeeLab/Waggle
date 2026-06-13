@@ -25,8 +25,16 @@ Kubernetes / k3s / Helm 暂不属于当前默认部署路径。
 ```bash
 corepack enable
 corepack prepare pnpm@11.1.2 --activate
-corepack pnpm setup
+corepack pnpm install --frozen-lockfile
 ```
+
+命令说明：
+
+| 命令 | 用途 |
+| --- | --- |
+| `corepack enable` | 启用 Corepack，让 Node.js 使用仓库声明的包管理器。 |
+| `corepack prepare pnpm@11.1.2 --activate` | 下载并激活本仓库要求的 pnpm 版本。 |
+| `corepack pnpm install --frozen-lockfile` | 按 `pnpm-lock.yaml` 安装依赖；lockfile 不匹配时失败，避免隐式改依赖。 |
 
 ## 环境与发布模式
 
@@ -39,6 +47,17 @@ corepack pnpm setup
 | Server Single Node | `development + server + postgres`；staging / 预发布服务器验证 | `release + server + postgres`；专用服务器 / VM 生产形态 |
 
 Advanced Local 的 release 模式是有效的生产形态。它与 Server Single Node 的区别是运维上下文：前者运行在本机 / 私有机器，而不是专用 Linux 服务器 / VM，因此可用性、备份、访问控制、Docker Desktop/Engine 生命周期需要由产品或运维方接受。
+
+## 命令来源与执行目录
+
+本文中的命令分为两类：
+
+| 类型 | 执行目录 | 作用 | 典型命令 |
+| --- | --- | --- | --- |
+| 从源码构建安装包 | Waggle 源码仓库根目录 | 安装依赖、编译 TypeScript、运行检查、生成 `dist/packages/*.tgz` | `corepack pnpm package:release` |
+| 从已构建包安装 / 部署 | 解压后的 `waggle-<version>-<channel>/` 目录 | 安装运行依赖、启动本机进程、启动 Docker Compose 服务、查看日志和健康状态 | `node scripts/deploy.mjs ... --apply` |
+
+如果已经拿到 `waggle-<version>-<channel>.tgz`，无需再次执行 `corepack pnpm package:*`；解压后在包目录执行 `install/start/deploy/restart` 脚本。
 
 ## 配置
 
@@ -62,11 +81,15 @@ LLM provider 变量见 [model-configuration.zh-CN.md](./model-configuration.zh-C
 
 ## 构建与打包
 
+本节只适用于“从源码构建安装包”。如果你已经在使用解压后的安装包，请跳到对应部署路径。
+
 发布包前运行 release gate：
 
 ```bash
 corepack pnpm check
 ```
+
+用途：执行 diagnostics、tests、typecheck 和 build，确认源码、契约、类型和构建产物处于可发布状态。
 
 打包命令写入 `dist/packages/`：
 
@@ -74,6 +97,14 @@ corepack pnpm check
 corepack pnpm package:dev
 corepack pnpm package:release
 ```
+
+命令说明：
+
+| 命令 | 用途 | 适用场景 |
+| --- | --- | --- |
+| `corepack pnpm check` | 运行完整发布前检查：diagnostics、tests、typecheck、build。 | 发布 release 包或上线前。 |
+| `corepack pnpm package:dev` | 运行 build，生成 development 安装包。 | 开发验证、Advanced Local development。 |
+| `corepack pnpm package:release` | 运行完整 `check`，生成 release 安装包。 | 正式安装包、生产部署。 |
 
 预期输出：
 
@@ -84,7 +115,27 @@ dist/packages/waggle-<version>-release/
 dist/packages/waggle-<version>-release.tgz
 ```
 
-每个包包含编译后的 app/package 输出、`config/`、`docs/`、`examples/`、`scripts/`、`.env.example`、`Dockerfile`、`.dockerignore`、`docker-compose.yml`、`PACKAGE-QUICKSTART.zh-CN.md` 和 `release-manifest.json`。
+每个包包含编译后的 app/package 输出、`config/`、`docs/` 下的安装包用户 / 运维文档、`examples/`、`scripts/`、`.env.example`、`Dockerfile`、`.dockerignore`、`docker-compose.yml`、`PACKAGE-QUICKSTART.zh-CN.md` 和 `release-manifest.json`。安装包不包含源码仓库的完整 `docs/` 树。
+
+## 使用已构建安装包
+
+拿到 `.tgz` 包后，解压并进入包目录：
+
+```bash
+tar -xzf waggle-0.7.0-release.tgz
+cd waggle-0.7.0-release
+node scripts/install.mjs --production
+```
+
+命令说明：
+
+| 命令 | 用途 |
+| --- | --- |
+| `tar -xzf ...` | 解压安装包，生成可运行的包目录。 |
+| `cd waggle-...` | 进入包目录；后续脚本都从这里执行。 |
+| `node scripts/install.mjs --production` | 安装运行所需依赖，使用 lockfile，默认不重新构建源码。 |
+
+从包目录启动 Desktop Local 或 Compose 部署时，不需要再执行 `corepack pnpm package:*`。
 
 ## 路径 A：Desktop Local + SQLite
 
@@ -98,6 +149,14 @@ node scripts/deploy-smoke.mjs --environment development --profile desktop-local 
 node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle\state\desktop\waggle.sqlite --host 127.0.0.1 --port 8080
 ```
 
+适用场景：源码目录中的 development 本机运行。
+
+| 命令 | 用途 |
+| --- | --- |
+| `corepack pnpm build:ts` | 编译 TypeScript，生成 `apps/*/dist` 和 `packages/*/dist`，使 `start.mjs` 能找到 `apps/control-plane/dist/main.js`。 |
+| `node scripts/deploy-smoke.mjs ... --database sqlite` | 创建 Control Plane 服务，连接并迁移 SQLite，完成健康检查后退出；用于部署前验证。 |
+| `node scripts/start.mjs ... --database sqlite ...` | 以前台进程启动 Control Plane；SQLite 文件放在 `--sqlite-file` 指定路径；API 监听 `--host/--port`。 |
+
 Bash：
 
 ```bash
@@ -106,10 +165,18 @@ node scripts/deploy-smoke.mjs --environment development --profile desktop-local 
 node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8080
 ```
 
-停止：`Ctrl+C`。重启可再次运行同一个 `start.mjs` 命令，或运行：
+停止：`Ctrl+C`。重启方式：再次运行同一个 `start.mjs` 命令，或运行：
 
 ```bash
 node scripts/restart.mjs --target local --environment development --profile desktop-local --database sqlite --host 127.0.0.1 --port 8080
+```
+
+注意：`restart.mjs --target local` 不会终止另一个正在运行的前台进程。本机进程模式下，使用 `Ctrl+C` 停止旧进程后重新启动。
+
+已构建 release 包中的 Desktop Local 启动示例：
+
+```bash
+node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8080
 ```
 
 ## 路径 B：Advanced Local + Docker Compose + PostgreSQL
@@ -125,6 +192,15 @@ node scripts/deploy.mjs --environment development --target compose --profile dev
 node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
 ```
 
+命令说明：
+
+| 命令 | 用途 |
+| --- | --- |
+| `corepack pnpm package:dev` | 从源码构建 development 安装包；同时确保 Docker build context 中有编译产物和部署文件。 |
+| `node scripts/deploy-smoke.mjs ... --database postgres` | 使用 PostgreSQL driver 做启动 / 迁移 / 健康验证。若直连本机 PostgreSQL，需要设置 `WAGGLE_DATABASE_URL`。 |
+| `node scripts/deploy.mjs ... --dry-run` | 打印将要执行的 Compose 部署命令，不启动容器；用于确认 environment、profile、database 参数。 |
+| `node scripts/deploy.mjs ... --apply` | 执行 `docker compose -f docker-compose.yml up -d --build`，构建镜像并启动 PostgreSQL 与 Control Plane。 |
+
 Release / 生产模式：
 
 ```bash
@@ -134,11 +210,15 @@ node scripts/deploy.mjs --environment release --target compose --profile server 
 node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply
 ```
 
+release / 生产模式与 development 模式的主要区别：`package:release` 运行完整 `check`；运行时组合为 `release + server + postgres`，适合本机 / 私有 / 小规模生产。
+
 等价直接命令：
 
 ```bash
 docker compose -f docker-compose.yml up -d --build
 ```
+
+直接 `docker compose` 会绕过 `deploy.mjs` 的参数检查，适合 `.env` 与 Compose 文件已完成审核的运维场景。
 
 不重新构建，仅确保服务运行：
 
@@ -146,11 +226,13 @@ docker compose -f docker-compose.yml up -d --build
 node scripts/restart.mjs --target compose --no-build
 ```
 
+`restart.mjs --target compose --no-build` 执行 `docker compose up -d`，不重新构建镜像，仅确保服务按当前 Compose 配置运行。
+
 ## 路径 C：Server Single Node + Docker Compose + PostgreSQL
 
 用于 Linux 服务器或云 VM。该路径可作为外部产品后端接入的服务端 Waggle Control Plane。产品后端仍拥有业务数据和最终业务写入；Waggle 负责 Agent 运行治理、Tool Proxy、RunPermissionBoundary、trace/audit 和确认流程。
 
-准备 `.env` 中的 release/server/PostgreSQL 值和部署 secret，然后运行：
+准备 `.env` 中的 release/server/PostgreSQL 值和部署 secret 后运行：
 
 ```bash
 corepack pnpm package:release
@@ -158,6 +240,15 @@ node scripts/deploy-smoke.mjs --environment release --profile server --database 
 node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --dry-run
 node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply
 ```
+
+命令说明：
+
+| 命令 | 用途 |
+| --- | --- |
+| `corepack pnpm package:release` | 从源码构建正式 release 包；运行完整 `check`。已有 release 包时可跳过。 |
+| `node scripts/deploy-smoke.mjs --environment release --profile server --database postgres` | 验证 release/server/PostgreSQL 配置能完成服务初始化、数据库迁移和健康检查。 |
+| `node scripts/deploy.mjs ... --dry-run` | 打印生产部署计划，不修改目标服务。 |
+| `node scripts/deploy.mjs ... --apply` | 应用 Compose 部署，构建镜像并启动 / 更新服务。 |
 
 如果使用已构建包，解压后在包目录执行同样的 `deploy.mjs` 命令。
 
@@ -185,6 +276,14 @@ curl http://127.0.0.1:8080/waggle/v1/system/storage
 
 存储响应应显示预期 profile、driver、migration version、health，并且 `hidesSecrets: true`。
 
+命令说明：
+
+| 命令 | 用途 |
+| --- | --- |
+| `Invoke-RestMethod .../health` / `curl .../health` | 检查 Control Plane 是否存活，以及存储健康状态。 |
+| `Invoke-RestMethod .../doctor` / `curl .../doctor` | 查看兼容性、runtime、storage 和配置诊断信息。 |
+| `Invoke-RestMethod .../system/storage` / `curl .../system/storage` | 查看当前 storage profile、driver、capabilities、migration 和 secret 隐藏状态。 |
+
 ## 运维
 
 Compose 状态与日志：
@@ -195,17 +294,29 @@ docker compose -f docker-compose.yml logs control-plane
 docker compose -f docker-compose.yml logs postgres
 ```
 
+命令说明：
+
+| 命令 | 用途 |
+| --- | --- |
+| `docker compose -f docker-compose.yml ps` | 查看 Compose 服务是否运行、端口映射和健康状态。 |
+| `docker compose -f docker-compose.yml logs control-plane` | 查看 Control Plane 启动、配置和运行日志。 |
+| `docker compose -f docker-compose.yml logs postgres` | 查看 PostgreSQL 初始化、健康检查和连接问题日志。 |
+
 停止服务：
 
 ```bash
 docker compose -f docker-compose.yml down
 ```
 
-只有明确要删除 PostgreSQL 数据时才执行：
+结果：停止并移除 Compose 容器和网络，保留 PostgreSQL named volume 数据。
+
+仅在需要删除 PostgreSQL 数据时执行：
 
 ```bash
 docker compose -f docker-compose.yml down -v
 ```
+
+结果：删除 Compose volume 和本地 PostgreSQL 数据。仅用于明确需要清空数据库的场景。
 
 Compose 生产形态备份 / 升级清单，包括 Advanced Local release 和 Server Single Node：
 
@@ -222,7 +333,7 @@ Compose 生产形态备份 / 升级清单，包括 Advanced Local release 和 Se
 | --- | --- |
 | `Missing apps/control-plane/dist/main.js` | 运行 `corepack pnpm build:ts`，或使用已构建包。 |
 | SQLite 路径失败 | 使用可写路径；含空格路径需要加引号。 |
-| Compose deploy 只打印计划 | 传入 `--apply`；dry-run 是默认安全行为。 |
+| Compose deploy 仅打印计划 | 传入 `--apply`；dry-run 是默认安全行为。 |
 | Docker Compose 无法启动 | 确认 Docker 正在运行且 `docker compose version` 可用。 |
 | PostgreSQL 不健康 | 检查 `docker compose logs postgres`、凭据、端口冲突和 volume 状态。 |
 | Control Plane 无法连接 PostgreSQL | Compose 内部 `WAGGLE_DATABASE_URL` 应指向 `postgres:5432`。 |

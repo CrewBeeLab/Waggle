@@ -25,8 +25,16 @@ Initial source setup:
 ```bash
 corepack enable
 corepack prepare pnpm@11.1.2 --activate
-corepack pnpm setup
+corepack pnpm install --frozen-lockfile
 ```
+
+Command reference:
+
+| Command | Purpose |
+| --- | --- |
+| `corepack enable` | Enables Corepack so Node.js can use the package manager declared by the repository. |
+| `corepack prepare pnpm@11.1.2 --activate` | Downloads and activates the pnpm version required by this repository. |
+| `corepack pnpm install --frozen-lockfile` | Installs dependencies from `pnpm-lock.yaml`; fails if the lockfile does not match, preventing implicit dependency changes. |
 
 ## Environment and release modes
 
@@ -39,6 +47,17 @@ corepack pnpm setup
 | Server Single Node | `development + server + postgres`; staging/pre-release server verification | `release + server + postgres`; dedicated server/VM production |
 
 The Advanced Local release mode is a valid production shape. The difference from Server Single Node is operational context: it runs on a local/private machine rather than a dedicated Linux server/VM, so availability, backup, access control, and Docker Desktop/Engine lifecycle must be accepted by the product/operator.
+
+## Command source and working directory
+
+Commands in this manual belong to two different phases:
+
+| Phase | Working directory | Purpose | Typical command |
+| --- | --- | --- | --- |
+| Build a package from source | Waggle source repository root | Install dependencies, compile TypeScript, run checks, and create `dist/packages/*.tgz` | `corepack pnpm package:release` |
+| Install/deploy from a built package | Unpacked `waggle-<version>-<channel>/` directory | Install runtime dependencies, start the local process, start Docker Compose services, inspect logs and health | `node scripts/deploy.mjs ... --apply` |
+
+If you already have `waggle-<version>-<channel>.tgz`, you usually do not run `corepack pnpm package:*` again. Unpack the package and run `install/start/deploy/restart` scripts from the unpacked directory.
 
 ## Configuration
 
@@ -62,11 +81,15 @@ LLM provider variables are documented in [model-configuration.md](./model-config
 
 ## Build and package
 
+This section is only for building packages from source. If you are already inside an unpacked package, skip to the deployment track.
+
 Run the release gate before publishing a package:
 
 ```bash
 corepack pnpm check
 ```
+
+Purpose: run diagnostics, tests, typecheck, and build to verify source, contracts, types, and build artifacts before release.
 
 Package commands write to `dist/packages/`:
 
@@ -74,6 +97,14 @@ Package commands write to `dist/packages/`:
 corepack pnpm package:dev
 corepack pnpm package:release
 ```
+
+Command reference:
+
+| Command | Purpose | Use when |
+| --- | --- | --- |
+| `corepack pnpm check` | Runs the full pre-release gate: diagnostics, tests, typecheck, and build. | Before release packaging or production rollout. |
+| `corepack pnpm package:dev` | Runs build, then creates a development package. | Development verification and Advanced Local development. |
+| `corepack pnpm package:release` | Runs full `check`, then creates a release package. | Formal package and production deployment. |
 
 Expected output:
 
@@ -84,7 +115,27 @@ dist/packages/waggle-<version>-release/
 dist/packages/waggle-<version>-release.tgz
 ```
 
-Each package includes compiled app/package outputs, `config/`, `docs/`, `examples/`, `scripts/`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `PACKAGE-QUICKSTART.zh-CN.md`, and `release-manifest.json`.
+Each package includes compiled app/package outputs, `config/`, package user/operations docs under `docs/`, `examples/`, `scripts/`, `.env.example`, `Dockerfile`, `.dockerignore`, `docker-compose.yml`, `PACKAGE-QUICKSTART.zh-CN.md`, and `release-manifest.json`. The package does not include the full source repository `docs/` tree.
+
+## Use a built package
+
+If you received a `.tgz` package, unpack it and enter the package directory first:
+
+```bash
+tar -xzf waggle-0.7.0-release.tgz
+cd waggle-0.7.0-release
+node scripts/install.mjs --production
+```
+
+Command reference:
+
+| Command | Purpose |
+| --- | --- |
+| `tar -xzf ...` | Unpacks the installable package directory. |
+| `cd waggle-...` | Enters the package directory; run later scripts from here. |
+| `node scripts/install.mjs --production` | Installs runtime dependencies from the lockfile without rebuilding source by default. |
+
+When starting Desktop Local or Compose from an unpacked package, do not run `corepack pnpm package:*` again.
 
 ## Track A: Desktop Local with SQLite
 
@@ -97,6 +148,14 @@ corepack pnpm build:ts
 node scripts/deploy-smoke.mjs --environment development --profile desktop-local --database sqlite
 node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle\state\desktop\waggle.sqlite --host 127.0.0.1 --port 8080
 ```
+
+Use case: development from a source checkout.
+
+| Command | Purpose |
+| --- | --- |
+| `corepack pnpm build:ts` | Compiles TypeScript into `apps/*/dist` and `packages/*/dist`, so `start.mjs` can find `apps/control-plane/dist/main.js`. |
+| `node scripts/deploy-smoke.mjs ... --database sqlite` | Creates Control Plane services, connects/migrates SQLite, checks health, then exits; use it as a pre-start validation. |
+| `node scripts/start.mjs ... --database sqlite ...` | Starts the Control Plane as a foreground process; SQLite is stored at `--sqlite-file`, and the API listens on `--host/--port`. |
 
 Bash:
 
@@ -112,6 +171,14 @@ Stop with `Ctrl+C`. Restart by running the same `start.mjs` command again, or:
 node scripts/restart.mjs --target local --environment development --profile desktop-local --database sqlite --host 127.0.0.1 --port 8080
 ```
 
+Note: `restart.mjs --target local` does not terminate another foreground process automatically. Stop the old process with `Ctrl+C`, then start it again.
+
+Desktop Local from a built release package:
+
+```bash
+node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8080
+```
+
 ## Track B: Advanced Local with Docker Compose + PostgreSQL
 
 Use this on a local/private machine when PostgreSQL and Docker Compose are required. It supports both development verification and formal small/local production.
@@ -125,6 +192,15 @@ node scripts/deploy.mjs --environment development --target compose --profile dev
 node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
 ```
 
+Command reference:
+
+| Command | Purpose |
+| --- | --- |
+| `corepack pnpm package:dev` | Builds a development package from source and ensures compiled outputs plus deployment files are present for Docker build context. |
+| `node scripts/deploy-smoke.mjs ... --database postgres` | Validates the PostgreSQL driver path by starting services, running migrations, and checking health. Set `WAGGLE_DATABASE_URL` when targeting a local external PostgreSQL instance. |
+| `node scripts/deploy.mjs ... --dry-run` | Prints the Compose command that would run; does not start containers. Use it to confirm environment/profile/database parameters. |
+| `node scripts/deploy.mjs ... --apply` | Runs `docker compose -f docker-compose.yml up -d --build`, building the image and starting PostgreSQL plus Control Plane. |
+
 Release / production mode:
 
 ```bash
@@ -134,17 +210,23 @@ node scripts/deploy.mjs --environment release --target compose --profile server 
 node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply
 ```
 
+Compared with development mode, release / production mode uses `package:release`, runs full `check`, and uses `release + server + postgres` for local/private/small production.
+
 Equivalent direct command:
 
 ```bash
 docker compose -f docker-compose.yml up -d --build
 ```
 
+Direct `docker compose` bypasses `deploy.mjs` argument checks. Use it after `.env` and the Compose file have been reviewed.
+
 Restart without rebuilding:
 
 ```bash
 node scripts/restart.mjs --target compose --no-build
 ```
+
+`restart.mjs --target compose --no-build` runs `docker compose up -d` without rebuilding the image; it ensures services are running with the current Compose config.
 
 ## Track C: Server Single Node with Docker Compose + PostgreSQL
 
@@ -158,6 +240,15 @@ node scripts/deploy-smoke.mjs --environment release --profile server --database 
 node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --dry-run
 node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply
 ```
+
+Command reference:
+
+| Command | Purpose |
+| --- | --- |
+| `corepack pnpm package:release` | Builds a formal release package from source and runs full `check`. Skip when a release package is already available. |
+| `node scripts/deploy-smoke.mjs --environment release --profile server --database postgres` | Verifies release/server/PostgreSQL config can initialize services, run migrations, and pass health checks. |
+| `node scripts/deploy.mjs ... --dry-run` | Prints the production deployment plan without changing services. |
+| `node scripts/deploy.mjs ... --apply` | Applies the Compose deployment, building the image and starting/updating services. |
 
 If deploying from an already-built package, unpack it and run the same `deploy.mjs` commands from the package directory.
 
@@ -185,6 +276,14 @@ curl http://127.0.0.1:8080/waggle/v1/system/storage
 
 The storage response should report the expected profile, driver, migration version, health, and `hidesSecrets: true`.
 
+Command reference:
+
+| Command | Purpose |
+| --- | --- |
+| `Invoke-RestMethod .../health` / `curl .../health` | Checks whether the Control Plane is alive and reports storage health. |
+| `Invoke-RestMethod .../doctor` / `curl .../doctor` | Shows compatibility, runtime, storage, and configuration diagnostics. |
+| `Invoke-RestMethod .../system/storage` / `curl .../system/storage` | Shows the active storage profile, driver, capabilities, migration state, and secret-hiding status. |
+
 ## Operations
 
 Compose status and logs:
@@ -195,17 +294,29 @@ docker compose -f docker-compose.yml logs control-plane
 docker compose -f docker-compose.yml logs postgres
 ```
 
+Command reference:
+
+| Command | Purpose |
+| --- | --- |
+| `docker compose -f docker-compose.yml ps` | Shows service status, port mappings, and health state. |
+| `docker compose -f docker-compose.yml logs control-plane` | Shows Control Plane startup, configuration, and runtime logs. |
+| `docker compose -f docker-compose.yml logs postgres` | Shows PostgreSQL initialization, health, and connection-related logs. |
+
 Stop services:
 
 ```bash
 docker compose -f docker-compose.yml down
 ```
 
+Result: stops and removes Compose containers and networks while keeping PostgreSQL named volume data.
+
 Delete PostgreSQL data only when intentional:
 
 ```bash
 docker compose -f docker-compose.yml down -v
 ```
+
+Result: deletes Compose volumes and local PostgreSQL data. Use only when database cleanup is intentional.
 
 Backup/upgrade checklist for Compose production tracks, including Advanced Local release and Server Single Node:
 

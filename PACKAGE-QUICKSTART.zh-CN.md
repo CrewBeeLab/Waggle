@@ -11,7 +11,7 @@
 - `scripts/start.mjs`：启动本机 Control Plane 进程。
 - `scripts/restart.mjs`：重启/刷新本机或 Docker Compose 部署。
 - `scripts/deploy.mjs`：生成或执行 local / compose 部署。
-- `docs/user-guides/`：更完整的 Windows、Linux、部署与 CI/CD 文档。
+- `docs/README.zh-CN.md`：安装包用户与运维手册，覆盖模块、配置、端口、安装、启动、关闭、重启、健康检查。
 
 ## 服务与端口
 
@@ -71,6 +71,15 @@ corepack pnpm run setup -- --production
 
 要求：Node.js `>=24`；Compose 部署还需要 Docker Desktop 或 Docker Engine + Docker Compose。
 
+命令说明：
+
+| 命令 | 用途 |
+| --- | --- |
+| `tar -xzf ...` | 解压安装包。 |
+| `cd waggle-...` | 进入解压后的包目录；后续命令都在这里执行。 |
+| `corepack pnpm install --frozen-lockfile --prod` | 按 lockfile 安装生产依赖。 |
+| `node scripts/install.mjs --production` | 等价安装入口，内部调用 pnpm install。 |
+
 ## 启动：Desktop Local / SQLite
 
 适合 Windows 本机快速试用，不需要 PostgreSQL：
@@ -78,6 +87,8 @@ corepack pnpm run setup -- --production
 ```bash
 node scripts/start.mjs --environment development --profile developer-lite --database sqlite --host 127.0.0.1 --port 8080
 ```
+
+用途：以前台进程启动 Control Plane，使用 SQLite 存储，监听 `127.0.0.1:8080`。停止方式：在该终端按 `Ctrl+C`。
 
 停止：在前台窗口按 `Ctrl+C`。
 
@@ -87,6 +98,8 @@ node scripts/start.mjs --environment development --profile developer-lite --data
 node scripts/restart.mjs --target local --environment development --profile developer-lite --database sqlite --host 127.0.0.1 --port 8080
 ```
 
+注意：`restart.mjs --target local` 不会终止已有前台进程；如已有进程运行，先用 `Ctrl+C` 停止。
+
 ## 启动：Advanced Local / Server Single Node / PostgreSQL
 
 适合 Docker Compose + PostgreSQL：
@@ -95,11 +108,15 @@ node scripts/restart.mjs --target local --environment development --profile deve
 node scripts/deploy.mjs --environment release --target compose --profile server --database postgres --apply
 ```
 
+用途：应用 Docker Compose 部署，构建 Control Plane 镜像，启动或更新 PostgreSQL 与 Control Plane 容器。
+
 或直接使用 Docker Compose：
 
 ```bash
 docker compose -f docker-compose.yml up -d --build
 ```
+
+用途：直接调用 Docker Compose 启动服务，适用于 `.env` 和 Compose 文件已完成审核的场景。
 
 重启/刷新部署：
 
@@ -107,11 +124,15 @@ docker compose -f docker-compose.yml up -d --build
 node scripts/restart.mjs --target compose
 ```
 
+用途：执行 Compose `up -d --build`，刷新镜像和服务。
+
 不重新构建镜像，仅确保服务运行：
 
 ```bash
 node scripts/restart.mjs --target compose --no-build
 ```
+
+用途：执行 Compose `up -d`，不重新构建镜像。
 
 查看状态与日志：
 
