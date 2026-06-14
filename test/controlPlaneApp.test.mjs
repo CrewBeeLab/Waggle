@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createControlPlaneApp, loadControlPlaneConfigFromEnv } from "../apps/control-plane/dist/index.js";
+import { createControlPlaneServices } from "../apps/control-plane/dist/services.js";
 import { LocalRunExecutionService } from "../packages/core/dist/index.js";
 
 function readJson(path) {
@@ -25,6 +26,62 @@ function createPackageManifest(packageId, version) {
     version
   };
 }
+
+const complexToolRuntimeAdapter = {
+  id: "complex-tool-runtime",
+  kind: "mock",
+  async execute(input) {
+    await input.eventSink.emit({ runId: input.runId, type: "message.delta", actor: "runtime", payload: { role: "assistant", content: "Step 1: reading the onboarding checklist with sample.read." } });
+    const tool = input.allowedTools.find((candidate) => candidate.name === "sample.read");
+    if (tool === undefined) {
+      return { runId: input.runId, status: "failed", error: "sample.read tool is unavailable" };
+    }
+    const toolResult = await input.toolExecutor.execute({
+      runId: input.runId,
+      sessionId: input.sessionId,
+      packageId: input.packageId,
+      workspaceId: input.workspaceId,
+      actorUserId: input.actorUserId,
+      toolName: "sample.read",
+      toolVersion: tool.version ?? "unversioned",
+      toolCallId: `tool_call_${input.runId}_complex_checklist`,
+      input: { query: "complex onboarding checklist", limit: 1 },
+      runPermissionBoundary: input.runPermissionBoundary
+    });
+    if (toolResult.status !== "ok") {
+      return { runId: input.runId, status: "failed", error: toolResult.reason ?? toolResult.llmSummary };
+    }
+    const finalText = "COMPLEX_TOOL_SMOKE_OK: read complex onboarding checklist; summary=environment access and first task are ready; next=send the setup confirmation to the project owner.";
+    await input.eventSink.emit({ runId: input.runId, type: "message.completed", actor: "runtime", payload: { role: "assistant", content: finalText, toolOutput: toolResult.output } });
+    return {
+      runId: input.runId,
+      status: "completed",
+      finalText,
+      usage: { inputTokens: input.prompt.length, outputTokens: finalText.length, totalTokens: input.prompt.length + finalText.length }
+    };
+  },
+  async health() {
+    return { id: "complex-tool-runtime", healthy: true, metadata: { deterministic: true } };
+  }
+};
+
+const complexChecklistToolProvider = {
+  async call(input) {
+    assert.equal(input.toolDefinition.name, "sample.read");
+    return {
+      output: {
+        query: input.input.query,
+        matches: [
+          {
+            title: "Complex onboarding checklist",
+            summary: "Environment access and first task are ready.",
+            nextAction: "Send the setup confirmation to the project owner."
+          }
+        ]
+      }
+    };
+  }
+};
 
 test("Control Plane starts as Fastify app with SQLite local storage", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
@@ -993,6 +1050,116 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     const archiveProjectResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/archive` });
     assert.equal(archiveProjectResponse.statusCode, 200);
     assert.equal(archiveProjectResponse.json().project.status, "archived");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane creates a project, auto-creates a session, executes a multi-step tool task, and verifies the result", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-complex-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+  const baseServices = await createControlPlaneServices(config);
+  const services = {
+    ...baseServices,
+    runExecutions: new LocalRunExecutionService(baseServices.storage.repositories, {
+      runtimeAdapter: complexToolRuntimeAdapter,
+      productToolProvider: complexChecklistToolProvider,
+      defaultModel: localFauxModel
+    })
+  };
+  const { app } = await createControlPlaneApp({ config, services });
+  try {
+    const createProjectResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects",
+      payload: {
+        displayName: "Complex Tool Smoke Project",
+        externalRef: "test:complex-tool-smoke:project",
+        external: { provider: "test", tenantRef: "complex-tool-smoke", projectRef: "default" },
+        templateId: "desktop-default",
+        filesystem: { driver: "host_local", rootRef: tempDir, accessMode: "staged_write" }
+      }
+    });
+    assert.equal(createProjectResponse.statusCode, 201);
+    const project = createProjectResponse.json().project;
+    assert.match(project.projectId, /^prj_/u);
+
+    const sessionsBeforeRun = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/sessions` });
+    assert.equal(sessionsBeforeRun.statusCode, 200);
+    assert.equal(sessionsBeforeRun.json().sessions.length, 0);
+
+    const message = "Use tools to complete three steps: 1) read the complex onboarding checklist; 2) summarize the finding; 3) recommend the next owner action. Return COMPLEX_TOOL_SMOKE_OK.";
+    const createRunResponse = await app.inject({
+      method: "POST",
+      url: `/waggle/v1/projects/${project.projectId}/runs`,
+      payload: {
+        agentPackageId: "sample.assistant",
+        actorRef: "user:complex-tool-smoke",
+        input: { message },
+        idempotencyKey: "complex-tool-smoke-001"
+      }
+    });
+    assert.equal(createRunResponse.statusCode, 201);
+    const createdRun = createRunResponse.json();
+    assert.equal(createdRun.projectId, project.projectId);
+    assert.equal(createdRun.agentPackageId, "sample.assistant");
+    assert.equal(createdRun.status, "worker_scheduled");
+
+    const sessionsAfterRun = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/sessions` });
+    assert.equal(sessionsAfterRun.statusCode, 200);
+    assert.equal(sessionsAfterRun.json().sessions.length, 1);
+    assert.equal(sessionsAfterRun.json().sessions[0].actorUserId, "user:complex-tool-smoke");
+    assert.equal(sessionsAfterRun.json().sessions[0].projectId, project.projectId);
+    assert.equal(sessionsAfterRun.json().sessions[0].packageRef.id, "sample.assistant");
+
+    const executeResponse = await app.inject({ method: "POST", url: `/waggle/v1/runs/${createdRun.runId}/execute`, payload: { workerId: "worker_complex_tool_smoke", poolId: "pool_complex_tool_smoke" } });
+    assert.equal(executeResponse.statusCode, 200);
+    assert.equal(executeResponse.json().run.status, "succeeded");
+    assert.equal(executeResponse.json().runtimeResult.status, "completed");
+    assert.match(executeResponse.json().run.resultSummary.finalText, /COMPLEX_TOOL_SMOKE_OK/u);
+    assert.match(executeResponse.json().run.resultSummary.finalText, /environment access and first task are ready/u);
+    assert.match(executeResponse.json().run.resultSummary.finalText, /send the setup confirmation/u);
+
+    const runResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${createdRun.runId}` });
+    assert.equal(runResponse.statusCode, 200);
+    assert.equal(runResponse.json().status, "succeeded");
+    assert.match(runResponse.json().resultSummary.finalText, /COMPLEX_TOOL_SMOKE_OK/u);
+
+    const toolCallsResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${createdRun.runId}/tool-calls` });
+    assert.equal(toolCallsResponse.statusCode, 200);
+    assert.equal(toolCallsResponse.json().toolCalls.length, 1);
+    const [toolCall] = toolCallsResponse.json().toolCalls;
+    assert.equal(toolCall.toolName, "sample.read");
+    assert.equal(toolCall.status, "executed");
+    assert.equal(toolCall.input.query, "complex onboarding checklist");
+    assert.equal(toolCall.input.limit, 1);
+    assert.equal(toolCall.output.matches[0].title, "Complex onboarding checklist");
+    assert.equal(toolCall.output.matches[0].nextAction, "Send the setup confirmation to the project owner.");
+
+    const permissionsResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${createdRun.runId}/permission-decisions` });
+    assert.equal(permissionsResponse.statusCode, 200);
+    assert.equal(permissionsResponse.json().decisions.length, 1);
+    assert.equal(permissionsResponse.json().decisions[0].decision, "allow");
+    assert.equal(permissionsResponse.json().decisions[0].toolCallId, toolCall.id);
+
+    const traceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${createdRun.runId}/trace` });
+    assert.equal(traceResponse.statusCode, 200);
+    const traceTypes = traceResponse.json().events.map((event) => event.type);
+    assert.ok(traceTypes.includes("run.session_resolved"));
+    assert.ok(traceTypes.includes("tool.call.started"));
+    assert.ok(traceTypes.includes("tool.call.completed"));
+    assert.equal(traceTypes.at(-1), "run.succeeded");
+
+    const evidenceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${createdRun.runId}/evidence` });
+    assert.equal(evidenceResponse.statusCode, 200);
+    assert.equal(evidenceResponse.json().run.status, "succeeded");
+    assert.equal(evidenceResponse.json().toolCalls.length, 1);
+    assert.equal(evidenceResponse.json().redaction.secretsIncluded, false);
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });

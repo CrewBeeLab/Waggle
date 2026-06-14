@@ -47,6 +47,9 @@ jobs:
       - name: Tests
         run: corepack pnpm test
 
+      - name: Complex tool run E2E
+        run: corepack pnpm test:e2e:complex-tool
+
       - name: Typecheck
         run: corepack pnpm typecheck
 
