@@ -6,6 +6,7 @@ docs/project-view/
 .env.*
 !.env.example
 .local/
+.waggle/
 *.log
 *.tsbuildinfo
 .DS_Store
