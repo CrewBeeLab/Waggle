@@ -25,6 +25,8 @@ export interface CreateRunBody {
   readonly providerRequest?: RunProviderRequest;
   readonly model?: ModelSelection;
   readonly modelRequest?: RunModelRequest;
+  readonly requestedAgentPackageId?: string;
+  readonly requestedAgentId?: string;
   readonly idempotencyKey?: string;
 }
 
@@ -187,6 +189,8 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
   const workspaceId = readNonEmptyStringField(value, "workspaceId");
   const actorUserId = readNonEmptyStringField(value, "actorUserId");
   const inputRef = readNonEmptyStringField(value, "inputRef");
+  const requestedAgentPackageId = readNonEmptyStringField(value, "agentPackageId") ?? readNonEmptyStringField(value, "requestedAgentPackageId");
+  const requestedAgentId = readNonEmptyStringField(value, "agentId") ?? readNonEmptyStringField(value, "requestedAgentId");
   const model = readModelSelection(value.model);
   if ("model" in value && model === undefined) {
     return undefined;
@@ -212,6 +216,8 @@ export function parseCreateRunBody(value: unknown, sessionIdFromPath?: string): 
     ...(isJsonObject(value.providerRequest) ? { providerRequest: readRunProviderRequest(value.providerRequest) } : {}),
     ...(model === undefined ? {} : { model }),
     ...(modelRequest === undefined ? {} : { modelRequest }),
+    ...(requestedAgentPackageId === undefined ? {} : { requestedAgentPackageId }),
+    ...(requestedAgentId === undefined ? {} : { requestedAgentId }),
     ...(idempotencyKey === undefined ? {} : { idempotencyKey })
   };
 }

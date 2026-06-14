@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentPackageManifest, AgentRunRecord, JsonObject, ModelSelection, PackageRef, RunModelRequest, RunPermissionBoundary, RunProviderRequest, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
+import type { AgentDefinition, AgentPackageManifest, AgentRunRecord, JsonObject, ModelSelection, PackageRef, RunModelRequest, RunPermissionBoundary, RunProviderRequest, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import type { ModelCredentialSecretStore } from "../models/model-credential-store.js";
 import { RunModelResolverService } from "../models/run-model-resolver-service.js";
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
 import { ProviderResolverService } from "../product-integration/provider-resolver-service.js";
 import type { AuditRecord, IdempotencyKeyRecord, RunPermissionBoundaryStorageRecord, RunQueueRecord, WaggleRepositories } from "../storage/repositories.js";
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentResolutionError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
 
 export interface CreateAgentRunInput {
   readonly id?: string;
@@ -50,12 +50,16 @@ export class AgentRunRepositoryService {
 
     const runId = input.id ?? `run_${randomUUID()}`;
     const packageRef = session.packageRef;
+    if (input.requestedAgentPackageId !== undefined && input.requestedAgentPackageId !== packageRef.id) {
+      throw new AgentResolutionError("agent_package_mismatch", { sessionId: session.id, requestedAgentPackageId: input.requestedAgentPackageId, sessionAgentPackageId: packageRef.id });
+    }
     const manifest = await this.loadPackageManifest(packageRef);
     const timestamp = this.now();
-    const rootAgentId = input.resolvedAgentId ?? readSessionResolvedAgentId(session.metadata) ?? manifest.defaultAgentId;
-    const rootAgent = manifest.agents.find((agent) => agent.agentId === rootAgentId);
-    const resolvedAgentSource = input.resolvedAgentSource ?? readSessionResolvedAgentSource(session.metadata) ?? "package_default";
-    const resolvedAgentPackageSource = input.resolvedAgentPackageSource ?? readSessionResolvedAgentPackageSource(session.metadata) ?? "session_binding";
+    const agentResolution = resolveSessionRunAgent(manifest, input, session.metadata);
+    const rootAgentId = agentResolution.agent.agentId;
+    const rootAgent = agentResolution.agent;
+    const resolvedAgentSource = input.resolvedAgentSource ?? agentResolution.resolvedAgentSource;
+    const resolvedAgentPackageSource = input.resolvedAgentPackageSource ?? (input.requestedAgentPackageId === undefined ? readSessionResolvedAgentPackageSource(session.metadata) ?? "session_binding" : "request");
     const productId = input.productId ?? session.productId;
     const projectId = input.projectId ?? session.projectId;
     await this.assertProductIntegrationCanCreateRun(productId);
@@ -445,6 +449,24 @@ function sandboxRulesForManifest(manifest: AgentPackageManifest) {
   if (environmentType === "project_workspace") return [{ scope: "workspace" as const, profileRef: "coding-git-worktree-staged", reason: "project_workspace_staged_guard_default" }];
   if (environmentType === "eval" || environmentType === "sandbox") return [{ scope: "run" as const, profileRef: "high-risk-run-sandbox", reason: "high_risk_or_eval_sandbox_default" }];
   return [];
+}
+
+function resolveSessionRunAgent(manifest: AgentPackageManifest, input: CreateAgentRunInput, sessionMetadata: JsonObject | undefined): { readonly agent: AgentDefinition; readonly resolvedAgentSource: NonNullable<AgentRunRecord["resolvedAgentSource"]> } {
+  if (!Array.isArray(manifest.agents) || manifest.agents.length === 0) {
+    throw new AgentResolutionError("agent_not_found", { packageId: manifest.packageId, reason: "agent_package_has_no_agents" });
+  }
+  if (input.resolvedAgentId !== undefined) return resolveRunnableAgent(manifest, input.resolvedAgentId, input.resolvedAgentSource ?? "request");
+  if (input.requestedAgentId !== undefined) return resolveRunnableAgent(manifest, input.requestedAgentId, "request");
+  const sessionAgentId = readSessionResolvedAgentId(sessionMetadata);
+  if (sessionAgentId !== undefined) return resolveRunnableAgent(manifest, sessionAgentId, readSessionResolvedAgentSource(sessionMetadata) ?? "session_default");
+  return resolveRunnableAgent(manifest, manifest.defaultAgentId, "package_default");
+}
+
+function resolveRunnableAgent(manifest: AgentPackageManifest, agentId: string, source: NonNullable<AgentRunRecord["resolvedAgentSource"]>): { readonly agent: AgentDefinition; readonly resolvedAgentSource: NonNullable<AgentRunRecord["resolvedAgentSource"]> } {
+  const agent = manifest.agents.find((candidate) => candidate.agentId === agentId);
+  if (agent === undefined) throw new AgentResolutionError("agent_not_found", { packageId: manifest.packageId, agentId });
+  if (agent.runnable?.fromRunRequest !== true) throw new AgentResolutionError("agent_not_runnable", { packageId: manifest.packageId, agentId });
+  return { agent, resolvedAgentSource: source };
 }
 
 function allowedAgentIdsForManifest(manifest: AgentPackageManifest, rootAgentId: string): readonly string[] {

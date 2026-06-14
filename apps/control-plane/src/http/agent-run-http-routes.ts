@@ -1,4 +1,4 @@
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, RunModelPolicyError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentResolutionError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, RunModelPolicyError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
 import type { JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
@@ -386,6 +386,9 @@ async function createRunResponse(services: ControlPlaneServices, body: CreateRun
     }
     if (error instanceof AgentPackageVersionMismatchError) {
       return reply.code(409).send({ error: "agent_package_version_mismatch", packageRef: error.packageRef, manifestVersion: error.manifestVersion });
+    }
+    if (error instanceof AgentResolutionError) {
+      return reply.code(409).send({ error: error.code, details: error.details });
     }
     if (error instanceof ProductIntegrationDisabledError) {
       return reply.code(409).send({ error: "product_integration_disabled", productId: error.productId });

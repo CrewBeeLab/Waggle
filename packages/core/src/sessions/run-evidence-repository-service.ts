@@ -15,16 +15,20 @@ export class RunEvidenceRepositoryService {
     const run = await this.repositories.agentRuns.get(runId);
     if (run === undefined) return [];
     const events = await this.listTraceEvents(runId);
-    return events.filter((event) => event.type.startsWith("run.")).map((event) => ({
-      id: event.id,
-      runId: event.runId,
-      sessionId: run.sessionId,
-      sequence: event.sequence,
-      type: event.type,
-      timestamp: event.timestamp,
-      payload: event.payload,
-      visibility: "product"
-    }));
+    return events.flatMap((event) => {
+      const type = productRunEventType(event.type);
+      if (type === undefined) return [];
+      return [{
+        id: event.id,
+        runId: event.runId,
+        sessionId: run.sessionId,
+        sequence: event.sequence,
+        type,
+        timestamp: event.timestamp,
+        payload: sanitizeProductRunEventPayload(type, event.payload),
+        visibility: "product" as const
+      }];
+    });
   }
 
   async listTraceEvents(runId: string): Promise<readonly RunTraceEvent[]> {
@@ -134,6 +138,68 @@ export class RunEvidenceRepositoryService {
     const events = await this.listTraceEvents(runId);
     return events.reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
   }
+}
+
+const directProductRunEventTypes = new Set([
+  "run.created",
+  "run.session_resolved",
+  "run.package_loaded",
+  "run.permission_boundary_compiled",
+  "run.context_packed",
+  "run.worker_scheduled",
+  "run.started",
+  "message.delta",
+  "message.completed",
+  "tool.call.started",
+  "tool.call.completed",
+  "tool.call.failed",
+  "tool.call.denied",
+  "permission.decision.recorded",
+  "artifact.created",
+  "business_effect.proposed",
+  "confirmation.requested",
+  "confirmation.recorded",
+  "run.succeeded",
+  "run.failed",
+  "run.cancelled",
+  "run.expired",
+  "run.completed"
+]);
+
+function productRunEventType(traceType: string): string | undefined {
+  if (directProductRunEventTypes.has(traceType)) return traceType;
+  if (traceType === "run.waiting_for_confirmation") return "confirmation.requested";
+  if (traceType === "pi.message_update") return "message.delta";
+  if (traceType === "pi.message_end") return "message.completed";
+  if (traceType === "pi.tool_execution_start") return "tool.call.started";
+  if (traceType === "pi.tool_execution_end") return "tool.call.completed";
+  return undefined;
+}
+
+function sanitizeProductRunEventPayload(type: string, payload: JsonObject): JsonObject {
+  const sanitized = sanitizeJsonObject(payload);
+  if (type === "confirmation.requested") return { ...sanitized, confirmationRequired: true };
+  return sanitized;
+}
+
+function sanitizeJsonObject(value: JsonObject): JsonObject {
+  const sanitized: Record<string, unknown> = {};
+  for (const [key, entry] of Object.entries(value)) {
+    sanitized[key] = sensitiveKey(key) ? "[redacted]" : sanitizeJsonValue(entry);
+  }
+  return sanitized as JsonObject;
+}
+
+function sanitizeJsonValue(value: unknown): unknown {
+  if (value === null || typeof value === "string" || typeof value === "number" || typeof value === "boolean") return value;
+  if (Array.isArray(value)) return value.map((item) => sanitizeJsonValue(item));
+  if (typeof value === "object") return sanitizeJsonObject(value as JsonObject);
+  return String(value);
+}
+
+function sensitiveKey(key: string): boolean {
+  const normalized = key.toLowerCase();
+  return normalized.includes("secret") || normalized.includes("token") || normalized.includes("password") || normalized.includes("apikey") || normalized === "api_key";
 }
 
 function confirmationPayload(confirmation: ConfirmationResult): JsonObject {

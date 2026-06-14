@@ -2,6 +2,7 @@ import type { JsonSchema } from "../json.js";
 import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
 export const runRequestSchemaDescriptor = createSdkSchemaDescriptor("RunRequest", "waggle.sdk.RunRequest");
+export const createSessionRunRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateSessionRunRequest", "waggle.sdk.CreateSessionRunRequest");
 
 export const runRequestJsonSchema = {
   $id: runRequestSchemaDescriptor.id,
@@ -68,5 +69,31 @@ export const runRequestJsonSchema = {
         onBusinessEffectProposal: { type: "string" }
       }
     }
+  }
+} satisfies JsonSchema;
+
+export const createSessionRunRequestJsonSchema = {
+  $id: createSessionRunRequestSchemaDescriptor.id,
+  type: "object",
+  required: ["sessionId", "input"],
+  properties: {
+    sessionId: { type: "string" },
+    agentId: { type: "string" },
+    agentPackageId: { type: "string" },
+    requestedAgentId: { type: "string" },
+    requestedAgentPackageId: { type: "string" },
+    input: { type: "object" },
+    contextPatch: { type: "object" },
+    model: runRequestJsonSchema.properties.model,
+    modelRequest: runRequestJsonSchema.properties.modelRequest,
+    runOptions: {
+      type: "object",
+      properties: {
+        stream: { type: "boolean" },
+        idempotencyKey: { type: "string" }
+      },
+      additionalProperties: false
+    },
+    metadata: { type: "object" }
   }
 } satisfies JsonSchema;

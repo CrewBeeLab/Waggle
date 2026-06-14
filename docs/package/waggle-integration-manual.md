@@ -256,6 +256,7 @@ Runtime rules:
 - If `agentPackageVersion` is provided, it must match the current manifest version.
 - If Project policy restricts `allowedAgentPackages`, bind or allow the package before creating runs.
 - Waggle compiles `RunProviderSurface` and `RunPermissionBoundary` from Agent Package policy, Agent policy overlays, Provider availability, and Project policy; products should not compile or bypass that boundary.
+- Session-bound run creation also accepts `agentId` and optional `agentPackageId`. `/runs/:id/execute` is the Control Plane-owned execution trigger: it drives the PI/OpenCode-style agent loop to terminal, routes every tool through Waggle Tool Proxy / permission boundary, and emits sanitized product SSE events (`message.delta`, `message.completed`, `tool.call.started`, `tool.call.completed`, `tool.call.failed`, `permission.decision.recorded`, `confirmation.requested`). Desktop and product UIs should send, stream, approve, and display; they should not implement a local tool loop.
 
 ## 5. Waggle Desktop integration
 

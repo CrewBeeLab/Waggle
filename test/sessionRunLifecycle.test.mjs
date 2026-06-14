@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { AgentRunRepositoryService, AgentSessionRepositoryService, CallbackDeliveryService, LocalRunExecutionService, WaggleRuntimeToolExecutor, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
+import { AgentRunRepositoryService, AgentSessionRepositoryService, CallbackDeliveryService, LocalRunExecutionService, RunEvidenceRepositoryService, WaggleRuntimeToolExecutor, createInMemoryWaggleRepositories } from "../packages/core/dist/index.js";
 import { defaultProjectPolicy } from "../packages/protocol/dist/index.js";
 
 function readJson(path) {
@@ -35,7 +35,8 @@ async function createLifecycleServices(now = () => "2026-05-30T00:00:00.000Z") {
   return {
     repositories,
     sessions: new AgentSessionRepositoryService(repositories, now),
-    runs: new AgentRunRepositoryService(repositories, now)
+    runs: new AgentRunRepositoryService(repositories, now),
+    runEvidence: new RunEvidenceRepositoryService(repositories)
   };
 }
 
@@ -61,7 +62,7 @@ async function seedProjectWithCapabilities(repositories, projectId, now = () => 
 }
 
 test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, and monotonic trace", async () => {
-  const { repositories, sessions, runs } = await createLifecycleServices();
+  const { repositories, sessions, runs, runEvidence } = await createLifecycleServices();
   await sessions.create({
     id: "session_lifecycle_unit_1",
     productId: "sample-product",
@@ -77,10 +78,17 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
     inputRef: "input_lifecycle_unit_1",
     input: { type: "message", message: "unit lifecycle" },
     contextPatch: { currentRoute: "/unit" },
+    requestedAgentPackageId: "sample.assistant",
+    requestedAgentId: "default",
     idempotencyKey: "idem_lifecycle_unit_1"
   });
 
   assert.equal(run.status, "worker_scheduled");
+  assert.equal(run.requestedAgentPackageId, "sample.assistant");
+  assert.equal(run.requestedAgentId, "default");
+  assert.equal(run.resolvedAgentPackageSource, "request");
+  assert.equal(run.resolvedAgentId, "default");
+  assert.equal(run.resolvedAgentSource, "request");
   assert.equal(run.metadata.contextPacked, true);
   const boundary = await repositories.runPermissionBoundaries.get(run.runPermissionBoundaryId);
   assert.deepEqual(boundary.allowedTools, manifest.toolManifest.allowedTools);
@@ -89,6 +97,11 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
   assert.equal((await repositories.runQueue.get("run_queue_run_lifecycle_unit_1")).status, "queued");
   assert.equal((await repositories.idempotencyKeys.get("create_run:session_lifecycle_unit_1:idem_lifecycle_unit_1")).resultRef, "run_lifecycle_unit_1");
   assert.deepEqual((await repositories.traceEvents.list()).filter((event) => event.runId === run.id).map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7]);
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_message", runId: run.id, sequence: 8, timestamp: "2026-05-30T00:00:08.000Z", type: "pi.message_update", actor: "model", payload: { content: "streaming", token: "secret-token" }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_tool", runId: run.id, sequence: 9, timestamp: "2026-05-30T00:00:09.000Z", type: "pi.tool_execution_start", actor: "tool", payload: { toolName: "sample.read", apiKey: "secret-key" }, redactionLevel: "partial" });
+  const productEvents = await runEvidence.listProductRunEvents(run.id);
+  assert.ok(productEvents.some((event) => event.type === "message.delta" && event.payload.token === "[redacted]"));
+  assert.ok(productEvents.some((event) => event.type === "tool.call.started" && event.payload.apiKey === "[redacted]"));
 
   const duplicate = await runs.create({
     id: "run_lifecycle_unit_duplicate_not_used",
@@ -96,6 +109,8 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
     inputRef: "input_lifecycle_unit_1",
     input: { type: "message", message: "unit lifecycle" },
     contextPatch: { currentRoute: "/unit" },
+    requestedAgentPackageId: "sample.assistant",
+    requestedAgentId: "default",
     idempotencyKey: "idem_lifecycle_unit_1"
   });
   assert.equal(duplicate.id, "run_lifecycle_unit_1");
@@ -161,7 +176,7 @@ test("RunPermissionBoundary allows package tools and denies prohibited runtime t
 test("LocalRunExecutionService executes queued run through Tool Proxy to terminal success", async () => {
   let tick = 0;
   const now = () => `2026-05-30T00:00:${String(tick++).padStart(2, "0")}.000Z`;
-  const { repositories, sessions, runs } = await createLifecycleServices(now);
+  const { repositories, sessions, runs, runEvidence } = await createLifecycleServices(now);
   await sessions.create({
     id: "session_runtime_unit_1",
     productId: "sample-product",
@@ -218,6 +233,12 @@ test("LocalRunExecutionService executes queued run through Tool Proxy to termina
   assert.ok(updatedSession.metadata.messages.some((message) => message.role === "assistant" && message.metadata.runId === "run_runtime_unit_1"));
   assert.equal((await repositories.outboxEvents.list()).find((event) => event.aggregateId === "run_runtime_unit_1")?.eventType, "run.succeeded");
   assert.equal((await repositories.callbackDeliveries.list()).find((delivery) => delivery.runId === "run_runtime_unit_1")?.status, "pending");
+  const productEventTypes = (await runEvidence.listProductRunEvents("run_runtime_unit_1")).map((event) => event.type);
+  assert.ok(productEventTypes.includes("message.delta"));
+  assert.ok(productEventTypes.includes("permission.decision.recorded"));
+  assert.ok(productEventTypes.includes("tool.call.started"));
+  assert.ok(productEventTypes.includes("tool.call.completed"));
+  assert.ok(productEventTypes.includes("message.completed"));
 });
 
 test("LocalRunExecutionService packs OpenCode-like session and project history into runtime input", async () => {

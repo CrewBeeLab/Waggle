@@ -3,7 +3,7 @@ import type { ControlPlaneRoute } from "./route-contract.js";
 export const runApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "GET", path: "/waggle/v1/runs/:runId", ownerModule: "runtime", description: "Read run metadata", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/runs/:runId/cancel", ownerModule: "runtime", description: "Cancel an active run", audience: "product_backend" },
-  { method: "POST", path: "/waggle/v1/runs/:runId/execute", ownerModule: "runtime", description: "Execute a queued run through the local RunnerWorker runtime closure", audience: "developer_console" },
+  { method: "POST", path: "/waggle/v1/runs/:runId/execute", ownerModule: "runtime", description: "Execute a queued run by driving the PI/OpenCode-style agent loop to terminal through Waggle Tool Proxy and permission boundaries", audience: "developer_console" },
   { method: "POST", path: "/waggle/v1/runs/:runId/confirm", ownerModule: "permissions", description: "Record product-owned confirmation result for a run", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/runs/:runId/confirmations", ownerModule: "permissions", description: "Record product-owned confirmation result for a run", audience: "product_backend" },
   { method: "GET", path: "/waggle/v1/runs/:runId/confirmations", ownerModule: "permissions", description: "List pending and recorded confirmation requests for a run", audience: "developer_console" },

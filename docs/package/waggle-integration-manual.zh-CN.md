@@ -242,6 +242,7 @@ const run = await client.runs.create({
 - 如传 `agentPackageVersion`，版本必须与当前 manifest 版本一致。
 - Project policy 若限制 `allowedAgentPackages`，需先绑定或放行该 package。
 - Waggle 会基于 Agent Package policy、Agent policy overlay、Provider availability、Project policy 编译 `RunProviderSurface` 与 `RunPermissionBoundary`；产品不应自行编译或绕过该边界。
+- Session-bound run 创建也接受 `agentId` 与可选 `agentPackageId`。`/runs/:id/execute` 是 Control Plane 拥有的执行触发点：它驱动 PI/OpenCode-style agent loop 直到 terminal，所有工具调用都经过 Waggle Tool Proxy / permission boundary，并输出 sanitized 产品 SSE 事件（`message.delta`、`message.completed`、`tool.call.started`、`tool.call.completed`、`tool.call.failed`、`permission.decision.recorded`、`confirmation.requested`）。Desktop / 产品 UI 只负责发送、stream、审批和展示，不实现本地工具循环。
 
 ## 5. Waggle Desktop 接入流程
 

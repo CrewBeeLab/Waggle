@@ -260,7 +260,7 @@ function requestSchemaNameForRoute(path: string): string | undefined {
   if (path === "/waggle/v1/projects" || path === "/waggle/v1/projects:upsert") return "CreateProjectRequest";
   if (path === "/waggle/v1/projects/:projectId") return "CreateProjectRequest";
   if (path === "/waggle/v1/projects/:projectId/runs" || path === "/waggle/v1/runs") return "CreateProjectRunRequest";
-  if (path === "/waggle/v1/sessions/:sessionId/runs") return "RunRequest";
+  if (path === "/waggle/v1/sessions/:sessionId/runs") return "CreateSessionRunRequest";
   if (path === "/waggle/v1/sessions/:sessionId/provider-profile") return "CreateSessionProviderProfileRequest";
   if (path === "/waggle/v1/tools/validate") return "ToolDefinition";
   if (path.includes("/confirmations/:confirmationId/decide") || path === "/waggle/v1/confirmations/:confirmationId/decide") return "ConfirmationDecisionRequest";

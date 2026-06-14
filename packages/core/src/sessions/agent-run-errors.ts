@@ -30,6 +30,13 @@ export class AgentPackageVersionMismatchError extends Error {
   }
 }
 
+export class AgentResolutionError extends Error {
+  constructor(readonly code: "agent_package_mismatch" | "agent_not_found" | "agent_not_runnable", readonly details: Record<string, unknown>) {
+    super(code);
+    this.name = "AgentResolutionError";
+  }
+}
+
 export class ProductIntegrationDisabledError extends Error {
   constructor(readonly productId: string) {
     super(`ProductIntegration is disabled: ${productId}`);

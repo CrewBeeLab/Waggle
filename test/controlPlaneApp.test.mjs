@@ -204,7 +204,7 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.ok(openApi.components.schemas.ErrorResponse.properties.error.enum.includes("invalid_run_request"));
     assert.ok(openApi.components.schemas.ErrorResponse.properties.error.enum.includes("session_archived"));
     assert.ok(openApi.components.securitySchemes.bearerAuth);
-    assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/runs"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/RunRequest");
+    assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/runs"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/CreateSessionRunRequest");
     assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/runs"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunListResponse");
     assert.equal(openApi.paths["/waggle/v1/runs/{runId}"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunRecord");
     assert.ok(openApi.paths["/waggle/v1/projects:upsert"].post);
@@ -1326,16 +1326,14 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     assert.equal(traceResponse.json().events.at(-1).type, "run.succeeded");
 
     const eventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/events" });
-    assert.deepEqual(eventsResponse.json().events.map((event) => event.type), [
-      "run.created",
-      "run.session_resolved",
-      "run.package_loaded",
-      "run.permission_boundary_compiled",
-      "run.context_packed",
-      "run.worker_scheduled",
-      "run.started",
-      "run.succeeded"
-    ]);
+    const eventTypes = eventsResponse.json().events.map((event) => event.type);
+    assert.deepEqual(eventTypes.slice(0, 7), ["run.created", "run.session_resolved", "run.package_loaded", "run.permission_boundary_compiled", "run.context_packed", "run.worker_scheduled", "run.started"]);
+    assert.ok(eventTypes.includes("message.delta"));
+    assert.ok(eventTypes.includes("message.completed"));
+    assert.ok(eventTypes.includes("permission.decision.recorded"));
+    assert.ok(eventTypes.includes("tool.call.started"));
+    assert.ok(eventTypes.includes("tool.call.completed"));
+    assert.equal(eventTypes.at(-1), "run.succeeded");
 
     const startedEvent = eventsResponse.json().events.find((event) => event.type === "run.started");
     assert.ok(startedEvent);
