@@ -174,7 +174,7 @@ test("LocalRunExecutionService executes queued run through Tool Proxy to termina
   await runs.create({
     id: "run_runtime_unit_1",
     sessionId: "session_runtime_unit_1",
-    input: { type: "message", message: "Find safe sample records" }
+    input: { task: "Find safe sample records" }
   });
 
   const executions = new LocalRunExecutionService(repositories, { now });
@@ -213,6 +213,7 @@ test("LocalRunExecutionService executes queued run through Tool Proxy to termina
   assert.equal(toolCalls[0].status, "executed");
   assert.equal((await repositories.permissionDecisions.list())[0].decision, "allow");
   assert.ok(result.run.resultSummary.finalText.includes("Local runtime completed run"));
+  assert.equal(result.runtimeResult.usage.inputTokens, "Find safe sample records".length);
   const updatedSession = await repositories.agentSessions.get("session_runtime_unit_1");
   assert.ok(updatedSession.metadata.messages.some((message) => message.role === "assistant" && message.metadata.runId === "run_runtime_unit_1"));
   assert.equal((await repositories.outboxEvents.list()).find((event) => event.aggregateId === "run_runtime_unit_1")?.eventType, "run.succeeded");

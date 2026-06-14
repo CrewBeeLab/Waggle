@@ -20,6 +20,20 @@ export interface WaggleModelProviderConfig extends JsonObject {
   readonly models?: Record<string, JsonObject>;
 }
 
+interface ProviderPreset {
+  readonly name: string;
+  readonly baseURL?: string;
+  readonly models?: Record<string, JsonObject>;
+}
+
+const providerPresets: Record<string, ProviderPreset> = {
+  zai: {
+    name: "Zhipu Coding Plan",
+    baseURL: "https://open.bigmodel.cn/api/coding/paas/v4",
+    models: { "glm-5.1": { name: "GLM 5.1" } }
+  }
+};
+
 export interface ResolvedCliModelConfig {
   readonly config: WaggleModelConfig;
   readonly modelRequest?: RunModelRequest;
@@ -57,15 +71,20 @@ export function writeProviderEnvCredential(input: { readonly providerId: string;
   const providers = { ...(isRecord(existing.provider) ? existing.provider : {}) };
   const currentValue = providers[input.providerId];
   const current = isRecord(currentValue) ? currentValue : {};
+  const preset = providerPresets[input.providerId];
+  const currentOptions = isRecord(current.options) ? current.options : {};
+  const currentModels = isRecord(current.models) ? current.models : {};
+  const baseURL = input.baseURL ?? preset?.baseURL;
   providers[input.providerId] = {
     ...current,
-    name: typeof current.name === "string" ? current.name : input.providerId,
+    name: typeof current.name === "string" ? current.name : preset?.name ?? input.providerId,
     kind: typeof current.kind === "string" ? current.kind : "openai-compatible",
     options: {
-      ...(isRecord(current.options) ? current.options : {}),
-      ...(input.baseURL === undefined ? {} : { baseURL: input.baseURL }),
+      ...currentOptions,
+      ...(baseURL === undefined ? {} : { baseURL }),
       apiKey: `{env:${input.envKey}}`
-    }
+    },
+    ...(preset?.models === undefined && Object.keys(currentModels).length === 0 ? {} : { models: { ...(preset?.models ?? {}), ...currentModels } })
   };
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, JSON.stringify({ ...existing, provider: providers }, null, 2), "utf8");
@@ -77,15 +96,20 @@ export function writeProviderLocalApiKey(input: { readonly providerId: string; r
   const providers = { ...(isRecord(existing.provider) ? existing.provider : {}) };
   const currentValue = providers[input.providerId];
   const current = isRecord(currentValue) ? currentValue : {};
+  const preset = providerPresets[input.providerId];
+  const currentOptions = isRecord(current.options) ? current.options : {};
+  const currentModels = isRecord(current.models) ? current.models : {};
+  const baseURL = input.baseURL ?? preset?.baseURL;
   providers[input.providerId] = {
     ...current,
-    name: typeof current.name === "string" ? current.name : input.providerId,
+    name: typeof current.name === "string" ? current.name : preset?.name ?? input.providerId,
     kind: typeof current.kind === "string" ? current.kind : "openai-compatible",
     options: {
-      ...(isRecord(current.options) ? current.options : {}),
-      ...(input.baseURL === undefined ? {} : { baseURL: input.baseURL }),
+      ...currentOptions,
+      ...(baseURL === undefined ? {} : { baseURL }),
       apiKey: `{waggle_auth:${input.providerId}}`
-    }
+    },
+    ...(preset?.models === undefined && Object.keys(currentModels).length === 0 ? {} : { models: { ...(preset?.models ?? {}), ...currentModels } })
   };
   mkdirSync(dirname(configPath), { recursive: true });
   writeFileSync(configPath, JSON.stringify({ ...existing, provider: providers }, null, 2), "utf8");

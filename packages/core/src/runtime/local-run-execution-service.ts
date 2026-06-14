@@ -697,6 +697,9 @@ function extractRunPrompt(run: AgentRunRecord): string {
   if (typeof input?.query === "string") {
     return input.query;
   }
+  if (typeof input?.task === "string") {
+    return input.task;
+  }
   return run.inputRef;
 }
 

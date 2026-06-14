@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
@@ -111,17 +111,20 @@ async function connectCommand(argv: readonly string[]): Promise<void> {
   const envKey = readFlag(argv, "--env") ?? readFlag(argv, "--env-key");
   const baseURL = readFlag(argv, "--base-url");
   const apiKey = readFlag(argv, "--api-key");
-  if (envKey === undefined && apiKey === undefined) throw new Error("Use --env <API_KEY_ENV> or --api-key <key>. Config files never store raw keys; --api-key is stored in local auth fallback.");
-  if (envKey !== undefined && apiKey !== undefined) throw new Error("Use only one credential source: --env or --api-key");
+  const apiKeyFile = readFlag(argv, "--api-key-file");
+  const apiKeyStdin = argv.includes("--api-key-stdin");
+  const credentialSources = [envKey, apiKey, apiKeyFile, apiKeyStdin ? "stdin" : undefined].filter((value) => value !== undefined);
+  if (credentialSources.length === 0) throw new Error("Use --env <API_KEY_ENV>, --api-key-file <path>, --api-key-stdin, or --api-key <key>. Config files never store raw keys; local keys are stored in local auth fallback.");
+  if (credentialSources.length > 1) throw new Error("Use only one credential source: --env, --api-key-file, --api-key-stdin, or --api-key");
   if (envKey !== undefined) {
     writeProviderEnvCredential({ providerId, envKey, ...(baseURL === undefined ? {} : { baseURL }) });
     console.log(`Connected ${providerId} via {env:${envKey}} in ${globalConfigPath()}`);
     return;
   }
-  if (apiKey !== undefined) {
-    writeProviderLocalApiKey({ providerId, apiKey, ...(baseURL === undefined ? {} : { baseURL }) });
-    console.log(`Connected ${providerId} via local auth fallback ${localAuthPath()}; config stores only {waggle_auth:${providerId}}`);
-  }
+  const localApiKey = apiKeyFile !== undefined ? readApiKeyFile(apiKeyFile) : apiKeyStdin ? readApiKeyFromStdin() : apiKey;
+  if (localApiKey === undefined || localApiKey.length === 0) throw new Error("provider API key is empty");
+  writeProviderLocalApiKey({ providerId, apiKey: localApiKey, ...(baseURL === undefined ? {} : { baseURL }) });
+  console.log(`Connected ${providerId} via local auth fallback ${localAuthPath()}; config stores only {waggle_auth:${providerId}}`);
 }
 
 async function modelsCommand(argv: readonly string[]): Promise<void> {
@@ -218,7 +221,7 @@ async function runTaskInternal(task: string, options: CliOptions): Promise<strin
     const client = prepared.client;
     const project = await resolveProjectForOptions(client, options);
     const resolvedModel = readResolvedCliModelConfig(resolveProjectRoot(options.project));
-    const run = await client.createRun({ projectId: project.projectId, agentPackageId, actorRef: options.actor, input: { task, client: "waggle-cli" }, ...(resolvedModel.modelRequest === undefined ? {} : { modelRequest: resolvedModel.modelRequest }), idempotencyKey: `cli_${Date.now()}` });
+    const run = await client.createRun({ projectId: project.projectId, agentPackageId, actorRef: options.actor, input: { message: task, task, client: "waggle-cli" }, ...(resolvedModel.modelRequest === undefined ? {} : { modelRequest: resolvedModel.modelRequest }), idempotencyKey: `cli_${Date.now()}` });
     emit(options, { type: "run.created", runId: run.runId, projectId: project.projectId, status: run.status });
     if (options.execute) await client.executeRun(run.runId);
 
@@ -484,6 +487,14 @@ function readFlag(argv: readonly string[], flag: string): string | undefined {
   return value === undefined || value.startsWith("--") ? undefined : value;
 }
 
+function readApiKeyFile(path: string): string {
+  return readFileSync(resolve(path), "utf8").trim();
+}
+
+function readApiKeyFromStdin(): string {
+  return readFileSync(0, "utf8").trim();
+}
+
 function firstPositional(argv: readonly string[]): string | undefined {
   const commandWords = new Set(["run", "status", "watch", "project", "open", "list", "create", "upsert", "sessions", "evidence"]);
   for (let index = 0; index < argv.length; index += 1) {
@@ -515,6 +526,8 @@ Commands:
   waggle <path>                  Start chat-lite for a local project path
   waggle doctor                  Check server/runtime/model/worker compatibility
   waggle connect <provider> --env <KEY_ENV>
+  waggle connect <provider> --api-key-file <path>
+  waggle connect <provider> --api-key-stdin
   waggle models list|use|use-small|doctor
   waggle serve                   Start a local Control Plane HTTP server
   waggle init [--project <path>] Create WAGGLE.md, waggle.json, and .waggle/project.json
@@ -544,6 +557,8 @@ Flags:
   --root-path <path>              Bind waggle.filesystem to a host-local root
   --env <API_KEY_ENV>             Store LLM provider env credential reference
   --api-key <key>                 Store LLM provider key in local auth fallback
+  --api-key-file <path>           Read provider key from a local file and store via auth fallback
+  --api-key-stdin                 Read provider key from stdin and store via auth fallback
   --base-url <url>                Provider base URL for waggle connect
   --format text|json|ndjson      Output format
   --stream sse|polling           Event transport preference

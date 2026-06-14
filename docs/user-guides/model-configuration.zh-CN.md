@@ -43,6 +43,8 @@ CLI helper：
 ```bash
 waggle connect zai --env ZAI_API_KEY --base-url https://open.bigmodel.cn/api/coding/paas/v4
 waggle connect zai --api-key <provider-key> --base-url https://open.bigmodel.cn/api/coding/paas/v4
+waggle connect zai --api-key-file .local/zai_token
+cat .local/zai_token | waggle connect zai --api-key-stdin
 waggle models list
 waggle models use zai/glm-5.1
 waggle models use-small zai/glm-5.1
@@ -50,6 +52,8 @@ waggle models doctor
 ```
 
 `waggle connect --env` 会在 `~/.config/waggle/config.json` 中保存 env 凭据引用。`waggle connect --api-key` 只会把原始 key 保存到本地 auth fallback `~/.local/share/waggle/auth.json`，并在配置中写入 `{waggle_auth:<provider>}`；它不会把原始 key 写入项目或用户配置文件。执行 `waggle run` 时，CLI 会以 `modelRequest.inline_api_key` 且 `persist=false` 发送本地 auth key，Control Plane 会将其转换为 run-scoped secretRef。
+
+`~/.local/share/waggle/auth.json` 是 Waggle CLI / Desktop 的内部凭据存储文件，不是用户手工编辑入口。用户、Waggle Desktop 或外部产品应通过 CLI、Desktop UI 或 run-scoped `modelRequest` API 配置凭据；不要直接写入该文件。为了避免 shell history 泄露，优先使用 `--env`、`--api-key-file` 或 `--api-key-stdin`，仅在安全的 server-to-server 场景使用 `--api-key`。
 
 ## 默认模型配置
 

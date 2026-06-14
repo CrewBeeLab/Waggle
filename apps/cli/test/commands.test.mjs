@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 test("waggle CLI project, sessions, and evidence commands use HTTP client surface", async () => {
@@ -100,6 +102,125 @@ test("waggle CLI local auth fallback resolves to run-scoped inline model credent
     if (originalDataHome === undefined) delete process.env.WAGGLE_DATA_HOME;
     else process.env.WAGGLE_DATA_HOME = originalDataHome;
     rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test("waggle CLI connect reads API key from file and stores only auth reference in config", async () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), "waggle-cli-connect-file-"));
+  const originalConfigHome = process.env.WAGGLE_CONFIG_HOME;
+  const originalDataHome = process.env.WAGGLE_DATA_HOME;
+  process.env.WAGGLE_CONFIG_HOME = join(tempRoot, "config");
+  process.env.WAGGLE_DATA_HOME = join(tempRoot, "data");
+  try {
+    const keyPath = join(tempRoot, "zai_token");
+    writeFileSync(keyPath, "sk-zai-file-test\n", "utf8");
+    const { runCliMain } = await import("../dist/index.js");
+    const { globalConfigPath, localAuthPath } = await import("../dist/model-config.js");
+
+    const output = await captureCliOutput(() => runCliMain(["connect", "zai", "--api-key-file", keyPath]));
+    assert.match(output, /Connected zai via local auth fallback/u);
+
+    const configText = readFileSync(globalConfigPath(), "utf8");
+    const config = JSON.parse(configText);
+    assert.equal(config.model, undefined);
+    assert.equal(config.provider.zai.name, "Zhipu Coding Plan");
+    assert.equal(config.provider.zai.options.baseURL, "https://open.bigmodel.cn/api/coding/paas/v4");
+    assert.equal(config.provider.zai.options.apiKey, "{waggle_auth:zai}");
+    assert.equal(config.provider.zai.models["glm-5.1"].name, "GLM 5.1");
+    assert.doesNotMatch(configText, /sk-zai-file-test/u);
+    assert.match(readFileSync(localAuthPath(), "utf8"), /sk-zai-file-test/u);
+  } finally {
+    if (originalConfigHome === undefined) delete process.env.WAGGLE_CONFIG_HOME;
+    else process.env.WAGGLE_CONFIG_HOME = originalConfigHome;
+    if (originalDataHome === undefined) delete process.env.WAGGLE_DATA_HOME;
+    else process.env.WAGGLE_DATA_HOME = originalDataHome;
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test("waggle CLI connect reads API key from stdin", async () => {
+  const tempRoot = mkdtempSync(join(tmpdir(), "waggle-cli-connect-stdin-"));
+  try {
+    const cliPath = fileURLToPath(new URL("../dist/index.js", import.meta.url));
+    const env = { ...process.env, WAGGLE_CONFIG_HOME: join(tempRoot, "config"), WAGGLE_DATA_HOME: join(tempRoot, "data") };
+    const result = spawnSync(process.execPath, [cliPath, "connect", "zai", "--api-key-stdin"], { encoding: "utf8", input: "sk-zai-stdin-test\n", env });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Connected zai via local auth fallback/u);
+
+    const configText = readFileSync(join(tempRoot, "config", "config.json"), "utf8");
+    assert.doesNotMatch(configText, /sk-zai-stdin-test/u);
+    assert.equal(JSON.parse(configText).provider.zai.options.apiKey, "{waggle_auth:zai}");
+    assert.match(readFileSync(join(tempRoot, "data", "auth.json"), "utf8"), /sk-zai-stdin-test/u);
+  } finally {
+    rmSync(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test("waggle CLI run sends task as user message and redacted modelRequest", async () => {
+  const calls = [];
+  const server = createServer(async (request, response) => {
+    const body = await readRequestBody(request);
+    calls.push({ method: request.method, url: request.url, body });
+    response.setHeader("content-type", "application/json");
+    const now = "2026-06-07T00:00:00.000Z";
+    if (request.method === "GET" && request.url === "/waggle/v1/projects/prj_cli_run") {
+      response.end(JSON.stringify({ project: projectView("prj_cli_run", { displayName: "CLI Run" }, now) }));
+      return;
+    }
+    if (request.method === "POST" && request.url === "/waggle/v1/runs") {
+      response.statusCode = 201;
+      response.end(JSON.stringify({ runId: "run_cli_created", id: "run_cli_created", status: "worker_scheduled", projectId: "prj_cli_run", agentPackageId: "sample.assistant", agentPackageVersion: "0.7.0", actorUserId: "local-cli", inputRef: "input_ref_cli", project: projectView("prj_cli_run", { displayName: "CLI Run" }, now) }));
+      return;
+    }
+    if (request.method === "POST" && request.url === "/waggle/v1/runs/run_cli_created/execute") {
+      response.end(JSON.stringify({ run: { id: "run_cli_created", status: "succeeded" } }));
+      return;
+    }
+    if (request.method === "GET" && request.url === "/waggle/v1/runs/run_cli_created/events") {
+      response.end(JSON.stringify({ events: [{ id: "evt1", runId: "run_cli_created", sequence: 1, type: "run.succeeded", timestamp: now, payload: {} }] }));
+      return;
+    }
+    if (request.method === "GET" && request.url === "/waggle/v1/runs/run_cli_created") {
+      response.end(JSON.stringify({ id: "run_cli_created", status: "succeeded" }));
+      return;
+    }
+    response.statusCode = 404;
+    response.end(JSON.stringify({ error: "not_found", method: request.method, url: request.url }));
+  });
+  await listen(server);
+  const address = server.address();
+  assert.equal(typeof address, "object");
+  const baseUrl = `http://127.0.0.1:${address.port}`;
+  const tempRoot = mkdtempSync(join(tmpdir(), "waggle-cli-run-model-"));
+  const originalConfigHome = process.env.WAGGLE_CONFIG_HOME;
+  const originalDataHome = process.env.WAGGLE_DATA_HOME;
+  process.env.WAGGLE_CONFIG_HOME = join(tempRoot, "config");
+  process.env.WAGGLE_DATA_HOME = join(tempRoot, "data");
+  try {
+    const { writeProviderLocalApiKey, writeUserModelSelection } = await import("../dist/model-config.js");
+    writeUserModelSelection({ model: "zai/glm-5.1", smallModel: "zai/glm-5.1" });
+    writeProviderLocalApiKey({ providerId: "zai", apiKey: "sk-run-test" });
+    const { runCliMain } = await import("../dist/index.js");
+
+    await captureCliOutput(() => runCliMain(["run", "Reply exactly: ok", "--project-id", "prj_cli_run", "--package", "sample.assistant", "--server", baseUrl, "--no-sidecar", "--stream", "polling", "--format", "json"]));
+
+    const createRun = calls.find((call) => call.method === "POST" && call.url === "/waggle/v1/runs");
+    assert.ok(createRun);
+    const request = JSON.parse(createRun.body);
+    assert.equal(request.input.message, "Reply exactly: ok");
+    assert.equal(request.input.task, "Reply exactly: ok");
+    assert.equal(request.modelRequest.providerId, "zai");
+    assert.equal(request.modelRequest.modelId, "glm-5.1");
+    assert.equal(request.modelRequest.credential.type, "inline_api_key");
+    assert.equal(request.modelRequest.credential.apiKey, "sk-run-test");
+    assert.equal(request.modelRequest.credential.persist, false);
+  } finally {
+    if (originalConfigHome === undefined) delete process.env.WAGGLE_CONFIG_HOME;
+    else process.env.WAGGLE_CONFIG_HOME = originalConfigHome;
+    if (originalDataHome === undefined) delete process.env.WAGGLE_DATA_HOME;
+    else process.env.WAGGLE_DATA_HOME = originalDataHome;
+    rmSync(tempRoot, { recursive: true, force: true });
+    await close(server);
   }
 });
 
