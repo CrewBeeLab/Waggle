@@ -202,6 +202,7 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.ok(openApi.components.schemas.PublicProjectSessionView);
     assert.ok(openApi.components.schemas.RunEvent);
     assert.ok(openApi.components.schemas.ErrorResponse.properties.error.enum.includes("invalid_run_request"));
+    assert.ok(openApi.components.schemas.ErrorResponse.properties.error.enum.includes("session_archived"));
     assert.ok(openApi.components.securitySchemes.bearerAuth);
     assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/runs"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/RunRequest");
     assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/runs"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunListResponse");
@@ -215,6 +216,10 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/artifacts"].get);
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/sessions"].post);
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/sessions"].get);
+    assert.ok(openApi.paths["/waggle/v1/sessions/{sessionId}/archive"].post);
+    assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/close"].post.deprecated, true);
+    assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/sessions/{sessionId}/archive"].post);
+    assert.equal(openApi.paths["/waggle/v1/projects/{projectId}/sessions/{sessionId}/close"].post.deprecated, true);
     assert.ok(openApi.paths["/waggle/v1/runs/{runId}/events/stream"].get.responses["200"].content["text/event-stream"]);
     assert.ok(openApi.paths["/waggle/v1/runs/{runId}/events:stream"].get.responses["200"].content["text/event-stream"]);
     assert.ok(openApi.paths["/waggle/v1/dev/projects/{projectId}/workspace"].get);
@@ -507,9 +512,27 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(cancelledTraceResponse.json().events[9].type, "confirmation.recorded");
     assert.equal(cancelledTraceResponse.json().events[10].type, "run.cancelled");
 
+    const archiveResponse = await app.inject({ method: "POST", url: "/waggle/v1/sessions/session_test_http_1/archive" });
+    assert.equal(archiveResponse.statusCode, 200);
+    assert.equal(archiveResponse.json().status, "archived");
+    assert.equal("closedAt" in archiveResponse.json(), false);
+
     const closeResponse = await app.inject({ method: "POST", url: "/waggle/v1/sessions/session_test_http_1/close" });
     assert.equal(closeResponse.statusCode, 200);
-    assert.equal(closeResponse.json().status, "closed");
+    assert.equal(closeResponse.json().status, "archived");
+
+    const archivedRunResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_test_http_1/runs",
+      payload: {
+        id: "run_test_http_archived_rejected",
+        inputRef: "input_ref_http_archived_rejected",
+        input: { type: "message", message: "Should not run" }
+      }
+    });
+    assert.equal(archivedRunResponse.statusCode, 409);
+    assert.equal(archivedRunResponse.json().error, "session_archived");
+    assert.equal(archivedRunResponse.json().message, "Archived sessions cannot accept new runs. Create or select an active session.");
 
     const auditResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/audit" });
     assert.equal(auditResponse.statusCode, 200);
@@ -1085,6 +1108,31 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(listProjectSessionsResponse.json().projectId, project.projectId);
     assert.ok(listProjectSessionsResponse.json().sessions.some((session) => session.id === projectSessionResponse.json().session.id));
     assert.equal(listProjectSessionsResponse.json().sessions.every((session) => !("workspaceId" in session)), true);
+
+    const archiveProjectSessionResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/sessions/${projectSessionResponse.json().session.id}/archive` });
+    assert.equal(archiveProjectSessionResponse.statusCode, 200);
+    assert.equal(archiveProjectSessionResponse.json().session.status, "archived");
+    assert.equal("closedAt" in archiveProjectSessionResponse.json().session, false);
+
+    const listActiveProjectSessionsResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/sessions` });
+    assert.equal(listActiveProjectSessionsResponse.statusCode, 200);
+    assert.equal(listActiveProjectSessionsResponse.json().sessions.some((session) => session.id === projectSessionResponse.json().session.id), false);
+
+    const listArchivedProjectSessionsResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/sessions?includeArchived=true` });
+    assert.equal(listArchivedProjectSessionsResponse.statusCode, 200);
+    assert.ok(listArchivedProjectSessionsResponse.json().sessions.some((session) => session.id === projectSessionResponse.json().session.id && session.status === "archived"));
+
+    const closeProjectSessionResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/sessions/${projectSessionResponse.json().session.id}/close` });
+    assert.equal(closeProjectSessionResponse.statusCode, 200);
+    assert.equal(closeProjectSessionResponse.json().session.status, "archived");
+
+    const archivedProjectRunResponse = await app.inject({
+      method: "POST",
+      url: `/waggle/v1/sessions/${projectSessionResponse.json().session.id}/runs`,
+      payload: { input: { message: "should not run in archived project session" } }
+    });
+    assert.equal(archivedProjectRunResponse.statusCode, 409);
+    assert.equal(archivedProjectRunResponse.json().error, "session_archived");
 
     const archiveProjectResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/archive` });
     assert.equal(archiveProjectResponse.statusCode, 200);

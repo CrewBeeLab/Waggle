@@ -7,6 +7,15 @@ export class AgentSessionNotFoundError extends Error {
   }
 }
 
+export class AgentSessionArchivedError extends Error {
+  readonly code = "session_archived";
+  readonly messageText = "Archived sessions cannot accept new runs. Create or select an active session.";
+  constructor(readonly sessionId: string) {
+    super("Archived sessions cannot accept new runs. Create or select an active session.");
+    this.name = "AgentSessionArchivedError";
+  }
+}
+
 export class AgentPackageNotFoundError extends Error {
   constructor(readonly packageId: string) {
     super(`AgentPackage not found: ${packageId}`);

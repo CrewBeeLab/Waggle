@@ -132,6 +132,7 @@ test("Control Plane exposes architecture API surface", () => {
     "/waggle/v1/projects/:projectId/agent-packages",
     "/waggle/v1/projects/:projectId/sessions",
     "/waggle/v1/projects/:projectId/sessions/:sessionId",
+    "/waggle/v1/projects/:projectId/sessions/:sessionId/archive",
     "/waggle/v1/projects/:projectId/sessions/:sessionId/close",
     "/waggle/v1/projects/:projectId/runs",
     "/waggle/v1/runs",

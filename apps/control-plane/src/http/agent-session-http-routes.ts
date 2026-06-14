@@ -122,8 +122,16 @@ export function registerAgentSessionHttpRoutes({ app, services }: RegisterAgentS
     return session;
   });
 
+  app.post<{ Params: SessionParams }>("/waggle/v1/sessions/:sessionId/archive", async (request, reply) => {
+    const session = await services.sessions.archive(request.params.sessionId);
+    if (session === undefined) {
+      return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId });
+    }
+    return session;
+  });
+
   app.post<{ Params: SessionParams }>("/waggle/v1/sessions/:sessionId/close", async (request, reply) => {
-    const session = await services.sessions.close(request.params.sessionId);
+    const session = await services.sessions.archive(request.params.sessionId);
     if (session === undefined) {
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId });
     }

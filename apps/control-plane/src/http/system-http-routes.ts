@@ -173,6 +173,7 @@ function createOpenApiPaths(): JsonObject {
     methods[route.method.toLowerCase()] = compactJsonObject({
       operationId: operationIdForRoute(route.method, route.path),
       description: route.description,
+      deprecated: route.deprecated === true ? true : undefined,
       tags: [route.ownerModule],
       parameters: pathParameters(route.path),
       requestBody: requestBodyForRoute(route.method, route.path),

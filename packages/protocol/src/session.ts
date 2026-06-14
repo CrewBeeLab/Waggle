@@ -9,7 +9,7 @@ export interface PackageRef {
   readonly version: string;
 }
 
-export type AgentSessionStatus = "active" | "idle" | "closed" | "archived";
+export type AgentSessionStatus = "active" | "idle" | "archived";
 
 export interface AgentSessionRecord {
   readonly id: string;
@@ -24,6 +24,8 @@ export interface AgentSessionRecord {
   readonly currentWorkerId?: string;
   readonly createdAt: string;
   readonly updatedAt: string;
+  readonly archivedAt?: string;
+  /** @deprecated Use archivedAt. Retained only for persisted historical records. */
   readonly closedAt?: string;
   readonly metadata?: JsonObject;
 }
@@ -38,7 +40,7 @@ export interface PublicProjectSessionView {
   readonly environmentId: string;
   readonly createdAt: string;
   readonly updatedAt: string;
-  readonly closedAt?: string;
+  readonly archivedAt?: string;
   readonly metadata?: JsonObject;
 }
 

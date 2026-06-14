@@ -13,5 +13,6 @@ export const sessionApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "GET", path: "/waggle/v1/sessions/:sessionId/provider-profile", ownerModule: "providers", description: "Read the SessionProviderProfile for a session", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/sessions/:sessionId/runs", ownerModule: "runtime", description: "Create an AgentRun inside a session", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/sessions/:sessionId/compact", ownerModule: "context", description: "Compact session context", audience: "product_backend" },
-  { method: "POST", path: "/waggle/v1/sessions/:sessionId/close", ownerModule: "sessions", description: "Close an AgentSession", audience: "product_backend" }
+  { method: "POST", path: "/waggle/v1/sessions/:sessionId/archive", ownerModule: "sessions", description: "Archive an AgentSession", audience: "product_backend" },
+  { method: "POST", path: "/waggle/v1/sessions/:sessionId/close", ownerModule: "sessions", description: "Deprecated compatibility wrapper for archive AgentSession", audience: "product_backend", deprecated: true }
 ];

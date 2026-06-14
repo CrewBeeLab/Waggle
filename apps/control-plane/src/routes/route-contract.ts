@@ -8,4 +8,5 @@ export interface ControlPlaneRoute {
   readonly ownerModule: string;
   readonly description: string;
   readonly audience: ControlPlaneRouteAudience;
+  readonly deprecated?: boolean;
 }

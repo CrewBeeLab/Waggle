@@ -50,7 +50,7 @@ export interface ClientCompatibilityResponse {
 
 export interface CreateSessionResponse {
   readonly sessionId: string;
-  readonly status: "active" | "idle" | "closed" | "archived";
+  readonly status: "active" | "idle" | "archived";
 }
 
 export interface RunEventListResponse {

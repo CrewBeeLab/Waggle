@@ -58,6 +58,14 @@ Boundaries:
 - Product Backend performs final business writes.
 - User-facing UI should show product semantics, not raw tool names, Tool Proxy, or RunPermissionBoundary internals.
 
+Session lifecycle:
+
+- Product/client surfaces use `active -> archived`. The user-facing action is **Archive Session**.
+- New clients should call `POST /waggle/v1/sessions/:sessionId/archive`, `POST /waggle/v1/projects/:projectId/sessions/:sessionId/archive`, or `client.projects.archiveSession(...)`.
+- Archived sessions remain readable for history/evidence, but they cannot accept new runs. Run creation returns `409 session_archived` with `Archived sessions cannot accept new runs. Create or select an active session.`
+- Deprecated `/close` routes and SDK `closeSession(...)` remain compatibility wrappers only; UI copy and new product code should not expose “close session”.
+- Project session lists hide archived sessions by default; pass `includeArchived=true` when rendering history.
+
 ## 3. Install SDK
 
 ```bash

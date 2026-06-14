@@ -58,6 +58,14 @@ curl http://127.0.0.1:8787/waggle/v1/system/storage
 - 最终业务写入由产品后端执行。
 - 普通用户界面应展示产品语义，不展示 raw tool name、Tool Proxy、RunPermissionBoundary 等治理细节。
 
+Session lifecycle：
+
+- 产品 / 客户端只使用 `active -> archived`。用户可见动作是 **Archive Session / 归档会话**。
+- 新客户端应调用 `POST /waggle/v1/sessions/:sessionId/archive`、`POST /waggle/v1/projects/:projectId/sessions/:sessionId/archive` 或 `client.projects.archiveSession(...)`。
+- archived session 仍可用于历史 / evidence 查看，但不能继续创建新 run。创建 run 会返回 `409 session_archived`，message 为 `Archived sessions cannot accept new runs. Create or select an active session.`
+- deprecated `/close` routes 与 SDK `closeSession(...)` 只作为兼容 wrapper 保留；UI 文案和新产品代码不要暴露 “close session”。
+- Project session 列表默认隐藏 archived sessions；历史视图需要显式传 `includeArchived=true`。
+
 ## 3. 安装 SDK
 
 ```bash

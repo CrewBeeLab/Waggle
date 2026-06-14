@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
-import { ProviderResolutionError, RequiredCapabilityMissingError, RunModelPolicyError } from "@crewbeelab/waggle-core";
+import { AgentSessionArchivedError, ProviderResolutionError, RequiredCapabilityMissingError, RunModelPolicyError } from "@crewbeelab/waggle-core";
 import { builtinCapabilityDefinitions } from "@crewbeelab/waggle-protocol";
 import type { AgentDefinition, AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectCapabilityBindingRequest, CreateProjectRequest, CreateProjectRunRequest, FileSystemBinding, PatchProjectCapabilityBindingRequest, ProjectArtifactView, ProjectRecord, ProjectTemplatePreviewRequest, WorkspaceRecord, JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -309,8 +309,10 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (project === undefined) {
       return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
     }
+    const includeArchived = new URL(request.url, "http://waggle.local").searchParams.get("includeArchived") === "true";
     const sessions = (await services.storage.repositories.agentSessions.list())
       .filter((session) => session.projectId === project.id)
+      .filter((session) => includeArchived || !isArchivedSessionStatus(session.status))
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
       .map((session) => publicProjectSessionView(session));
     return { projectId: project.id, sessions };
@@ -324,16 +326,28 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     return { session: publicProjectSessionView(session) };
   });
 
+  app.post<{ Params: ProjectParams & { readonly sessionId: string } }>("/waggle/v1/projects/:projectId/sessions/:sessionId/archive", async (request, reply) => {
+    const session = await services.sessions.get(request.params.sessionId);
+    if (session === undefined || session.projectId !== request.params.projectId) {
+      return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
+    }
+    const archived = await services.sessions.archive(request.params.sessionId);
+    if (archived === undefined) {
+      return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
+    }
+    return { session: publicProjectSessionView(archived) };
+  });
+
   app.post<{ Params: ProjectParams & { readonly sessionId: string } }>("/waggle/v1/projects/:projectId/sessions/:sessionId/close", async (request, reply) => {
     const session = await services.sessions.get(request.params.sessionId);
     if (session === undefined || session.projectId !== request.params.projectId) {
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
     }
-    const closed = await services.sessions.close(request.params.sessionId);
-    if (closed === undefined) {
+    const archived = await services.sessions.archive(request.params.sessionId);
+    if (archived === undefined) {
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
     }
-    return { session: publicProjectSessionView(closed) };
+    return { session: publicProjectSessionView(archived) };
   });
 
   app.post("/waggle/v1/runs", async (request, reply) => {
@@ -697,6 +711,9 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
     if (error instanceof RunModelPolicyError) {
       return reply.code(409).send({ error: error.code, message: error.message, details: error.details });
     }
+    if (error instanceof AgentSessionArchivedError) {
+      return reply.code(409).send({ error: error.code, message: error.messageText, sessionId: error.sessionId });
+    }
     throw error;
   }
 
@@ -785,6 +802,10 @@ async function resolveOrCreateProjectSession(input: { readonly services: Control
     packageRef: { id: input.manifest.packageId, version: input.manifest.version },
     metadata
   });
+}
+
+function isArchivedSessionStatus(status: string): boolean {
+  return status === "archived" || status === "closed";
 }
 
 function stableIdSuffix(value: string): string {

@@ -20,10 +20,11 @@ export const agentSessionRecordJsonSchema = {
     workspaceId: { type: "string" },
     actorUserId: { type: "string" },
     packageRef: packageRefJsonSchema,
-    status: { enum: ["active", "idle", "closed", "archived"] },
+    status: { enum: ["active", "idle", "archived"] },
     environmentId: { type: "string" },
     createdAt: { type: "string" },
-    updatedAt: { type: "string" }
+    updatedAt: { type: "string" },
+    archivedAt: { type: "string" }
   }
 } satisfies JsonSchema;
 
@@ -37,11 +38,11 @@ export const publicProjectSessionViewJsonSchema = {
     projectId: { type: "string" },
     actorUserId: { type: "string" },
     packageRef: packageRefJsonSchema,
-    status: { enum: ["active", "idle", "closed", "archived"] },
+    status: { enum: ["active", "idle", "archived"] },
     environmentId: { type: "string" },
     createdAt: { type: "string" },
     updatedAt: { type: "string" },
-    closedAt: { type: "string" },
+    archivedAt: { type: "string" },
     metadata: { type: "object" }
   },
   additionalProperties: false

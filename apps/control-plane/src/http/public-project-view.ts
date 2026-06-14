@@ -33,17 +33,18 @@ export function publicProjectRunView(run: AgentRunRecord, project: ProjectRecord
 }
 
 export function publicProjectSessionView(session: AgentSessionRecord): PublicProjectSessionView {
+  const archivedAt = session.archivedAt ?? session.closedAt;
   return {
     sessionId: session.id,
     id: session.id,
     ...(session.projectId === undefined ? {} : { projectId: session.projectId }),
     actorUserId: session.actorUserId,
     packageRef: session.packageRef,
-    status: session.status,
+    status: String(session.status) === "closed" ? "archived" : session.status,
     environmentId: session.environmentId,
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
-    ...(session.closedAt === undefined ? {} : { closedAt: session.closedAt }),
+    ...(archivedAt === undefined ? {} : { archivedAt }),
     ...(session.metadata === undefined ? {} : { metadata: session.metadata })
   };
 }

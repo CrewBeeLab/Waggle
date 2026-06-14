@@ -25,6 +25,7 @@ export const waggleErrorCodeRegistry = [
   { code: "run_permission_boundary_not_found", category: "not_found", retryable: false, description: "RunPermissionBoundary public view was not found for the run." },
   { code: "boundary_expired", category: "permission", retryable: false, description: "RunPermissionBoundary expired before the requested operation." },
   { code: "session_not_found", category: "not_found", retryable: false, description: "AgentSession was not found." },
+  { code: "session_archived", category: "conflict", retryable: false, description: "Archived sessions cannot accept new runs." },
   { code: "run_not_found", category: "not_found", retryable: false, description: "AgentRun was not found." },
   { code: "agent_package_not_found", category: "not_found", retryable: false, description: "AgentPackage was not found." },
   { code: "tool_not_found", category: "not_found", retryable: false, description: "ToolDefinition was not found." },

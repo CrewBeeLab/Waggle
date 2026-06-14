@@ -45,7 +45,8 @@ export class AgentSessionRepositoryService {
   }
 
   async get(sessionId: string): Promise<AgentSessionRecord | undefined> {
-    return this.repositories.agentSessions.get(sessionId);
+    const session = await this.repositories.agentSessions.get(sessionId);
+    return session === undefined ? undefined : normalizeAgentSessionRecord(session);
   }
 
   async update(sessionId: string, input: UpdateAgentSessionInput): Promise<AgentSessionRecord | undefined> {
@@ -62,15 +63,21 @@ export class AgentSessionRepositoryService {
     return updated;
   }
 
-  async close(sessionId: string): Promise<AgentSessionRecord | undefined> {
+  async archive(sessionId: string): Promise<AgentSessionRecord | undefined> {
     const session = await this.get(sessionId);
     if (session === undefined) {
       return undefined;
     }
     const timestamp = this.now();
-    const updated: AgentSessionRecord = { ...session, status: "closed", updatedAt: timestamp, closedAt: timestamp };
+    const archivedAt = session.archivedAt ?? session.closedAt ?? timestamp;
+    const updated: AgentSessionRecord = { ...session, status: "archived", updatedAt: timestamp, archivedAt };
     await this.repositories.agentSessions.upsert(updated);
     return updated;
+  }
+
+  /** @deprecated Use archive(). Retained as a compatibility wrapper for old /close callers. */
+  async close(sessionId: string): Promise<AgentSessionRecord | undefined> {
+    return this.archive(sessionId);
   }
 
   async compact(sessionId: string): Promise<AgentSessionRecord | undefined> {
@@ -153,6 +160,15 @@ export class AgentSessionRepositoryService {
       recentTraceRefs: traceEvents.filter((event) => runs.some((run) => run.id === event.runId)).sort((left, right) => left.sequence - right.sequence).map((event) => ({ id: event.id, runId: event.runId, sequence: event.sequence }))
     });
   }
+}
+
+export function normalizeAgentSessionRecord(session: AgentSessionRecord): AgentSessionRecord {
+  const { closedAt, ...withoutClosedAt } = session;
+  if (String(session.status) !== "closed") {
+    return closedAt === undefined ? session : { ...withoutClosedAt, ...(session.archivedAt === undefined && session.status === "archived" ? { archivedAt: closedAt } : {}) };
+  }
+  const archivedAt = session.archivedAt ?? closedAt;
+  return { ...withoutClosedAt, status: "archived", ...(archivedAt === undefined ? {} : { archivedAt }) };
 }
 
 function isTerminalStatus(status: string): boolean {

@@ -6,7 +6,7 @@ import { RunModelResolverService } from "../models/run-model-resolver-service.js
 import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
 import { ProviderResolverService } from "../product-integration/provider-resolver-service.js";
 import type { AuditRecord, IdempotencyKeyRecord, RunPermissionBoundaryStorageRecord, RunQueueRecord, WaggleRepositories } from "../storage/repositories.js";
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
 
 export interface CreateAgentRunInput {
   readonly id?: string;
@@ -43,6 +43,9 @@ export class AgentRunRepositoryService {
     const session = await this.repositories.agentSessions.get(input.sessionId);
     if (session === undefined) {
       throw new AgentSessionNotFoundError(input.sessionId);
+    }
+    if (isArchivedSessionStatus(session.status)) {
+      throw new AgentSessionArchivedError(session.id);
     }
 
     const runId = input.id ?? `run_${randomUUID()}`;
@@ -296,6 +299,10 @@ export class AgentRunRepositoryService {
     }
     await this.repositories.auditRecords.create(createRunCreationAuditRecord({ record, manifest, policyHash, timestamp }));
   }
+}
+
+function isArchivedSessionStatus(status: string): boolean {
+  return status === "archived" || status === "closed";
 }
 
 interface PersistRunCreationEvidenceInput {

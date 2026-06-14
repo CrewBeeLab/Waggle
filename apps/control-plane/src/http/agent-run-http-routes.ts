@@ -1,4 +1,4 @@
-import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, RunModelPolicyError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
+import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, RunModelPolicyError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
 import type { JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
@@ -377,6 +377,9 @@ async function createRunResponse(services: ControlPlaneServices, body: CreateRun
   } catch (error) {
     if (error instanceof AgentSessionNotFoundError) {
       return reply.code(404).send({ error: "session_not_found", sessionId: error.sessionId });
+    }
+    if (error instanceof AgentSessionArchivedError) {
+      return reply.code(409).send({ error: error.code, message: error.messageText, sessionId: error.sessionId });
     }
     if (error instanceof AgentPackageNotFoundError) {
       return reply.code(404).send({ error: "agent_package_not_found", packageId: error.packageId });

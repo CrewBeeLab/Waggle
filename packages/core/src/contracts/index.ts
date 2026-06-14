@@ -129,6 +129,7 @@ export const WaggleApiSurface = Object.freeze({
     "GET /waggle/v1/sessions/{sessionId}/environment",
     "GET /waggle/v1/sessions/{sessionId}/runs",
     "POST /waggle/v1/sessions/{sessionId}/compact",
+    "POST /waggle/v1/sessions/{sessionId}/archive",
     "POST /waggle/v1/sessions/{sessionId}/close"
   ],
   runs: [
