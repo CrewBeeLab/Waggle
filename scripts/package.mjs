@@ -23,17 +23,32 @@ function copyRequired(from, to) {
   cpSync(from, to, { recursive: true });
 }
 
-function resetDir(path) {
+function removePath(path) {
   try {
     rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   } catch (error) {
     if (process.platform !== "win32" || error?.code !== "EPERM") throw error;
     if (existsSync(path)) {
-      for (const entry of readdirSync(path)) {
-        rmSync(join(path, entry), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      let entries;
+      try {
+        entries = readdirSync(path);
+      } catch {
+        throw error;
+      }
+      for (const entry of entries) {
+        removePath(join(path, entry));
+      }
+      try {
+        rmSync(path, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      } catch (retryError) {
+        if (process.platform !== "win32" || retryError?.code !== "EPERM") throw retryError;
       }
     }
   }
+}
+
+function resetDir(path) {
+  removePath(path);
   mkdirSync(path, { recursive: true });
 }
 
@@ -61,8 +76,8 @@ for (const [from, to] of [
   ["docs/package/README.zh-CN.md", "README.zh-CN.md"],
   ["docs/package/README.md", "docs/README.md"],
   ["docs/package/README.zh-CN.md", "docs/README.zh-CN.md"],
-  ["docs/package/sdk-integration.md", "docs/sdk-integration.md"],
-  ["docs/package/sdk-integration.zh-CN.md", "docs/sdk-integration.zh-CN.md"]
+  ["docs/package/waggle-integration-manual.md", "docs/waggle-integration-manual.md"],
+  ["docs/package/waggle-integration-manual.zh-CN.md", "docs/waggle-integration-manual.zh-CN.md"]
 ]) copyRequired(from, join(bundleDir, to));
 copyIfExists("dist/waggle.manifest.json", join(bundleDir, "dist", "waggle.manifest.json"));
 for (const workspace of ["apps/control-plane", "apps/runner", "apps/cli", "apps/dev-console", "packages/protocol", "packages/core", "packages/runtime-pi"]) {
@@ -77,7 +92,7 @@ writeFileSync(join(bundleDir, "release-manifest.json"), JSON.stringify({
   createdAt: new Date().toISOString(),
   manual: "docs/README.zh-CN.md",
   quickstart: "PACKAGE-QUICKSTART.zh-CN.md",
-  packageDocs: ["README.md", "README.zh-CN.md", "docs/README.md", "docs/README.zh-CN.md", "docs/sdk-integration.md", "docs/sdk-integration.zh-CN.md"],
+  packageDocs: ["README.md", "README.zh-CN.md", "docs/README.md", "docs/README.zh-CN.md", "docs/waggle-integration-manual.md", "docs/waggle-integration-manual.zh-CN.md"],
   composeProjectName: "crewbeelab-waggle",
   scripts: {
     install: "node scripts/install.mjs --production",

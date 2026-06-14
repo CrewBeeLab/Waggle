@@ -63,7 +63,7 @@ export const waggleForbiddenBoundaryConcepts = [
   ["Run", "Token"].join("")
 ] as const;
 
-export const waggleForbiddenAgentPackagePatterns = ["agentId", "mode", "allowedAgents", "allowedModes"] as const;
+export const waggleForbiddenAgentPackagePatterns = ["mode", "entrypointId", "publicEntryId", "memberId", "allowedAgents", "allowedModes", "agentId + mode routing"] as const;
 
 export const waggleForbiddenToolPatterns = ["product.api.call", "execute_anything", "manage_everything", "raw_sql", "http.fetch_any", "arbitrary_url_fetch"] as const;
 

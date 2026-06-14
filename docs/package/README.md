@@ -2,19 +2,17 @@
 
 This guide is for operators using `waggle-<version>-<channel>.tgz`. Source build, CI/CD, architecture, and internal engineering documents are not included in the package. Use the source repository for full engineering documentation.
 
-For Waggle Desktop, Honeydo, and other products that connect to Waggle through `@crewbeelab/waggle-sdk`, see [SDK External Product Integration Guide](./sdk-integration.md).
+For Waggle Desktop, Honeydo, and other products that connect to Waggle through `@crewbeelab/waggle-sdk`, see [Waggle Integration Manual](./waggle-integration-manual.md).
 
-## Included modules
+## External services and ports
 
-| Module | Package path | Runtime | Purpose |
-| --- | --- | --- | --- |
-| Control Plane | `apps/control-plane/dist/` | Local Node process or Docker container | Waggle HTTP API, health, Doctor, Project/Session/Run/Evidence APIs, Tool Proxy governance. |
-| Protocol / Core / Runtime | `packages/*/dist/` | Loaded by Control Plane | Protocol contracts, storage, permissions, RunPermissionBoundary, Tool Proxy, runtime adapter. |
-| PostgreSQL | `postgres` service in `docker-compose.yml` | Docker Compose | Persistent database for Advanced Local and Server Single Node. |
-| Scripts | `scripts/*.mjs` | Node.js | Install dependencies, start local process, deploy Compose, restart services, run smoke checks. |
-| Configuration | `.env.example`, `config/` | Files | Environment variables, tool registry, ProductIntegration, worker/sandbox sample configuration. |
+| Service | Default port | External purpose |
+| --- | ---: | --- |
+| Waggle Control Plane HTTP API | `8080` | Health, Doctor, Project, Run, Event, Confirmation, Evidence, Provider registration, and Tool Proxy governance APIs. |
+| Waggle Control Plane SSE | `8080` | RunEvent stream consumed by Waggle Desktop or external products through the SDK. |
+| PostgreSQL | `5432` | Waggle runtime/governance metadata storage for Compose deployments. |
 
-The P0 package does not expose an end-user GUI. Access is through HTTP APIs.
+The P0 package does not expose an end-user GUI. Waggle Desktop or an external product UI connects to the Control Plane HTTP/SSE service through `@crewbeelab/waggle-sdk`.
 
 ## Resources and ports
 

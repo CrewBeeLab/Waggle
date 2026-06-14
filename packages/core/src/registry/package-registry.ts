@@ -40,9 +40,11 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
     errors.push("manifest.toolManifest.allowedTools must be a non-empty array");
   }
 
-  if ("agentId" in (manifestRecord ?? {}) || "mode" in (manifestRecord ?? {}) || "allowedAgents" in (manifestRecord ?? {}) || "allowedModes" in (manifestRecord ?? {})) {
-    errors.push("AgentPackage must not use agentId/mode or allowedAgents/allowedModes routing");
+  if ("mode" in (manifestRecord ?? {}) || "entrypointId" in (manifestRecord ?? {}) || "publicEntryId" in (manifestRecord ?? {}) || "memberId" in (manifestRecord ?? {}) || "allowedAgents" in (manifestRecord ?? {}) || "allowedModes" in (manifestRecord ?? {})) {
+    errors.push("AgentPackage must not use mode, entrypointId/memberId, or allowedAgents/allowedModes routing");
   }
+
+  validateAgentDefinitions(manifestRecord, allowedTools ?? [], errors);
 
   for (const toolName of allowedTools ?? []) {
     if (isProtectedTool(toolName)) {
@@ -101,4 +103,47 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
   }
 
   return errors;
+}
+
+function validateAgentDefinitions(manifestRecord: Record<string, unknown> | undefined, allowedTools: readonly string[], errors: string[]): void {
+  const defaultAgentId = typeof manifestRecord?.defaultAgentId === "string" && manifestRecord.defaultAgentId.length > 0 ? manifestRecord.defaultAgentId : undefined;
+  if (defaultAgentId === undefined) errors.push("manifest.defaultAgentId must be a non-empty string");
+  const agents = Array.isArray(manifestRecord?.agents) ? manifestRecord.agents : undefined;
+  if (agents === undefined || agents.length === 0) {
+    errors.push("manifest.agents must be a non-empty array");
+    return;
+  }
+  const ids = new Set<string>();
+  const packageAllowedTools = new Set(allowedTools);
+  for (const value of agents) {
+    if (!isJsonRecord(value)) {
+      errors.push("manifest.agents items must be objects");
+      continue;
+    }
+    const agentId = typeof value.agentId === "string" && value.agentId.length > 0 ? value.agentId : undefined;
+    if (agentId === undefined) {
+      errors.push("manifest.agents[].agentId must be a non-empty string");
+      continue;
+    }
+    if (ids.has(agentId)) errors.push(`manifest.agents duplicate agentId: ${agentId}`);
+    ids.add(agentId);
+    if (typeof value.displayName !== "string" || value.displayName.length === 0) errors.push(`manifest.agents[${agentId}].displayName must be a non-empty string`);
+    const runnable = isJsonRecord(value.runnable) ? value.runnable : undefined;
+    if (runnable !== undefined && typeof runnable.fromRunRequest !== "boolean") errors.push(`manifest.agents[${agentId}].runnable.fromRunRequest must be boolean`);
+    const policyOverlay = isJsonRecord(value.policyOverlay) ? value.policyOverlay : undefined;
+    for (const toolName of readStringArray(policyOverlay?.allowedTools) ?? []) {
+      if (!packageAllowedTools.has(toolName)) errors.push(`manifest.agents[${agentId}].policyOverlay.allowedTools exceeds package toolManifest: ${toolName}`);
+    }
+    const delegation = isJsonRecord(value.delegation) ? value.delegation : undefined;
+    for (const delegatedAgentId of readStringArray(delegation?.canDelegateTo) ?? []) {
+      if (!agents.some((candidate) => isJsonRecord(candidate) && candidate.agentId === delegatedAgentId)) errors.push(`manifest.agents[${agentId}].delegation.canDelegateTo unknown agentId: ${delegatedAgentId}`);
+    }
+    for (const delegatorAgentId of readStringArray(delegation?.canBeDelegatedBy) ?? []) {
+      if (!agents.some((candidate) => isJsonRecord(candidate) && candidate.agentId === delegatorAgentId)) errors.push(`manifest.agents[${agentId}].delegation.canBeDelegatedBy unknown agentId: ${delegatorAgentId}`);
+    }
+  }
+  if (defaultAgentId !== undefined && !ids.has(defaultAgentId)) errors.push(`manifest.defaultAgentId does not reference an agent: ${defaultAgentId}`);
+  const defaultAgent = agents.find((candidate) => isJsonRecord(candidate) && candidate.agentId === defaultAgentId);
+  const defaultRunnable = isJsonRecord(defaultAgent) && isJsonRecord(defaultAgent.runnable) ? defaultAgent.runnable.fromRunRequest : undefined;
+  if (defaultAgentId !== undefined && defaultAgent !== undefined && defaultRunnable !== true) errors.push(`manifest.defaultAgentId must reference an externally runnable agent: ${defaultAgentId}`);
 }

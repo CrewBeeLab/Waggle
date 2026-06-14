@@ -21,6 +21,11 @@ export interface CreateAgentRunInput {
   readonly providerRequest?: RunProviderRequest;
   readonly model?: ModelSelection;
   readonly modelRequest?: RunModelRequest;
+  readonly requestedAgentPackageId?: string;
+  readonly requestedAgentId?: string;
+  readonly resolvedAgentPackageSource?: NonNullable<AgentRunRecord["resolvedAgentPackageSource"]>;
+  readonly resolvedAgentId?: string;
+  readonly resolvedAgentSource?: NonNullable<AgentRunRecord["resolvedAgentSource"]>;
   readonly idempotencyKey?: string;
   readonly workerId?: string;
   readonly workspaceViewId?: string;
@@ -44,6 +49,10 @@ export class AgentRunRepositoryService {
     const packageRef = session.packageRef;
     const manifest = await this.loadPackageManifest(packageRef);
     const timestamp = this.now();
+    const rootAgentId = input.resolvedAgentId ?? readSessionResolvedAgentId(session.metadata) ?? manifest.defaultAgentId;
+    const rootAgent = manifest.agents.find((agent) => agent.agentId === rootAgentId);
+    const resolvedAgentSource = input.resolvedAgentSource ?? readSessionResolvedAgentSource(session.metadata) ?? "package_default";
+    const resolvedAgentPackageSource = input.resolvedAgentPackageSource ?? readSessionResolvedAgentPackageSource(session.metadata) ?? "session_binding";
     const productId = input.productId ?? session.productId;
     const projectId = input.projectId ?? session.projectId;
     await this.assertProductIntegrationCanCreateRun(productId);
@@ -61,6 +70,7 @@ export class AgentRunRepositoryService {
       runId,
       actorRef: actorUserId,
       manifest,
+      ...(rootAgent === undefined ? {} : { rootAgent }),
       ...(input.providerRequest === undefined ? {} : { runProviderRequest: input.providerRequest })
     });
     const modelResolution = await new RunModelResolverService(this.repositories, this.options.modelSecretStore, this.now).resolve({
@@ -89,6 +99,10 @@ export class AgentRunRepositoryService {
       providerRules: providerResolution.providerRules,
       modelRules: modelResolution.modelRules,
       sandboxRules: sandboxRulesForManifest(manifest),
+      rootAgentId,
+      allowedAgentIds: allowedAgentIdsForManifest(manifest, rootAgentId),
+      agentRules: agentRulesForManifest(manifest),
+      agentGraphHash: stableHash(manifest.agents),
       policyHash: stableHash({ packagePolicy: manifest.policy, packageModel: manifest.model ?? {}, modelRules: modelResolution.modelRules, capabilityBindingRefs: capabilityBindings.map((binding) => ({ id: binding.id, providerId: binding.providerId, capabilities: binding.capabilities })) }),
       compiledAt: timestamp
     });
@@ -100,6 +114,11 @@ export class AgentRunRepositoryService {
       workspaceId,
       actorUserId,
       packageRef,
+      ...(input.requestedAgentPackageId === undefined ? {} : { requestedAgentPackageId: input.requestedAgentPackageId }),
+      ...(input.requestedAgentId === undefined ? {} : { requestedAgentId: input.requestedAgentId }),
+      resolvedAgentPackageSource,
+      resolvedAgentId: rootAgentId,
+      resolvedAgentSource,
       status: "worker_scheduled",
       inputRef: input.inputRef ?? `input_ref_${runId}`,
       model: modelResolution.modelSelection,
@@ -119,6 +138,18 @@ export class AgentRunRepositoryService {
         ...(input.input === undefined ? {} : { input: input.input }),
         ...(input.contextPatch === undefined ? {} : { contextPatch: input.contextPatch }),
         ...(input.providerRequest === undefined ? {} : { providerRequest: input.providerRequest }),
+        agentResolution: {
+          ...(input.requestedAgentPackageId === undefined ? {} : { requestedAgentPackageId: input.requestedAgentPackageId }),
+          ...(input.requestedAgentId === undefined ? {} : { requestedAgentId: input.requestedAgentId }),
+          resolvedAgentPackageId: packageRef.id,
+          resolvedAgentPackageVersion: packageRef.version,
+          resolvedAgentPackageSource,
+          resolvedAgentId: rootAgentId,
+          resolvedAgentSource,
+          packageHash: stableHash(manifest),
+          agentGraphHash: stableHash(manifest.agents),
+          resolvedAgentHash: stableHash(manifest.agents.find((agent) => agent.agentId === rootAgentId) ?? {})
+        },
         runProviderSurfaceId: providerResolution.runProviderSurface.id,
         runModelSurfaceId: modelResolution.surface.id,
         modelSelection: sanitizeModelSelectionForMetadata(modelResolution.modelSelection),
@@ -299,7 +330,12 @@ function createRunCreationTraceEvents({ record, manifest, policyHash, timestamp 
     workspaceId: record.workspaceId,
     actorUserId: record.actorUserId,
     packageId: record.packageRef.id,
-    packageVersion: record.packageRef.version
+    packageVersion: record.packageRef.version,
+    ...(record.requestedAgentPackageId === undefined ? {} : { requestedAgentPackageId: record.requestedAgentPackageId }),
+    ...(record.requestedAgentId === undefined ? {} : { requestedAgentId: record.requestedAgentId }),
+    ...(record.resolvedAgentPackageSource === undefined ? {} : { resolvedAgentPackageSource: record.resolvedAgentPackageSource }),
+    ...(record.resolvedAgentId === undefined ? {} : { resolvedAgentId: record.resolvedAgentId }),
+    ...(record.resolvedAgentSource === undefined ? {} : { resolvedAgentSource: record.resolvedAgentSource })
   };
 
   const workspaceViewOffset = record.workspaceViewId === undefined ? 0 : 1;
@@ -404,6 +440,49 @@ function sandboxRulesForManifest(manifest: AgentPackageManifest) {
   return [];
 }
 
+function allowedAgentIdsForManifest(manifest: AgentPackageManifest, rootAgentId: string): readonly string[] {
+  const root = manifest.agents.find((agent) => agent.agentId === rootAgentId);
+  const delegated = root?.delegation?.canDelegateTo ?? [];
+  return Array.from(new Set([rootAgentId, ...delegated.filter((agentId) => manifest.agents.some((agent) => agent.agentId === agentId))]));
+}
+
+function agentRulesForManifest(manifest: AgentPackageManifest): RunPermissionBoundary["agentRules"] {
+  const rules: Record<string, NonNullable<RunPermissionBoundary["agentRules"]>[string]> = {};
+  for (const agent of manifest.agents) {
+    if (agent.policyOverlay === undefined) continue;
+    rules[agent.agentId] = {
+      ...(agent.policyOverlay.allowedTools === undefined ? {} : { allowedTools: agent.policyOverlay.allowedTools }),
+      ...(agent.policyOverlay.askTools === undefined ? {} : { askTools: agent.policyOverlay.askTools }),
+      ...(agent.policyOverlay.deniedTools === undefined ? {} : { deniedTools: agent.policyOverlay.deniedTools }),
+      ...(agent.policyOverlay.allowedContexts === undefined ? {} : { allowedContexts: agent.policyOverlay.allowedContexts }),
+      ...(agent.policyOverlay.allowedWorkspaceActions === undefined ? {} : { allowedWorkspaceActions: agent.policyOverlay.allowedWorkspaceActions })
+    };
+  }
+  return Object.keys(rules).length === 0 ? undefined : rules;
+}
+
+function readSessionResolvedAgentId(metadata: JsonObject | undefined): string | undefined {
+  const resolution = readAgentResolution(metadata);
+  return typeof resolution?.resolvedAgentId === "string" ? resolution.resolvedAgentId : undefined;
+}
+
+function readSessionResolvedAgentSource(metadata: JsonObject | undefined): AgentRunRecord["resolvedAgentSource"] | undefined {
+  const resolution = readAgentResolution(metadata);
+  const source = resolution?.resolvedAgentSource;
+  return source === "request" || source === "session_default" || source === "project_default" || source === "package_default" || source === "single_runnable_agent" ? source : undefined;
+}
+
+function readSessionResolvedAgentPackageSource(metadata: JsonObject | undefined): AgentRunRecord["resolvedAgentPackageSource"] | undefined {
+  const resolution = readAgentResolution(metadata);
+  const source = resolution?.resolvedAgentPackageSource;
+  return source === "request" || source === "session_binding" || source === "project_default" || source === "template_expanded_default" || source === "deployment_default" || source === "waggle_builtin_default" ? source : undefined;
+}
+
+function readAgentResolution(metadata: JsonObject | undefined): Record<string, unknown> | undefined {
+  const value = metadata?.agentResolution;
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
+}
+
 function stableHash(value: unknown): string {
   return `sha256:${createHash("sha256").update(JSON.stringify(value)).digest("hex")}`;
 }
@@ -417,6 +496,11 @@ function createIdempotencyComparableRequest(input: CreateAgentRunInput): JsonObj
     actorUserId: input.actorUserId ?? "",
     inputRef: input.inputRef ?? "",
     input: input.input ?? {},
+    requestedAgentPackageId: input.requestedAgentPackageId ?? "",
+    requestedAgentId: input.requestedAgentId ?? "",
+    resolvedAgentPackageSource: input.resolvedAgentPackageSource ?? "",
+    resolvedAgentId: input.resolvedAgentId ?? "",
+    resolvedAgentSource: input.resolvedAgentSource ?? "",
     contextPatch: input.contextPatch ?? {},
     providerRequest: input.providerRequest ?? {},
       model: input.model ?? {},
@@ -509,6 +593,10 @@ function toRunPermissionBoundaryStorageRecord({ boundary, manifest }: RunPermiss
     workspaceId: boundary.workspaceId,
     actorUserId: boundary.actorUserId,
     packageVersion: boundary.packageVersion,
+    ...(boundary.rootAgentId === undefined ? {} : { rootAgentId: boundary.rootAgentId }),
+    ...(boundary.allowedAgentIds === undefined ? {} : { allowedAgentIds: boundary.allowedAgentIds }),
+    ...(boundary.agentRules === undefined ? {} : { agentRules: boundary.agentRules }),
+    ...(boundary.agentGraphHash === undefined ? {} : { agentGraphHash: boundary.agentGraphHash }),
     environmentRef: boundary.environmentRef,
     allowedTools: boundary.allowedTools,
     deniedTools: boundary.deniedTools,

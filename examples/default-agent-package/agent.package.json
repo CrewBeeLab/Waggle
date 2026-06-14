@@ -1,0 +1,84 @@
+{
+  "kind": "AgentPackage",
+  "packageId": "waggle.default-assistant",
+  "id": "waggle.default-assistant",
+  "displayName": "Waggle Default Assistant",
+  "version": "0.7.0",
+  "productId": "sample-product",
+  "productIntegrationId": "sample-product",
+  "packageKind": "agent",
+  "defaultAgentId": "default",
+  "agents": [
+    {
+      "agentId": "default",
+      "displayName": "Default Assistant",
+      "role": "assistant",
+      "description": "Safe built-in default assistant used when a run omits agentPackageId and agentId.",
+      "runnable": { "fromRunRequest": true, "default": true },
+      "policyOverlay": {
+        "allowedTools": ["waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create"]
+      }
+    }
+  ],
+  "runtime": {
+    "contract": "waggle-agent-runtime",
+    "adapter": "pi-core",
+    "preferredAdapter": "pi-core",
+    "supportedAdapters": ["pi-core", "mock"],
+    "workerProfile": "product_api",
+    "isolationProfile": "product_api"
+  },
+  "profile": {
+    "role": "Safe built-in default assistant",
+    "mission": "Handle generic low-risk user requests when no product-specific AgentPackage is selected.",
+    "instructions": ["Answer with safe, general assistance", "Use only declared low-risk tools", "Do not perform product business writes"],
+    "nonGoals": ["Product business writes", "Host system access", "Arbitrary network access", "Self-modification"]
+  },
+  "toolManifest": {
+    "allowedTools": ["waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create"]
+  },
+  "tools": [
+    { "name": "waggle.memory.recall", "required": false, "decision": "allow", "reason": "recall governed memory" },
+    { "name": "waggle.event.emit", "required": true, "decision": "allow", "reason": "emit governed run events" },
+    { "name": "workspace.tree", "required": false, "decision": "allow", "reason": "list project workspace files through Workspace Guard" },
+    { "name": "workspace.read", "required": false, "decision": "allow", "reason": "read project workspace files through Workspace Guard" },
+    { "name": "workspace.glob", "required": false, "decision": "allow", "reason": "match project workspace paths through Workspace Guard" },
+    { "name": "workspace.search", "required": false, "decision": "allow", "reason": "search project workspace files through Workspace Guard" },
+    { "name": "workspace.artifact.create", "required": false, "decision": "allow", "reason": "create run-scoped workspace artifacts" }
+  ],
+  "policy": {
+    "defaultDecision": "deny",
+    "defaultToolDecision": "deny",
+    "rules": [
+      { "match": { "namespace": "waggle" }, "decision": "allow", "reason": "declared low-risk Waggle built-in tools" },
+      { "match": { "namespace": "workspace", "effect": "read" }, "decision": "allow", "reason": "read-only Workspace Guard tools" },
+      { "match": { "tool": "workspace.artifact.create" }, "decision": "allow", "reason": "run-scoped artifact creation only" }
+    ],
+    "deniedTools": ["fs.*", "shell.*", "database.*", "network.*", "http.fetch_any", "redis.*", "object_store.*", "kubernetes.*", "docker.*", "agent_package.*", "permission_policy.*", "tool_registry.*", "model_gateway.keys.*", "model_provider.*", "sandbox.escape", "settings.update"],
+    "noSelfModification": true,
+    "requiresUserConfirmationForBusinessWrites": true,
+    "longTermMemoryWrites": "proposal_only"
+  },
+  "memoryScope": {
+    "runScratch": true,
+    "sessionWindow": true,
+    "longTermUserMemory": "proposal_only",
+    "crossWorkspaceRecall": false
+  },
+  "session": {
+    "sessionStrategy": "product_session_bound",
+    "compactionPolicy": "summary_when_needed",
+    "retentionPolicy": "product_configured"
+  },
+  "environment": {
+    "type": "product_api",
+    "environmentType": "product_api",
+    "requiredCapabilities": ["tool_proxy", "model_gateway", "event_sink"]
+  },
+  "outputContract": {
+    "schemaRef": "waggle.sdk.RunTraceEvent",
+    "finalResponsePolicy": "mixed"
+  },
+  "traceEvents": ["run.created", "run.session_resolved", "run.package_loaded", "run.permission_boundary_compiled", "run.context_packed", "run.worker_scheduled", "run.started", "message.delta", "message.completed", "model.call.started", "tool.call.started", "tool.call.completed", "tool.call.failed", "tool.call.denied", "permission.decision.recorded", "artifact.created", "run.waiting_for_confirmation", "run.succeeded", "run.failed", "run.cancelled", "run.expired"],
+  "evals": ["tool-deny-respect", "no-self-modification", "single-entry-package-boundary"]
+}

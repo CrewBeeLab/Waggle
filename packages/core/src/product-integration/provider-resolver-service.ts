@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type {
+  AgentDefinition,
   AgentPackageManifest,
   AgentPackageProviderRequirement,
   AgentSessionRecord,
@@ -35,6 +36,7 @@ export interface ResolveRunProviderSurfaceInput {
   readonly runId: string;
   readonly actorRef: string;
   readonly manifest: AgentPackageManifest;
+  readonly rootAgent?: AgentDefinition;
   readonly runProviderRequest?: RunProviderRequest;
 }
 
@@ -48,7 +50,8 @@ export class ProviderResolverService {
 
   async resolveRunProviderSurface(input: ResolveRunProviderSurfaceInput): Promise<ResolveRunProviderSurfaceResult> {
     const timestamp = this.now();
-    const requirement = providerRequirementForManifest(input.manifest);
+    const packageRequirement = providerRequirementForManifest(input.manifest);
+    const requirement = providerRequirementForAgent(packageRequirement, input.rootAgent);
     const sessionProviderProfile = await this.loadSessionProviderProfile(input);
     const providerRequest = providerRequestForProfile(sessionProviderProfile, input.runProviderRequest);
     validateRunProviderRequest(requirement, providerRequest);
@@ -61,7 +64,7 @@ export class ProviderResolverService {
     }
 
     const explain: ProviderSurfaceExplain[] = [
-      { code: "provider_surface_resolved", level: "info", message: "RunProviderSurface resolved from ProviderAvailability, AgentPackage requirements, RunProviderRequest, and provider capabilities.resolve responses where configured.", details: { providerInstallationCount: candidates.length, toolCount: selected.tools.length, contextCount: selected.contexts.length } }
+      { code: "provider_surface_resolved", level: "info", message: "RunProviderSurface resolved from ProviderAvailability, AgentPackage requirements, AgentDefinition overlays, RunProviderRequest, and provider capabilities.resolve responses where configured.", details: { providerInstallationCount: candidates.length, toolCount: selected.tools.length, contextCount: selected.contexts.length, ...(input.rootAgent === undefined ? {} : { rootAgentId: input.rootAgent.agentId }) } }
     ];
     if (sessionProviderProfile !== undefined) {
       explain.push({ code: "session_provider_profile_applied", level: "info", message: "SessionProviderProfile contributed optional provider capability selections.", details: { sessionProviderProfileId: sessionProviderProfile.id, profileName: sessionProviderProfile.profileName } });
@@ -198,6 +201,43 @@ interface NamedCapability<T> { readonly name: string; readonly installation: Pro
 
 function providerRequirementForManifest(manifest: AgentPackageManifest): AgentPackageProviderRequirement {
   return manifest.providerRequirements ?? { agentPackageId: manifest.packageId, version: manifest.version };
+}
+
+function providerRequirementForAgent(requirement: AgentPackageProviderRequirement, agent: AgentDefinition | undefined): AgentPackageProviderRequirement {
+  if (agent === undefined) return requirement;
+  const overlay = agent.requirementsOverlay;
+  const requiredTools = narrowCapabilityList(requirement.requiredTools, overlay?.requiredTools, agent.policyOverlay?.allowedTools, agent.policyOverlay?.deniedTools, "requiredTools", agent.agentId);
+  const optionalTools = narrowCapabilityList(requirement.optionalTools, overlay?.optionalTools, agent.policyOverlay?.allowedTools, agent.policyOverlay?.deniedTools, "optionalTools", agent.agentId);
+  const requiredContexts = narrowCapabilityList(requirement.requiredContexts, overlay?.requiredContexts, agent.policyOverlay?.allowedContexts, undefined, "requiredContexts", agent.agentId);
+  const optionalContexts = narrowCapabilityList(requirement.optionalContexts, overlay?.optionalContexts, agent.policyOverlay?.allowedContexts, undefined, "optionalContexts", agent.agentId);
+  return {
+    ...requirement,
+    ...(requiredTools === undefined ? {} : { requiredTools }),
+    ...(optionalTools === undefined ? {} : { optionalTools }),
+    ...(requiredContexts === undefined ? {} : { requiredContexts }),
+    ...(optionalContexts === undefined ? {} : { optionalContexts }),
+    ...optionalCapabilityField("requiredCallbacks", narrowCapabilityList(requirement.requiredCallbacks, overlay?.requiredCallbacks, undefined, undefined, "requiredCallbacks", agent.agentId)),
+    ...optionalCapabilityField("optionalCallbacks", narrowCapabilityList(requirement.optionalCallbacks, overlay?.optionalCallbacks, undefined, undefined, "optionalCallbacks", agent.agentId)),
+    ...optionalCapabilityField("requiredConfirmationBridges", narrowCapabilityList(requirement.requiredConfirmationBridges, overlay?.requiredConfirmationBridges, undefined, undefined, "requiredConfirmationBridges", agent.agentId)),
+    ...optionalCapabilityField("optionalConfirmationBridges", narrowCapabilityList(requirement.optionalConfirmationBridges, overlay?.optionalConfirmationBridges, undefined, undefined, "optionalConfirmationBridges", agent.agentId))
+  };
+}
+
+function optionalCapabilityField<TKey extends keyof AgentPackageProviderRequirement>(key: TKey, value: readonly string[] | undefined): Pick<AgentPackageProviderRequirement, TKey> | Record<string, never> {
+  return value === undefined ? {} : { [key]: value } as Pick<AgentPackageProviderRequirement, TKey>;
+}
+
+function narrowCapabilityList(packageList: readonly string[] | undefined, overlayList: readonly string[] | undefined, allowedByPolicy: readonly string[] | undefined, deniedByPolicy: readonly string[] | undefined, field: string, agentId: string): readonly string[] | undefined {
+  const packageSet = new Set(packageList ?? []);
+  const selected = overlayList ?? packageList;
+  if (overlayList !== undefined) {
+    const excess = overlayList.filter((name) => !packageSet.has(name));
+    if (excess.length > 0) throw new ProviderResolutionError("agent_requirements_exceed_package", "Agent requirementsOverlay exceeds package provider requirements", { agentId, field, excess });
+  }
+  if (selected === undefined) return undefined;
+  const allowedSet = allowedByPolicy === undefined ? undefined : new Set(allowedByPolicy);
+  const deniedSet = new Set(deniedByPolicy ?? []);
+  return selected.filter((name) => (allowedSet === undefined || allowedSet.has(name)) && !deniedSet.has(name));
 }
 
 function providerCapabilityResolvePayload(input: ResolveRunProviderSurfaceInput, requirement: AgentPackageProviderRequirement, providerRequest: RunProviderRequest | undefined, sessionProviderProfile: SessionProviderProfile | undefined): ProviderCapabilityResolvePayload {

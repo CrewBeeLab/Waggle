@@ -366,6 +366,7 @@ export interface AgentPackageBinding {
   readonly versionRange?: string;
   readonly enabled: boolean;
   readonly defaultFor?: readonly string[];
+  readonly defaultAgentId?: string;
   readonly policyOverride?: Partial<ProjectPolicy>;
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -374,7 +375,9 @@ export interface AgentPackageBinding {
 export interface CreateProjectRunRequest {
   readonly projectId?: string;
   readonly project?: CreateProjectRequest;
-  readonly agentPackageId: string;
+  readonly agentPackageId?: string;
+  readonly agentPackageVersion?: string;
+  readonly agentId?: string;
   readonly actorRef: string;
   readonly input: JsonObject;
   readonly contextRefs?: readonly string[];

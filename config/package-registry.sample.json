@@ -3,6 +3,15 @@
   "storage": "local_development_only",
   "packages": [
     {
+      "id": "waggle.default-assistant",
+      "displayName": "Waggle Default Assistant",
+      "version": "0.7.0",
+      "manifestPath": "examples/default-agent-package/agent.package.json",
+      "runtimeAdapter": "pi",
+      "releaseStatus": "draft",
+      "workspacePackage": false
+    },
+    {
       "id": "sample.assistant",
       "displayName": "Sample Assistant",
       "version": "0.7.0",
@@ -13,7 +22,7 @@
     }
   ],
   "invariants": [
-    "AgentPackage is a single-entry capability package",
+    "AgentPackage is a releasable capability package with one or more package-scoped agents",
     "AgentSession owns context and references packageRef",
     "Package release is proposal/eval/approval based",
     "Runtime receives read-only package bundles"

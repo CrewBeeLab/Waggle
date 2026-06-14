@@ -22,6 +22,16 @@ export interface RunPermissionBoundary {
   readonly workspaceId: string;
   readonly actorUserId: string;
   readonly packageVersion: string;
+  readonly rootAgentId?: string;
+  readonly allowedAgentIds?: readonly string[];
+  readonly agentRules?: Readonly<Record<string, {
+    readonly allowedTools?: readonly string[];
+    readonly askTools?: readonly string[];
+    readonly deniedTools?: readonly string[];
+    readonly allowedContexts?: readonly string[];
+    readonly allowedWorkspaceActions?: readonly string[];
+  }>>;
+  readonly agentGraphHash?: string;
   readonly environmentRef: string;
   readonly allowedTools: readonly string[];
   readonly deniedTools: readonly string[];
@@ -71,6 +81,10 @@ export interface RunPermissionBoundaryRecord {
   readonly workspaceId: string;
   readonly actorUserId: string;
   readonly packageRef: PackageRef;
+  readonly rootAgentId?: string;
+  readonly allowedAgentIds?: readonly string[];
+  readonly agentRules?: JsonObject;
+  readonly agentGraphHash?: string;
   readonly environmentRef: string;
   readonly allowedTools: readonly ToolBoundaryRule[];
   readonly askTools: readonly ToolBoundaryRule[];

@@ -17,6 +17,10 @@ export interface RunPermissionBoundaryCompileRequest {
   readonly providerRules?: ProviderPermissionRules;
   readonly modelRules?: ModelPermissionRules;
   readonly sandboxRules?: readonly SandboxRule[];
+  readonly rootAgentId?: string;
+  readonly allowedAgentIds?: readonly string[];
+  readonly agentRules?: RunPermissionBoundary["agentRules"];
+  readonly agentGraphHash?: string;
   readonly auditRequired?: boolean;
   readonly policyHash?: string;
   readonly ttlSeconds?: number;
@@ -43,6 +47,10 @@ export function compileRunPermissionBoundary({
   providerRules,
   modelRules,
   sandboxRules = [],
+  rootAgentId = manifest.defaultAgentId,
+  allowedAgentIds = [manifest.defaultAgentId],
+  agentRules,
+  agentGraphHash = JSON.stringify(manifest.agents).length.toString(16),
   auditRequired = true,
   policyHash = "policy_hash_pending",
   ttlSeconds = 900,
@@ -74,6 +82,10 @@ export function compileRunPermissionBoundary({
     workspaceId,
     actorUserId,
     packageVersion,
+    rootAgentId,
+    allowedAgentIds: [...allowedAgentIds],
+    ...(agentRules === undefined ? {} : { agentRules }),
+    agentGraphHash,
     environmentRef,
     allowedTools,
     deniedTools: [...manifest.policy.deniedTools],

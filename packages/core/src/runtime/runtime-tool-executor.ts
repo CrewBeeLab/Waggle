@@ -55,6 +55,19 @@ function findRuntimeToolCallScopeMismatches(input: RuntimeToolCallInput, run: Ag
   return mismatches;
 }
 
+function evaluateRuntimeToolCallingAgent(input: RuntimeToolCallInput): { readonly reason: string; readonly details: JsonObject } | undefined {
+  const boundary = input.runPermissionBoundary;
+  const callingAgentId = input.callingAgentId ?? boundary.rootAgentId;
+  if (boundary.rootAgentId === undefined || callingAgentId === undefined) return undefined;
+  if (boundary.allowedAgentIds !== undefined && !boundary.allowedAgentIds.includes(callingAgentId)) {
+    return { reason: "agent_delegation_forbidden", details: { callingAgentId, allowedAgentIds: boundary.allowedAgentIds } };
+  }
+  const agentRules = boundary.agentRules?.[callingAgentId];
+  if (agentRules?.deniedTools?.includes(input.toolName) === true) return { reason: "agent_tool_forbidden", details: { callingAgentId, toolName: input.toolName, rule: "deniedTools" } };
+  if (agentRules?.allowedTools !== undefined && !agentRules.allowedTools.includes(input.toolName)) return { reason: "agent_tool_forbidden", details: { callingAgentId, toolName: input.toolName, rule: "allowedTools" } };
+  return undefined;
+}
+
 export class DeterministicProductToolProviderClient implements ProductToolProviderClient {
   async call(input: ProductToolProviderCallInput): Promise<ProductToolProviderCallResult> {
     if (input.toolDefinition.name === "sample.read") {
@@ -91,6 +104,11 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     const scopeMismatches = findRuntimeToolCallScopeMismatches(input, run);
     if (scopeMismatches.length > 0) {
       return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "runtime_tool_call_scope_mismatch", details: { mismatches: scopeMismatches } });
+    }
+
+    const agentDecision = evaluateRuntimeToolCallingAgent(input);
+    if (agentDecision !== undefined) {
+      return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: agentDecision.reason, details: agentDecision.details });
     }
 
     const toolDefinition = await this.repositories.toolDefinitions.get(input.toolName);
@@ -366,11 +384,14 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
   }
 
   private async persistToolCall({ input, toolCallId, timestamp, status, inputObject, output }: PersistToolCallInput): Promise<ToolCallRecord> {
+    const callingAgentId = input.callingAgentId ?? input.runPermissionBoundary.rootAgentId;
     const record: ToolCallRecord = {
       id: toolCallId,
       runId: input.runId,
       sessionId: input.sessionId,
       packageId: input.packageId,
+      ...(callingAgentId === undefined ? {} : { callingAgentId }),
+      ...(input.delegatedFromAgentId === undefined ? {} : { delegatedFromAgentId: input.delegatedFromAgentId }),
       toolName: input.toolName,
       status,
       input: redactJsonObject(inputObject),
@@ -382,17 +403,20 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
   }
 
   private async persistPermissionDecision({ input, toolCallId, timestamp, decision, reason, details }: PersistPermissionDecisionInput): Promise<PermissionDecisionRecord> {
+    const callingAgentId = input.callingAgentId ?? input.runPermissionBoundary.rootAgentId;
     const record: PermissionDecisionRecord = {
       id: `permission_decision_${toolCallId}`,
       runId: input.runId,
       toolCallId,
+      ...(callingAgentId === undefined ? {} : { callingAgentId }),
+      ...(input.delegatedFromAgentId === undefined ? {} : { delegatedFromAgentId: input.delegatedFromAgentId }),
       decision,
       reason,
       details: redactJsonObject(detailsToJsonObject(details)),
       createdAt: timestamp
     };
     await this.repositories.permissionDecisions.upsert(record);
-    await this.appendTraceEvent(input.runId, "permission.decision.recorded", "permission_guard", timestamp, { toolCallId, toolName: input.toolName, decision, reason });
+    await this.appendTraceEvent(input.runId, "permission.decision.recorded", "permission_guard", timestamp, { toolCallId, toolName: input.toolName, ...(callingAgentId === undefined ? {} : { callingAgentId }), ...(input.delegatedFromAgentId === undefined ? {} : { delegatedFromAgentId: input.delegatedFromAgentId }), decision, reason });
     return record;
   }
 

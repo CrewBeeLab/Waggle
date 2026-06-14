@@ -2,19 +2,17 @@
 
 本文面向使用 `waggle-<version>-<channel>.tgz` 安装包的部署与运维人员。源码构建、CI/CD、架构设计和 internal 文档不包含在安装包内；如需研发文档，请查看源码仓库的完整 `docs/` 目录。
 
-Waggle Desktop、Honeydo 或其他外部产品通过 `@crewbeelab/waggle-sdk` 接入 Waggle；见 [Waggle SDK 外部产品接入简明指南](./sdk-integration.zh-CN.md)。
+Waggle Desktop、Honeydo 或其他外部产品通过 `@crewbeelab/waggle-sdk` 接入 Waggle；见 [Waggle 接入手册](./waggle-integration-manual.zh-CN.md)。
 
-## 包含模块
+## 对外服务与端口
 
-| 模块 | 包内位置 | 运行方式 | 说明 |
-| --- | --- | --- | --- |
-| Control Plane | `apps/control-plane/dist/` | 本机 Node 进程或 Docker 容器 | Waggle HTTP API、健康检查、Doctor、项目 / 会话 / Run / Evidence / Tool Proxy 治理入口。 |
-| Protocol / Core / Runtime | `packages/*/dist/` | 由 Control Plane 加载 | 协议契约、存储、权限、RunPermissionBoundary、Tool Proxy、runtime adapter。 |
-| PostgreSQL | `docker-compose.yml` 中的 `postgres` 服务 | Docker Compose | Advanced Local / Server Single Node 的持久化数据库。 |
-| 启动与部署脚本 | `scripts/*.mjs` | Node.js | 安装依赖、启动本机进程、执行 Compose 部署、重启服务、smoke 验证。 |
-| 配置样例 | `.env.example`、`config/` | 文件配置 | 环境变量、工具注册、ProductIntegration、worker/sandbox 示例配置。 |
+| 服务 | 默认端口 | 对外用途 |
+| --- | ---: | --- |
+| Waggle Control Plane HTTP API | `8080` | Health、Doctor、Project、Run、Event、Confirmation、Evidence、Provider 注册与 Tool Proxy 治理 API。 |
+| Waggle Control Plane SSE | `8080` | RunEvent 事件流，由 Waggle Desktop 或外部产品通过 SDK 消费。 |
+| PostgreSQL | `5432` | Compose 部署下的 Waggle runtime/governance 元数据存储。 |
 
-当前 P0 包不包含普通用户图形界面；访问方式为 HTTP API。
+当前 P0 包不包含普通用户图形界面；Waggle Desktop 或外部产品 UI 通过 `@crewbeelab/waggle-sdk` 接入 Control Plane HTTP/SSE 服务。
 
 ## 环境资源与端口
 

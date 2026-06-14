@@ -106,6 +106,11 @@ export interface AgentRunRecord {
   readonly workspaceId: string;
   readonly actorUserId: string;
   readonly packageRef: PackageRef;
+  readonly requestedAgentPackageId?: string;
+  readonly requestedAgentId?: string;
+  readonly resolvedAgentPackageSource?: "request" | "session_binding" | "project_default" | "template_expanded_default" | "deployment_default" | "waggle_builtin_default";
+  readonly resolvedAgentId?: string;
+  readonly resolvedAgentSource?: "request" | "session_default" | "project_default" | "package_default" | "single_runnable_agent";
   readonly status: RunStatus;
   readonly inputRef: string;
   readonly model?: ModelSelection;

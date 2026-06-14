@@ -7,6 +7,19 @@
   "productId": "sample-product",
   "productIntegrationId": "sample-product",
   "packageKind": "agent",
+  "defaultAgentId": "default",
+  "agents": [
+    {
+      "agentId": "default",
+      "displayName": "Sample Assistant",
+      "role": "assistant",
+      "description": "Default sample assistant for development and integration smoke tests.",
+      "runnable": { "fromRunRequest": true, "default": true },
+      "policyOverlay": {
+        "allowedTools": ["sample.read", "sample.propose", "waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.patch", "workspace.diff", "workspace.revert", "workspace.artifact.create"]
+      }
+    }
+  ],
   "runtime": {
     "contract": "waggle-agent-runtime",
     "adapter": "pi-core",

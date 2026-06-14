@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import { ProviderResolutionError, RequiredCapabilityMissingError, RunModelPolicyError } from "@crewbeelab/waggle-core";
 import { builtinCapabilityDefinitions } from "@crewbeelab/waggle-protocol";
-import type { AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectCapabilityBindingRequest, CreateProjectRequest, CreateProjectRunRequest, FileSystemBinding, PatchProjectCapabilityBindingRequest, ProjectArtifactView, ProjectRecord, ProjectTemplatePreviewRequest, WorkspaceRecord, JsonObject } from "@crewbeelab/waggle-protocol";
+import type { AgentDefinition, AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectCapabilityBindingRequest, CreateProjectRequest, CreateProjectRunRequest, FileSystemBinding, PatchProjectCapabilityBindingRequest, ProjectArtifactView, ProjectRecord, ProjectTemplatePreviewRequest, WorkspaceRecord, JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCreateProjectBody, parseCreateProjectRunBody, parseCreateProjectSessionBody, parsePatchProjectBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -25,11 +25,14 @@ interface RunParams {
   readonly runId: string;
 }
 
+const WAGGLE_DEFAULT_AGENT_PACKAGE_ID = "waggle.default-assistant";
+
 interface BindAgentPackageRequest {
   readonly packageId: string;
   readonly versionRange?: string;
   readonly enabled?: boolean;
   readonly defaultFor?: readonly string[];
+  readonly defaultAgentId?: string;
   readonly policyOverride?: JsonObject;
 }
 
@@ -248,6 +251,7 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
       updatedAt: now,
       ...(body.versionRange === undefined ? {} : { versionRange: body.versionRange }),
       ...(body.defaultFor === undefined ? {} : { defaultFor: body.defaultFor }),
+      ...(body.defaultAgentId === undefined ? {} : { defaultAgentId: body.defaultAgentId }),
       ...(body.policyOverride === undefined ? {} : { policyOverride: body.policyOverride })
     };
     await services.storage.repositories.projectAgentPackageBindings.upsert(binding);
@@ -441,8 +445,9 @@ function parseBindAgentPackageBody(value: unknown): BindAgentPackageRequest | un
   const versionRange = typeof value.versionRange === "string" && value.versionRange.length > 0 ? value.versionRange : undefined;
   const enabled = typeof value.enabled === "boolean" ? value.enabled : undefined;
   const defaultFor = Array.isArray(value.defaultFor) && value.defaultFor.every((item) => typeof item === "string") ? value.defaultFor : undefined;
+  const defaultAgentId = readNonEmptyString(value.defaultAgentId);
   const policyOverride = isRecord(value.policyOverride) ? value.policyOverride : undefined;
-  return { packageId: value.packageId, ...(versionRange === undefined ? {} : { versionRange }), ...(enabled === undefined ? {} : { enabled }), ...(defaultFor === undefined ? {} : { defaultFor }), ...(policyOverride === undefined ? {} : { policyOverride }) };
+  return { packageId: value.packageId, ...(versionRange === undefined ? {} : { versionRange }), ...(enabled === undefined ? {} : { enabled }), ...(defaultFor === undefined ? {} : { defaultFor }), ...(defaultAgentId === undefined ? {} : { defaultAgentId }), ...(policyOverride === undefined ? {} : { policyOverride }) };
 }
 
 function parseProjectTemplatePreviewBody(value: unknown): ProjectTemplatePreviewRequest | undefined {
@@ -545,29 +550,107 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+type AgentPackageSource = NonNullable<AgentRunRecord["resolvedAgentPackageSource"]>;
+type AgentSource = NonNullable<AgentRunRecord["resolvedAgentSource"]>;
+
+type RunAgentPackageResolution =
+  | { readonly status: "ok"; readonly manifest: AgentPackageManifest; readonly resolvedAgentPackageSource: AgentPackageSource; readonly binding?: AgentPackageBinding }
+  | { readonly status: "error"; readonly statusCode: 404 | 409; readonly body: JsonObject };
+
+type RunAgentResolution =
+  | { readonly status: "ok"; readonly agent: AgentDefinition; readonly resolvedAgentSource: AgentSource }
+  | { readonly status: "error"; readonly statusCode: 409; readonly body: JsonObject };
+
+async function resolveRunAgentPackage(services: ControlPlaneServices, project: ProjectRecord, request: CreateProjectRunRequest): Promise<RunAgentPackageResolution> {
+  if (request.agentPackageId !== undefined) {
+    const manifest = await services.agentPackages.getPackage(request.agentPackageId);
+    if (manifest === undefined) return { status: "error", statusCode: 404, body: { error: "agent_package_not_found", packageId: request.agentPackageId } };
+    if (request.agentPackageVersion !== undefined && manifest.version !== request.agentPackageVersion) {
+      return { status: "error", statusCode: 409, body: { error: "agent_package_version_mismatch", packageId: request.agentPackageId, requestedVersion: request.agentPackageVersion, manifestVersion: manifest.version } };
+    }
+    return { status: "ok", manifest, resolvedAgentPackageSource: "request" };
+  }
+
+  const binding = await resolveProjectDefaultPackageBinding(services, project.id);
+  if (binding !== undefined) {
+    const manifest = await services.agentPackages.getPackage(binding.packageId);
+    if (manifest === undefined) return { status: "error", statusCode: 409, body: { error: "agent_package_default_missing", projectId: project.id, packageId: binding.packageId, source: "project_default" } };
+    return { status: "ok", manifest, binding, resolvedAgentPackageSource: "project_default" };
+  }
+
+  const manifest = await services.agentPackages.getPackage(WAGGLE_DEFAULT_AGENT_PACKAGE_ID);
+  if (manifest === undefined) return { status: "error", statusCode: 409, body: { error: "agent_package_default_missing", projectId: project.id, packageId: WAGGLE_DEFAULT_AGENT_PACKAGE_ID, source: "waggle_builtin_default" } };
+  return { status: "ok", manifest, resolvedAgentPackageSource: "waggle_builtin_default" };
+}
+
+async function resolveProjectDefaultPackageBinding(services: ControlPlaneServices, projectId: string): Promise<AgentPackageBinding | undefined> {
+  const bindings = (await services.storage.repositories.projectAgentPackageBindings.list()).filter((binding) => binding.projectId === projectId && binding.enabled);
+  return bindings.find((binding) => binding.defaultFor?.includes("default") === true)
+    ?? bindings.find((binding) => binding.defaultFor !== undefined && binding.defaultFor.length > 0)
+    ?? bindings[0];
+}
+
+function resolveRunAgent(manifest: AgentPackageManifest, request: CreateProjectRunRequest, binding: AgentPackageBinding | undefined): RunAgentResolution {
+  if (!Array.isArray(manifest.agents) || manifest.agents.length === 0) {
+    return { status: "error", statusCode: 409, body: { error: "agent_required", packageId: manifest.packageId, reason: "agent_package_has_no_agents" } };
+  }
+  const agentIds = new Set<string>();
+  for (const agent of manifest.agents) {
+    if (agentIds.has(agent.agentId)) return { status: "error", statusCode: 409, body: { error: "agent_package_invalid", packageId: manifest.packageId, reason: "duplicate_agent_id", agentId: agent.agentId } };
+    agentIds.add(agent.agentId);
+  }
+
+  if (request.agentId !== undefined) return resolveExplicitRunAgent(manifest, request.agentId);
+  if (binding?.defaultAgentId !== undefined) {
+    const resolved = resolveDefaultRunAgent(manifest, binding.defaultAgentId, "project_default");
+    if (resolved.status === "ok") return resolved;
+    return { status: "error", statusCode: 409, body: { ...resolved.body, source: "project_default" } };
+  }
+  const packageDefault = resolveDefaultRunAgent(manifest, manifest.defaultAgentId, "package_default");
+  if (packageDefault.status === "ok") return packageDefault;
+  const runnableAgents = manifest.agents.filter((agent) => agent.runnable?.fromRunRequest === true);
+  if (runnableAgents.length === 1) return { status: "ok", agent: runnableAgents[0], resolvedAgentSource: "single_runnable_agent" };
+  return packageDefault;
+}
+
+function resolveExplicitRunAgent(manifest: AgentPackageManifest, agentId: string): RunAgentResolution {
+  const agent = manifest.agents.find((candidate) => candidate.agentId === agentId);
+  if (agent === undefined) return { status: "error", statusCode: 409, body: { error: "agent_not_found", packageId: manifest.packageId, agentId } };
+  if (agent.runnable?.fromRunRequest !== true) return { status: "error", statusCode: 409, body: { error: "agent_not_runnable", packageId: manifest.packageId, agentId } };
+  return { status: "ok", agent, resolvedAgentSource: "request" };
+}
+
+function resolveDefaultRunAgent(manifest: AgentPackageManifest, agentId: string, source: Extract<AgentSource, "project_default" | "package_default">): RunAgentResolution {
+  const agent = manifest.agents.find((candidate) => candidate.agentId === agentId);
+  if (agent === undefined) return { status: "error", statusCode: 409, body: { error: "agent_not_found", packageId: manifest.packageId, agentId } };
+  if (agent.runnable?.fromRunRequest !== true) return { status: "error", statusCode: 409, body: { error: "agent_not_runnable", packageId: manifest.packageId, agentId } };
+  return { status: "ok", agent, resolvedAgentSource: source };
+}
+
 async function createProjectRunResponse(services: ControlPlaneServices, request: CreateProjectRunRequest, reply: FastifyReply): Promise<unknown> {
   const project = await resolveProjectForRun(services, request);
   if (project === undefined) {
     return reply.code(404).send({ error: "project_not_found" });
   }
 
-  const manifest = await services.agentPackages.getPackage(request.agentPackageId);
-  if (manifest === undefined) {
-    return reply.code(404).send({ error: "agent_package_not_found", packageId: request.agentPackageId });
-  }
+  const packageResolution = await resolveRunAgentPackage(services, project, request);
+  if (packageResolution.status !== "ok") return reply.code(packageResolution.statusCode).send(packageResolution.body);
+  const { manifest, binding, resolvedAgentPackageSource } = packageResolution;
   if (project.policy.allowedAgentPackages !== undefined && !project.policy.allowedAgentPackages.includes(manifest.packageId)) {
-    return reply.code(403).send({ error: "agent_package_not_allowed_for_project", projectId: project.id, packageId: manifest.packageId });
+    return reply.code(409).send({ error: request.agentPackageId === undefined ? "agent_package_default_forbidden" : "agent_package_not_allowed_for_project", projectId: project.id, packageId: manifest.packageId });
   }
+  const agentResolution = resolveRunAgent(manifest, request, binding);
+  if (agentResolution.status !== "ok") return reply.code(agentResolution.statusCode).send(agentResolution.body);
 
   const { project: resolvedProject, workspace } = await services.workspaces.resolveProjectWorkspace({ projectId: project.id, purpose: "run" });
-  const session = await resolveOrCreateProjectSession({ services, project: resolvedProject, workspace, manifest, request });
+  const session = await resolveOrCreateProjectSession({ services, project: resolvedProject, workspace, manifest, request, resolvedAgentPackageSource, resolvedAgent: agentResolution.agent, resolvedAgentSource: agentResolution.resolvedAgentSource });
   const idempotencySuffix = request.idempotencyKey === undefined ? undefined : stableIdSuffix(`${session.id}:${request.idempotencyKey}`);
   const runId = idempotencySuffix === undefined ? `run_${randomUUID()}` : `run_${idempotencySuffix}`;
   const workspaceViewId = idempotencySuffix === undefined ? undefined : `rwv_${idempotencySuffix}`;
   const inputRef = idempotencySuffix === undefined ? `input_ref_${runId}` : `input_ref_${idempotencySuffix}`;
 
   if (request.idempotencyKey !== undefined && workspaceViewId !== undefined) {
-      const idempotent = await resolveIdempotentProjectRun({ services, sessionId: session.id, idempotencyKey: request.idempotencyKey, workspaceId: workspace.id, workspaceViewId, actorUserId: request.actorRef, inputRef, input: request.input, modelRequest: request.modelRequest });
+      const idempotent = await resolveIdempotentProjectRun({ services, sessionId: session.id, idempotencyKey: request.idempotencyKey, workspaceId: workspace.id, workspaceViewId, actorUserId: request.actorRef, inputRef, input: request.input, ...(request.providerRequest === undefined ? {} : { providerRequest: request.providerRequest }), ...(request.modelRequest === undefined ? {} : { modelRequest: request.modelRequest }), ...(request.agentPackageId === undefined ? {} : { requestedAgentPackageId: request.agentPackageId }), ...(request.agentId === undefined ? {} : { requestedAgentId: request.agentId }), resolvedAgentPackageSource, resolvedAgentId: agentResolution.agent.agentId, resolvedAgentSource: agentResolution.resolvedAgentSource });
     if (idempotent?.status === "conflict") {
       return reply.code(409).send({ error: "idempotency_conflict", scope: "create_run", idempotencyKey: request.idempotencyKey });
     }
@@ -597,6 +680,11 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
     workspaceViewId: workspaceView.id,
     ...(request.providerRequest === undefined ? {} : { providerRequest: request.providerRequest }),
     ...(request.modelRequest === undefined ? {} : { modelRequest: request.modelRequest }),
+    ...(request.agentPackageId === undefined ? {} : { requestedAgentPackageId: request.agentPackageId }),
+    ...(request.agentId === undefined ? {} : { requestedAgentId: request.agentId }),
+    resolvedAgentPackageSource,
+    resolvedAgentId: agentResolution.agent.agentId,
+    resolvedAgentSource: agentResolution.resolvedAgentSource,
     ...(request.idempotencyKey === undefined ? {} : { idempotencyKey: request.idempotencyKey })
     });
   } catch (error) {
@@ -615,7 +703,7 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
   return reply.code(201).send(publicProjectRunView(run, resolvedProject, workspaceView));
 }
 
-async function resolveIdempotentProjectRun(input: { readonly services: ControlPlaneServices; readonly sessionId: string; readonly idempotencyKey: string; readonly workspaceId: string; readonly workspaceViewId: string; readonly actorUserId: string; readonly inputRef: string; readonly input: JsonObject; readonly modelRequest?: CreateProjectRunRequest["modelRequest"] }): Promise<{ readonly status: "conflict" } | { readonly status: "found"; readonly run?: AgentRunRecord } | undefined> {
+async function resolveIdempotentProjectRun(input: { readonly services: ControlPlaneServices; readonly sessionId: string; readonly idempotencyKey: string; readonly workspaceId: string; readonly workspaceViewId: string; readonly actorUserId: string; readonly inputRef: string; readonly input: JsonObject; readonly providerRequest?: CreateProjectRunRequest["providerRequest"]; readonly modelRequest?: CreateProjectRunRequest["modelRequest"]; readonly requestedAgentPackageId?: string; readonly requestedAgentId?: string; readonly resolvedAgentPackageSource: AgentPackageSource; readonly resolvedAgentId: string; readonly resolvedAgentSource: AgentSource }): Promise<{ readonly status: "conflict" } | { readonly status: "found"; readonly run?: AgentRunRecord } | undefined> {
   const record = await input.services.storage.repositories.idempotencyKeys.get(`create_run:${input.sessionId}:${input.idempotencyKey}`);
   if (record === undefined) {
     return undefined;
@@ -628,8 +716,13 @@ async function resolveIdempotentProjectRun(input: { readonly services: ControlPl
     actorUserId: input.actorUserId,
     inputRef: input.inputRef,
     input: input.input,
+    requestedAgentPackageId: input.requestedAgentPackageId ?? "",
+    requestedAgentId: input.requestedAgentId ?? "",
+    resolvedAgentPackageSource: input.resolvedAgentPackageSource,
+    resolvedAgentId: input.resolvedAgentId,
+    resolvedAgentSource: input.resolvedAgentSource,
     contextPatch: {},
-    providerRequest: {},
+    providerRequest: input.providerRequest ?? {},
     model: {},
     modelRequest: input.modelRequest === undefined ? {} : sanitizeProjectRunModelRequest(input.modelRequest)
   });
@@ -661,7 +754,7 @@ async function resolveProjectForRun(services: ControlPlaneServices, request: Cre
   return (await services.projects.upsert(request.project)).project;
 }
 
-async function resolveOrCreateProjectSession(input: { readonly services: ControlPlaneServices; readonly project: ProjectRecord; readonly workspace: WorkspaceRecord; readonly manifest: AgentPackageManifest; readonly request: CreateProjectRunRequest }) {
+async function resolveOrCreateProjectSession(input: { readonly services: ControlPlaneServices; readonly project: ProjectRecord; readonly workspace: WorkspaceRecord; readonly manifest: AgentPackageManifest; readonly request: CreateProjectRunRequest; readonly resolvedAgentPackageSource: AgentPackageSource; readonly resolvedAgent: AgentDefinition; readonly resolvedAgentSource: AgentSource }) {
   const sessions = await input.services.storage.repositories.agentSessions.list();
   const existing = sessions.find((session) => session.projectId === input.project.id && session.workspaceId === input.workspace.id && session.actorUserId === input.request.actorRef && session.packageRef.id === input.manifest.packageId && session.packageRef.version === input.manifest.version && session.status === "active");
   if (existing !== undefined) {
@@ -671,6 +764,16 @@ async function resolveOrCreateProjectSession(input: { readonly services: Control
   const metadata: JsonObject = {
     projectRunSession: true,
     projectId: input.project.id,
+    agentResolution: {
+      ...(input.request.agentPackageId === undefined ? {} : { requestedAgentPackageId: input.request.agentPackageId }),
+      ...(input.request.agentPackageVersion === undefined ? {} : { requestedAgentPackageVersion: input.request.agentPackageVersion }),
+      ...(input.request.agentId === undefined ? {} : { requestedAgentId: input.request.agentId }),
+      resolvedAgentPackageId: input.manifest.packageId,
+      resolvedAgentPackageVersion: input.manifest.version,
+      resolvedAgentPackageSource: input.resolvedAgentPackageSource,
+      resolvedAgentId: input.resolvedAgent.agentId,
+      resolvedAgentSource: input.resolvedAgentSource
+    },
     ...(input.request.external === undefined ? {} : { external: input.request.external })
   };
   return input.services.sessions.create({

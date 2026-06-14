@@ -47,6 +47,49 @@ export interface AgentPackagePolicy {
   rules?: PermissionRule[];
 }
 
+export interface AgentPolicyOverlay {
+  readonly allowedTools?: readonly string[];
+  readonly askTools?: readonly string[];
+  readonly deniedTools?: readonly string[];
+  readonly allowedContexts?: readonly string[];
+  readonly allowedWorkspaceActions?: readonly string[];
+}
+
+export interface AgentRequirementsOverlay {
+  readonly requiredTools?: readonly string[];
+  readonly optionalTools?: readonly string[];
+  readonly requiredContexts?: readonly string[];
+  readonly optionalContexts?: readonly string[];
+  readonly requiredCallbacks?: readonly string[];
+  readonly optionalCallbacks?: readonly string[];
+  readonly requiredConfirmationBridges?: readonly string[];
+  readonly optionalConfirmationBridges?: readonly string[];
+}
+
+export interface AgentDefinition {
+  readonly agentId: string;
+  readonly displayName: string;
+  readonly role: "lead" | "planner" | "executor" | "reviewer" | "researcher" | "critic" | "assistant" | "custom";
+  readonly description?: string;
+  readonly runnable?: {
+    readonly fromRunRequest: boolean;
+    readonly default?: boolean;
+    readonly allowedTaskKinds?: readonly string[];
+  };
+  readonly requirementsOverlay?: AgentRequirementsOverlay;
+  readonly policyOverlay?: AgentPolicyOverlay;
+  readonly delegation?: {
+    readonly canDelegateTo?: readonly string[];
+    readonly canBeDelegatedBy?: readonly string[];
+    readonly requiresReturnSummary?: boolean;
+    readonly returnContract?: "findings" | "review" | "patch" | "proposal" | "freeform";
+  };
+  readonly modelPreference?: {
+    readonly modelProfileId?: string;
+    readonly reasoningEffort?: "auto" | "low" | "medium" | "high";
+  };
+}
+
 export interface AgentPackageManifest {
   kind: "AgentPackage";
   packageId: string;
@@ -56,6 +99,8 @@ export interface AgentPackageManifest {
   productId: string;
   productIntegrationId?: string;
   packageKind?: AgentPackageKind;
+  defaultAgentId: string;
+  agents: readonly AgentDefinition[];
   runtime: AgentRuntimeContract;
   profile: {
     role: string;
@@ -194,13 +239,14 @@ export interface AgentPackageBundleChecksum {
 
 export const agentPackageBundleInvariants = [
   "AgentPackage is a single-entry releasable capability package",
-  "AgentPackage must not contain modes, allowedModes, allowedAgents, or agentId routing",
+  "AgentPackage may contain package-scoped AgentDefinitions but must not contain modes, allowedModes, or allowedAgents routing",
   "AgentPackage declares tool needs; RunPermissionBoundary grants per-run usage",
   "AgentPackage versions are validated, released, deprecated, and rolled back independently"
 ] as const;
 
 export const agentPackageInvariants = [
   "AgentPackage is the minimum releasable Agent capability unit",
+  "AgentPackage may contain one or more package-scoped AgentDefinitions with stable agentId values",
   "AgentPackage is separate from ProductIntegration and never carries product service credentials",
   "AgentPackage should be focused instead of using mode-based routing",
   "AgentPackage declares tool needs; RunPermissionBoundary grants per-run usage",

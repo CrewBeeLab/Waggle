@@ -726,12 +726,65 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     const projectPackagesResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/agent-packages` });
     assert.equal(projectPackagesResponse.statusCode, 200);
     assert.ok(projectPackagesResponse.json().packages.some((candidate) => candidate.packageId === "sample.assistant"));
+    assert.ok(projectPackagesResponse.json().packages.some((candidate) => candidate.packageId === "waggle.default-assistant"));
 
-    const bindProjectPackageResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/agent-packages`, payload: { packageId: "sample.assistant", versionRange: "^0.7.0", defaultFor: ["chat"] } });
+    const builtInDefaultRunResponse = await app.inject({
+      method: "POST",
+      url: `/waggle/v1/projects/${project.projectId}/runs`,
+      payload: { actorRef: "user:default", input: { task: "Use built-in default assistant" } }
+    });
+    assert.equal(builtInDefaultRunResponse.statusCode, 201);
+    assert.equal(builtInDefaultRunResponse.json().agentPackageId, "waggle.default-assistant");
+    assert.equal(builtInDefaultRunResponse.json().resolvedAgentPackageSource, "waggle_builtin_default");
+    assert.equal(builtInDefaultRunResponse.json().resolvedAgentId, "default");
+    assert.equal(builtInDefaultRunResponse.json().resolvedAgentSource, "package_default");
+
+    const bindProjectPackageResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/agent-packages`, payload: { packageId: "sample.assistant", versionRange: "^0.7.0", defaultFor: ["chat"], defaultAgentId: "default" } });
     assert.equal(bindProjectPackageResponse.statusCode, 201);
     assert.equal(bindProjectPackageResponse.json().binding.projectId, project.projectId);
     assert.equal(bindProjectPackageResponse.json().binding.packageId, "sample.assistant");
     assert.equal(bindProjectPackageResponse.json().binding.enabled, true);
+    assert.equal(bindProjectPackageResponse.json().binding.defaultAgentId, "default");
+
+    const projectDefaultRunResponse = await app.inject({
+      method: "POST",
+      url: `/waggle/v1/projects/${project.projectId}/runs`,
+      payload: { actorRef: "user:yong", input: { task: "Use project default package" } }
+    });
+    assert.equal(projectDefaultRunResponse.statusCode, 201);
+    assert.equal(projectDefaultRunResponse.json().agentPackageId, "sample.assistant");
+    assert.equal(projectDefaultRunResponse.json().resolvedAgentPackageSource, "project_default");
+    assert.equal(projectDefaultRunResponse.json().resolvedAgentId, "default");
+    assert.equal(projectDefaultRunResponse.json().resolvedAgentSource, "project_default");
+
+    const explicitAgentRunResponse = await app.inject({
+      method: "POST",
+      url: `/waggle/v1/projects/${project.projectId}/runs`,
+      payload: { agentPackageId: "sample.assistant", agentId: "default", actorRef: "user:yong", input: { task: "Use explicit package-scoped agent" } }
+    });
+    assert.equal(explicitAgentRunResponse.statusCode, 201);
+    assert.equal(explicitAgentRunResponse.json().agentPackageId, "sample.assistant");
+    assert.equal(explicitAgentRunResponse.json().resolvedAgentId, "default");
+    assert.equal(explicitAgentRunResponse.json().resolvedAgentSource, "request");
+
+    const multiAgentPackage = {
+      ...createPackageManifest("test.multi-agent", "0.1.0"),
+      defaultAgentId: "leader",
+      agents: [
+        { agentId: "leader", displayName: "Leader", role: "lead", runnable: { fromRunRequest: true, default: true }, delegation: { canDelegateTo: ["executor"] }, policyOverlay: { allowedTools: ["sample.read"] } },
+        { agentId: "executor", displayName: "Executor", role: "executor", runnable: { fromRunRequest: false }, delegation: { canBeDelegatedBy: ["leader"] }, policyOverlay: { allowedTools: ["sample.read"] } }
+      ],
+      toolManifest: { allowedTools: ["sample.read"] },
+      tools: [{ name: "sample.read", required: true, decision: "allow", reason: "test" }]
+    };
+    await services.storage.repositories.agentPackages.upsert(multiAgentPackage);
+    const nonRunnableAgentRunResponse = await app.inject({
+      method: "POST",
+      url: `/waggle/v1/projects/${project.projectId}/runs`,
+      payload: { agentPackageId: "test.multi-agent", agentId: "executor", actorRef: "user:yong", input: { task: "Should not run executor directly" } }
+    });
+    assert.equal(nonRunnableAgentRunResponse.statusCode, 409);
+    assert.equal(nonRunnableAgentRunResponse.json().error, "agent_not_runnable");
 
     const projectDoctorResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/doctor` });
     assert.equal(projectDoctorResponse.statusCode, 200);
@@ -765,6 +818,9 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(createRunResponse.statusCode, 201);
     const run = createRunResponse.json();
     assert.equal(run.projectId, project.projectId);
+    assert.equal(run.agentPackageId, "sample.assistant");
+    assert.equal(run.resolvedAgentId, "default");
+    assert.equal(run.resolvedAgentSource, "package_default");
     assert.equal("workspaceId" in run, false);
     assert.equal("workspaceViewId" in run, false);
     assert.equal("workspace" in run, false);
@@ -1496,6 +1552,21 @@ test("Control Plane exposes ProviderBundle-first registration and discovery", as
     const providerSurfaceExplainResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${providerRunResponse.json().runId}/provider-surface/explain` });
     assert.equal(providerSurfaceExplainResponse.statusCode, 200);
     assert.ok(providerSurfaceExplainResponse.json().explain.some((entry) => entry.code === "provider_capabilities_resolved"));
+    const agentNarrowedPackage = {
+      ...samplePackageManifest,
+      packageId: "provider-test.agent-narrowed",
+      id: "provider-test.agent-narrowed",
+      defaultAgentId: "reader",
+      agents: [{ agentId: "reader", displayName: "Reader", role: "assistant", runnable: { fromRunRequest: true, default: true }, policyOverlay: { allowedTools: ["waggle.event.emit"] } }],
+      providerRequirements: { agentPackageId: "provider-test.agent-narrowed", version: samplePackageManifest.version, optionalTools: ["sample.read"] }
+    };
+    await services.storage.repositories.agentPackages.upsert(agentNarrowedPackage);
+    const agentNarrowedRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: "provider-test.agent-narrowed", actorRef: "provider-user", input: { message: "agent narrows provider tools" } } });
+    assert.equal(agentNarrowedRunResponse.statusCode, 201);
+    const agentNarrowedSurfaceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${agentNarrowedRunResponse.json().runId}/provider-surface` });
+    assert.equal(agentNarrowedSurfaceResponse.statusCode, 200);
+    assert.equal(agentNarrowedSurfaceResponse.json().runProviderSurface.tools.some((tool) => tool.toolName === "sample.read"), false);
+    assert.ok(agentNarrowedSurfaceResponse.json().runProviderSurface.explain.some((entry) => entry.details?.rootAgentId === "reader"));
     await new LocalRunExecutionService(services.storage.repositories, { defaultModel: localFauxModel }).executeRun({ runId: providerRunResponse.json().runId, workerId: "provider-context-worker", poolId: "provider-context-pool" });
     assert.equal((await services.storage.repositories.contextFetchRecords.list()).some((record) => record.runId === providerRunResponse.json().runId && record.contextKey === "provider-test.current_snapshot" && record.status === "fetched"), true);
 
@@ -2008,6 +2079,11 @@ test("AgentPackage Registry rejects invalid package manifests", async () => {
     assert.equal(response.statusCode, 409);
     assert.equal(response.json().error, "invalid_agent_package");
     assert.ok(response.json().errors.some((error) => error.includes("protected tool")));
+
+    const deprecatedRoutingResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages", payload: { ...createPackageManifest("sample.deprecated-routing", "1.0.0"), entrypointId: "default", memberId: "legacy-member", publicEntryId: "public-default" } });
+    assert.equal(deprecatedRoutingResponse.statusCode, 409);
+    assert.equal(deprecatedRoutingResponse.json().error, "invalid_agent_package");
+    assert.ok(deprecatedRoutingResponse.json().errors.some((error) => error.includes("entrypointId/memberId")));
 
     const invalidRequestResponse = await app.inject({ method: "POST", url: "/waggle/v1/packages", payload: { packageId: "sample.invalid-request" } });
     assert.equal(invalidRequestResponse.statusCode, 400);

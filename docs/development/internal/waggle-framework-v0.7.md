@@ -342,17 +342,18 @@ Storage profiles：
 
 ### 4.2 AgentPackage
 
-AgentPackage 是一个单入口、可版本化、可 eval、可 release/rollback 的 Agent 能力包。
+AgentPackage 是一个可版本化、可 eval、可 release/rollback 的 Agent 能力治理包，可包含一个或多个 package-scoped AgentDefinition。
 
 包含：
 
 - runtime adapter / workerProfile / isolationProfile。
 - profile role / mission / instructions。
 - toolManifest.allowedTools。
+- defaultAgentId / agents[].agentId / runnable / delegation / policyOverlay。
 - policy.deniedTools / defaultDecision / confirmation rules。
 - memoryScope / session / environment / traceEvents / evals。
 
-AgentPackage 不能携带产品服务凭据，不能自授权，不能使用 `agentId/mode/allowedAgents/allowedModes` 这类路由概念。
+AgentPackage 不能携带产品服务凭据，不能自授权，不能使用 `mode/entrypointId/memberId/allowedAgents/allowedModes` 这类第二套路由概念；`agentId` 是统一 AgentDefinition 的 package 内唯一 ID。
 
 ### 4.3 AgentSession
 
@@ -489,9 +490,9 @@ stateDiagram-v2
    - 当前实现：`ToolRegistryService` 提供 list/get/validate；`validateToolDefinitionForRegistry()` 约束 protected tool、schema、risk、confirmation、idempotency。
 
 3. `AgentPackage`
-   - 描述 Agent 的 role/mission/instructions、runtime adapter、worker profile、allowed tools、policy、memory scope、environment、trace events、evals。
+   - 描述 Agent 的 role/mission/instructions、runtime adapter、worker profile、agents/defaultAgentId、allowed tools、policy、memory scope、environment、trace events、evals。
    - 当前实现：`AgentPackageRegistryService.register/createVersion/validate/eval/release/rollback/deprecate`。
-   - `validateAgentPackageManifest()` 会检查 package 不允许 protected tool、必须 default deny、必须包含 protected denied patterns、不能使用 `agentId/mode/allowedAgents/allowedModes`。
+   - `validateAgentPackageManifest()` 会检查 package 不允许 protected tool、必须 default deny、必须包含 protected denied patterns、agentId 唯一/defaultAgentId 有效，且不能使用 `mode/entrypointId/memberId/allowedAgents/allowedModes`。
 
 当前开发默认链路中，`apps/control-plane/src/contract-fixture-seeding.ts` 会从 `config/product-integration.sample.json`、`config/tool-registry.sample.json`、`config/package-registry.sample.json` 载入 fixture。
 

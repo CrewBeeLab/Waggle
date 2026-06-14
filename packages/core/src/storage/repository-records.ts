@@ -21,6 +21,8 @@ export interface ToolCallRecord {
   readonly runId: string;
   readonly sessionId: string;
   readonly packageId: string;
+  readonly callingAgentId?: string;
+  readonly delegatedFromAgentId?: string;
   readonly toolName: string;
   readonly status: "requested" | "allowed" | "denied" | "executed" | "failed";
   readonly input: JsonObject;
@@ -67,6 +69,8 @@ export interface PermissionDecisionRecord {
   readonly id: string;
   readonly runId: string;
   readonly toolCallId?: string;
+  readonly callingAgentId?: string;
+  readonly delegatedFromAgentId?: string;
   readonly decision: "allow" | "ask" | "deny";
   readonly reason: string;
   readonly details: JsonObject;
@@ -93,6 +97,10 @@ export interface RunPermissionBoundaryStorageRecord {
   readonly workspaceId: string;
   readonly actorUserId: string;
   readonly packageVersion: string;
+  readonly rootAgentId?: string;
+  readonly allowedAgentIds?: readonly string[];
+  readonly agentRules?: JsonObject;
+  readonly agentGraphHash?: string;
   readonly environmentRef: string;
   readonly allowedTools: readonly string[];
   readonly deniedTools: readonly string[];

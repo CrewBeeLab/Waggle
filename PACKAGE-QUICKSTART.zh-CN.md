@@ -11,8 +11,8 @@
 - `scripts/start.mjs`：启动本机 Control Plane 进程。
 - `scripts/restart.mjs`：重启/刷新本机或 Docker Compose 部署。
 - `scripts/deploy.mjs`：生成或执行 local / compose 部署。
-- `docs/README.zh-CN.md`：安装包用户与运维手册，覆盖模块、配置、端口、安装、启动、关闭、重启、健康检查。
-- `docs/sdk-integration.zh-CN.md`：Waggle Desktop、Honeydo 与其他外部产品通过 `@crewbeelab/waggle-sdk` 接入 Waggle 的简明说明。
+- `docs/README.zh-CN.md`：安装包用户与运维手册，覆盖服务、配置、端口、安装、启动、关闭、重启、健康检查。
+- `docs/waggle-integration-manual.zh-CN.md`：Waggle Desktop、Honeydo 与其他外部产品通过 `@crewbeelab/waggle-sdk` 接入 Waggle 的接入手册。
 
 ## 服务与端口
 

@@ -2,7 +2,9 @@ import { z } from "zod";
 
 export const runRequestZodSchema = z.object({
   projectId: z.string(),
-  agentPackageId: z.string(),
+  agentPackageId: z.string().optional(),
+  agentPackageVersion: z.string().optional(),
+  agentId: z.string().optional(),
   actorRef: z.string(),
   input: z.record(z.string(), z.unknown()),
   contextRefs: z.array(z.string()).optional(),
@@ -51,7 +53,9 @@ export const createProjectRequestZodSchema = z.object({
 export const createProjectRunRequestZodSchema = z.object({
   projectId: z.string().optional(),
   project: createProjectRequestZodSchema.optional(),
-  agentPackageId: z.string(),
+  agentPackageId: z.string().optional(),
+  agentPackageVersion: z.string().optional(),
+  agentId: z.string().optional(),
   actorRef: z.string(),
   input: z.record(z.string(), z.unknown()),
   contextRefs: z.array(z.string()).optional(),

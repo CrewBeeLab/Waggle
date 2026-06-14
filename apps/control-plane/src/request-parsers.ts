@@ -290,8 +290,10 @@ export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: st
   const projectId = projectIdFromPath ?? readNonEmptyStringField(value, "projectId");
   const project = projectId === undefined ? parseCreateProjectBody(value.project) : undefined;
   const agentPackageId = readNonEmptyStringField(value, "agentPackageId");
+  const agentPackageVersion = readNonEmptyStringField(value, "agentPackageVersion");
+  const agentId = readNonEmptyStringField(value, "agentId");
   const actorRef = readNonEmptyStringField(value, "actorRef");
-  if ((projectId === undefined && project === undefined) || agentPackageId === undefined || actorRef === undefined || !isJsonObject(value.input)) {
+  if ((projectId === undefined && project === undefined) || actorRef === undefined || !isJsonObject(value.input)) {
     return undefined;
   }
   const contextRefs = readStringArray(value.contextRefs);
@@ -302,7 +304,9 @@ export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: st
   return {
     ...(projectId === undefined ? {} : { projectId }),
     ...(project === undefined ? {} : { project }),
-    agentPackageId,
+    ...(agentPackageId === undefined ? {} : { agentPackageId }),
+    ...(agentPackageVersion === undefined ? {} : { agentPackageVersion }),
+    ...(agentId === undefined ? {} : { agentId }),
     actorRef,
     input: value.input,
     ...(contextRefs === undefined ? {} : { contextRefs }),

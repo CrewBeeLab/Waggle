@@ -55,6 +55,8 @@ export interface RuntimeToolCallInput {
   readonly toolVersion: string;
   readonly toolCallId?: string;
   readonly runtimeToolCallId?: string;
+  readonly callingAgentId?: string;
+  readonly delegatedFromAgentId?: string;
   readonly input: unknown;
   readonly runPermissionBoundary: RunPermissionBoundary;
   readonly signal?: AbortSignal;

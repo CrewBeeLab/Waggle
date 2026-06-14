@@ -293,6 +293,7 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
   const outputSchemaRef = sourcePackage.contracts?.output?.schema_ref;
   const role = source.agent?.role ?? (source.team === undefined ? undefined : teamLeaderId(source.team)) ?? source.flow?.entry_node ?? sourcePackage.package_kind;
   const mission = source.agent?.mission ?? source.team?.mission?.objective ?? source.flow?.description ?? sourcePackage.description;
+  const defaultAgentId = source.agent?.id ?? (source.team === undefined ? undefined : teamLeaderId(source.team)) ?? source.flow?.entry_node ?? "default";
 
   const manifest: AgentPackageManifest = {
     kind: "AgentPackage",
@@ -303,6 +304,15 @@ export function compileAgentPackageAuthorSource(source: AgentPackageAuthorSource
     productId,
     productIntegrationId: sourcePackage.product_integration?.id ?? productId,
     packageKind: sourcePackage.package_kind,
+    defaultAgentId,
+    agents: [{
+      agentId: defaultAgentId,
+      displayName: sourcePackage.name,
+      role: sourcePackage.package_kind === "team" ? "lead" : sourcePackage.package_kind === "flow" ? "planner" : "assistant",
+      description: sourcePackage.description,
+      runnable: { fromRunRequest: true, default: true },
+      policyOverlay: { allowedTools: [...sourcePackage.tools.uses] }
+    }],
     runtime: {
       contract: "waggle-agent-runtime",
       adapter: sourcePackage.runtime.adapter,

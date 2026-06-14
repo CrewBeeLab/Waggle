@@ -6,10 +6,12 @@ export const runRequestSchemaDescriptor = createSdkSchemaDescriptor("RunRequest"
 export const runRequestJsonSchema = {
   $id: runRequestSchemaDescriptor.id,
   type: "object",
-  required: ["projectId", "agentPackageId", "actorRef", "input"],
+  required: ["projectId", "actorRef", "input"],
   properties: {
     projectId: { type: "string" },
     agentPackageId: { type: "string" },
+    agentPackageVersion: { type: "string" },
+    agentId: { type: "string" },
     actorRef: { type: "string" },
     input: { type: "object" },
     contextRefs: { type: "array", items: { type: "string" } },

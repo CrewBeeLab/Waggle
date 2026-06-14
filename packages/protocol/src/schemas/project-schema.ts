@@ -260,11 +260,13 @@ export const fileSystemBindingJsonSchema = {
 export const createProjectRunRequestJsonSchema = {
   $id: createProjectRunRequestSchemaDescriptor.id,
   type: "object",
-  required: ["agentPackageId", "actorRef", "input"],
+  required: ["actorRef", "input"],
   properties: {
     projectId: { type: "string" },
     project: { $ref: createProjectRequestSchemaDescriptor.id },
     agentPackageId: { type: "string" },
+    agentPackageVersion: { type: "string" },
+    agentId: { type: "string" },
     actorRef: { type: "string" },
     input: { type: "object" },
     contextRefs: { type: "array", items: { type: "string" } },
