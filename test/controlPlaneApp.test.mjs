@@ -83,6 +83,45 @@ const complexChecklistToolProvider = {
   }
 };
 
+const prdProviderSurfaceRuntimeAdapter = {
+  id: "prd-provider-surface-runtime",
+  kind: "mock",
+  async execute(input) {
+    const allowed = await input.toolExecutor.execute({
+      runId: input.runId,
+      sessionId: input.sessionId,
+      packageId: input.packageId,
+      workspaceId: input.workspaceId,
+      actorUserId: input.actorUserId,
+      toolName: "prd.task.search",
+      toolVersion: "0.1.0",
+      toolCallId: `tool_call_${input.runId}_task_search`,
+      input: { query: "meeting notes" },
+      runPermissionBoundary: input.runPermissionBoundary
+    });
+    const denied = await input.toolExecutor.execute({
+      runId: input.runId,
+      sessionId: input.sessionId,
+      packageId: input.packageId,
+      workspaceId: input.workspaceId,
+      actorUserId: input.actorUserId,
+      toolName: "prd.decision.analyze",
+      toolVersion: "0.1.0",
+      toolCallId: `tool_call_${input.runId}_decision_leak_attempt`,
+      input: { topic: "cross-package capability leak" },
+      runPermissionBoundary: input.runPermissionBoundary
+    });
+    if (allowed.status !== "ok") return { runId: input.runId, status: "failed", error: `expected prd.task.search to execute, got ${allowed.status}:${allowed.reason ?? "unknown"}` };
+    if (denied.status !== "deny") return { runId: input.runId, status: "failed", error: `expected prd.decision.analyze to be denied, got ${denied.status}` };
+    const finalText = `PRD_PROVIDER_SURFACE_ISOLATION_OK: allowed=prd.task.search denied=prd.decision.analyze reason=${denied.reason}`;
+    await input.eventSink.emit({ runId: input.runId, type: "message.completed", actor: "runtime", payload: { role: "assistant", content: finalText } });
+    return { runId: input.runId, status: "completed", finalText, usage: { inputTokens: input.prompt.length, outputTokens: finalText.length, totalTokens: input.prompt.length + finalText.length } };
+  },
+  async health() {
+    return { id: "prd-provider-surface-runtime", healthy: true, metadata: { deterministic: true } };
+  }
+};
+
 test("Control Plane starts as Fastify app with SQLite local storage", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
   const config = loadControlPlaneConfigFromEnv({
@@ -2227,6 +2266,219 @@ test("Control Plane manages AgentPackage registry release and rollback", async (
   }
 });
 
+test("Control Plane enforces run-scoped provider surfaces across Product Mode packages", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-prd-provider-surface-"));
+  const providerTokenEnv = "WAGGLE_PRD_PROVIDER_TOKEN";
+  const previousProviderToken = process.env[providerTokenEnv];
+  process.env[providerTokenEnv] = "prd-provider-token";
+  const providerToolCalls = [];
+  const providerResolvePayloads = [];
+  const providerServer = createServer((request, response) => {
+    if (request.headers.authorization !== "Bearer prd-provider-token") {
+      response.writeHead(401, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: "unauthorized" }));
+      return;
+    }
+    if (request.method === "GET" && request.url === "/health") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ status: "ok", providerId: "prd-provider", protocolVersion: "waggle.provider.v0.2" }));
+      return;
+    }
+    if (request.method === "POST" && request.url === "/waggle/capabilities/resolve") {
+      let body = "";
+      request.on("data", (chunk) => { body += String(chunk); });
+      request.on("end", () => {
+        const envelope = JSON.parse(body);
+        providerResolvePayloads.push(envelope.payload);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({
+          requestId: envelope.requestId,
+          status: "ok",
+          output: {
+            enabledTools: ["prd.task.search", "prd.task.propose_delta", "prd.decision.analyze"],
+            expiresAt: "2026-12-31T00:15:00.000Z"
+          },
+          producedAt: "2026-06-07T00:00:00.000Z"
+        }));
+      });
+      return;
+    }
+    if (request.method === "POST" && request.url === "/waggle/tools") {
+      let body = "";
+      request.on("data", (chunk) => { body += String(chunk); });
+      request.on("end", () => {
+        const envelope = JSON.parse(body);
+        providerToolCalls.push(envelope.payload);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({
+          requestId: envelope.requestId,
+          status: "ok",
+          output: { result: { toolName: envelope.payload.toolName, records: [{ title: "Meeting note", source: "prd-provider" }] } },
+          producedAt: "2026-06-07T00:00:01.000Z"
+        }));
+      });
+      return;
+    }
+    response.writeHead(404, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: "not_found" }));
+  });
+  await new Promise((resolve) => providerServer.listen(0, "127.0.0.1", resolve));
+  const providerBaseUrl = `http://127.0.0.1:${providerServer.address().port}`;
+  const config = loadControlPlaneConfigFromEnv({ WAGGLE_PROFILE: "desktop-local", WAGGLE_STORAGE_DRIVER: "sqlite", WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db") });
+  const baseServices = await createControlPlaneServices(config);
+  const services = {
+    ...baseServices,
+    runExecutions: new LocalRunExecutionService(baseServices.storage.repositories, { runtimeAdapter: prdProviderSurfaceRuntimeAdapter, defaultModel: localFauxModel })
+  };
+  const { app } = await createControlPlaneApp({ config, services });
+  try {
+    await services.storage.repositories.agentPackages.upsert(createPrdPackage("prd.task-manager", ["prd.task.search", "prd.task.propose_delta", "prd.decision.analyze"], { requiredTools: ["prd.task.search"], optionalTools: ["prd.task.propose_delta"] }));
+    await services.storage.repositories.agentPackages.upsert(createPrdPackage("prd.decision-council", ["prd.task.search", "prd.task.propose_delta", "prd.decision.analyze"], { requiredTools: ["prd.decision.analyze"] }));
+
+    const bundleResponse = await app.inject({ method: "POST", url: "/waggle/v1/providers/bundles", payload: createPrdProviderBundle(providerBaseUrl, ["prd.task.search", "prd.task.propose_delta", "prd.decision.analyze"]) });
+    assert.equal(bundleResponse.statusCode, 201, JSON.stringify(bundleResponse.json()));
+    const installationResponse = await app.inject({ method: "POST", url: "/waggle/v1/providers/installations", payload: { providerId: "prd-provider", providerVersion: "0.1.0", externalSystemId: "prd-product", tenantRef: "tenant-prd", authRef: `env://${providerTokenEnv}`, transport: bundleResponse.json().bundle.transport } });
+    assert.equal(installationResponse.statusCode, 201);
+    const verifyResponse = await app.inject({ method: "POST", url: `/waggle/v1/providers/installations/${installationResponse.json().id}/verify` });
+    assert.equal(verifyResponse.statusCode, 200);
+
+    const projectResponse = await app.inject({ method: "POST", url: "/waggle/v1/projects", payload: { displayName: "PRD Provider Surface Product Project", externalRef: "prd:user:yong:default", external: { provider: "prd-product", tenantRef: "tenant-prd", projectRef: "default" }, templateId: "product-provider-default" } });
+    assert.equal(projectResponse.statusCode, 201);
+    const projectId = projectResponse.json().project.projectId;
+    const availabilityResponse = await app.inject({ method: "POST", url: "/waggle/v1/provider-availability", payload: { providerInstallationId: installationResponse.json().id, scope: { type: "project", projectId }, allowedCapabilities: ["prd.*"], policyHints: { write: "product_confirmation_required" } } });
+    assert.equal(availabilityResponse.statusCode, 201);
+
+    const taskRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: "prd.task-manager", actorRef: "user:prd", input: { message: "From the meeting notes, find task candidates without enabling optional write proposals." }, idempotencyKey: "prd-surface-task-001" } });
+    assert.equal(taskRunResponse.statusCode, 201);
+    const taskSurfaceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${taskRunResponse.json().runId}/provider-surface` });
+    assert.equal(taskSurfaceResponse.statusCode, 200);
+    assert.deepEqual(taskSurfaceResponse.json().runProviderSurface.tools.map((tool) => tool.toolName), ["prd.task.search"]);
+    assert.equal(taskSurfaceResponse.json().runProviderSurface.tools.some((tool) => tool.toolName === "prd.task.propose_delta"), false);
+    assert.equal(taskSurfaceResponse.json().runProviderSurface.tools.some((tool) => tool.toolName === "prd.decision.analyze"), false);
+    assert.equal(providerResolvePayloads.at(-1).packageRequirements.requiredTools[0], "prd.task.search");
+
+    const executeTaskResponse = await app.inject({ method: "POST", url: `/waggle/v1/runs/${taskRunResponse.json().runId}/execute`, payload: { workerId: "worker_prd_surface", poolId: "pool_prd_surface" } });
+    assert.equal(executeTaskResponse.statusCode, 200);
+    assert.equal(executeTaskResponse.json().run.status, "succeeded", JSON.stringify(executeTaskResponse.json()));
+    assert.match(executeTaskResponse.json().run.resultSummary.finalText, /PRD_PROVIDER_SURFACE_ISOLATION_OK/u);
+    assert.deepEqual(providerToolCalls.map((call) => call.toolName), ["prd.task.search"]);
+
+    const taskPermissionsResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${taskRunResponse.json().runId}/permission-decisions` });
+    assert.equal(taskPermissionsResponse.statusCode, 200);
+    assert.equal(taskPermissionsResponse.json().decisions.some((decision) => decision.toolCallId === `tool_call_${taskRunResponse.json().runId}_task_search` && decision.decision === "allow"), true);
+    assert.equal(taskPermissionsResponse.json().decisions.some((decision) => decision.toolCallId === `tool_call_${taskRunResponse.json().runId}_decision_leak_attempt` && decision.decision === "deny" && decision.reason === "run_permission_boundary_missing_tool"), true);
+    const taskEvidenceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${taskRunResponse.json().runId}/evidence` });
+    assert.equal(taskEvidenceResponse.statusCode, 200);
+    assert.equal(taskEvidenceResponse.json().runProviderSurface.tools.some((tool) => tool.toolName === "prd.decision.analyze"), false);
+    assert.equal(taskEvidenceResponse.json().toolCalls.some((toolCall) => toolCall.toolName === "prd.decision.analyze" && toolCall.status === "denied"), true);
+    assert.equal(taskEvidenceResponse.json().redaction.secretsIncluded, false);
+
+    const taskOptionalRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: "prd.task-manager", actorRef: "user:prd", input: { message: "Now produce a task delta proposal." }, providerRequest: { requestedTools: ["prd.task.propose_delta"], reason: "User asked for a product-owned proposal" }, idempotencyKey: "prd-surface-task-optional-001" } });
+    assert.equal(taskOptionalRunResponse.statusCode, 201);
+    const taskOptionalSurfaceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${taskOptionalRunResponse.json().runId}/provider-surface` });
+    assert.deepEqual(taskOptionalSurfaceResponse.json().runProviderSurface.tools.map((tool) => tool.toolName), ["prd.task.search", "prd.task.propose_delta"]);
+
+    const decisionRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: "prd.decision-council", actorRef: "user:prd", input: { message: "Analyze the decision note." }, idempotencyKey: "prd-surface-decision-001" } });
+    assert.equal(decisionRunResponse.statusCode, 201);
+    const decisionSurfaceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${decisionRunResponse.json().runId}/provider-surface` });
+    assert.deepEqual(decisionSurfaceResponse.json().runProviderSurface.tools.map((tool) => tool.toolName), ["prd.decision.analyze"]);
+    assert.equal(decisionSurfaceResponse.json().runProviderSurface.tools.some((tool) => tool.toolName === "prd.task.search"), false);
+
+    const undeclaredRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: "prd.task-manager", actorRef: "user:prd", input: { message: "Try to use a decision tool from the task package." }, providerRequest: { requestedTools: ["prd.decision.analyze"], reason: "This must not cross the package boundary" }, idempotencyKey: "prd-surface-undeclared-001" } });
+    assert.equal(undeclaredRunResponse.statusCode, 409);
+    assert.equal(undeclaredRunResponse.json().error, "provider_request_undeclared_capability");
+  } finally {
+    await app.close();
+    await new Promise((resolve) => providerServer.close(resolve));
+    if (previousProviderToken === undefined) delete process.env[providerTokenEnv];
+    else process.env[providerTokenEnv] = previousProviderToken;
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane rejects provider-resolved capabilities outside ProviderBundle catalog", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-prd-provider-unknown-"));
+  const providerTokenEnv = "WAGGLE_PRD_UNKNOWN_PROVIDER_TOKEN";
+  const previousProviderToken = process.env[providerTokenEnv];
+  process.env[providerTokenEnv] = "prd-unknown-provider-token";
+  const providerServer = createServer((request, response) => {
+    if (request.headers.authorization !== "Bearer prd-unknown-provider-token") {
+      response.writeHead(401, { "content-type": "application/json" });
+      response.end(JSON.stringify({ error: "unauthorized" }));
+      return;
+    }
+    if (request.method === "GET" && request.url === "/health") {
+      response.writeHead(200, { "content-type": "application/json" });
+      response.end(JSON.stringify({ status: "ok", providerId: "prd-provider", protocolVersion: "waggle.provider.v0.2" }));
+      return;
+    }
+    if (request.method === "POST" && request.url === "/waggle/capabilities/resolve") {
+      let body = "";
+      request.on("data", (chunk) => { body += String(chunk); });
+      request.on("end", () => {
+        const envelope = JSON.parse(body);
+        response.writeHead(200, { "content-type": "application/json" });
+        response.end(JSON.stringify({
+          requestId: envelope.requestId,
+          status: "ok",
+          output: { enabledTools: ["prd.task.search", "prd.admin.delete_all"] },
+          producedAt: "2026-06-07T00:00:00.000Z"
+        }));
+      });
+      return;
+    }
+    response.writeHead(404, { "content-type": "application/json" });
+    response.end(JSON.stringify({ error: "not_found" }));
+  });
+  await new Promise((resolve) => providerServer.listen(0, "127.0.0.1", resolve));
+  const providerBaseUrl = `http://127.0.0.1:${providerServer.address().port}`;
+  const config = loadControlPlaneConfigFromEnv({ WAGGLE_PROFILE: "desktop-local", WAGGLE_STORAGE_DRIVER: "sqlite", WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db") });
+  const { app, services } = await createControlPlaneApp({ config });
+  try {
+    await services.storage.repositories.agentPackages.upsert(createPrdPackage("prd.unknown-catalog", ["prd.task.search"], { requiredTools: ["prd.task.search"] }));
+    const bundleResponse = await app.inject({ method: "POST", url: "/waggle/v1/providers/bundles", payload: createPrdProviderBundle(providerBaseUrl, ["prd.task.search"]) });
+    assert.equal(bundleResponse.statusCode, 201, JSON.stringify(bundleResponse.json()));
+    const installationResponse = await app.inject({ method: "POST", url: "/waggle/v1/providers/installations", payload: { providerId: "prd-provider", providerVersion: "0.1.0", externalSystemId: "prd-product", tenantRef: "tenant-prd", authRef: `env://${providerTokenEnv}`, transport: bundleResponse.json().bundle.transport } });
+    assert.equal(installationResponse.statusCode, 201);
+    const verifyResponse = await app.inject({ method: "POST", url: `/waggle/v1/providers/installations/${installationResponse.json().id}/verify` });
+    assert.equal(verifyResponse.statusCode, 200);
+    const projectResponse = await app.inject({ method: "POST", url: "/waggle/v1/projects", payload: { displayName: "PRD Unknown Capability Project", externalRef: "prd:unknown:catalog", external: { provider: "prd-product", tenantRef: "tenant-prd", projectRef: "unknown" }, templateId: "product-provider-default" } });
+    assert.equal(projectResponse.statusCode, 201);
+    const availabilityResponse = await app.inject({ method: "POST", url: "/waggle/v1/provider-availability", payload: { providerInstallationId: installationResponse.json().id, scope: { type: "project", projectId: projectResponse.json().project.projectId }, allowedCapabilities: ["prd.*"] } });
+    assert.equal(availabilityResponse.statusCode, 201);
+    const runResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectResponse.json().project.projectId}/runs`, payload: { agentPackageId: "prd.unknown-catalog", actorRef: "user:prd", input: { message: "Provider must not expose out-of-catalog tools." }, idempotencyKey: "prd-unknown-catalog-001" } });
+    assert.equal(runResponse.statusCode, 409);
+    assert.equal(runResponse.json().error, "provider_resolved_unknown_capability");
+    assert.deepEqual(runResponse.json().details.unknownCapabilities, ["tool:prd.admin.delete_all"]);
+  } finally {
+    await app.close();
+    await new Promise((resolve) => providerServer.close(resolve));
+    if (previousProviderToken === undefined) delete process.env[providerTokenEnv];
+    else process.env[providerTokenEnv] = previousProviderToken;
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Project API rejects legacy project type fields before runtime semantics", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-project-typeless-"));
+  const config = loadControlPlaneConfigFromEnv({ WAGGLE_PROFILE: "desktop-local", WAGGLE_STORAGE_DRIVER: "sqlite", WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db") });
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const kindResponse = await app.inject({ method: "POST", url: "/waggle/v1/projects", payload: { displayName: "Legacy kind", kind: "managed_project", templateId: "desktop-default" } });
+    assert.equal(kindResponse.statusCode, 400);
+    assert.equal(kindResponse.json().error, "invalid_project_request");
+    const sourceResponse = await app.inject({ method: "POST", url: "/waggle/v1/projects:upsert", payload: { displayName: "Legacy source", source: { type: "managed" }, externalRef: "legacy:source", templateId: "desktop-default" } });
+    assert.equal(sourceResponse.statusCode, 400);
+    assert.equal(sourceResponse.json().error, "invalid_project_request");
+    const nestedRunProjectResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs", payload: { project: { displayName: "Nested legacy source", source: { type: "managed" }, templateId: "desktop-default" }, agentPackageId: "sample.assistant", actorRef: "user:typeless", input: { message: "should reject legacy project type" } } });
+    assert.equal(nestedRunProjectResponse.statusCode, 400);
+    assert.equal(nestedRunProjectResponse.json().error, "invalid_project_run_request");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("AgentPackage Registry rejects invalid package manifests", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
   const config = loadControlPlaneConfigFromEnv({
@@ -2264,3 +2516,86 @@ test("AgentPackage Registry rejects invalid package manifests", async () => {
     rmSync(tempDir, { recursive: true, force: true });
   }
 });
+
+function createPrdProviderTool(name, effect = "read") {
+  return {
+    name,
+    providerRef: "prd-provider",
+    description: `${name} provider capability`,
+    inputSchema: { type: "object", additionalProperties: true },
+    outputSchema: { type: "object", additionalProperties: true },
+    requiredScope: name,
+    riskLevel: effect === "write" ? "medium" : "low",
+    confirmationRequired: effect === "write",
+    resourceScopes: ["prd"],
+    implementationEndpoint: `/waggle/tools/${name}`,
+    auditPolicy: "standard",
+    timeoutMs: 1000,
+    retryPolicy: { maxAttempts: 1 },
+    effect,
+    directBusinessWrite: false,
+    toolProxyRequired: true,
+    defaultDecision: effect === "write" ? "product_confirmation_required" : "allow",
+    confirmationOwner: effect === "write" ? "product" : "none",
+    agentCallable: true
+  };
+}
+
+function createPrdProviderBundle(providerBaseUrl, enabledTools) {
+  return {
+    schemaVersion: "waggle.provider-bundle.v0.2",
+    providerId: "prd-provider",
+    version: "0.1.0",
+    displayName: "PRD v1.5 Provider",
+    metadata: { owner: "prd-test" },
+    transport: {
+      protocol: "http",
+      baseUrl: providerBaseUrl,
+      healthPath: "/health",
+      capabilitiesResolvePath: "/waggle/capabilities/resolve",
+      toolsInvokePath: "/waggle/tools",
+      auth: { mode: "service_token", audience: "waggle-tool-proxy", credentialScope: "provider_transport_only" }
+    },
+    capabilities: {
+      tools: enabledTools.map((toolName) => createPrdProviderTool(toolName)),
+      contexts: [{
+        key: "prd.current_snapshot",
+        providerRef: "prd-provider",
+        description: "Current PRD test product snapshot",
+        type: "snapshot",
+        outputSchemaRef: "prd.current_snapshot.v1",
+        freshness: "run_start",
+        redactionPolicyRef: "prd-provider.default",
+        evidencePolicy: "store_ref_hash"
+      }]
+    },
+    compatibility: { waggleProtocol: "0.7.x", providerSchema: "waggle.provider-bundle.v0.2" },
+    riskDefaults: { read: "allow", propose: "allow", write: "product_confirmation_required", destructive: "deny" }
+  };
+}
+
+function createPrdPackage(packageId, allowedProviderTools, providerRequirements) {
+  const allowedTools = Array.from(new Set([...samplePackageManifest.toolManifest.allowedTools, ...allowedProviderTools]));
+  return {
+    ...createPackageManifest(packageId, samplePackageManifest.version),
+    productId: "sample-product",
+    productIntegrationId: "sample-product",
+    agents: samplePackageManifest.agents.map((agent) => ({
+      ...agent,
+      policyOverlay: {
+        ...agent.policyOverlay,
+        allowedTools: Array.from(new Set([...(agent.policyOverlay?.allowedTools ?? []), ...allowedProviderTools]))
+      }
+    })),
+    toolManifest: { ...samplePackageManifest.toolManifest, allowedTools },
+    tools: [
+      ...samplePackageManifest.tools,
+      ...allowedProviderTools.map((name) => ({ name, required: providerRequirements.requiredTools?.includes(name) === true, decision: "allow", reason: "PRD provider surface user-facing test capability" }))
+    ],
+    providerRequirements: {
+      agentPackageId: packageId,
+      version: samplePackageManifest.version,
+      ...providerRequirements
+    }
+  };
+}

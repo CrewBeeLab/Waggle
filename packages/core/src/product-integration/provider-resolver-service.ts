@@ -189,6 +189,7 @@ export class ProviderResolverService {
     for (const candidate of catalog) {
       const payload = providerCapabilityResolvePayload(input, requirement, providerRequest, sessionProviderProfile);
       const output = await client.resolveCapabilities({ installation: candidate.installation, payload, requirement });
+      if (output !== undefined) validateCapabilityResolveOutput(candidate.bundle, output, candidate.installation);
       resolved.push(output === undefined ? candidate : { ...candidate, bundle: applyCapabilityResolveOutput(candidate.bundle, output), resolveOutput: output });
     }
     return resolved;
@@ -295,6 +296,32 @@ function applyCapabilityResolveOutput(bundle: ProviderBundle, output: ProviderCa
       ...(output.enabledConfirmationBridges === undefined ? {} : { confirmations: bundle.capabilities.confirmations?.filter((confirmation) => output.enabledConfirmationBridges?.includes(confirmation.providerId) || confirmation.productUiContract.cardKinds.some((cardKind) => output.enabledConfirmationBridges?.includes(cardKind))) ?? [] })
     }
   };
+}
+
+function validateCapabilityResolveOutput(bundle: ProviderBundle, output: ProviderCapabilityResolveOutput, installation: ProviderInstallation): void {
+  const unknownCapabilities = [
+    ...unknownCapabilityNames(output.enabledTools, bundle.capabilities.tools?.map((tool) => tool.name) ?? [], "tool"),
+    ...unknownCapabilityNames(output.enabledContexts, bundle.capabilities.contexts?.map((context) => context.key) ?? [], "context"),
+    ...unknownCapabilityNames(output.enabledCallbacks, bundle.capabilities.callbacks?.map((callback) => callback.eventType) ?? [], "callback"),
+    ...unknownCapabilityNames(
+      output.enabledConfirmationBridges,
+      bundle.capabilities.confirmations?.flatMap((confirmation) => [confirmation.providerId, ...confirmation.productUiContract.cardKinds]) ?? [],
+      "confirmation"
+    )
+  ];
+  if (unknownCapabilities.length > 0) {
+    throw new ProviderResolutionError("provider_resolved_unknown_capability", "Provider capabilities.resolve returned capabilities outside ProviderBundle catalog", {
+      providerId: installation.providerId,
+      providerInstallationId: installation.id,
+      unknownCapabilities
+    });
+  }
+}
+
+function unknownCapabilityNames(values: readonly string[] | undefined, known: readonly string[], kind: string): readonly string[] {
+  if (values === undefined) return [];
+  const knownSet = new Set(known);
+  return values.filter((value) => !knownSet.has(value)).map((name) => `${kind}:${name}`);
 }
 
 function earliestExpiry(values: readonly (string | undefined)[], fallback: string): string {

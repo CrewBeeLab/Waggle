@@ -38,6 +38,7 @@ export function registerProductIntegrationHttpRoutes({ app, services }: Register
 
     try {
       const record = await services.productIntegrations.register({ manifest: providerBundleToProductIntegrationManifest(bundle) });
+      await syncProviderBundleToolDefinitions(services, bundle);
       return reply.code(201).send(providerBundleRegistryView(record));
     } catch (error) {
       return sendProviderBundleError(error, reply);
@@ -296,6 +297,12 @@ export function registerProductIntegrationHttpRoutes({ app, services }: Register
 
 function parseProviderBundleBody(value: unknown): ProviderBundle | undefined {
   return isRecord(value) ? value as unknown as ProviderBundle : undefined;
+}
+
+async function syncProviderBundleToolDefinitions(services: ControlPlaneServices, bundle: ProviderBundle): Promise<void> {
+  for (const tool of bundle.capabilities.tools ?? []) {
+    await services.storage.repositories.toolDefinitions.upsert({ ...tool, implementationType: "product_provider" });
+  }
 }
 
 function parseContextDefinitionsValidationRequest(value: unknown): ContextDefinitionsValidationRequest | undefined {
