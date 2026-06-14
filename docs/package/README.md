@@ -8,8 +8,8 @@ For Waggle Desktop, Honeydo, and other products that connect to Waggle through `
 
 | Service | Default port | External purpose |
 | --- | ---: | --- |
-| Waggle Control Plane HTTP API | `8080` | Health, Doctor, Project, Run, Event, Confirmation, Evidence, Provider registration, and Tool Proxy governance APIs. |
-| Waggle Control Plane SSE | `8080` | RunEvent stream consumed by Waggle Desktop or external products through the SDK. |
+| Waggle Control Plane HTTP API | `8787` | Health, Doctor, Project, Run, Event, Confirmation, Evidence, Provider registration, and Tool Proxy governance APIs. |
+| Waggle Control Plane SSE | `8787` | RunEvent stream consumed by Waggle Desktop or external products through the SDK. |
 | PostgreSQL | `5432` | Waggle runtime/governance metadata storage for Compose deployments. |
 
 The P0 package does not expose an end-user GUI. Waggle Desktop or an external product UI connects to the Control Plane HTTP/SSE service through `@crewbeelab/waggle-sdk`.
@@ -18,15 +18,15 @@ The P0 package does not expose an end-user GUI. Waggle Desktop or an external pr
 
 | Track | Required resources | Default ports | Data |
 | --- | --- | --- | --- |
-| Desktop Local | Node.js `>=24`, Corepack/pnpm | Control Plane `8080` | SQLite file under `.waggle/state/...` |
-| Advanced Local | Windows/private machine, Docker Desktop or Docker Engine with Compose | Control Plane `8080`, PostgreSQL `5432` | Compose project `crewbeelab-waggle`, named volume `waggle-postgres-data` |
-| Server Single Node | Linux VM/server, Docker Engine with Compose | Control Plane `8080`, PostgreSQL `5432` | Compose project `crewbeelab-waggle`, named volume `waggle-postgres-data`; production backup required |
+| Desktop Local | Node.js `>=24`, Corepack/pnpm | Control Plane `8787` | SQLite file under `.waggle/state/...` |
+| Advanced Local | Windows/private machine, Docker Desktop or Docker Engine with Compose | Control Plane `8787`, PostgreSQL `5432` | Compose project `crewbeelab-waggle`, named volume `waggle-postgres-data` |
+| Server Single Node | Linux VM/server, Docker Engine with Compose | Control Plane `8787`, PostgreSQL `5432` | Compose project `crewbeelab-waggle`, named volume `waggle-postgres-data`; production backup required |
 
 Port variables:
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `WAGGLE_HTTP_PORT` | `8080` | Control Plane HTTP port. |
+| `WAGGLE_HTTP_PORT` | `8787` | Control Plane HTTP port. |
 | `WAGGLE_POSTGRES_PORT` | `5432` | PostgreSQL host port. |
 
 ## Compose project and data persistence
@@ -86,7 +86,7 @@ node scripts/install.mjs --production
 Start:
 
 ```bash
-node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8080
+node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8787
 ```
 
 Stop: press `Ctrl+C` in the foreground terminal.
@@ -94,7 +94,7 @@ Stop: press `Ctrl+C` in the foreground terminal.
 Restart:
 
 ```bash
-node scripts/restart.mjs --target local --environment release --profile desktop-local --database sqlite --host 127.0.0.1 --port 8080
+node scripts/restart.mjs --target local --environment release --profile desktop-local --database sqlite --host 127.0.0.1 --port 8787
 ```
 
 `restart.mjs --target local` does not terminate another foreground process automatically.
@@ -169,9 +169,9 @@ Use `down -v` only when database cleanup is intentional.
 ## Health checks
 
 ```bash
-curl http://127.0.0.1:8080/waggle/v1/health
-curl http://127.0.0.1:8080/waggle/v1/doctor
-curl http://127.0.0.1:8080/waggle/v1/system/storage
+curl http://127.0.0.1:8787/waggle/v1/health
+curl http://127.0.0.1:8787/waggle/v1/doctor
+curl http://127.0.0.1:8787/waggle/v1/system/storage
 ```
 
 | Endpoint | Purpose |

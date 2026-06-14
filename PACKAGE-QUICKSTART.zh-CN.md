@@ -18,7 +18,7 @@
 
 | 服务 | 默认端口 | 说明 |
 | --- | ---: | --- |
-| Waggle Control Plane HTTP API | `8080` | 健康检查、Doctor、项目/运行/证据 API。可用 `WAGGLE_HTTP_PORT` 修改。 |
+| Waggle Control Plane HTTP API | `8787` | 健康检查、Doctor、项目/运行/证据 API。可用 `WAGGLE_HTTP_PORT` 修改。 |
 | PostgreSQL | `5432` | Compose 部署使用，保存 Waggle runtime/governance 元数据。可用 `WAGGLE_POSTGRES_PORT` 修改宿主机端口。 |
 
 Compose project name 固定为 `crewbeelab-waggle`。不同版本安装包、不同解压目录执行部署时，默认复用同一组容器与 PostgreSQL named volume，不再依赖目录名。
@@ -38,7 +38,7 @@ cp .env.example .env
 - `WAGGLE_DEPLOYMENT_ENV`：`development` 或 `release`。
 - `WAGGLE_PROFILE`：本机开发通常为 `developer-lite`，服务器通常为 `server`。
 - `WAGGLE_STORAGE_DRIVER`：`sqlite` 或 `postgres`。
-- `WAGGLE_HTTP_PORT`：Control Plane 对外端口，默认 `8080`。
+- `WAGGLE_HTTP_PORT`：Control Plane 对外端口，默认 `8787`。
 - `WAGGLE_SQLITE_FILE`：SQLite 文件路径，默认 `.waggle/state/development/waggle.sqlite`。
 - `WAGGLE_DATABASE_URL`：PostgreSQL 连接串；本机直连示例为 `postgresql://waggle:waggle@localhost:5432/waggle`。
 - `WAGGLE_COMPOSE_PROJECT_NAME`：可选 Compose project 覆盖；默认 `crewbeelab-waggle`，仅在复用旧 project 数据时改为旧 project name。
@@ -89,17 +89,17 @@ corepack pnpm run setup -- --production
 适合 Windows 本机快速试用，不需要 PostgreSQL：
 
 ```bash
-node scripts/start.mjs --environment development --profile developer-lite --database sqlite --host 127.0.0.1 --port 8080
+node scripts/start.mjs --environment development --profile developer-lite --database sqlite --host 127.0.0.1 --port 8787
 ```
 
-用途：以前台进程启动 Control Plane，使用 SQLite 存储，监听 `127.0.0.1:8080`。停止方式：在该终端按 `Ctrl+C`。
+用途：以前台进程启动 Control Plane，使用 SQLite 存储，监听 `127.0.0.1:8787`。停止方式：在该终端按 `Ctrl+C`。
 
 停止：在前台窗口按 `Ctrl+C`。
 
 重启：先 `Ctrl+C` 停止，再运行：
 
 ```bash
-node scripts/restart.mjs --target local --environment development --profile developer-lite --database sqlite --host 127.0.0.1 --port 8080
+node scripts/restart.mjs --target local --environment development --profile developer-lite --database sqlite --host 127.0.0.1 --port 8787
 ```
 
 注意：`restart.mjs --target local` 不会终止已有前台进程；如已有进程运行，先用 `Ctrl+C` 停止。
@@ -167,17 +167,17 @@ docker compose -f docker-compose.yml down -v
 PowerShell：
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/health
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/doctor
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/system/storage
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/health
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/doctor
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/system/storage
 ```
 
 curl：
 
 ```bash
-curl http://127.0.0.1:8080/waggle/v1/health
-curl http://127.0.0.1:8080/waggle/v1/doctor
-curl http://127.0.0.1:8080/waggle/v1/system/storage
+curl http://127.0.0.1:8787/waggle/v1/health
+curl http://127.0.0.1:8787/waggle/v1/doctor
+curl http://127.0.0.1:8787/waggle/v1/system/storage
 ```
 
 健康结果应显示 `status: ok`，并在 PostgreSQL 部署下显示 `driver: postgres`。

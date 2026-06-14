@@ -7,7 +7,7 @@ ENV NODE_ENV=production \
     WAGGLE_PROFILE=server \
     WAGGLE_STORAGE_DRIVER=postgres \
     WAGGLE_HTTP_HOST=0.0.0.0 \
-    WAGGLE_HTTP_PORT=8080
+    WAGGLE_HTTP_PORT=8787
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json tsconfig.base.json workspace.manifest.json ./
 COPY apps ./apps
@@ -26,9 +26,9 @@ RUN corepack enable \
     exit 1; \
   fi
 
-EXPOSE 8080
+EXPOSE 8787
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:8080/waggle/v1/health').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:8787/waggle/v1/health').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "scripts/start.mjs"]

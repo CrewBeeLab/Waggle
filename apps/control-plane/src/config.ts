@@ -40,7 +40,7 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
   schemaStack: ["zod", "json_schema"],
   http: {
     host: "0.0.0.0",
-    port: 8080
+    port: 8787
   },
   contractFiles: {
     securityPolicy: "config/security.policy.json",

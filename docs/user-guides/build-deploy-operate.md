@@ -83,7 +83,7 @@ Common variables:
 | `WAGGLE_DEPLOYMENT_ENV` | Deployment environment | `development` or `release` |
 | `WAGGLE_PROFILE` | Runtime profile | `desktop-local`, `developer-lite`, or `server` |
 | `WAGGLE_HTTP_HOST` | Local process bind host | `127.0.0.1` for desktop, `0.0.0.0` for containers |
-| `WAGGLE_HTTP_PORT` | Control Plane host port | `8080` |
+| `WAGGLE_HTTP_PORT` | Control Plane host port | `8787` |
 | `WAGGLE_STORAGE_DRIVER` | Storage driver | `sqlite` or `postgres` |
 | `WAGGLE_SQLITE_FILE` | SQLite file path | `.waggle/state/desktop/waggle.sqlite` |
 | `WAGGLE_DATABASE_URL` | PostgreSQL URL | `postgresql://waggle:waggle@postgres:5432/waggle` inside Compose |
@@ -160,7 +160,7 @@ PowerShell:
 ```powershell
 corepack pnpm build:ts
 node scripts/deploy-smoke.mjs --environment development --profile desktop-local --database sqlite
-node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle\state\desktop\waggle.sqlite --host 127.0.0.1 --port 8080
+node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle\state\desktop\waggle.sqlite --host 127.0.0.1 --port 8787
 ```
 
 Use case: development from a source checkout.
@@ -176,13 +176,13 @@ Bash:
 ```bash
 corepack pnpm build:ts
 node scripts/deploy-smoke.mjs --environment development --profile desktop-local --database sqlite
-node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8080
+node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8787
 ```
 
 Stop with `Ctrl+C`. Restart by running the same `start.mjs` command again, or:
 
 ```bash
-node scripts/restart.mjs --target local --environment development --profile desktop-local --database sqlite --host 127.0.0.1 --port 8080
+node scripts/restart.mjs --target local --environment development --profile desktop-local --database sqlite --host 127.0.0.1 --port 8787
 ```
 
 Note: `restart.mjs --target local` does not terminate another foreground process automatically. Stop the old process with `Ctrl+C`, then start it again.
@@ -190,7 +190,7 @@ Note: `restart.mjs --target local` does not terminate another foreground process
 Desktop Local from a built release package:
 
 ```bash
-node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8080
+node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8787
 ```
 
 ## Track B: Advanced Local with Docker Compose + PostgreSQL
@@ -270,22 +270,22 @@ For TLS, public hostnames, or centralized access logs, place Nginx, Caddy, or an
 
 ## Access and health checks
 
-Control Plane defaults to port `8080`; Compose PostgreSQL defaults to host port `5432`.
+Control Plane defaults to port `8787`; Compose PostgreSQL defaults to host port `5432`.
 
 PowerShell:
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/health
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/doctor
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/system/storage
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/health
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/doctor
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/system/storage
 ```
 
 Bash:
 
 ```bash
-curl http://127.0.0.1:8080/waggle/v1/health
-curl http://127.0.0.1:8080/waggle/v1/doctor
-curl http://127.0.0.1:8080/waggle/v1/system/storage
+curl http://127.0.0.1:8787/waggle/v1/health
+curl http://127.0.0.1:8787/waggle/v1/doctor
+curl http://127.0.0.1:8787/waggle/v1/system/storage
 ```
 
 The storage response should report the expected profile, driver, migration version, health, and `hidesSecrets: true`.

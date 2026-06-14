@@ -13,7 +13,7 @@ const database = readOption("--database", process.env.WAGGLE_STORAGE_DRIVER ?? "
 const profile = readOption("--profile", process.env.WAGGLE_PROFILE ?? (environment === "release" ? "server" : "developer-lite"));
 const sqliteFile = readOption("--sqlite-file", process.env.WAGGLE_SQLITE_FILE ?? join(".waggle", "state", environment, "waggle.sqlite"));
 const host = readOption("--host", process.env.WAGGLE_HTTP_HOST ?? "0.0.0.0");
-const port = readOption("--port", process.env.WAGGLE_HTTP_PORT ?? "8080");
+const port = readOption("--port", process.env.WAGGLE_HTTP_PORT ?? "8787");
 const entrypoint = fileURLToPath(new URL("../apps/control-plane/dist/main.js", import.meta.url));
 
 if (!existsSync(entrypoint)) {

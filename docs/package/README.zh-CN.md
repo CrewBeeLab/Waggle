@@ -8,8 +8,8 @@ Waggle Desktop、Honeydo 或其他外部产品通过 `@crewbeelab/waggle-sdk` �
 
 | 服务 | 默认端口 | 对外用途 |
 | --- | ---: | --- |
-| Waggle Control Plane HTTP API | `8080` | Health、Doctor、Project、Run、Event、Confirmation、Evidence、Provider 注册与 Tool Proxy 治理 API。 |
-| Waggle Control Plane SSE | `8080` | RunEvent 事件流，由 Waggle Desktop 或外部产品通过 SDK 消费。 |
+| Waggle Control Plane HTTP API | `8787` | Health、Doctor、Project、Run、Event、Confirmation、Evidence、Provider 注册与 Tool Proxy 治理 API。 |
+| Waggle Control Plane SSE | `8787` | RunEvent 事件流，由 Waggle Desktop 或外部产品通过 SDK 消费。 |
 | PostgreSQL | `5432` | Compose 部署下的 Waggle runtime/governance 元数据存储。 |
 
 当前 P0 包不包含普通用户图形界面；Waggle Desktop 或外部产品 UI 通过 `@crewbeelab/waggle-sdk` 接入 Control Plane HTTP/SSE 服务。
@@ -18,15 +18,15 @@ Waggle Desktop、Honeydo 或其他外部产品通过 `@crewbeelab/waggle-sdk` �
 
 | 部署形态 | 必需资源 | 默认端口 | 数据 |
 | --- | --- | --- | --- |
-| Desktop Local | Node.js `>=24`、Corepack/pnpm | Control Plane `8080` | SQLite 文件，默认位于 `.waggle/state/...` |
-| Advanced Local | Windows / 私有机器、Docker Desktop 或 Docker Engine + Compose | Control Plane `8080`，PostgreSQL `5432` | Compose project `crewbeelab-waggle`，named volume `waggle-postgres-data` |
-| Server Single Node | Linux VM / 服务器、Docker Engine + Compose | Control Plane `8080`，PostgreSQL `5432` | Compose project `crewbeelab-waggle`，named volume `waggle-postgres-data`，生产需配置备份 |
+| Desktop Local | Node.js `>=24`、Corepack/pnpm | Control Plane `8787` | SQLite 文件，默认位于 `.waggle/state/...` |
+| Advanced Local | Windows / 私有机器、Docker Desktop 或 Docker Engine + Compose | Control Plane `8787`，PostgreSQL `5432` | Compose project `crewbeelab-waggle`，named volume `waggle-postgres-data` |
+| Server Single Node | Linux VM / 服务器、Docker Engine + Compose | Control Plane `8787`，PostgreSQL `5432` | Compose project `crewbeelab-waggle`，named volume `waggle-postgres-data`，生产需配置备份 |
 
 端口可通过 `.env` 调整：
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `WAGGLE_HTTP_PORT` | `8080` | Control Plane 对外 HTTP 端口。 |
+| `WAGGLE_HTTP_PORT` | `8787` | Control Plane 对外 HTTP 端口。 |
 | `WAGGLE_POSTGRES_PORT` | `5432` | PostgreSQL 暴露到宿主机的端口。 |
 
 ## Compose 项目名与数据持久化
@@ -94,7 +94,7 @@ node scripts/install.mjs --production
 启动：
 
 ```bash
-node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8080
+node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8787
 ```
 
 停止：
@@ -106,7 +106,7 @@ Ctrl+C
 重启：
 
 ```bash
-node scripts/restart.mjs --target local --environment release --profile desktop-local --database sqlite --host 127.0.0.1 --port 8080
+node scripts/restart.mjs --target local --environment release --profile desktop-local --database sqlite --host 127.0.0.1 --port 8787
 ```
 
 注意：本机进程以当前终端前台进程运行；`restart.mjs --target local` 不会终止另一个正在运行的前台进程。
@@ -193,17 +193,17 @@ docker compose -f docker-compose.yml down -v
 PowerShell：
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/health
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/doctor
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/system/storage
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/health
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/doctor
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/system/storage
 ```
 
 Bash / curl：
 
 ```bash
-curl http://127.0.0.1:8080/waggle/v1/health
-curl http://127.0.0.1:8080/waggle/v1/doctor
-curl http://127.0.0.1:8080/waggle/v1/system/storage
+curl http://127.0.0.1:8787/waggle/v1/health
+curl http://127.0.0.1:8787/waggle/v1/doctor
+curl http://127.0.0.1:8787/waggle/v1/system/storage
 ```
 
 预期结果：

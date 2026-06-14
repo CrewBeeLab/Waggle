@@ -83,7 +83,7 @@ Advanced Local 与 Server Single Node 的默认持久化位置是 project `crewb
 | `WAGGLE_DEPLOYMENT_ENV` | 部署环境 | `development` 或 `release` |
 | `WAGGLE_PROFILE` | 运行 profile | `desktop-local`、`developer-lite` 或 `server` |
 | `WAGGLE_HTTP_HOST` | 本机进程监听地址 | 桌面用 `127.0.0.1`，容器用 `0.0.0.0` |
-| `WAGGLE_HTTP_PORT` | Control Plane 宿主端口 | `8080` |
+| `WAGGLE_HTTP_PORT` | Control Plane 宿主端口 | `8787` |
 | `WAGGLE_STORAGE_DRIVER` | 存储驱动 | `sqlite` 或 `postgres` |
 | `WAGGLE_SQLITE_FILE` | SQLite 文件路径 | `.waggle/state/desktop/waggle.sqlite` |
 | `WAGGLE_DATABASE_URL` | PostgreSQL URL | Compose 内部为 `postgresql://waggle:waggle@postgres:5432/waggle` |
@@ -160,7 +160,7 @@ PowerShell：
 ```powershell
 corepack pnpm build:ts
 node scripts/deploy-smoke.mjs --environment development --profile desktop-local --database sqlite
-node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle\state\desktop\waggle.sqlite --host 127.0.0.1 --port 8080
+node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle\state\desktop\waggle.sqlite --host 127.0.0.1 --port 8787
 ```
 
 适用场景：源码目录中的 development 本机运行。
@@ -176,13 +176,13 @@ Bash：
 ```bash
 corepack pnpm build:ts
 node scripts/deploy-smoke.mjs --environment development --profile desktop-local --database sqlite
-node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8080
+node scripts/start.mjs --environment development --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8787
 ```
 
 停止：`Ctrl+C`。重启方式：再次运行同一个 `start.mjs` 命令，或运行：
 
 ```bash
-node scripts/restart.mjs --target local --environment development --profile desktop-local --database sqlite --host 127.0.0.1 --port 8080
+node scripts/restart.mjs --target local --environment development --profile desktop-local --database sqlite --host 127.0.0.1 --port 8787
 ```
 
 注意：`restart.mjs --target local` 不会终止另一个正在运行的前台进程。本机进程模式下，使用 `Ctrl+C` 停止旧进程后重新启动。
@@ -190,7 +190,7 @@ node scripts/restart.mjs --target local --environment development --profile desk
 已构建 release 包中的 Desktop Local 启动示例：
 
 ```bash
-node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8080
+node scripts/start.mjs --environment release --profile desktop-local --database sqlite --sqlite-file .waggle/state/desktop/waggle.sqlite --host 127.0.0.1 --port 8787
 ```
 
 ## 路径 B：Advanced Local + Docker Compose + PostgreSQL
@@ -270,22 +270,22 @@ node scripts/deploy.mjs --environment release --target compose --profile server 
 
 ## 访问与健康检查
 
-Control Plane 默认端口 `8080`；Compose PostgreSQL 默认宿主端口 `5432`。
+Control Plane 默认端口 `8787`；Compose PostgreSQL 默认宿主端口 `5432`。
 
 PowerShell：
 
 ```powershell
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/health
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/doctor
-Invoke-RestMethod http://127.0.0.1:8080/waggle/v1/system/storage
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/health
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/doctor
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/system/storage
 ```
 
 Bash：
 
 ```bash
-curl http://127.0.0.1:8080/waggle/v1/health
-curl http://127.0.0.1:8080/waggle/v1/doctor
-curl http://127.0.0.1:8080/waggle/v1/system/storage
+curl http://127.0.0.1:8787/waggle/v1/health
+curl http://127.0.0.1:8787/waggle/v1/doctor
+curl http://127.0.0.1:8787/waggle/v1/system/storage
 ```
 
 存储响应应显示预期 profile、driver、migration version、health，并且 `hidesSecrets: true`。

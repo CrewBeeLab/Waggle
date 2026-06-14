@@ -44,7 +44,7 @@ if (target === "local") {
   const profile = readOption("--profile", process.env.WAGGLE_PROFILE ?? (environment === "release" ? "server" : "developer-lite"));
   const database = readOption("--database", process.env.WAGGLE_STORAGE_DRIVER ?? "sqlite");
   const host = readOption("--host", process.env.WAGGLE_HTTP_HOST ?? "0.0.0.0");
-  const port = readOption("--port", process.env.WAGGLE_HTTP_PORT ?? "8080");
+  const port = readOption("--port", process.env.WAGGLE_HTTP_PORT ?? "8787");
   const args = ["scripts/start.mjs", "--environment", environment, "--profile", profile, "--database", database, "--host", host, "--port", port];
   const sqliteFile = readOption("--sqlite-file", undefined);
   if (sqliteFile) args.push("--sqlite-file", sqliteFile);

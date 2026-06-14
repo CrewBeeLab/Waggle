@@ -33,7 +33,7 @@ services:
       WAGGLE_STORAGE_DRIVER: postgres
       WAGGLE_DATABASE_URL: ${WAGGLE_DATABASE_URL:-postgresql://waggle:waggle@postgres:5432/waggle}
       WAGGLE_HTTP_HOST: 0.0.0.0
-      WAGGLE_HTTP_PORT: 8080
+      WAGGLE_HTTP_PORT: 8787
       WAGGLE_MODEL_PROVIDER_ID: ${WAGGLE_MODEL_PROVIDER_ID:-zai}
       WAGGLE_MODEL_ID: ${WAGGLE_MODEL_ID:-glm-5.1}
       WAGGLE_MODEL_BASE_URL: ${WAGGLE_MODEL_BASE_URL:-https://open.bigmodel.cn/api/coding/paas/v4}
@@ -41,9 +41,9 @@ services:
       WAGGLE_MODEL_THINKING_LEVEL: ${WAGGLE_MODEL_THINKING_LEVEL:-medium}
       ZAI_API_KEY: ${ZAI_API_KEY:-replace-with-local-model-provider-key}
     ports:
-      - "${WAGGLE_HTTP_PORT:-8080}:8080"
+      - "${WAGGLE_HTTP_PORT:-8787}:8787"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/waggle/v1/health').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"]
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/waggle/v1/health').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
       timeout: 5s
       retries: 5

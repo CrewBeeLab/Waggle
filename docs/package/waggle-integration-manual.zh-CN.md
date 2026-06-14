@@ -8,8 +8,8 @@
 
 | 服务 | 默认端口 | 对外用途 | 由谁访问 |
 | --- | ---: | --- | --- |
-| Waggle Control Plane HTTP API | `8080` | Project、Run、Event、Confirmation、Evidence、Doctor、Provider 注册与治理 API | Waggle Desktop、外部产品前端/后端、运维工具 |
-| Waggle Control Plane SSE | `8080` | RunEvent 实时事件流，路径由 SDK 生成 | Waggle Desktop、外部产品前端/后端 |
+| Waggle Control Plane HTTP API | `8787` | Project、Run、Event、Confirmation、Evidence、Doctor、Provider 注册与治理 API | Waggle Desktop、外部产品前端/后端、运维工具 |
+| Waggle Control Plane SSE | `8787` | RunEvent 实时事件流，路径由 SDK 生成 | Waggle Desktop、外部产品前端/后端 |
 | PostgreSQL | `5432` | Waggle runtime/governance 元数据存储；仅 Compose / 运维访问 | Waggle Control Plane、数据库运维工具 |
 | Product Provider HTTP 服务 | 产品自定义 | 产品工具、上下文、回调、确认描述入口 | Waggle Tool Proxy |
 | Product UI / Backend | 产品自定义 | 用户对话界面、业务确认卡、最终业务写入 | 用户、Waggle 回调 / Provider 调用 |
@@ -17,14 +17,14 @@
 默认本机地址：
 
 ```text
-WAGGLE_URL=http://127.0.0.1:8080
+WAGGLE_URL=http://127.0.0.1:8787
 ```
 
 端口配置：
 
 | 变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `WAGGLE_HTTP_PORT` | `8080` | Control Plane HTTP/SSE 端口。 |
+| `WAGGLE_HTTP_PORT` | `8787` | Control Plane HTTP/SSE 端口。 |
 | `WAGGLE_POSTGRES_PORT` | `5432` | PostgreSQL 暴露到宿主机的端口。 |
 | `WAGGLE_DATABASE_URL` | Compose 内部默认 `postgresql://waggle:waggle@postgres:5432/waggle` | Control Plane 连接 PostgreSQL。 |
 | `WAGGLE_COMPOSE_PROJECT_NAME` | `crewbeelab-waggle` | Compose project 覆盖；通常不需要修改。 |
@@ -34,9 +34,9 @@ WAGGLE_URL=http://127.0.0.1:8080
 健康检查：
 
 ```bash
-curl http://127.0.0.1:8080/waggle/v1/health
-curl http://127.0.0.1:8080/waggle/v1/doctor
-curl http://127.0.0.1:8080/waggle/v1/system/storage
+curl http://127.0.0.1:8787/waggle/v1/health
+curl http://127.0.0.1:8787/waggle/v1/doctor
+curl http://127.0.0.1:8787/waggle/v1/system/storage
 ```
 
 ## 2. 接入角色与责任边界
@@ -166,7 +166,7 @@ import { createWaggleClient } from "@crewbeelab/waggle-sdk/client";
 import agentPackage from "./agent.package.json" assert { type: "json" };
 
 const client = createWaggleClient({
-  baseUrl: process.env.WAGGLE_URL ?? "http://127.0.0.1:8080",
+  baseUrl: process.env.WAGGLE_URL ?? "http://127.0.0.1:8787",
   auth: { type: "none" }
 });
 
@@ -185,7 +185,7 @@ await client.agentPackages.release("honeydo.todo-manager", "0.1.0", {
 也可以用 HTTP 直接提交：
 
 ```bash
-curl -X POST http://127.0.0.1:8080/waggle/v1/packages \
+curl -X POST http://127.0.0.1:8787/waggle/v1/packages \
   -H "content-type: application/json" \
   --data-binary @agent.package.json
 ```
@@ -239,7 +239,7 @@ const run = await client.runs.create({
 
 Waggle Desktop 作为用户与 Agent 的对话式客户端，按以下链路接入：
 
-1. 读取或配置 `WAGGLE_URL`，默认 `http://127.0.0.1:8080`。
+1. 读取或配置 `WAGGLE_URL`，默认 `http://127.0.0.1:8787`。
 2. 调用 `doctor()` 检查 Control Plane 可用性。
 3. 根据本地用户或工作区创建 / 解析 Project。
 4. 用户输入消息时创建 Run。
@@ -254,7 +254,7 @@ Waggle Desktop 作为用户与 Agent 的对话式客户端，按以下链路接�
 import { createWaggleInteractiveClient } from "@crewbeelab/waggle-sdk/interactive";
 
 const waggle = createWaggleInteractiveClient({
-  apiBaseUrl: process.env.WAGGLE_URL ?? "http://127.0.0.1:8080",
+  apiBaseUrl: process.env.WAGGLE_URL ?? "http://127.0.0.1:8787",
   auth: { type: "none" }
 });
 
@@ -296,7 +296,7 @@ Desktop 侧实现建议：
 import { createWaggleInteractiveClient } from "@crewbeelab/waggle-sdk/interactive";
 
 const waggle = createWaggleInteractiveClient({
-  apiBaseUrl: process.env.WAGGLE_URL ?? "http://127.0.0.1:8080",
+  apiBaseUrl: process.env.WAGGLE_URL ?? "http://127.0.0.1:8787",
   auth: { type: "none" }
 });
 
@@ -416,7 +416,7 @@ import { registerProviderBundle, installProvider, verifyProviderInstallation, cr
 import { honeydoProviderBundle } from "./honeydo-provider";
 
 const client = createWaggleClient({
-  baseUrl: process.env.WAGGLE_URL ?? "http://127.0.0.1:8080",
+  baseUrl: process.env.WAGGLE_URL ?? "http://127.0.0.1:8787",
   auth: { type: "none" }
 });
 
@@ -464,7 +464,7 @@ await createProviderAvailability(client, {
 
 ## 9. 验收清单
 
-- Control Plane `http://127.0.0.1:8080/waggle/v1/health` 返回 `status: ok`。
+- Control Plane `http://127.0.0.1:8787/waggle/v1/health` 返回 `status: ok`。
 - `doctor` 返回兼容状态正常。
 - Desktop / 产品能通过 SDK 创建或复用 Project。
 - 产品消息能创建 Run，并有稳定 `idempotencyKey`。
