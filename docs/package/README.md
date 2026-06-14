@@ -66,6 +66,22 @@ Common variables:
 
 Do not store real keys in the repository or documentation. Use environment variables, deployment secrets, or the organization secret manager.
 
+### CLI / Desktop model configuration files
+
+For Waggle Desktop and CLI Direct Mode, model selection can also be configured through OpenCode-like config files. The package includes the full model guide at `docs/model-configuration.md`.
+
+Config locations are merged in this order; later files override earlier files:
+
+| Layer | Path | Intended use | Secret rule |
+| --- | --- | --- | --- |
+| User global | `~/.config/waggle/config.json` | User-wide default provider/model/baseURL and env or local-auth references. | No raw API keys. |
+| Project shared | `<project>/waggle.json` | Team/project-shared model defaults. Safe to commit when it contains only provider/model/baseURL/env refs. | No raw API keys. |
+| Project config | `<project>/.waggle/config.json` | Project-local Waggle settings. Usually local runtime state/config. | No raw API keys. |
+| Project local override | `<project>/.waggle/local.json` | Machine-local overrides for one checkout. Do not commit. | No raw API keys. |
+| Local auth fallback | `~/.local/share/waggle/auth.json` | Internal CLI/Desktop credential store written by `waggle connect --api-key*`. | Contains local secrets; do not edit by hand and do not commit. |
+
+Use `waggle connect <provider> --env <API_KEY_ENV>` to store an environment reference, or `waggle connect <provider> --api-key-file <path>` / `--api-key-stdin` to store the raw key only in the local auth fallback and write `{waggle_auth:<provider>}` into config. During `waggle run`, local auth is sent as `modelRequest.inline_api_key` with `persist=false`; the Control Plane converts it to a run-scoped secret reference and redacts public run/evidence output.
+
 ## Install
 
 Unpack and enter the package directory:

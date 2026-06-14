@@ -46,6 +46,18 @@ cp .env.example .env
 - `WAGGLE_MODEL_PROVIDER_ID` / `WAGGLE_MODEL_ID` / `WAGGLE_MODEL_BASE_URL` / `WAGGLE_MODEL_CREDENTIAL_ENV`：模型网关配置。
 - `ZAI_API_KEY`：示例模型提供方密钥变量；生产环境应改为安全密钥注入，不要提交真实密钥。
 
+CLI / Desktop Direct Mode 也支持配置文件方式，完整说明会随安装包复制到 `docs/model-configuration.zh-CN.md`：
+
+| 层级 | 路径 | 说明 |
+| --- | --- | --- |
+| 用户全局配置 | `~/.config/waggle/config.json` | 用户级默认 provider / model / baseURL，可保存 env 或 `{waggle_auth:<provider>}` 引用。 |
+| 项目共享配置 | `<project>/waggle.json` | 项目共享默认模型配置；只写 provider/model/baseURL/env 引用，不写原始 key。 |
+| 项目配置 | `<project>/.waggle/config.json` | 项目局部 Waggle 配置。 |
+| 项目本机覆盖 | `<project>/.waggle/local.json` | 当前机器覆盖配置，不应提交。 |
+| 本机 auth fallback | `~/.local/share/waggle/auth.json` | CLI / Desktop 内部凭据文件，由 `waggle connect --api-key-file` 或 `--api-key-stdin` 写入；不要手工编辑或提交。 |
+
+推荐通过 `waggle connect <provider> --env <API_KEY_ENV>`、`--api-key-file` 或 `--api-key-stdin` 配置模型凭据。不要把原始模型 key 写入 `waggle.json`、`.waggle/config.json`、`.waggle/local.json`、仓库、文档或普通 DB。
+
 ## 安装
 
 解压安装包：

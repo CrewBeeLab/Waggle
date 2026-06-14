@@ -66,6 +66,22 @@ cp .env.example .env
 
 生产环境不要把真实 key 写入仓库或文档；使用环境变量、部署 secret 或组织密钥管理系统注入。
 
+### CLI / Desktop 模型配置文件
+
+Waggle Desktop 与 CLI Direct Mode 也支持类似 OpenCode 的配置文件方式。安装包内包含完整说明：`docs/model-configuration.zh-CN.md`。
+
+配置文件按以下顺序合并，后读取的文件覆盖先读取的文件：
+
+| 层级 | 路径 | 用途 | 密钥规则 |
+| --- | --- | --- | --- |
+| 用户全局配置 | `~/.config/waggle/config.json` | 用户级默认 provider / model / baseURL，以及 env 或 local-auth 引用。 | 不写原始 API key。 |
+| 项目共享配置 | `<project>/waggle.json` | 团队 / 项目共享模型默认值；只包含 provider/model/baseURL/env 引用时可以提交。 | 不写原始 API key。 |
+| 项目配置 | `<project>/.waggle/config.json` | 项目局部 Waggle 配置，通常属于本地运行配置 / 状态。 | 不写原始 API key。 |
+| 项目本机覆盖 | `<project>/.waggle/local.json` | 当前机器当前 checkout 的覆盖配置，不应提交。 | 不写原始 API key。 |
+| 本机 auth fallback | `~/.local/share/waggle/auth.json` | CLI / Desktop 通过 `waggle connect --api-key*` 写入的内部凭据存储。 | 可能包含本机密钥；不要手工编辑，不要提交。 |
+
+推荐使用 `waggle connect <provider> --env <API_KEY_ENV>` 保存环境变量引用，或使用 `waggle connect <provider> --api-key-file <path>` / `--api-key-stdin` 让 CLI 只把原始 key 写入本机 auth fallback，并在配置中写入 `{waggle_auth:<provider>}`。执行 `waggle run` 时，本机 auth 会以 `modelRequest.inline_api_key` 且 `persist=false` 发送；Control Plane 会转换为 run-scoped secret reference，并在公开 run/evidence 输出中脱敏。
+
 ## 安装
 
 解压安装包并进入目录：
