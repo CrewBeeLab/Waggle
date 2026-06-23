@@ -14,8 +14,18 @@ Workspace-wide product and public-contract documents may also exist outside this
 | Build, deploy, restart, and operate Waggle in every supported environment | [user-guides/build-deploy-operate.md](./user-guides/build-deploy-operate.md) |
 | Understand CI workflows, required checks, package artifacts, and release gates | [user-guides/cicd.md](./user-guides/cicd.md) |
 | Configure LLM provider/model/API key | [user-guides/model-configuration.md](./user-guides/model-configuration.md) |
+| Choose the right unit, contract, integration, packaged Docker, or live run test | [development/testing-strategy.md](./development/testing-strategy.md) |
 | Understand implementation architecture | [development/architecture.md](./development/architecture.md) |
 | Understand storage capability levels | [development/storage-profile-architecture.md](./development/storage-profile-architecture.md) |
+
+## Verification quick path
+
+| Situation | Command / validation |
+| --- | --- |
+| Normal source change | `npm run check` from the `waggle/` repository root. |
+| Focused inner-loop check | `npm run build:ts`, then a targeted `node --test --test-name-pattern ... test/<file>.mjs`. |
+| Package or Desktop integration change | `npm run package:dev`, restart the packaged Compose deployment, then verify `/health`, `/doctor`, `/compatibility`, and a real run/evidence path. |
+| Public contract change | `npm run test:contract`, `npm run verify:sdk-drift`, and the matching `waggle-sdk` checks. |
 
 ## Repository documentation rules
 

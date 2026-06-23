@@ -1103,6 +1103,13 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(readProjectSessionResponse.json().session.id, projectSessionResponse.json().session.id);
     assert.equal("workspaceId" in readProjectSessionResponse.json().session, false);
 
+    const projectSessionRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/sessions/${projectSessionResponse.json().session.id}/runs`, payload: { input: { message: "run from project session route" } } });
+    assert.equal(projectSessionRunResponse.statusCode, 201);
+    const projectSessionRunEvidenceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${projectSessionRunResponse.json().id}/evidence` });
+    assert.equal(projectSessionRunEvidenceResponse.statusCode, 200);
+    assert.match(projectSessionRunEvidenceResponse.json().workspace.workspaceViewId, /^rwv_/);
+    assert.ok(projectSessionRunEvidenceResponse.json().trace.some((event) => event.type === "run.workspace_view_created"));
+
     const listProjectSessionsResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/sessions` });
     assert.equal(listProjectSessionsResponse.statusCode, 200);
     assert.equal(listProjectSessionsResponse.json().projectId, project.projectId);

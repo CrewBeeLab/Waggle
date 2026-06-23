@@ -1,5 +1,5 @@
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentResolutionError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, RunModelPolicyError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
-import type { JsonObject } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -372,7 +372,8 @@ async function runExists(services: ControlPlaneServices, runId: string): Promise
 
 async function createRunResponse(services: ControlPlaneServices, body: CreateRunBody, reply: FastifyReply): Promise<unknown> {
   try {
-    const run = await services.runs.create(body);
+    const createdRun = await services.runs.create(body);
+    const run = await ensureSessionRunWorkspaceView(services, createdRun);
     return reply.code(201).send(publicAgentRunView(run));
   } catch (error) {
     if (error instanceof AgentSessionNotFoundError) {
@@ -404,6 +405,39 @@ async function createRunResponse(services: ControlPlaneServices, body: CreateRun
     }
     throw error;
   }
+}
+
+async function ensureSessionRunWorkspaceView(services: ControlPlaneServices, run: AgentRunRecord): Promise<AgentRunRecord> {
+  if (run.workspaceViewId !== undefined || run.projectId === undefined) return run;
+  const [project, workspace] = await Promise.all([
+    services.storage.repositories.projects.get(run.projectId),
+    services.storage.repositories.workspaces.get(run.workspaceId)
+  ]);
+  if (project === undefined || workspace === undefined) return run;
+  const view = await services.workspaces.createRunWorkspaceView({ project, workspace, runId: run.id });
+  const updated: AgentRunRecord = { ...run, workspaceViewId: view.id, updatedAt: view.createdAt };
+  await services.storage.repositories.agentRuns.upsert(updated);
+  const nextSequence = Math.max(0, ...(await services.storage.repositories.traceEvents.list()).filter((event) => event.runId === run.id).map((event) => event.sequence)) + 1;
+  await services.storage.repositories.traceEvents.create({
+    id: `trace_${run.id}_${nextSequence.toString().padStart(4, "0")}`,
+    runId: run.id,
+    sequence: nextSequence,
+    timestamp: view.createdAt,
+    type: "run.workspace_view_created",
+    actor: "system",
+    payload: {
+      sessionId: run.sessionId,
+      projectId: run.projectId,
+      productId: run.productId,
+      workspaceId: run.workspaceId,
+      actorUserId: run.actorUserId,
+      packageId: run.packageRef.id,
+      packageVersion: run.packageRef.version,
+      workspaceViewId: view.id
+    },
+    redactionLevel: "partial"
+  });
+  return updated;
 }
 
 function sendRunMutationError(error: unknown, reply: FastifyReply): unknown {
