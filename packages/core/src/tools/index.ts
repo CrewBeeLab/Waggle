@@ -14,7 +14,6 @@ export const toolProxyPipeline = [
 ] as const;
 
 export const permanentlyDeniedTools = [
-  "shell.exec",
   "fs.read",
   "fs.write",
   "http.fetch_any",

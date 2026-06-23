@@ -80,7 +80,7 @@ export class WorkspaceManager {
       lifecycle: "persistent",
       accessMode: project.policy.defaultAccessMode,
       status: "active",
-      policy: compileWorkspacePolicy(project.policy.defaultAccessMode),
+      policy: compileWorkspacePolicy(project.policy),
       metadata: { os: currentOsTag(), extra: { filesystemBindingId: filesystemBinding.id, filesystemDriver: filesystemBinding.driver } },
       createdAt: now,
       updatedAt: now
@@ -167,11 +167,35 @@ export class WorkspaceManager {
   }
 }
 
-export function compileWorkspacePolicy(accessMode: ProjectRecord["policy"]["defaultAccessMode"]): WorkspacePolicy {
+export function compileWorkspacePolicy(projectPolicy: ProjectRecord["policy"]): WorkspacePolicy {
+  const accessMode = projectPolicy.defaultAccessMode;
+  const shell = (() => {
+    if (projectPolicy.capabilities.shell === "deny") {
+      return {
+        ...defaultWorkspacePolicy.shell,
+        defaultDecision: "deny" as const,
+        allow: [],
+        ask: []
+      };
+    }
+    if (projectPolicy.capabilities.shell === "allow") {
+      return {
+        ...defaultWorkspacePolicy.shell,
+        defaultDecision: "allow" as const,
+        allow: [...defaultWorkspacePolicy.shell.allow, "cp *", "copy *"]
+      };
+    }
+    return {
+      ...defaultWorkspacePolicy.shell,
+      defaultDecision: "ask" as const,
+      allow: [...defaultWorkspacePolicy.shell.allow, "cp *", "copy *"]
+    };
+  })();
   return {
     ...defaultWorkspacePolicy,
     stagedWriteRequired: accessMode === "staged_write",
-    writableGlobs: accessMode === "read_only" ? [] : defaultWorkspacePolicy.writableGlobs
+    writableGlobs: accessMode === "read_only" ? [] : defaultWorkspacePolicy.writableGlobs,
+    shell
   };
 }
 

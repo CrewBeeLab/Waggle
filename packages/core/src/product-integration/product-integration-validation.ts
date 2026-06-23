@@ -148,6 +148,7 @@ export function validateProviderBundle(bundle: unknown): string[] {
 export interface ProductIntegrationToolPolicyDefinition {
   readonly name: string;
   readonly directBusinessWrite: boolean;
+  readonly implementationType?: string;
 }
 
 export function isToolAllowedByProductIntegration(toolName: string, productIntegration: { readonly toolProvider: { readonly allowedToolNamespaces: readonly string[] } }): boolean {
@@ -161,6 +162,9 @@ export function validateToolRegistryAgainstProductIntegration(toolDefinitions: r
   const errors: string[] = [];
 
   for (const toolDefinition of toolDefinitions) {
+    if (toolDefinition.implementationType === "waggle_builtin") {
+      continue;
+    }
     if (!isToolAllowedByProductIntegration(toolDefinition.name, productIntegration)) {
       errors.push(`tool is outside ProductIntegration allowed namespaces: ${toolDefinition.name}`);
     }

@@ -138,7 +138,7 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     }
 
     const resolvedProviderTool = await this.resolvedRunProviderTool(input, toolDefinition);
-    if (resolvedProviderTool === undefined) {
+    if (resolvedProviderTool === undefined && toolDefinition.implementationType !== "waggle_builtin") {
       const productIntegration = await this.repositories.productIntegrations.get(run.productId);
       if (productIntegration === undefined) {
         return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "product_integration_not_found", details: { productId: run.productId } });

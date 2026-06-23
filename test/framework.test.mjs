@@ -414,6 +414,7 @@ test("sample package and Product Integration preserve product/backend ownership 
   assert.ok(toolNames.has("workspace.patch"));
   assert.ok(toolNames.has("workspace.diff"));
   assert.ok(toolNames.has("workspace.revert"));
+  assert.ok(toolNames.has("shell.exec"));
   assert.ok(workerPools.pools.some((pool) => pool.poolId === "runner-product-api"));
   assert.ok(sandboxProfiles.profiles.some((profile) => profile.id === "product-api-no-sandbox"));
   assert.ok(sandboxProfiles.profiles.some((profile) => profile.id === "workspace-process-guard" && profile.backend === "process" && profile.filesystem === "staged"));

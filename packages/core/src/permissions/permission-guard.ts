@@ -1,7 +1,7 @@
 import type { RunPermissionBoundary, ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { PermissionDecision, RiskLevel, type PermissionDecisionValue, type RiskLevelValue } from "../contracts/index.js";
 import { isJsonRecord } from "../json/json-contract.js";
-import { isProtectedTool, matchToolPattern, validateToolDefinition } from "../registry/tool-registry.js";
+import { isGovernedBuiltinShellToolDefinition, isProtectedTool, matchToolPattern, validateToolDefinition } from "../registry/tool-registry.js";
 import { isRunPermissionBoundaryExpired } from "./run-permission-boundary.js";
 
 export interface ToolCallPermissionRequest {
@@ -65,7 +65,7 @@ export function evaluateToolCall({ runPermissionBoundary, toolDefinition, reques
     return createPermissionGuardDecision(PermissionDecision.DENY, "workspace_mismatch", { toolName });
   }
 
-  if (isProtectedTool(toolName)) {
+  if (isProtectedTool(toolName) && !isAllowedGovernedShellTool(toolName, toolDefinition, runPermissionBoundary)) {
     return createPermissionGuardDecision(PermissionDecision.DENY, "protected_tool_family", { toolName });
   }
 
@@ -103,4 +103,11 @@ export function evaluateToolCall({ runPermissionBoundary, toolDefinition, reques
   }
 
   return createPermissionGuardDecision(PermissionDecision.ALLOW, "allowed_by_run_permission_boundary_and_tool_policy", { toolName });
+}
+
+function isAllowedGovernedShellTool(toolName: string, toolDefinition: ToolDefinition | undefined, runPermissionBoundary: RunPermissionBoundary): boolean {
+  return toolName === "shell.exec" &&
+    isGovernedBuiltinShellToolDefinition(toolDefinition) &&
+    runPermissionBoundary.allowedTools.includes(toolName) &&
+    !runPermissionBoundary.deniedTools.some((pattern) => matchToolPattern(toolName, pattern));
 }

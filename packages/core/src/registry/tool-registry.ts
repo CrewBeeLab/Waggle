@@ -19,6 +19,16 @@ export function isProtectedTool(toolName: unknown, protectedPatterns: readonly s
   return protectedPatterns.some((pattern) => matchToolPattern(toolName, pattern));
 }
 
+export function isGovernedBuiltinShellToolDefinition(toolDefinition: unknown): toolDefinition is ToolDefinition {
+  const record = isJsonRecord(toolDefinition) ? toolDefinition : undefined;
+  return record?.name === "shell.exec" &&
+    record.implementationType === "waggle_builtin" &&
+    record.requiredScope === "workspace:shell" &&
+    record.toolProxyRequired === true &&
+    record.directBusinessWrite === false &&
+    record.productCredentialPolicy === "none";
+}
+
 export function indexTools(toolDefinitions: readonly ToolDefinition[]): Map<string, ToolDefinition> {
   const index = new Map<string, ToolDefinition>();
 
@@ -47,7 +57,7 @@ export function validateToolDefinition(toolDefinition: unknown): string[] {
     errors.push("tool.name must be a non-empty string");
   }
 
-  if (isProtectedTool(toolName)) {
+  if (isProtectedTool(toolName) && !isGovernedBuiltinShellToolDefinition(toolDefinition)) {
     errors.push(`${toolNameForMessage}: protected tool families cannot be registered for Agent Packages`);
   }
 

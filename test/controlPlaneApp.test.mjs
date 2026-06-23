@@ -2544,8 +2544,8 @@ test("AgentPackage Registry rejects invalid package manifests", async () => {
   try {
     const invalidManifest = {
       ...createPackageManifest("sample.invalid-release", "1.0.0"),
-      toolManifest: { allowedTools: ["shell.exec"] },
-      tools: [{ name: "shell.exec", required: true, decision: "allow" }]
+      toolManifest: { allowedTools: ["fs.read"] },
+      tools: [{ name: "fs.read", required: true, decision: "allow" }]
     };
     const response = await app.inject({ method: "POST", url: "/waggle/v1/packages", payload: invalidManifest });
     assert.equal(response.statusCode, 409);

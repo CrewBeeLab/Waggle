@@ -334,6 +334,48 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
   }
 });
 
+test("RuntimeToolExecutor executes governed shell copy through Workspace Shell Policy", async () => {
+  const workspaceRoot = mkdtempSync(join(tmpdir(), "waggle-shell-tools-"));
+  try {
+    writeFileSync(join(workspaceRoot, "test_write.txt"), "123", "utf8");
+    const shellManifest = {
+      ...manifest,
+      agents: manifest.agents.map((agent) => ({
+        ...agent,
+        policyOverlay: { ...agent.policyOverlay, allowedTools: [...agent.policyOverlay.allowedTools, "shell.exec"] }
+      })),
+      toolManifest: { ...manifest.toolManifest, allowedTools: [...manifest.toolManifest.allowedTools, "shell.exec"] },
+      tools: [...manifest.tools, { name: "shell.exec", required: false, decision: "allow", reason: "execute commands governed by Workspace Shell Policy" }],
+      policy: {
+        ...manifest.policy,
+        rules: [...manifest.policy.rules, { match: { tool: "shell.exec" }, decision: "allow", reason: "Workspace Shell Policy remains authoritative for each command" }],
+        deniedTools: manifest.policy.deniedTools.filter((pattern) => pattern !== "shell.*")
+      }
+    };
+    const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ workspaceRoot, packageManifest: shellManifest });
+
+    assert.ok(runPermissionBoundary.allowedTools.includes("shell.exec"));
+    assert.equal(runPermissionBoundary.deniedTools.some((pattern) => pattern === "shell.*"), false);
+
+    const copyResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "shell.exec",
+      toolCallId: "tool_call_shell_copy_1",
+      input: { command: "cp test_write.txt copied.txt" }
+    }));
+
+    assert.equal(copyResult.status, "ok");
+    assert.equal(copyResult.output.ok, true);
+    assert.equal(copyResult.output.exitCode, 0);
+    assert.equal(readFileSync(join(workspaceRoot, "copied.txt"), "utf8"), "123");
+    const operations = await repositories.workspaceFileOperations.list();
+    assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_shell_copy_1" && operation.operation === "shell" && operation.decision === "allow"));
+  } finally {
+    rmSync(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
 test("HttpProductToolProviderClient calls Product Tool Provider with controlled envelope", async () => {
   const calls = [];
   const productToolProvider = new HttpProductToolProviderClient({
@@ -742,9 +784,9 @@ test("RuntimeToolExecutor denies protected or schema-invalid tool calls fail clo
   const denied = await executor.execute(createRuntimeToolCallInput({
     run,
     runPermissionBoundary,
-    toolName: "shell.exec",
+    toolName: "fs.read",
     toolCallId: "tool_call_denied_1",
-    input: { command: "echo no" }
+    input: { path: "secret.txt" }
   }));
 
   assert.equal(denied.status, "deny");

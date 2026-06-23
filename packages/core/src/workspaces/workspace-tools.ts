@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { copyFile, mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { AgentRunRecord, JsonObject, RunWorkspaceView, WorkspaceFileOperation, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, JsonObject, RunWorkspaceView, ShellPolicy, WorkspaceFileOperation, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import type { WaggleRepositories } from "../storage/repositories.js";
 import { matchWorkspaceGlob, validateWorkspacePath } from "./path-guard.js";
 
@@ -38,6 +39,11 @@ export class WorkspaceToolService {
   }
 
   async execute(input: ExecuteWorkspaceToolInput): Promise<ExecuteWorkspaceToolResult | undefined> {
+    if (input.toolName === "shell.exec") {
+      const scope = await this.resolveScope(input.run);
+      if (scope === undefined) return { output: { ok: false, error: "workspace_not_found" } };
+      return { output: await this.executeShellTool(input, scope) };
+    }
     if (!input.toolName.startsWith("workspace.")) return undefined;
     const scope = await this.resolveScope(input.run);
     if (scope === undefined) return { output: { ok: false, error: "workspace_not_found" } };
@@ -136,6 +142,85 @@ export class WorkspaceToolService {
     const afterHash = hashString(content);
     await this.recordOperation(input, scope.workspace, "artifact", fileName, "allow", "workspace_artifact_created", undefined, afterHash);
     return { artifactId: `artifact_${input.run.id}_${fileName}`, title, kind, path: fileName, uri: `file://${artifactPath}`, contentHash: afterHash };
+  }
+
+  private async executeShellTool(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope): Promise<JsonObject> {
+    const command = readString(input.input.command);
+    if (command === undefined) return { ok: false, error: "command_required" };
+    if (scope.workspace.canonicalRoot === undefined) {
+      await this.recordOperation(input, scope.workspace, "shell", command, "deny", "workspace_shell_requires_local_filesystem");
+      return { ok: false, denied: true, reason: "workspace_shell_requires_local_filesystem" };
+    }
+
+    const parsed = parseShellCommand(command);
+    if (parsed.error !== undefined || parsed.argv.length === 0) {
+      await this.recordOperation(input, scope.workspace, "shell", command, "deny", parsed.error ?? "invalid_shell_command");
+      return { ok: false, denied: true, reason: parsed.error ?? "invalid_shell_command" };
+    }
+
+    const cwdInput = readString(input.input.cwd) ?? ".";
+    const cwdDecision = validateWorkspacePath({ workspace: scope.workspace, policy: scope.workspace.policy, userPath: cwdInput, operation: "read" });
+    if (cwdDecision.decision !== "allow" || cwdDecision.absolutePath === undefined || cwdDecision.relativePath === undefined) {
+      await this.recordOperation(input, scope.workspace, "shell", cwdInput, cwdDecision.decision, cwdDecision.reason);
+      return { ok: false, denied: cwdDecision.decision === "deny", requiresConfirmation: cwdDecision.decision === "ask", reason: cwdDecision.reason };
+    }
+    const cwdStats = await stat(cwdDecision.absolutePath).catch(() => undefined);
+    if (cwdStats === undefined || !cwdStats.isDirectory()) {
+      await this.recordOperation(input, scope.workspace, "shell", cwdDecision.relativePath, "deny", "cwd_not_directory");
+      return { ok: false, denied: true, reason: "cwd_not_directory" };
+    }
+
+    const policyDecision = evaluateShellPolicy(scope.workspace.policy.shell, command);
+    if (policyDecision.decision !== "allow") {
+      await this.recordOperation(input, scope.workspace, "shell", command, policyDecision.decision, policyDecision.reason);
+      return { ok: false, denied: policyDecision.decision === "deny", requiresConfirmation: policyDecision.decision === "ask", reason: policyDecision.reason };
+    }
+
+    if (isCopyCommand(parsed.argv)) {
+      return await this.executeShellCopy(input, scope, command, parsed.argv);
+    }
+
+    const timeoutMs = boundedTimeoutMs(input.input.timeoutMs, scope.workspace.policy.shell.timeoutSeconds);
+    const outputMaxBytes = scope.workspace.policy.shell.outputMaxBytes;
+    const result = await runProcess({
+      executable: parsed.argv[0] ?? "",
+      args: parsed.argv.slice(1),
+      cwd: cwdDecision.absolutePath,
+      timeoutMs,
+      outputMaxBytes
+    });
+    await this.recordOperation(input, scope.workspace, "shell", command, result.ok ? "allow" : "deny", result.timedOut ? "shell_command_timed_out" : "shell_command_executed");
+    return { ok: result.ok, command, exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr, timedOut: result.timedOut, truncated: result.truncated };
+  }
+
+  private async executeShellCopy(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope, command: string, argv: readonly string[]): Promise<JsonObject> {
+    if (argv.length !== 3) {
+      await this.recordOperation(input, scope.workspace, "shell", command, "deny", "copy_requires_source_and_destination");
+      return { ok: false, denied: true, reason: "copy_requires_source_and_destination" };
+    }
+    const source = argv[1] ?? "";
+    const destination = argv[2] ?? "";
+    const sourceDecision = validateWorkspacePath({ workspace: scope.workspace, policy: scope.workspace.policy, userPath: source, operation: "read" });
+    if (sourceDecision.decision !== "allow" || sourceDecision.absolutePath === undefined || sourceDecision.relativePath === undefined) {
+      await this.recordOperation(input, scope.workspace, "shell", source, sourceDecision.decision, sourceDecision.reason);
+      return { ok: false, denied: sourceDecision.decision === "deny", requiresConfirmation: sourceDecision.decision === "ask", reason: sourceDecision.reason };
+    }
+    const destinationDecision = validateWorkspacePath({ workspace: scope.workspace, policy: scope.workspace.policy, userPath: destination, operation: "write" });
+    if (destinationDecision.decision !== "allow" || destinationDecision.absolutePath === undefined || destinationDecision.relativePath === undefined) {
+      await this.recordOperation(input, scope.workspace, "shell", destination, destinationDecision.decision, destinationDecision.reason);
+      return { ok: false, denied: destinationDecision.decision === "deny", requiresConfirmation: destinationDecision.decision === "ask", reason: destinationDecision.reason };
+    }
+    const sourceStats = await stat(sourceDecision.absolutePath).catch(() => undefined);
+    if (sourceStats === undefined || !sourceStats.isFile()) {
+      await this.recordOperation(input, scope.workspace, "shell", sourceDecision.relativePath, "deny", "copy_source_not_file");
+      return { ok: false, denied: true, reason: "copy_source_not_file" };
+    }
+    await mkdir(path.dirname(destinationDecision.absolutePath), { recursive: true });
+    await copyFile(sourceDecision.absolutePath, destinationDecision.absolutePath);
+    const beforeHash = hashBuffer(await readFile(sourceDecision.absolutePath));
+    const afterHash = hashBuffer(await readFile(destinationDecision.absolutePath));
+    await this.recordOperation(input, scope.workspace, "shell", `${sourceDecision.relativePath}->${destinationDecision.relativePath}`, "allow", "workspace_shell_copy_completed", beforeHash, afterHash);
+    return { ok: true, command, exitCode: 0, stdout: "", stderr: "", truncated: false };
   }
 
   private async executePatchTool(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope): Promise<JsonObject> {
@@ -387,4 +472,122 @@ function extensionForKind(kind: string): string {
   if (kind === "text") return "txt";
   if (kind === "patch") return "patch";
   return "md";
+}
+
+interface ParsedShellCommand {
+  readonly argv: readonly string[];
+  readonly error?: string;
+}
+
+function parseShellCommand(command: string): ParsedShellCommand {
+  if (/[\r\n]/.test(command)) return { argv: [], error: "shell_control_operator_denied" };
+  if (/[;&|<>`]/.test(command) || command.includes("$(")) return { argv: [], error: "shell_control_operator_denied" };
+  const argv: string[] = [];
+  let current = "";
+  let quote: "'" | "\"" | undefined;
+  for (let index = 0; index < command.length; index += 1) {
+    const character = command[index] ?? "";
+    if (quote !== undefined) {
+      if (character === quote) {
+        quote = undefined;
+      } else {
+        current += character;
+      }
+      continue;
+    }
+    if (character === "'" || character === "\"") {
+      quote = character;
+      continue;
+    }
+    if (/\s/.test(character)) {
+      if (current.length > 0) {
+        argv.push(current);
+        current = "";
+      }
+      continue;
+    }
+    current += character;
+  }
+  if (quote !== undefined) return { argv: [], error: "unterminated_shell_quote" };
+  if (current.length > 0) argv.push(current);
+  const executable = argv[0];
+  if (executable !== undefined && !/^[A-Za-z0-9_.:-]+$/.test(executable)) return { argv: [], error: "shell_executable_denied" };
+  return { argv };
+}
+
+function isCopyCommand(argv: readonly string[]): boolean {
+  const executable = (argv[0] ?? "").toLowerCase();
+  return executable === "cp" || executable === "copy";
+}
+
+function evaluateShellPolicy(policy: ShellPolicy, command: string): { readonly decision: "allow" | "ask" | "deny"; readonly reason: string } {
+  if (policy.deny.some((pattern) => matchShellPattern(command, pattern))) return { decision: "deny", reason: "shell_policy_denied" };
+  if (policy.allow.some((pattern) => matchShellPattern(command, pattern))) return { decision: "allow", reason: "shell_policy_allowed" };
+  if (policy.ask.some((pattern) => matchShellPattern(command, pattern))) return { decision: "ask", reason: "shell_policy_requires_confirmation" };
+  return { decision: policy.defaultDecision, reason: `shell_policy_default_${policy.defaultDecision}` };
+}
+
+function matchShellPattern(command: string, pattern: string): boolean {
+  const expression = `^${pattern.split("*").map(escapeRegExp).join(".*")}$`;
+  return new RegExp(expression).test(command);
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function boundedTimeoutMs(value: unknown, policyTimeoutSeconds: number): number {
+  const requested = Number.isInteger(value) ? value as number : policyTimeoutSeconds * 1000;
+  return Math.max(1, Math.min(requested, policyTimeoutSeconds * 1000));
+}
+
+async function runProcess(input: { readonly executable: string; readonly args: readonly string[]; readonly cwd: string; readonly timeoutMs: number; readonly outputMaxBytes: number }): Promise<{ readonly ok: boolean; readonly exitCode: number | null; readonly stdout: string; readonly stderr: string; readonly timedOut: boolean; readonly truncated: boolean }> {
+  return await new Promise((resolve) => {
+    const child = spawn(input.executable, [...input.args], { cwd: input.cwd, shell: false, windowsHide: true, env: process.env });
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
+    let truncated = false;
+    let timedOut = false;
+    const collect = (chunks: Buffer[], currentBytes: number, chunk: Buffer): number => {
+      if (currentBytes >= input.outputMaxBytes) {
+        truncated = true;
+        return currentBytes;
+      }
+      const remaining = input.outputMaxBytes - currentBytes;
+      if (chunk.length > remaining) {
+        chunks.push(chunk.subarray(0, remaining));
+        truncated = true;
+        return input.outputMaxBytes;
+      }
+      chunks.push(chunk);
+      return currentBytes + chunk.length;
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      child.kill();
+    }, input.timeoutMs);
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdoutBytes = collect(stdoutChunks, stdoutBytes, chunk);
+    });
+    child.stderr.on("data", (chunk: Buffer) => {
+      stderrBytes = collect(stderrChunks, stderrBytes, chunk);
+    });
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      resolve({ ok: false, exitCode: null, stdout: "", stderr: error.message, timedOut, truncated });
+    });
+    child.on("close", (exitCode) => {
+      clearTimeout(timer);
+      resolve({
+        ok: exitCode === 0 && !timedOut,
+        exitCode,
+        stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+        stderr: Buffer.concat(stderrChunks).toString("utf8"),
+        timedOut,
+        truncated
+      });
+    });
+  });
 }

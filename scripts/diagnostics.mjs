@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { ProtectedToolPatterns } from "../packages/core/dist/contracts/index.js";
 import { validateAgentPackageManifest } from "../packages/core/dist/registry/package-registry.js";
 import { validateProductIntegrationManifest, validateToolRegistryAgainstProductIntegration } from "../packages/core/dist/product-integration/index.js";
-import { isProtectedTool, validateToolRegistry } from "../packages/core/dist/registry/tool-registry.js";
+import { isGovernedBuiltinShellToolDefinition, isProtectedTool, validateToolRegistry } from "../packages/core/dist/registry/tool-registry.js";
 
 const rootDir = dirname(fileURLToPath(new URL("../package.json", import.meta.url)));
 
@@ -731,7 +731,7 @@ const toolRegistry = readJson("config/tool-registry.sample.json");
 errors.push(...validateToolRegistry(toolRegistry.tools));
 
 for (const tool of toolRegistry.tools ?? []) {
-  if (isProtectedTool(tool.name)) {
+  if (isProtectedTool(tool.name) && !isGovernedBuiltinShellToolDefinition(tool)) {
     errors.push(`tool registry contains protected tool: ${tool.name}`);
   }
 }

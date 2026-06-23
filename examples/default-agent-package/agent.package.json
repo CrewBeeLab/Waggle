@@ -16,7 +16,7 @@
       "description": "Safe built-in default assistant used when a run omits agentPackageId and agentId.",
       "runnable": { "fromRunRequest": true, "default": true },
       "policyOverlay": {
-        "allowedTools": ["waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create"]
+        "allowedTools": ["waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create", "shell.exec"]
       }
     }
   ],
@@ -35,7 +35,7 @@
     "nonGoals": ["Product business writes", "Host system access", "Arbitrary network access", "Self-modification"]
   },
   "toolManifest": {
-    "allowedTools": ["waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create"]
+    "allowedTools": ["waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create", "shell.exec"]
   },
   "tools": [
     { "name": "waggle.memory.recall", "required": false, "decision": "allow", "reason": "recall governed memory" },
@@ -44,7 +44,8 @@
     { "name": "workspace.read", "required": false, "decision": "allow", "reason": "read project workspace files through Workspace Guard" },
     { "name": "workspace.glob", "required": false, "decision": "allow", "reason": "match project workspace paths through Workspace Guard" },
     { "name": "workspace.search", "required": false, "decision": "allow", "reason": "search project workspace files through Workspace Guard" },
-    { "name": "workspace.artifact.create", "required": false, "decision": "allow", "reason": "create run-scoped workspace artifacts" }
+    { "name": "workspace.artifact.create", "required": false, "decision": "allow", "reason": "create run-scoped workspace artifacts" },
+    { "name": "shell.exec", "required": false, "decision": "allow", "reason": "execute commands governed by Workspace Shell Policy" }
   ],
   "policy": {
     "defaultDecision": "deny",
@@ -52,9 +53,10 @@
     "rules": [
       { "match": { "namespace": "waggle" }, "decision": "allow", "reason": "declared low-risk Waggle built-in tools" },
       { "match": { "namespace": "workspace", "effect": "read" }, "decision": "allow", "reason": "read-only Workspace Guard tools" },
-      { "match": { "tool": "workspace.artifact.create" }, "decision": "allow", "reason": "run-scoped artifact creation only" }
+      { "match": { "tool": "workspace.artifact.create" }, "decision": "allow", "reason": "run-scoped artifact creation only" },
+      { "match": { "tool": "shell.exec" }, "decision": "allow", "reason": "Workspace Shell Policy remains authoritative for each command" }
     ],
-    "deniedTools": ["fs.*", "shell.*", "database.*", "network.*", "http.fetch_any", "redis.*", "object_store.*", "kubernetes.*", "docker.*", "agent_package.*", "permission_policy.*", "tool_registry.*", "model_gateway.keys.*", "model_provider.*", "sandbox.escape", "settings.update"],
+    "deniedTools": ["fs.*", "database.*", "network.*", "http.fetch_any", "redis.*", "object_store.*", "kubernetes.*", "docker.*", "agent_package.*", "permission_policy.*", "tool_registry.*", "model_gateway.keys.*", "model_provider.*", "sandbox.escape", "settings.update"],
     "noSelfModification": true,
     "requiresUserConfirmationForBusinessWrites": true,
     "longTermMemoryWrites": "proposal_only"

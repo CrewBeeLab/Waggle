@@ -1,7 +1,7 @@
 import type { ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { ProtectedToolPatterns, RequiredTraceEvents } from "../contracts/index.js";
 import { isJsonRecord, readStringArray } from "../json/json-contract.js";
-import { isProtectedTool, indexTools } from "./tool-registry.js";
+import { isGovernedBuiltinShellToolDefinition, isProtectedTool, indexTools } from "./tool-registry.js";
 
 export function allowedToolsForPackage(manifest: unknown): string[] {
   const manifestRecord = isJsonRecord(manifest) ? manifest : undefined;
@@ -47,7 +47,8 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
   validateAgentDefinitions(manifestRecord, allowedTools ?? [], errors);
 
   for (const toolName of allowedTools ?? []) {
-    if (isProtectedTool(toolName)) {
+    const toolDefinition = toolIndex.get(toolName);
+    if (isProtectedTool(toolName) && !isGovernedBuiltinShellToolDefinition(toolDefinition)) {
       errors.push(`manifest allows protected tool: ${toolName}`);
     }
 
@@ -58,10 +59,14 @@ export function validateAgentPackageManifest(manifest: unknown, toolDefinitions:
 
   const policy = isJsonRecord(manifestRecord?.policy) ? manifestRecord.policy : undefined;
   const deniedTools = readStringArray(policy?.deniedTools);
+  const allowsGovernedShell = (allowedTools ?? []).some((toolName) => toolName === "shell.exec" && isGovernedBuiltinShellToolDefinition(toolIndex.get(toolName)));
   if (!deniedTools) {
     errors.push("manifest.policy.deniedTools must be an array");
   } else {
     for (const pattern of ProtectedToolPatterns) {
+      if (pattern === "shell.*" && allowsGovernedShell) {
+        continue;
+      }
       if (!deniedTools.includes(pattern)) {
         errors.push(`manifest.policy.deniedTools must include protected pattern: ${pattern}`);
       }
