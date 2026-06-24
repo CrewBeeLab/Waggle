@@ -24,13 +24,13 @@ export type {
 } from "./agent-package.js";
 export { agentPackageBundleInvariants, agentPackageInvariants } from "./agent-package.js";
 export type * from "./agent-package-author-source.js";
-export type { RiskLevel, ToolDefinition, RegisteredToolDefinition, ToolEffect, ToolExecutionMode } from "./tool.js";
+export type { ArtifactRef, ConfirmationRef, DiffRef, FileRef, RiskLevel, RegisteredToolDefinition, ToolCallPublicView, ToolDefinition, ToolEffect, ToolExecutionMode, ToolPreview, ToolPublicAction, ToolUiMetadata } from "./tool.js";
 export { registeredToolDefinitionInvariants, toolDefinitionInvariants } from "./tool.js";
 export type { PermissionDecision, PermissionDecisionInput, PermissionDecisionOutput } from "./permission.js";
 export type { ConfirmationRule, PermissionBoundaryDecision, ProviderPermissionRules, RunPermissionBoundary, RunPermissionBoundaryRecord, SessionPermissionState, ToolBoundaryRule } from "./run-permission-boundary.js";
 export { runPermissionBoundaryInvariants } from "./run-permission-boundary.js";
 export type { MemoryRecord } from "./memory.js";
-export type { RunEvent, RunEventType, RunTraceEvent } from "./trace.js";
+export type { RunEvent, RunEventCorrelation, RunEventRedactionLevel, RunEventSource, RunEventType, RunEventVisibility, RunTraceEvent } from "./trace.js";
 export type { BusinessEffect, BusinessEffectProposal, ChangeProposal, ConfirmationDecisionRequest, ConfirmationResult, EvidenceRef, ProductCommitResult, ProductConfirmationDecision, ProductUiProposalContract, ProposedBusinessAction, SourceRef } from "./proposal.js";
 export type { ExplainRuleRef, PermissionExplainResult, RunPermissionBoundaryExplain, SandboxExplainResult, SchedulerExplainResult, SessionWorldExplainResult, ToolCallExplainResult } from "./explain.js";
 export type { ReleaseRecord, ReleaseRequest } from "./release.js";

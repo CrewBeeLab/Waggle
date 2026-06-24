@@ -98,10 +98,16 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
   assert.equal((await repositories.idempotencyKeys.get("create_run:session_lifecycle_unit_1:idem_lifecycle_unit_1")).resultRef, "run_lifecycle_unit_1");
   assert.deepEqual((await repositories.traceEvents.list()).filter((event) => event.runId === run.id).map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7]);
   await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_message", runId: run.id, sequence: 8, timestamp: "2026-05-30T00:00:08.000Z", type: "pi.message_update", actor: "model", payload: { content: "streaming", token: "secret-token" }, redactionLevel: "partial" });
-  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_tool", runId: run.id, sequence: 9, timestamp: "2026-05-30T00:00:09.000Z", type: "pi.tool_execution_start", actor: "tool", payload: { toolName: "sample.read", apiKey: "secret-key" }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_tool", runId: run.id, sequence: 9, timestamp: "2026-05-30T00:00:09.000Z", type: "pi.tool_execution_start", actor: "tool", payload: { toolCallId: "tool_lifecycle_1", toolName: "sample.read", input: { query: "visible summary", apiKey: "secret-key" } }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_legacy_tool", runId: run.id, sequence: 10, timestamp: "2026-05-30T00:00:10.000Z", type: "tool.result", actor: "tool", payload: { toolCallId: "tool_lifecycle_1", toolName: "sample.read", output: { content: "raw tool output" } }, redactionLevel: "partial" });
   const productEvents = await runEvidence.listProductRunEvents(run.id);
   assert.ok(productEvents.some((event) => event.type === "message.delta" && event.payload.token === "[redacted]"));
-  assert.ok(productEvents.some((event) => event.type === "tool.call.started" && event.payload.apiKey === "[redacted]"));
+  const toolEvent = productEvents.find((event) => event.type === "tool.call.started" && event.payload.toolCallId === "tool_lifecycle_1");
+  assert.ok(toolEvent);
+  assert.equal("input" in toolEvent.payload, false);
+  assert.equal("apiKey" in toolEvent.payload, false);
+  assert.equal(toolEvent.payload.publicView.inputPreview.summaryItems.some((item) => item.label === "apiKey"), false);
+  assert.ok(productEvents.some((event) => event.type === "tool.call.completed" && event.payload.toolCallId === "tool_lifecycle_1"));
 
   const duplicate = await runs.create({
     id: "run_lifecycle_unit_duplicate_not_used",

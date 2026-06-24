@@ -10,13 +10,19 @@ export const runEventJsonSchema = {
   required: ["id", "runId", "sessionId", "sequence", "type", "timestamp", "payload", "visibility"],
   properties: {
     id: { type: "string" },
+    eventId: { type: "string" },
     runId: { type: "string" },
     sessionId: { type: "string" },
+    projectId: { type: "string" },
     sequence: { type: "integer", minimum: 0 },
     type: { type: "string" },
     timestamp: { type: "string", format: "date-time" },
     payload: { type: "object" },
-    visibility: { enum: ["product", "dev_console", "internal"] }
+    source: { enum: ["control_plane", "runtime", "model", "tool_proxy", "workspace_guard", "provider", "user", "system"] },
+    visibility: { enum: ["user", "developer", "audit", "product", "dev_console", "internal"] },
+    redactionLevel: { enum: ["none", "partial", "full"] },
+    correlation: { type: "object" },
+    schemaVersion: { type: "string" }
   }
 } satisfies JsonSchema;
 

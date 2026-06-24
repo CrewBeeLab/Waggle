@@ -9,6 +9,90 @@ export type ToolEffect = "read" | "propose" | "draft" | "event" | "write" | "des
 
 export type ToolExecutionMode = "sequential" | "parallel";
 
+export interface FileRef {
+  readonly path: string;
+  readonly uri?: string | undefined;
+  readonly contentHash?: string | undefined;
+}
+
+export interface DiffRef {
+  readonly diffId?: string | undefined;
+  readonly uri?: string | undefined;
+  readonly path?: string | undefined;
+  readonly summary?: string | undefined;
+}
+
+export interface ArtifactRef {
+  readonly artifactId?: string | undefined;
+  readonly uri?: string | undefined;
+  readonly path?: string | undefined;
+  readonly title?: string | undefined;
+}
+
+export interface ConfirmationRef {
+  readonly confirmationId?: string | undefined;
+  readonly status?: string | undefined;
+}
+
+export interface ToolPreview {
+  readonly kind: "text" | "code" | "file" | "diff" | "terminal" | "json_summary" | "none";
+  readonly label?: string | undefined;
+  readonly content?: string | undefined;
+  readonly path?: string | undefined;
+  readonly language?: string | undefined;
+  readonly lineCount?: number | undefined;
+  readonly byteSize?: number | undefined;
+  readonly truncated?: boolean | undefined;
+  readonly stdoutPreview?: string | undefined;
+  readonly stderrPreview?: string | undefined;
+  readonly exitCode?: number | undefined;
+  readonly summaryItems?: readonly { readonly label: string; readonly value: string }[] | undefined;
+}
+
+export type ToolPublicAction =
+  | { readonly type: "open_file"; readonly file: FileRef }
+  | { readonly type: "review_diff"; readonly diff: DiffRef }
+  | { readonly type: "open_artifact"; readonly artifact: ArtifactRef }
+  | { readonly type: "copy_command" }
+  | { readonly type: "show_full_output"; readonly outputRef: string }
+  | { readonly type: "open_developer_record"; readonly traceRef: string };
+
+export interface ToolCallPublicView {
+  readonly toolCallId: string;
+  readonly toolName?: string | undefined;
+  readonly displayName: string;
+  readonly title: string;
+  readonly subtitle?: string | undefined;
+  readonly summary: string;
+  readonly target?: string | undefined;
+  readonly status: "pending" | "running" | "succeeded" | "failed" | "denied" | "needs_approval";
+  readonly effect: ToolEffect;
+  readonly riskLevel: RiskLevel;
+  readonly durationMs?: number | undefined;
+  readonly inputPreview?: ToolPreview | undefined;
+  readonly outputPreview?: ToolPreview | undefined;
+  readonly relatedFiles?: readonly FileRef[] | undefined;
+  readonly diffRef?: DiffRef | undefined;
+  readonly artifactRef?: ArtifactRef | undefined;
+  readonly confirmationRef?: ConfirmationRef | undefined;
+  readonly actions?: readonly ToolPublicAction[] | undefined;
+  readonly developerRefs?: {
+    readonly rawInputRef?: string | undefined;
+    readonly rawOutputRef?: string | undefined;
+    readonly traceRef?: string | undefined;
+    readonly auditRef?: string | undefined;
+  } | undefined;
+}
+
+export interface ToolUiMetadata {
+  readonly displayName?: string;
+  readonly gerund?: string;
+  readonly defaultDisplay?: "tiny" | "compact" | "expanded";
+  readonly summaryTemplate?: string;
+  readonly targetFields?: readonly string[];
+  readonly inspectorKind?: "file" | "diff" | "terminal" | "artifact" | "json" | "none";
+}
+
 export interface ToolDefinition<Input = unknown, Output = unknown> {
   name: string;
   version?: string;
@@ -53,6 +137,7 @@ export interface ToolDefinition<Input = unknown, Output = unknown> {
     readonly proposalRequired?: boolean;
     readonly commitRequiresProductConfirmation?: boolean;
   };
+  ui?: ToolUiMetadata;
   readonly __input?: Input;
   readonly __output?: Output;
 }

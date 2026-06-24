@@ -430,6 +430,10 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(eventsResponse.json().events[0].payload.productBusinessObjectsStored, undefined);
     assert.deepEqual(eventsResponse.json().events.map((event) => event.sequence), [1, 2, 3, 5, 6, 7]);
 
+    const limitedEventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/events?fromSequence=3&limit=2" });
+    assert.equal(limitedEventsResponse.statusCode, 200);
+    assert.deepEqual(limitedEventsResponse.json().events.map((event) => event.sequence), [5, 6]);
+
     const traceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/trace" });
     assert.equal(traceResponse.statusCode, 200);
     assert.equal(traceResponse.json().events.length, 7);
@@ -492,6 +496,10 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     const invalidConfirmationResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/confirmations", payload: { decision: "confirmed" } });
     assert.equal(invalidConfirmationResponse.statusCode, 400);
     assert.equal(invalidConfirmationResponse.json().error, "invalid_confirmation_request");
+
+    const diffNotReadyConfirmationResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/confirmations", payload: { proposalId: "proposal_http_diff_missing_1", decision: "confirmed", confirmedBy: "user_http_1", metadata: { kind: "file_modification", requiredReview: "diff" } } });
+    assert.equal(diffNotReadyConfirmationResponse.statusCode, 409);
+    assert.equal(diffNotReadyConfirmationResponse.json().errorCode, "DIFF_NOT_READY");
 
     const cancelResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/cancel", payload: { reason: "user_cancelled" } });
     assert.equal(cancelResponse.statusCode, 200);
@@ -1347,9 +1355,13 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     const streamResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/events/stream", headers: { "Last-Event-ID": String(startedEvent.sequence) } });
     assert.equal(streamResponse.statusCode, 200);
     assert.match(streamResponse.headers["content-type"], /text\/event-stream/u);
-    assert.match(streamResponse.body, /event: run\.event/u);
+    assert.match(streamResponse.body, /event: message\.delta/u);
     assert.match(streamResponse.body, /"type":"run\.succeeded"/u);
     assert.doesNotMatch(streamResponse.body, /"type":"run\.started"/u);
+
+    const legacyStreamResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/events/stream?eventName=legacy", headers: { "Last-Event-ID": String(startedEvent.sequence) } });
+    assert.equal(legacyStreamResponse.statusCode, 200);
+    assert.match(legacyStreamResponse.body, /event: run\.event/u);
 
     const canonicalStreamResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/events:stream", headers: { "Last-Event-ID": String(startedEvent.sequence) } });
     assert.equal(canonicalStreamResponse.statusCode, 200);
@@ -1378,6 +1390,21 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     assert.equal(toolCallsResponse.statusCode, 200);
     assert.equal(toolCallsResponse.json().toolCalls[0].toolName, "sample.read");
     assert.equal(toolCallsResponse.json().toolCalls[0].status, "executed");
+
+    const toolCallId = toolCallsResponse.json().toolCalls[0].id;
+    const toolCallViewResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/run_runtime_http_1/tool-calls/${toolCallId}` });
+    assert.equal(toolCallViewResponse.statusCode, 200);
+    assert.equal(toolCallViewResponse.json().toolCallId, toolCallId);
+    assert.equal("input" in toolCallViewResponse.json(), false);
+    assert.equal("output" in toolCallViewResponse.json(), false);
+    const toolOutputResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/run_runtime_http_1/tool-calls/${toolCallId}/output?view=preview` });
+    assert.equal(toolOutputResponse.statusCode, 200);
+    assert.equal(toolOutputResponse.json().toolCallId, toolCallId);
+    const rawPublicOutputResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/run_runtime_http_1/tool-calls/${toolCallId}/output?view=raw` });
+    assert.equal(rawPublicOutputResponse.statusCode, 403);
+    const rawDevOutputResponse = await app.inject({ method: "GET", url: `/waggle/v1/dev/runs/run_runtime_http_1/tool-calls/${toolCallId}/raw-output` });
+    assert.equal(rawDevOutputResponse.statusCode, 200);
+    assert.equal(rawDevOutputResponse.json().toolCallId, toolCallId);
 
     const executeAgainResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_runtime_http_1/execute" });
     assert.equal(executeAgainResponse.statusCode, 409);

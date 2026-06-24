@@ -1,5 +1,5 @@
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentResolutionError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, RunModelPolicyError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
-import type { AgentRunRecord, JsonObject } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, JsonObject, RunEvent } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -17,6 +17,22 @@ interface SessionParams {
 
 interface RunParams {
   readonly runId: string;
+}
+
+interface ToolCallParams extends RunParams {
+  readonly toolCallId: string;
+}
+
+interface ToolCallOutputQuery {
+  readonly view?: "preview" | "raw";
+}
+
+interface DiffParams extends RunParams {
+  readonly diffId: string;
+}
+
+interface DiffFileParams extends DiffParams {
+  readonly path: string;
 }
 
 interface ConfirmationParams extends RunParams {
@@ -89,11 +105,12 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     return { runId: request.params.runId, explain: surface.explain };
   });
 
-  app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/events", async (request, reply) => {
+  app.get<{ Params: RunParams; Querystring: RunEventsQuery }>("/waggle/v1/runs/:runId/events", async (request, reply) => {
     if (!await runExists(services, request.params.runId)) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    return { events: await services.runEvidence.listProductRunEvents(request.params.runId) };
+    const fromSequence = Math.max(readSequenceQuery(request.query.after), readSequenceQuery(request.query.fromSequence));
+    return { events: filterRunEvents(await services.runEvidence.listProductRunEvents(request.params.runId), request.query, fromSequence) };
   });
 
   app.get<{ Params: RunParams; Querystring: RunEventsQuery }>("/waggle/v1/runs/:runId/events/stream", async (request, reply) => {
@@ -215,6 +232,44 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
     return { toolCalls: await services.runEvidence.listToolCalls(request.params.runId) };
+  });
+
+  app.get<{ Params: ToolCallParams }>("/waggle/v1/runs/:runId/tool-calls/:toolCallId", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    const view = await findToolCallPublicView(services, request.params.runId, request.params.toolCallId);
+    if (view === undefined) return reply.code(404).send({ error: "tool_call_not_found", runId: request.params.runId, toolCallId: request.params.toolCallId });
+    return view;
+  });
+
+  app.get<{ Params: ToolCallParams; Querystring: ToolCallOutputQuery }>("/waggle/v1/runs/:runId/tool-calls/:toolCallId/output", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    const view = await findToolCallPublicView(services, request.params.runId, request.params.toolCallId);
+    if (view === undefined) return reply.code(404).send({ error: "tool_call_not_found", runId: request.params.runId, toolCallId: request.params.toolCallId });
+    if (request.query.view === "raw") return reply.code(403).send({ error: "raw_tool_output_requires_developer_api", toolCallId: request.params.toolCallId });
+    return { toolCallId: request.params.toolCallId, outputPreview: readJsonObjectField(view, "outputPreview") ?? null, publicView: view };
+  });
+
+  app.get<{ Params: ToolCallParams }>("/waggle/v1/dev/runs/:runId/tool-calls/:toolCallId/raw-output", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    const toolCall = (await services.runEvidence.listToolCalls(request.params.runId)).find((candidate) => candidate.id === request.params.toolCallId);
+    if (toolCall === undefined) return reply.code(404).send({ error: "tool_call_not_found", runId: request.params.runId, toolCallId: request.params.toolCallId });
+    return { toolCallId: request.params.toolCallId, rawOutput: toolCall.output ?? null, redacted: true };
+  });
+
+  app.get<{ Params: DiffParams }>("/waggle/v1/runs/:runId/diffs/:diffId", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    const diff = await findRunDiff(services, request.params.runId, request.params.diffId);
+    if (diff === undefined) return reply.code(404).send({ error: "diff_not_found", runId: request.params.runId, diffId: request.params.diffId });
+    return diff;
+  });
+
+  app.get<{ Params: DiffFileParams }>("/waggle/v1/runs/:runId/diffs/:diffId/files/:path", async (request, reply) => {
+    if (!await runExists(services, request.params.runId)) return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    const diff = await findRunDiff(services, request.params.runId, request.params.diffId);
+    if (diff === undefined) return reply.code(404).send({ error: "diff_not_found", runId: request.params.runId, diffId: request.params.diffId });
+    const file = (Array.isArray(diff.changedFiles) ? diff.changedFiles : []).find((candidate) => isJsonObject(candidate) && readStringField(candidate, "path") === request.params.path);
+    if (file === undefined) return reply.code(404).send({ error: "diff_file_not_found", runId: request.params.runId, diffId: request.params.diffId, path: request.params.path });
+    return { diffId: request.params.diffId, file };
   });
 
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/permission-decisions", async (request, reply) => {
@@ -355,6 +410,52 @@ async function findRunModelSurface(services: ControlPlaneServices, runId: string
   return (await services.storage.repositories.runModelSurfaces.list()).find((surface) => surface.runId === runId);
 }
 
+function filterRunEvents(events: readonly RunEvent[], query: RunEventsQuery, fromSequence: number): readonly RunEvent[] {
+  const limit = readPositiveIntegerQuery(query.limit);
+  const includeDeveloper = query.includeDeveloperEvents === "true";
+  const visibility = query.visibility;
+  const filtered = events
+    .filter((event) => event.sequence > fromSequence)
+    .filter((event) => visibility === undefined ? isDefaultVisible(event.visibility, includeDeveloper) : event.visibility === visibility);
+  return limit === undefined ? filtered : filtered.slice(0, limit);
+}
+
+function isDefaultVisible(visibility: RunEvent["visibility"], includeDeveloper: boolean): boolean {
+  if (visibility === "user" || visibility === "product") return true;
+  return includeDeveloper && (visibility === "developer" || visibility === "dev_console");
+}
+
+async function findToolCallPublicView(services: ControlPlaneServices, runId: string, toolCallId: string): Promise<JsonObject | undefined> {
+  const matchingEvents = (await services.runEvidence.listProductRunEvents(runId))
+    .filter((event) => readStringField(event.payload, "toolCallId") === toolCallId)
+    .filter((event) => readJsonObjectField(event.payload, "publicView") !== undefined)
+    .sort((left, right) => right.sequence - left.sequence);
+  const fromEvent = matchingEvents.length === 0 ? undefined : readJsonObjectField(matchingEvents[0]?.payload, "publicView");
+  if (fromEvent !== undefined) return fromEvent;
+  const record = (await services.runEvidence.listToolCalls(runId)).find((candidate) => candidate.id === toolCallId);
+  if (record === undefined) return undefined;
+  return {
+    toolCallId,
+    toolName: record.toolName,
+    displayName: record.toolName,
+    title: record.toolName,
+    summary: record.toolName,
+    status: record.status === "executed" ? "succeeded" : record.status === "denied" ? "denied" : record.status === "failed" ? "failed" : "running",
+    effect: "external",
+    riskLevel: "low"
+  };
+}
+
+async function findRunDiff(services: ControlPlaneServices, runId: string, diffId: string): Promise<JsonObject | undefined> {
+  const eventDiff = (await services.runEvidence.listProductRunEvents(runId)).find((event) => event.type === "diff.created" && readStringField(event.payload, "diffId") === diffId)?.payload;
+  if (eventDiff !== undefined) return eventDiff;
+  const operations = await services.runEvidence.listWorkspaceFileOperations(runId);
+  const operation = operations.find((candidate) => `diff_${candidate.toolCallId}` === diffId || candidate.diffRef === diffId);
+  if (operation === undefined) return undefined;
+  const changedFiles = (operation.path ?? "").split(",").filter((path) => path.length > 0).map((path) => ({ path, status: "modified" }));
+  return { diffId, toolCallId: operation.toolCallId, workspaceOperationId: operation.id, changedFiles, diffSummary: changedFiles.length === 1 ? "1 file changed" : `${changedFiles.length} files changed` };
+}
+
 async function recordConfirmationResponse(services: ControlPlaneServices, runId: string, requestBody: unknown, reply: FastifyReply): Promise<unknown> {
   if (!await runExists(services, runId)) {
     return reply.code(404).send({ error: "run_not_found", runId });
@@ -363,7 +464,22 @@ async function recordConfirmationResponse(services: ControlPlaneServices, runId:
   if (body === undefined) {
     return reply.code(400).send({ error: "invalid_confirmation_request" });
   }
+  const diffReadyError = await validateDiffReadyApproval(services, runId, requestBody);
+  if (diffReadyError !== undefined) return reply.code(409).send(diffReadyError);
   return reply.code(201).send(await services.runEvidence.recordConfirmation(runId, body));
+}
+
+async function validateDiffReadyApproval(services: ControlPlaneServices, runId: string, requestBody: unknown): Promise<JsonObject | undefined> {
+  const decision = readConfirmationDecision(requestBody);
+  if (decision !== "confirmed") return undefined;
+  const requiredReview = readStringField(requestBody, "requiredReview") ?? readStringField(readJsonObjectField(requestBody, "metadata"), "requiredReview");
+  const kind = readStringField(requestBody, "kind") ?? readStringField(readJsonObjectField(requestBody, "metadata"), "kind");
+  if (requiredReview !== "diff" && kind !== "file_modification") return undefined;
+  const diffId = readStringField(requestBody, "diffId") ?? readStringField(readJsonObjectField(requestBody, "diffRef"), "diffId") ?? readStringField(readJsonObjectField(readJsonObjectField(requestBody, "metadata"), "diffRef"), "diffId");
+  if (diffId === undefined || await findRunDiff(services, runId, diffId) === undefined) {
+    return { error: "DIFF_NOT_READY", errorCode: "DIFF_NOT_READY", message: "Review diff is required before approving this file modification." };
+  }
+  return undefined;
 }
 
 async function runExists(services: ControlPlaneServices, runId: string): Promise<boolean> {
@@ -475,6 +591,18 @@ function readStringField(value: unknown, key: string): string | undefined {
   if (!isJsonObject(value)) return undefined;
   const found = value[key];
   return typeof found === "string" && found.length > 0 ? found : undefined;
+}
+
+function readSequenceQuery(value: string | undefined): number {
+  if (value === undefined) return 0;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function readPositiveIntegerQuery(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 function readJsonObjectField(value: unknown, key: string): JsonObject | undefined {

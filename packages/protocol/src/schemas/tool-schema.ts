@@ -53,6 +53,17 @@ export const toolDefinitionJsonSchema = {
         proposalRequired: { type: "boolean" },
         commitRequiresProductConfirmation: { type: "boolean" }
       }
+    },
+    ui: {
+      type: "object",
+      properties: {
+        displayName: { type: "string" },
+        gerund: { type: "string" },
+        defaultDisplay: { enum: ["tiny", "compact", "expanded"] },
+        summaryTemplate: { type: "string" },
+        targetFields: { type: "array", items: { type: "string" } },
+        inspectorKind: { enum: ["file", "diff", "terminal", "artifact", "json", "none"] }
+      }
     }
   }
 } satisfies JsonSchema;

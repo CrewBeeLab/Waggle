@@ -5,6 +5,11 @@ import type { ControlPlaneServices } from "../services.js";
 
 export interface RunEventsQuery {
   readonly after?: string;
+  readonly fromSequence?: string;
+  readonly limit?: string;
+  readonly visibility?: string;
+  readonly includeDeveloperEvents?: string;
+  readonly eventName?: "typed" | "legacy";
 }
 
 export type RunEventStreamRequest = FastifyRequest<{ Querystring: RunEventsQuery; Params: { readonly runId: string } }>;
@@ -13,7 +18,7 @@ const ssePollIntervalMs = 250;
 const sseHeartbeatIntervalMs = 15_000;
 
 export async function streamRunEventsAsSse(input: { readonly services: ControlPlaneServices; readonly request: RunEventStreamRequest; readonly reply: FastifyReply; readonly runId: string }): Promise<FastifyReply> {
-  let after = Math.max(readAfterSequence(input.request.query.after), readAfterSequence(readLastEventId(input.request.headers["last-event-id"])));
+  let after = Math.max(readAfterSequence(input.request.query.after), readAfterSequence(input.request.query.fromSequence), readAfterSequence(readLastEventId(input.request.headers["last-event-id"])));
   let closed = false;
   input.request.raw.on("close", () => {
     closed = true;
@@ -27,8 +32,8 @@ export async function streamRunEventsAsSse(input: { readonly services: ControlPl
   await writeSseRaw(input.reply, "retry: 1000\n\n");
   let nextHeartbeatAt = Date.now();
   while (!closed && !input.reply.raw.writableEnded) {
-    const events = (await input.services.runEvidence.listProductRunEvents(input.runId)).filter((event) => event.sequence > after);
-    const terminal = await writeRunEvents(input.reply, events);
+    const events = filterRunEvents(await input.services.runEvidence.listProductRunEvents(input.runId), input.request.query, after);
+    const terminal = await writeRunEvents(input.reply, events, input.request.query.eventName ?? "typed");
     const lastEvent = events.at(-1);
     if (lastEvent !== undefined) {
       after = Math.max(after, lastEvent.sequence);
@@ -61,15 +66,35 @@ function readLastEventId(value: string | readonly string[] | undefined): string 
   return typeof value[0] === "string" ? value[0] : undefined;
 }
 
-async function writeRunEvents(reply: FastifyReply, events: readonly RunEvent[]): Promise<boolean> {
+async function writeRunEvents(reply: FastifyReply, events: readonly RunEvent[], eventNameMode: "typed" | "legacy"): Promise<boolean> {
   let terminal = false;
   for (const event of events) {
     await writeSseRaw(reply, `id: ${event.sequence}\n`);
-    await writeSseRaw(reply, "event: run.event\n");
+    await writeSseRaw(reply, `event: ${eventNameMode === "legacy" ? "run.event" : event.type}\n`);
     await writeSseRaw(reply, `data: ${JSON.stringify(event)}\n\n`);
     terminal = terminal || isTerminalRunEvent(event.type);
   }
   return terminal;
+}
+
+function filterRunEvents(events: readonly RunEvent[], query: RunEventsQuery, after: number): readonly RunEvent[] {
+  const limit = readPositiveInteger(query.limit);
+  const includeDeveloper = query.includeDeveloperEvents === "true";
+  const visibility = query.visibility;
+  const filtered = events.filter((event) => event.sequence > after)
+    .filter((event) => visibility === undefined ? isDefaultVisible(event.visibility, includeDeveloper) : event.visibility === visibility);
+  return limit === undefined ? filtered : filtered.slice(0, limit);
+}
+
+function isDefaultVisible(visibility: RunEvent["visibility"], includeDeveloper: boolean): boolean {
+  if (visibility === "user" || visibility === "product") return true;
+  return includeDeveloper && (visibility === "developer" || visibility === "dev_console");
+}
+
+function readPositiveInteger(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
 async function writeHeartbeat(reply: FastifyReply, runId: string, after: number): Promise<void> {
