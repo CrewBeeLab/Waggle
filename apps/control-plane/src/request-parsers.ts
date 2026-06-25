@@ -578,12 +578,16 @@ function readProjectFilesystemConfig(value: unknown): CreateProjectRequest["file
   if (!isJsonObject(value)) {
     return undefined;
   }
-  const driver = value.driver === "host_local" || value.driver === "sandbox_virtual" ? value.driver : undefined;
+  const driver = value.driver === "process_local" || value.driver === "managed_workspace" || value.driver === "host_local" || value.driver === "sandbox_virtual" ? value.driver : undefined;
   if (driver === undefined) return undefined;
   const rootRef = readNonEmptyStringField(value, "rootRef");
-  if (driver === "host_local" && rootRef === undefined) return undefined;
+  if ((driver === "process_local" || driver === "host_local") && rootRef === undefined) return undefined;
+  const placement = value.placement === "desktop_local" || value.placement === "docker_managed" || value.placement === "server_managed" || value.placement === "docker_bind_mount" ? value.placement : undefined;
+  const displayPath = readNonEmptyStringField(value, "displayPath");
+  const containerPath = readNonEmptyStringField(value, "containerPath");
+  const shellMode = value.shellMode === "deny" || value.shellMode === "ask" || value.shellMode === "allow" ? value.shellMode : undefined;
   const accessMode = value.accessMode === "read_only" || value.accessMode === "staged_write" || value.accessMode === "read_write" ? value.accessMode : undefined;
-  return { driver, ...(rootRef === undefined ? {} : { rootRef }), ...(accessMode === undefined ? {} : { accessMode }) };
+  return { driver, ...(placement === undefined ? {} : { placement }), ...(rootRef === undefined ? {} : { rootRef }), ...(displayPath === undefined ? {} : { displayPath }), ...(containerPath === undefined ? {} : { containerPath }), ...(accessMode === undefined ? {} : { accessMode }), ...(shellMode === undefined ? {} : { shellMode }) };
 }
 
 function readProjectCapabilityBindingInputs(value: unknown): readonly ProjectCapabilityBindingInput[] | undefined {

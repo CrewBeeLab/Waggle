@@ -46,7 +46,15 @@ export const createProjectRequestZodSchema = z.object({
   external: z.object({ provider: z.string().optional(), tenantRef: z.string().optional(), projectRef: z.string().optional(), externalRef: z.string().optional() }).optional(),
   templateId: z.string().optional(),
   metadata: z.record(z.string(), z.unknown()).optional(),
-  filesystem: z.object({ driver: z.enum(["host_local", "sandbox_virtual"]), rootRef: z.string().optional(), accessMode: z.enum(["read_only", "staged_write", "read_write"]).optional() }).optional(),
+  filesystem: z.object({
+    driver: z.enum(["process_local", "managed_workspace", "host_local", "sandbox_virtual"]),
+    placement: z.enum(["desktop_local", "docker_managed", "server_managed", "docker_bind_mount"]).optional(),
+    rootRef: z.string().optional(),
+    displayPath: z.string().optional(),
+    containerPath: z.string().optional(),
+    accessMode: z.enum(["read_only", "staged_write", "read_write"]).optional(),
+    shellMode: z.enum(["deny", "ask", "allow"]).optional()
+  }).optional(),
   policy: z.record(z.string(), z.unknown()).optional()
 }).strict();
 

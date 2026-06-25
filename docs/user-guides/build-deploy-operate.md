@@ -86,6 +86,7 @@ Common variables:
 | `WAGGLE_HTTP_PORT` | Control Plane host port | `8787` |
 | `WAGGLE_STORAGE_DRIVER` | Storage driver | `sqlite` or `postgres` |
 | `WAGGLE_SQLITE_FILE` | SQLite file path | `.waggle/state/desktop/waggle.sqlite` |
+| `WAGGLE_WORKSPACE_PARENT` | Managed workspace parent for Docker/server Projects | `/waggle/workspaces` in Compose; `/var/lib/waggle/workspaces` for server single-node |
 | `WAGGLE_DATABASE_URL` | PostgreSQL URL | `postgresql://waggle:waggle@postgres:5432/waggle` inside Compose |
 | `WAGGLE_COMPOSE_PROJECT_NAME` | Optional Compose project override | Default `crewbeelab-waggle`; use old project name only for legacy data reuse |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Compose PostgreSQL settings | deployment-specific |
@@ -240,7 +241,7 @@ Restart without rebuilding:
 node scripts/restart.mjs --target compose --no-build
 ```
 
-`restart.mjs --target compose --no-build` runs Docker Compose with project `crewbeelab-waggle` without rebuilding the image; it ensures services are running with the current Compose config.
+`restart.mjs --target compose --no-build` runs Docker Compose with project `crewbeelab-waggle` without rebuilding the image; it ensures services are running with the current Compose config. Compose stores PostgreSQL data in `waggle-postgres-data` and managed project workspaces in `waggle-workspaces` mounted at `/waggle/workspaces`.
 
 ## Track C: Server Single Node with Docker Compose + PostgreSQL
 

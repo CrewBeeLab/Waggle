@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
-import { AgentSessionArchivedError, ProviderResolutionError, RequiredCapabilityMissingError, RunModelPolicyError } from "@crewbeelab/waggle-core";
+import { AgentSessionArchivedError, normalizeFilesystemDriver, ProviderResolutionError, RequiredCapabilityMissingError, RunModelPolicyError } from "@crewbeelab/waggle-core";
 import { builtinCapabilityDefinitions } from "@crewbeelab/waggle-protocol";
 import type { AgentDefinition, AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectCapabilityBindingRequest, CreateProjectRequest, CreateProjectRunRequest, FileSystemBinding, PatchProjectCapabilityBindingRequest, ProjectArtifactView, ProjectRecord, ProjectTemplatePreviewRequest, WorkspaceRecord, JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
@@ -83,6 +83,8 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (body === undefined) {
       return reply.code(400).send({ error: "invalid_project_request" });
     }
+    const filesystemVerification = body.filesystem === undefined ? undefined : await verifyFilesystemConfig(body.filesystem);
+    if (filesystemVerification?.status === "failed") return reply.code(400).send({ error: "filesystem_binding_verify_failed", verification: filesystemVerification });
     if (await services.projects.findByExternalRef(body) !== undefined) {
       return reply.code(409).send({ error: "project_external_ref_conflict", externalRef: body.external?.externalRef ?? body.externalRef });
     }
@@ -96,6 +98,8 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (body === undefined) {
       return reply.code(400).send({ error: "invalid_project_request" });
     }
+    const filesystemVerification = body.filesystem === undefined ? undefined : await verifyFilesystemConfig(body.filesystem);
+    if (filesystemVerification?.status === "failed") return reply.code(400).send({ error: "filesystem_binding_verify_failed", verification: filesystemVerification });
     const result = await services.projects.upsert(body);
     const resolved = await services.workspaces.resolveProjectWorkspace({ projectId: result.project.id, purpose: "run" });
     return reply.code(result.status === "created" ? 201 : 200).send({ project: publicProjectView(resolved.project, resolved.workspace), status: result.status });
@@ -524,28 +528,45 @@ function parseCapabilityBindingPatchBody(value: unknown): PatchProjectCapability
 
 function parseProjectFilesystemBody(value: unknown): CreateProjectRequest["filesystem"] | undefined {
   if (!isRecord(value)) return undefined;
-  const driver = value.driver === "host_local" || value.driver === "sandbox_virtual" ? value.driver : undefined;
+  const driver = value.driver === "process_local" || value.driver === "managed_workspace" || value.driver === "host_local" || value.driver === "sandbox_virtual" ? value.driver : undefined;
   if (driver === undefined) return undefined;
   const rootRef = readNonEmptyString(value.rootRef);
-  if (driver === "host_local" && rootRef === undefined) return undefined;
+  if ((driver === "process_local" || driver === "host_local") && rootRef === undefined) return undefined;
+  const placement = value.placement === "desktop_local" || value.placement === "docker_managed" || value.placement === "server_managed" || value.placement === "docker_bind_mount" ? value.placement : undefined;
+  const displayPath = readNonEmptyString(value.displayPath);
+  const containerPath = readNonEmptyString(value.containerPath);
+  const shellMode = value.shellMode === "deny" || value.shellMode === "ask" || value.shellMode === "allow" ? value.shellMode : undefined;
   const accessMode = value.accessMode === "read_only" || value.accessMode === "staged_write" || value.accessMode === "read_write" ? value.accessMode : undefined;
-  return { driver, ...(rootRef === undefined ? {} : { rootRef }), ...(accessMode === undefined ? {} : { accessMode }) };
+  return { driver, ...(placement === undefined ? {} : { placement }), ...(rootRef === undefined ? {} : { rootRef }), ...(displayPath === undefined ? {} : { displayPath }), ...(containerPath === undefined ? {} : { containerPath }), ...(accessMode === undefined ? {} : { accessMode }), ...(shellMode === undefined ? {} : { shellMode }) };
 }
 
 function filesystemConfigFromBinding(binding: FileSystemBinding): NonNullable<CreateProjectRequest["filesystem"]> {
-  return { driver: binding.driver, ...(binding.rootRef === undefined ? {} : { rootRef: binding.rootRef }), accessMode: binding.accessMode };
+  return { driver: binding.driver, ...(binding.placement === undefined ? {} : { placement: binding.placement }), ...(binding.rootRef === undefined ? {} : { rootRef: binding.rootRef }), ...(binding.displayPath === undefined ? {} : { displayPath: binding.displayPath }), ...(binding.containerPath === undefined ? {} : { containerPath: binding.containerPath }), accessMode: binding.accessMode, ...(binding.shellMode === undefined ? {} : { shellMode: binding.shellMode }) };
 }
 
 async function verifyFilesystemConfig(filesystem: NonNullable<CreateProjectRequest["filesystem"]>): Promise<{ readonly status: "ok" | "failed"; readonly driver: string; readonly canonicalRoot?: string; readonly checks: readonly JsonObject[] }> {
-  if (filesystem.driver === "sandbox_virtual") return { status: "ok", driver: filesystem.driver, checks: [{ code: "sandbox_virtual_allocatable", level: "ok", message: "Sandbox virtual filesystem root will be Waggle-managed." }] };
+  const driver = normalizeFilesystemDriver(filesystem.driver);
+  if (driver === "managed_workspace") return { status: "ok", driver, checks: [{ code: "managed_workspace_allocatable", level: "ok", message: "Managed workspace root will be created inside the current Waggle runtime environment." }] };
+  if (filesystem.rootRef !== undefined && isHostPathInDockerRuntime(filesystem.rootRef)) {
+    return { status: "failed", driver, checks: [{ code: "HOST_PATH_NOT_ACCESSIBLE_FROM_CONTAINER", level: "error", message: "This Waggle service is running inside Docker and cannot access that host folder. Mount it into the container and use the container path, or start a local Waggle service." }] };
+  }
   try {
     const stats = await stat(filesystem.rootRef ?? "");
-    if (!stats.isDirectory()) return { status: "failed", driver: filesystem.driver, checks: [{ code: "host_local_root_not_directory", level: "error", message: "host_local rootRef must be an existing directory." }] };
+    if (!stats.isDirectory()) return { status: "failed", driver, checks: [{ code: "process_local_root_not_directory", level: "error", message: "process_local rootRef must be an existing directory accessible to the current Waggle process." }] };
     const canonicalRoot = await realpath(filesystem.rootRef ?? "");
-    return { status: "ok", driver: filesystem.driver, canonicalRoot, checks: [{ code: "host_local_root_directory", level: "ok", message: "host_local rootRef exists and is a directory." }] };
+    return { status: "ok", driver, canonicalRoot, checks: [{ code: "process_local_root_directory", level: "ok", message: "process_local rootRef exists and is a directory accessible to the current Waggle process." }] };
   } catch (error) {
-    return { status: "failed", driver: filesystem.driver, checks: [{ code: "host_local_root_unavailable", level: "error", message: error instanceof Error ? error.message : "host_local rootRef could not be verified." }] };
+    return { status: "failed", driver, checks: [{ code: "process_local_root_unavailable", level: "error", message: error instanceof Error ? error.message : "process_local rootRef could not be verified." }] };
   }
+}
+
+function isHostPathInDockerRuntime(rootRef: string): boolean {
+  if (!isDockerRuntime()) return false;
+  return /^[A-Za-z]:[\\/]/.test(rootRef) || /^\\\\/.test(rootRef) || rootRef.startsWith("/Users/") || rootRef.startsWith("/Volumes/");
+}
+
+function isDockerRuntime(): boolean {
+  return process.env.WAGGLE_RUNTIME_PLACEMENT === "docker" || process.env.WAGGLE_DEPLOYMENT_ENV === "docker" || process.env.container === "docker";
 }
 
 function projectAgentPackageBindingId(projectId: string, packageId: string): string {

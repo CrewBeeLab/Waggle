@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { CreateProjectCapabilityBindingRequest, CreateProjectRequest, FileSystemBinding, JsonObject, PatchProjectCapabilityBindingRequest, PatchProjectRequest, ProjectCapabilityBinding, ProjectCapabilityBindingInput, ProjectExternalRef, ProjectPolicy, ProjectRecord, ProjectTemplate } from "@crewbeelab/waggle-protocol";
+import type { CreateProjectCapabilityBindingRequest, CreateProjectRequest, FileSystemBinding, FileSystemBindingDriver, JsonObject, PatchProjectCapabilityBindingRequest, PatchProjectRequest, ProjectCapabilityBinding, ProjectCapabilityBindingInput, ProjectExternalRef, ProjectFileSystemConfig, ProjectPolicy, ProjectRecord, ProjectTemplate, WorkspacePlacement } from "@crewbeelab/waggle-protocol";
 import { builtinCapabilityDefinitions, builtinProjectTemplates, defaultProjectPolicy, waggleFilesystemCapabilities } from "@crewbeelab/waggle-protocol";
 import type { WaggleRepositories } from "../storage/repositories.js";
 
@@ -7,6 +7,7 @@ export interface ProjectServiceOptions {
   readonly repositories: WaggleRepositories;
   readonly idFactory?: () => string;
   readonly clock?: () => string;
+  readonly defaultWorkspacePlacement?: WorkspacePlacement;
 }
 
 export interface ProjectServiceCreateResult {
@@ -18,11 +19,13 @@ export class ProjectService {
   readonly #repositories: WaggleRepositories;
   readonly #idFactory: () => string;
   readonly #clock: () => string;
+  readonly #defaultWorkspacePlacement: WorkspacePlacement | undefined;
 
   constructor(options: ProjectServiceOptions) {
     this.#repositories = options.repositories;
     this.#idFactory = options.idFactory ?? (() => `prj_${Date.now().toString(36)}`);
     this.#clock = options.clock ?? (() => new Date().toISOString());
+    this.#defaultWorkspacePlacement = options.defaultWorkspacePlacement;
   }
 
   async create(input: CreateProjectRequest): Promise<ProjectServiceCreateResult> {
@@ -43,7 +46,7 @@ export class ProjectService {
       updatedAt: now
     };
     const result = await this.#repositories.projects.create(project);
-    await this.#repositories.filesystemBindings.upsert(defaultFileSystemBinding({ project, input, now, policy }));
+    await this.#repositories.filesystemBindings.upsert(defaultFileSystemBinding({ project, input, now, policy, ...this.defaultPlacementInput() }));
     await this.upsertDefaultCapabilityBindings({ project, input, now, template });
     return { project, status: result.status === "created" ? "created" : "updated" };
   }
@@ -65,7 +68,7 @@ export class ProjectService {
         updatedAt: now
       };
       await this.#repositories.projects.upsert(updated);
-      if (input.filesystem !== undefined) await this.#repositories.filesystemBindings.upsert(defaultFileSystemBinding({ project: updated, input, now, policy }));
+      if (input.filesystem !== undefined) await this.#repositories.filesystemBindings.upsert(defaultFileSystemBinding({ project: updated, input, now, policy, ...this.defaultPlacementInput() }));
       if (input.capabilityBindings !== undefined || input.templateId !== undefined || input.filesystem !== undefined) await this.upsertDefaultCapabilityBindings({ project: updated, input, now, template });
       return { project: updated, status: "updated" };
     }
@@ -189,7 +192,7 @@ export class ProjectService {
     const project = await this.#repositories.projects.get(projectId);
     if (project === undefined) return undefined;
     const now = this.#clock();
-    const binding = { ...defaultFileSystemBinding({ project, input: { displayName: project.displayName, filesystem }, now, policy: project.policy }), ...(canonicalRoot === undefined ? {} : { canonicalRoot }) };
+    const binding = { ...defaultFileSystemBinding({ project, input: { displayName: project.displayName, filesystem }, now, policy: project.policy, ...this.defaultPlacementInput() }), ...(canonicalRoot === undefined ? {} : { canonicalRoot }) };
     const existing = (await this.#repositories.filesystemBindings.list()).filter((candidate) => candidate.projectId === project.id && candidate.status === "active" && candidate.id !== binding.id);
     for (const current of existing) await this.#repositories.filesystemBindings.upsert({ ...current, status: "disabled", updatedAt: now });
     await this.#repositories.filesystemBindings.upsert(binding);
@@ -212,6 +215,10 @@ export class ProjectService {
     for (const capabilityBinding of desiredBindings) {
       await this.bindCapability(input.project.id, capabilityBinding);
     }
+  }
+
+  private defaultPlacementInput(): { readonly defaultPlacement?: WorkspacePlacement } {
+    return this.#defaultWorkspacePlacement === undefined ? {} : { defaultPlacement: this.#defaultWorkspacePlacement };
   }
 
 }
@@ -253,18 +260,22 @@ function metadataFromInput(input: CreateProjectRequest): ProjectRecord["metadata
   return Object.keys(metadata).length === 0 ? undefined : metadata;
 }
 
-function defaultFileSystemBinding(input: { readonly project: ProjectRecord; readonly input: CreateProjectRequest; readonly now: string; readonly policy: ProjectPolicy }): FileSystemBinding {
+function defaultFileSystemBinding(input: { readonly project: ProjectRecord; readonly input: CreateProjectRequest; readonly now: string; readonly policy: ProjectPolicy; readonly defaultPlacement?: WorkspacePlacement }): FileSystemBinding {
   const template = projectTemplateFor(input.input.templateId);
   const filesystem = input.input.filesystem ?? template?.defaultFilesystem;
-  const driver = filesystem?.driver ?? (input.input.templateId === "desktop-default" && filesystem?.rootRef !== undefined ? "host_local" : "sandbox_virtual");
+  const driver = normalizeFilesystemDriver(filesystem?.driver ?? (input.input.templateId === "desktop-default" && filesystem?.rootRef !== undefined ? "process_local" : "managed_workspace"));
   return {
     id: `fsb_${input.project.id}`,
     projectId: input.project.id,
     capabilityProviderId: "waggle.filesystem",
     driver,
+    placement: placementForFilesystem(driver, filesystem?.placement, input.defaultPlacement),
     ...(filesystem?.rootRef === undefined ? {} : { rootRef: filesystem.rootRef }),
+    ...(filesystem?.displayPath === undefined ? {} : { displayPath: filesystem.displayPath }),
+    ...(filesystem?.containerPath === undefined ? {} : { containerPath: filesystem.containerPath }),
     stateRootRef: `waggle://projects/${input.project.id}/state`,
     accessMode: filesystem?.accessMode ?? input.policy.defaultAccessMode,
+    ...(filesystem?.shellMode === undefined ? {} : { shellMode: filesystem.shellMode }),
     secretPolicyRef: "default.secret-policy",
     retentionPolicyRef: "default.retention-policy",
     status: "active",
@@ -305,5 +316,37 @@ function uniqueStrings(values: readonly string[]): readonly string[] {
 }
 
 function filesystemConfigJson(filesystem: NonNullable<CreateProjectRequest["filesystem"]>): JsonObject {
-  return { driver: filesystem.driver, ...(filesystem.rootRef === undefined ? {} : { rootRef: filesystem.rootRef }), ...(filesystem.accessMode === undefined ? {} : { accessMode: filesystem.accessMode }) };
+  const driver = normalizeFilesystemDriver(filesystem.driver);
+  return {
+    driver,
+    placement: filesystem.placement ?? defaultWorkspacePlacement(driver),
+    ...(filesystem.rootRef === undefined ? {} : { rootRef: filesystem.rootRef }),
+    ...(filesystem.displayPath === undefined ? {} : { displayPath: filesystem.displayPath }),
+    ...(filesystem.containerPath === undefined ? {} : { containerPath: filesystem.containerPath }),
+    ...(filesystem.accessMode === undefined ? {} : { accessMode: filesystem.accessMode }),
+    ...(filesystem.shellMode === undefined ? {} : { shellMode: filesystem.shellMode })
+  };
+}
+
+export function normalizeFilesystemDriver(driver: ProjectFileSystemConfig["driver"]): Exclude<FileSystemBindingDriver, "host_local" | "sandbox_virtual"> {
+  if (driver === "host_local") return "process_local";
+  if (driver === "sandbox_virtual") return "managed_workspace";
+  return driver;
+}
+
+function defaultWorkspacePlacement(driver: Exclude<FileSystemBindingDriver, "host_local" | "sandbox_virtual">): NonNullable<ProjectFileSystemConfig["placement"]> {
+  if (driver === "process_local") return isDockerRuntime() ? "docker_bind_mount" : "desktop_local";
+  if (isDockerRuntime()) return "docker_managed";
+  if (process.env.WAGGLE_PROFILE === "server" || process.env.WAGGLE_PROFILE === "developer-server") return "server_managed";
+  return "desktop_local";
+}
+
+function placementForFilesystem(driver: Exclude<FileSystemBindingDriver, "host_local" | "sandbox_virtual">, requested: ProjectFileSystemConfig["placement"] | undefined, runtimeDefault: WorkspacePlacement | undefined): NonNullable<ProjectFileSystemConfig["placement"]> {
+  if (requested !== undefined) return requested;
+  if (driver === "process_local") return runtimeDefault === "docker_managed" ? "docker_bind_mount" : "desktop_local";
+  return runtimeDefault ?? defaultWorkspacePlacement(driver);
+}
+
+function isDockerRuntime(): boolean {
+  return process.env.WAGGLE_RUNTIME_PLACEMENT === "docker" || process.env.WAGGLE_DEPLOYMENT_ENV === "docker" || process.env.container === "docker";
 }

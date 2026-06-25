@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -745,7 +745,7 @@ test("Control Plane creates Project-first run with internal workspace view", asy
           projectRef: "default"
         },
         templateId: "desktop-default",
-        filesystem: { driver: "host_local", rootRef: tempDir, accessMode: "staged_write" }
+        filesystem: { driver: "process_local", placement: "desktop_local", rootRef: tempDir, accessMode: "staged_write", shellMode: "ask" }
       }
     });
     assert.equal(createProjectResponse.statusCode, 201);
@@ -770,7 +770,7 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     const templatePreviewResponse = await app.inject({ method: "POST", url: "/waggle/v1/project-templates/product-provider-default/preview", payload: { displayName: "Preview Product Project" } });
     assert.equal(templatePreviewResponse.statusCode, 200);
     assert.equal(templatePreviewResponse.json().metadata.createdFromTemplate, "product-provider-default");
-    assert.equal(templatePreviewResponse.json().filesystem.driver, "sandbox_virtual");
+    assert.equal(templatePreviewResponse.json().filesystem.driver, "managed_workspace");
 
     const capabilitiesResponse = await app.inject({ method: "GET", url: "/waggle/v1/capabilities" });
     assert.equal(capabilitiesResponse.statusCode, 200);
@@ -783,7 +783,8 @@ test("Control Plane creates Project-first run with internal workspace view", asy
 
     const filesystemResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/filesystem` });
     assert.equal(filesystemResponse.statusCode, 200);
-    assert.equal(filesystemResponse.json().filesystem.driver, "host_local");
+    assert.equal(filesystemResponse.json().filesystem.driver, "process_local");
+    assert.equal(filesystemResponse.json().filesystem.placement, "desktop_local");
 
     const filesystemVerifyResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/filesystem/verify` });
     assert.equal(filesystemVerifyResponse.statusCode, 200);
@@ -801,7 +802,7 @@ test("Control Plane creates Project-first run with internal workspace view", asy
         externalRef: "honeydo:user:yong:default",
         external: { provider: "honeydo", tenantRef: "honeydo-user-yong", projectRef: "default" },
         templateId: "desktop-default",
-        filesystem: { driver: "host_local", rootRef: tempDir, accessMode: "staged_write" }
+        filesystem: { driver: "process_local", placement: "desktop_local", rootRef: tempDir, accessMode: "staged_write", shellMode: "ask" }
       }
     });
     assert.equal(upsertProjectResponse.statusCode, 200);
@@ -833,7 +834,7 @@ test("Control Plane creates Project-first run with internal workspace view", asy
         externalRef: "honeydo:user:yong:default",
         external: { provider: "honeydo", tenantRef: "honeydo-user-yong", projectRef: "default" },
         templateId: "desktop-default",
-        filesystem: { driver: "host_local", rootRef: tempDir, accessMode: "staged_write" }
+        filesystem: { driver: "process_local", placement: "desktop_local", rootRef: tempDir, accessMode: "staged_write", shellMode: "ask" }
       }
     });
     assert.equal(desktopTemplateRestoreResponse.statusCode, 200);
@@ -1089,7 +1090,7 @@ test("Control Plane creates Project-first run with internal workspace view", asy
           externalRef: "honeydo:user:yong:default",
           external: { provider: "honeydo", tenantRef: "honeydo-user-yong", projectRef: "default" },
           templateId: "desktop-default",
-          filesystem: { driver: "host_local", rootRef: tempDir, accessMode: "staged_write" }
+          filesystem: { driver: "process_local", placement: "desktop_local", rootRef: tempDir, accessMode: "staged_write", shellMode: "ask" }
         },
         agentPackageId: "sample.assistant",
         actorRef: "user:yong",
@@ -1158,6 +1159,78 @@ test("Control Plane creates Project-first run with internal workspace view", asy
   }
 });
 
+test("Control Plane creates Docker managed project workspace by project name", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-managed-workspace-"));
+  const previousRuntimePlacement = process.env.WAGGLE_RUNTIME_PLACEMENT;
+  process.env.WAGGLE_RUNTIME_PLACEMENT = "docker";
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "developer-lite",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db"),
+    WAGGLE_WORKSPACE_PARENT: join(tempDir, "workspaces")
+  });
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const createProjectResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects",
+      payload: { displayName: "Managed Docker Project", templateId: "product-provider-default" }
+    });
+    assert.equal(createProjectResponse.statusCode, 201);
+    const project = createProjectResponse.json().project;
+
+    const filesystemResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/filesystem` });
+    assert.equal(filesystemResponse.statusCode, 200);
+    assert.equal(filesystemResponse.json().filesystem.driver, "managed_workspace");
+    assert.equal(filesystemResponse.json().filesystem.placement, "docker_managed");
+
+    const workspaceResponse = await app.inject({ method: "GET", url: `/waggle/internal/v1/projects/${project.projectId}/workspaces` });
+    assert.equal(workspaceResponse.statusCode, 200);
+    const workspace = workspaceResponse.json().workspaces[0];
+    assert.equal(workspace.backend, "local_fs");
+    assert.match(workspace.rootPath, /workspaces[/\\]projects[/\\]prj_.*[/\\]root/u);
+    assert.match(workspace.stateRoot, /workspaces[/\\]projects[/\\]prj_.*[/\\]state/u);
+    assert.equal(existsSync(workspace.rootPath), true);
+    assert.equal(existsSync(workspace.stateRoot), true);
+  } finally {
+    await app.close();
+    if (previousRuntimePlacement === undefined) delete process.env.WAGGLE_RUNTIME_PLACEMENT;
+    else process.env.WAGGLE_RUNTIME_PLACEMENT = previousRuntimePlacement;
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane rejects Docker process_local host paths that are not mounted", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-docker-host-path-"));
+  const previousRuntimePlacement = process.env.WAGGLE_RUNTIME_PLACEMENT;
+  process.env.WAGGLE_RUNTIME_PLACEMENT = "docker";
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "developer-lite",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db"),
+    WAGGLE_WORKSPACE_PARENT: join(tempDir, "workspaces")
+  });
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const createProjectResponse = await app.inject({ method: "POST", url: "/waggle/v1/projects", payload: { displayName: "Docker Host Path Project" } });
+    assert.equal(createProjectResponse.statusCode, 201);
+    const project = createProjectResponse.json().project;
+
+    const bindResponse = await app.inject({
+      method: "POST",
+      url: `/waggle/v1/projects/${project.projectId}/filesystem/bind`,
+      payload: { driver: "process_local", rootRef: "E:\\repo", accessMode: "staged_write" }
+    });
+    assert.equal(bindResponse.statusCode, 400);
+    assert.equal(bindResponse.json().verification.checks[0].code, "HOST_PATH_NOT_ACCESSIBLE_FROM_CONTAINER");
+  } finally {
+    await app.close();
+    if (previousRuntimePlacement === undefined) delete process.env.WAGGLE_RUNTIME_PLACEMENT;
+    else process.env.WAGGLE_RUNTIME_PLACEMENT = previousRuntimePlacement;
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("Control Plane creates a project, auto-creates a session, executes a multi-step tool task, and verifies the result", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-complex-"));
   const config = loadControlPlaneConfigFromEnv({
@@ -1184,7 +1257,7 @@ test("Control Plane creates a project, auto-creates a session, executes a multi-
         externalRef: "test:complex-tool-smoke:project",
         external: { provider: "test", tenantRef: "complex-tool-smoke", projectRef: "default" },
         templateId: "desktop-default",
-        filesystem: { driver: "host_local", rootRef: tempDir, accessMode: "staged_write" }
+        filesystem: { driver: "process_local", placement: "desktop_local", rootRef: tempDir, accessMode: "staged_write", shellMode: "ask" }
       }
     });
     assert.equal(createProjectResponse.statusCode, 201);

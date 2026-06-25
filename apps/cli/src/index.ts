@@ -168,7 +168,7 @@ async function projectCommand(argv: readonly string[]): Promise<void> {
       const request = createProjectRequestFromArgs(argv.slice(1), options);
       const response = subcommand === "create" ? await client.sdk.projects.create(request) : await client.sdk.projects.upsert(request);
       const project = response.project;
-      if (request.filesystem?.driver === "host_local" && request.filesystem.rootRef !== undefined) writeProjectBinding(resolve(request.filesystem.rootRef), { projectId: project.projectId, localProjectRoot: resolve(request.filesystem.rootRef), controlPlaneUrl: options.server });
+      if (request.filesystem?.driver === "process_local" && request.filesystem.rootRef !== undefined) writeProjectBinding(resolve(request.filesystem.rootRef), { projectId: project.projectId, localProjectRoot: resolve(request.filesystem.rootRef), controlPlaneUrl: options.server });
       return printJsonOrText(options.format, response);
     }
     if (subcommand === "open") {
@@ -390,7 +390,7 @@ function createProjectRequestFromArgs(argv: readonly string[], options: CliOptio
   const provider = readFlag(argv, "--external-provider");
   const tenantRef = readFlag(argv, "--tenant-ref");
   const projectRef = readFlag(argv, "--project-ref");
-  const filesystem = rootPath === undefined ? undefined : { driver: "host_local" as const, rootRef: resolve(rootPath), accessMode: "staged_write" as const };
+  const filesystem = rootPath === undefined ? undefined : { driver: "process_local" as const, placement: "desktop_local" as const, rootRef: resolve(rootPath), displayPath: resolve(rootPath), accessMode: "staged_write" as const, shellMode: "ask" as const };
   return {
     displayName,
     templateId,
@@ -554,7 +554,7 @@ Flags:
   --template <templateId>          Project creation recipe, e.g. desktop-default
   --external-ref <ref>            External idempotency reference for upsert
   --external-provider <provider>  External product/provider id
-  --root-path <path>              Bind waggle.filesystem to a host-local root
+  --root-path <path>              Bind waggle.filesystem to a process-local root
   --env <API_KEY_ENV>             Store LLM provider env credential reference
   --api-key <key>                 Store LLM provider key in local auth fallback
   --api-key-file <path>           Read provider key from a local file and store via auth fallback

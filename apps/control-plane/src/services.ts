@@ -55,8 +55,8 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
   return {
     storage,
     productIntegrations: new ProductIntegrationRegistryService(storage.repositories),
-    projects: new ProjectService({ repositories: storage.repositories }),
-    workspaces: new WorkspaceManager({ repositories: storage.repositories }),
+    projects: new ProjectService({ repositories: storage.repositories, defaultWorkspacePlacement: defaultWorkspacePlacementFor(config) }),
+    workspaces: new WorkspaceManager({ repositories: storage.repositories, dataRoot: config.workspace.parent }),
     agentPackages: new AgentPackageRegistryService(storage.repositories),
     tools: new ToolRegistryService(storage.repositories),
     sessions: new AgentSessionRepositoryService(storage.repositories),
@@ -87,4 +87,10 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     storageHealth: () => storage.health(),
     close: () => storage.close()
   };
+}
+
+function defaultWorkspacePlacementFor(config: ControlPlaneConfig): "desktop_local" | "docker_managed" | "server_managed" {
+  if (process.env.WAGGLE_RUNTIME_PLACEMENT === "docker" || process.env.container === "docker") return "docker_managed";
+  if (config.storage.profile === "server" || config.storage.profile === "developer-server") return "server_managed";
+  return "desktop_local";
 }

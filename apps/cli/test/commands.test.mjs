@@ -62,7 +62,8 @@ test("waggle CLI project, sessions, and evidence commands use HTTP client surfac
       "GET /waggle/v1/projects/prj_cli/sessions",
       "GET /waggle/v1/runs/run_cli/evidence"
     ]);
-    assert.equal(JSON.parse(calls[0].body).filesystem.driver, "host_local");
+    assert.equal(JSON.parse(calls[0].body).filesystem.driver, "process_local");
+    assert.equal(JSON.parse(calls[0].body).filesystem.placement, "desktop_local");
     assert.equal(JSON.parse(calls[0].body).templateId, "desktop-default");
     assert.equal(JSON.parse(calls[1].body).templateId, "product-provider-default");
     assert.equal("kind" in JSON.parse(calls[0].body), false);

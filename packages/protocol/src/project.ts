@@ -13,7 +13,13 @@ export interface ProjectExternalRef {
 
 export type ProjectTemplateId = "desktop-default" | "product-provider-default" | string;
 
-export type FileSystemBindingDriver = "host_local" | "sandbox_virtual";
+export type FileSystemAdapterKind = "process_local" | "managed_workspace";
+
+export type LegacyFileSystemBindingDriver = "host_local" | "sandbox_virtual";
+
+export type FileSystemBindingDriver = FileSystemAdapterKind | LegacyFileSystemBindingDriver;
+
+export type WorkspacePlacement = "desktop_local" | "docker_managed" | "server_managed" | "docker_bind_mount";
 
 export type ProjectCapabilityBindingStatus = "active" | "disabled";
 
@@ -125,8 +131,12 @@ export interface ProjectTemplatePreviewResponse {
 
 export interface ProjectFileSystemConfig {
   readonly driver: FileSystemBindingDriver;
+  readonly placement?: WorkspacePlacement;
   readonly rootRef?: string;
+  readonly displayPath?: string;
+  readonly containerPath?: string;
   readonly accessMode?: "read_only" | "staged_write" | "read_write";
+  readonly shellMode?: "deny" | "ask" | "allow";
 }
 
 export interface FileSystemBinding {
@@ -134,10 +144,14 @@ export interface FileSystemBinding {
   readonly projectId: string;
   readonly capabilityProviderId: "waggle.filesystem";
   readonly driver: FileSystemBindingDriver;
+  readonly placement?: WorkspacePlacement;
   readonly rootRef?: string;
+  readonly displayPath?: string;
+  readonly containerPath?: string;
   readonly canonicalRoot?: string;
   readonly stateRootRef: string;
   readonly accessMode: "read_only" | "staged_write" | "read_write";
+  readonly shellMode?: "deny" | "ask" | "allow";
   readonly secretPolicyRef: string;
   readonly retentionPolicyRef: string;
   readonly status: "active" | "disabled";
@@ -257,7 +271,7 @@ export const builtinProjectTemplates: readonly ProjectTemplate[] = [
       confirmation: { ...defaultProjectPolicy.confirmation, defaultDecision: "ask", shellCommand: "ask", businessEffect: "ask" },
       capabilities: { filesystem: "staged_write", shell: "ask", network: "deny" }
     },
-    defaultFilesystem: { driver: "sandbox_virtual", accessMode: "staged_write" },
+    defaultFilesystem: { driver: "managed_workspace", accessMode: "staged_write", shellMode: "ask" },
     defaultCapabilityBindings: [
       { providerId: "waggle.runtime", capabilities: ["tool_proxy", "model_gateway", "event_sink"] },
       { providerId: "waggle.filesystem", capabilities: waggleFilesystemCapabilities },
@@ -279,7 +293,7 @@ export const builtinProjectTemplates: readonly ProjectTemplate[] = [
       confirmation: { ...defaultProjectPolicy.confirmation, defaultDecision: "manual_review", destructiveWrite: "deny", shellCommand: "deny", businessEffect: "manual_review" },
       capabilities: { filesystem: "staged_write", shell: "deny", network: "deny" }
     },
-    defaultFilesystem: { driver: "sandbox_virtual", accessMode: "staged_write" },
+    defaultFilesystem: { driver: "managed_workspace", accessMode: "staged_write", shellMode: "deny" },
     defaultCapabilityBindings: [
       { providerId: "waggle.runtime", capabilities: ["tool_proxy", "model_gateway", "event_sink"] },
       { providerId: "waggle.filesystem", capabilities: waggleFilesystemCapabilities },

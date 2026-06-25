@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { FileSystemBinding, ProjectRecord, RunWorkspaceView, WorkspacePolicy, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import { defaultWorkspacePolicy } from "@crewbeelab/waggle-protocol";
+import { normalizeFilesystemDriver } from "../projects/project-service.js";
 import type { WaggleRepositories } from "../storage/repositories.js";
 
 export interface WorkspaceManagerOptions {
@@ -37,7 +38,7 @@ export class WorkspaceManager {
 
   constructor(options: WorkspaceManagerOptions) {
     this.#repositories = options.repositories;
-    this.#dataRoot = options.dataRoot ?? path.join(os.homedir(), ".waggle", "projects");
+    this.#dataRoot = options.dataRoot ?? process.env.WAGGLE_WORKSPACE_PARENT ?? path.join(os.homedir(), ".waggle", "projects");
     this.#idFactory = options.idFactory ?? ((prefix) => `${prefix}_${Date.now().toString(36)}`);
     this.#clock = options.clock ?? (() => new Date().toISOString());
   }
@@ -67,7 +68,7 @@ export class WorkspaceManager {
     const now = this.#clock();
     const workspaceId = this.#idFactory("wsp");
     const filesystemBinding = await this.activeFileSystemBinding(project);
-    const layout = await this.resolveWorkspaceLayout(project, workspaceId, filesystemBinding);
+    const layout = await this.resolveWorkspaceLayout(project, filesystemBinding);
     const workspace: WorkspaceRecord = {
       id: workspaceId,
       projectId: project.id,
@@ -78,10 +79,10 @@ export class WorkspaceManager {
       ...(layout.canonicalRoot === undefined ? {} : { canonicalRoot: layout.canonicalRoot }),
       stateRoot: layout.stateRoot,
       lifecycle: "persistent",
-      accessMode: project.policy.defaultAccessMode,
+      accessMode: filesystemBinding.accessMode,
       status: "active",
-      policy: compileWorkspacePolicy(project.policy),
-      metadata: { os: currentOsTag(), extra: { filesystemBindingId: filesystemBinding.id, filesystemDriver: filesystemBinding.driver } },
+      policy: compileWorkspacePolicy(project.policy, filesystemBinding),
+      metadata: { os: currentOsTag(), extra: { filesystemBindingId: filesystemBinding.id, filesystemDriver: normalizeFilesystemDriver(filesystemBinding.driver), filesystemPlacement: filesystemBinding.placement ?? placementForRuntime() } },
       createdAt: now,
       updatedAt: now
     };
@@ -130,7 +131,8 @@ export class WorkspaceManager {
       id: `fsb_${project.id}`,
       projectId: project.id,
       capabilityProviderId: "waggle.filesystem",
-      driver: "sandbox_virtual",
+      driver: "managed_workspace",
+      placement: placementForRuntime(),
       stateRootRef: `waggle://projects/${project.id}/state`,
       accessMode: project.policy.defaultAccessMode,
       secretPolicyRef: "default.secret-policy",
@@ -143,9 +145,11 @@ export class WorkspaceManager {
     return binding;
   }
 
-  private async resolveWorkspaceLayout(project: ProjectRecord, workspaceId: string, filesystemBinding: FileSystemBinding): Promise<{ readonly backend: WorkspaceRecord["backend"]; readonly rootUri: string; readonly rootPath?: string; readonly canonicalRoot?: string; readonly stateRoot: string }> {
-    if (filesystemBinding.driver === "host_local") {
+  private async resolveWorkspaceLayout(project: ProjectRecord, filesystemBinding: FileSystemBinding): Promise<{ readonly backend: WorkspaceRecord["backend"]; readonly rootUri: string; readonly rootPath?: string; readonly canonicalRoot?: string; readonly stateRoot: string }> {
+    const driver = normalizeFilesystemDriver(filesystemBinding.driver);
+    if (driver === "process_local") {
       if (filesystemBinding.rootRef === undefined) throw new Error(`filesystem_root_missing:${filesystemBinding.id}`);
+      if (isHostPathInDockerRuntime(filesystemBinding.rootRef)) throw new Error(`HOST_PATH_NOT_ACCESSIBLE_FROM_CONTAINER:${filesystemBinding.rootRef}`);
       const stats = await stat(filesystemBinding.rootRef);
       if (!stats.isDirectory()) throw new Error(`workspace_root_not_directory:${filesystemBinding.rootRef}`);
       const canonicalRoot = await realpath(filesystemBinding.rootRef);
@@ -158,19 +162,27 @@ export class WorkspaceManager {
       };
     }
 
-    const projectRoot = path.join(this.#dataRoot, project.id);
+    const projectRoot = path.join(this.#dataRoot, "projects", project.id);
+    const rootPath = filesystemBinding.rootRef ?? path.join(projectRoot, "root");
+    const stateRoot = absoluteStateRoot(filesystemBinding.stateRootRef) ?? path.join(projectRoot, "state");
+    await mkdir(rootPath, { recursive: true });
+    await mkdir(stateRoot, { recursive: true });
+    const canonicalRoot = await realpath(rootPath);
     return {
-      backend: "logical",
-      rootUri: `waggle://projects/${project.id}/home`,
-      stateRoot: path.join(projectRoot, workspaceId)
+      backend: "local_fs",
+      rootUri: `file://${canonicalRoot}`,
+      rootPath,
+      canonicalRoot,
+      stateRoot
     };
   }
 }
 
-export function compileWorkspacePolicy(projectPolicy: ProjectRecord["policy"]): WorkspacePolicy {
-  const accessMode = projectPolicy.defaultAccessMode;
+export function compileWorkspacePolicy(projectPolicy: ProjectRecord["policy"], filesystemBinding?: Pick<FileSystemBinding, "accessMode" | "shellMode">): WorkspacePolicy {
+  const accessMode = filesystemBinding?.accessMode ?? projectPolicy.defaultAccessMode;
+  const shellMode = filesystemBinding?.shellMode ?? projectPolicy.capabilities.shell;
   const shell = (() => {
-    if (projectPolicy.capabilities.shell === "deny") {
+    if (shellMode === "deny") {
       return {
         ...defaultWorkspacePolicy.shell,
         defaultDecision: "deny" as const,
@@ -178,7 +190,7 @@ export function compileWorkspacePolicy(projectPolicy: ProjectRecord["policy"]): 
         ask: []
       };
     }
-    if (projectPolicy.capabilities.shell === "allow") {
+    if (shellMode === "allow") {
       return {
         ...defaultWorkspacePolicy.shell,
         defaultDecision: "allow" as const,
@@ -207,4 +219,23 @@ function currentOsTag(): "darwin" | "linux" | "windows" {
 
 function stablePolicyHash(policy: WorkspacePolicy): string {
   return Buffer.from(JSON.stringify(policy)).toString("base64url").slice(0, 32);
+}
+
+function absoluteStateRoot(stateRootRef: string): string | undefined {
+  return path.isAbsolute(stateRootRef) ? stateRootRef : undefined;
+}
+
+function placementForRuntime(): "desktop_local" | "docker_managed" | "server_managed" {
+  if (isDockerRuntime()) return "docker_managed";
+  if (process.env.WAGGLE_PROFILE === "server" || process.env.WAGGLE_PROFILE === "developer-server") return "server_managed";
+  return "desktop_local";
+}
+
+function isHostPathInDockerRuntime(rootRef: string): boolean {
+  if (!isDockerRuntime()) return false;
+  return /^[A-Za-z]:[\\/]/.test(rootRef) || /^\\\\/.test(rootRef) || rootRef.startsWith("/Users/") || rootRef.startsWith("/Volumes/");
+}
+
+function isDockerRuntime(): boolean {
+  return process.env.WAGGLE_RUNTIME_PLACEMENT === "docker" || process.env.WAGGLE_DEPLOYMENT_ENV === "docker" || process.env.container === "docker";
 }

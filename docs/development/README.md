@@ -11,6 +11,7 @@ These documents are for Waggle maintainers and implementation contributors. They
 | [engineering-framework.md](./engineering-framework.md) | Engineering framework and implementation conventions. |
 | [data-model.md](./data-model.md) | Core data model. |
 | [storage-profile-architecture.md](./storage-profile-architecture.md) | SQLite/PostgreSQL storage capability architecture. |
+| [filesystem-design-v0.1.md](./filesystem-design-v0.1.md) | Filesystem binding, Desktop local, Docker managed workspace, and bind-mount design. |
 | [observability.md](./observability.md) | Observability model. |
 | [testing-strategy.md](./testing-strategy.md) | Testing strategy and verification surfaces. |
 

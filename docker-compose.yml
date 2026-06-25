@@ -29,9 +29,11 @@ services:
         condition: service_healthy
     environment:
       WAGGLE_DEPLOYMENT_ENV: ${WAGGLE_DEPLOYMENT_ENV:-release}
+      WAGGLE_RUNTIME_PLACEMENT: docker
       WAGGLE_PROFILE: ${WAGGLE_PROFILE:-server}
       WAGGLE_STORAGE_DRIVER: postgres
       WAGGLE_DATABASE_URL: ${WAGGLE_DATABASE_URL:-postgresql://waggle:waggle@postgres:5432/waggle}
+      WAGGLE_WORKSPACE_PARENT: ${WAGGLE_WORKSPACE_PARENT:-/waggle/workspaces}
       WAGGLE_HTTP_HOST: 0.0.0.0
       WAGGLE_HTTP_PORT: 8787
       WAGGLE_MODEL_PROVIDER_ID: ${WAGGLE_MODEL_PROVIDER_ID:-zai}
@@ -40,6 +42,8 @@ services:
       WAGGLE_MODEL_CREDENTIAL_ENV: ${WAGGLE_MODEL_CREDENTIAL_ENV:-ZAI_API_KEY}
       WAGGLE_MODEL_THINKING_LEVEL: ${WAGGLE_MODEL_THINKING_LEVEL:-medium}
       ZAI_API_KEY: ${ZAI_API_KEY:-replace-with-local-model-provider-key}
+    volumes:
+      - waggle-workspaces:/waggle/workspaces
     ports:
       - "${WAGGLE_HTTP_PORT:-8787}:8787"
     healthcheck:
@@ -50,3 +54,4 @@ services:
 
 volumes:
   waggle-postgres-data:
+  waggle-workspaces:

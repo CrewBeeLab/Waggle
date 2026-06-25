@@ -31,6 +31,9 @@ export interface ControlPlaneConfig {
     readonly hmacSecret?: string;
   };
   readonly storage: WaggleStorageRuntimeConfig;
+  readonly workspace: {
+    readonly parent: string;
+  };
   readonly ordinaryUserHarnessUi: "not_exposed";
 }
 
@@ -67,6 +70,9 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
   },
   callbackDelivery: {},
   storage: defaultDesktopLocalStorageConfig,
+  workspace: {
+    parent: ".waggle/workspaces"
+  },
   ordinaryUserHarnessUi: "not_exposed"
 };
 
@@ -83,6 +89,7 @@ export interface ControlPlaneEnvironment {
   readonly WAGGLE_MODEL_CREDENTIAL_ENV?: string;
   readonly WAGGLE_MODEL_THINKING_LEVEL?: string;
   readonly WAGGLE_CALLBACK_HMAC_SECRET?: string;
+  readonly WAGGLE_WORKSPACE_PARENT?: string;
 }
 
 const supportedWaggleProfiles: readonly WaggleProfile[] = ["desktop-local", "developer-lite", "developer-server", "server"];
@@ -153,8 +160,17 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
       rawProviderKeysAvailableToRunner: false
     },
     callbackDelivery: env.WAGGLE_CALLBACK_HMAC_SECRET === undefined ? {} : { hmacSecret: env.WAGGLE_CALLBACK_HMAC_SECRET },
+    workspace: {
+      parent: env.WAGGLE_WORKSPACE_PARENT ?? defaultWorkspaceParentFor(profile)
+    },
     storage
   };
+}
+
+function defaultWorkspaceParentFor(profile: WaggleProfile): string {
+  if (profile === "server" || profile === "developer-server") return "/var/lib/waggle/workspaces";
+  if (profile === "developer-lite") return "/waggle/workspaces";
+  return defaultControlPlaneConfig.workspace.parent;
 }
 
 function parseDefaultModelSelection(env: ControlPlaneEnvironment): ModelSelection {
