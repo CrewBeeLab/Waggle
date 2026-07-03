@@ -27,6 +27,21 @@ corepack pnpm build
 
 Use narrower commands only for inner-loop development.
 
+## Development startup rule
+
+During development, every dev-postgres / Docker Compose startup must refresh the running container code from the latest source before verification:
+
+```bash
+corepack pnpm package:dev
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
+```
+
+Before running the Compose deploy, confirm the local Docker daemon is running. On Windows development machines, start Docker Desktop first when `docker info` or the deploy script cannot connect to `//./pipe/docker_engine`.
+
+Development Compose services run from Docker images. The required update path is: rebuild the development package, rebuild the Docker image, then recreate the container with Compose. Do not update code by editing or copying files into a running container.
+
+Do not assume an already-running Compose container contains the latest source change. If Desktop or SDK behavior looks stale, first verify the rebuilt `dist/packages/waggle-<version>-development/` artifact contains the expected change, then rebuild the image and recreate the Compose service.
+
 ## CI workflows
 
 | Workflow | File | Trigger | Purpose |

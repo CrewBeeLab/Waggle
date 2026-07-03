@@ -1,4 +1,5 @@
 import type { JsonObject } from "./json.js";
+import type { ArtifactRef, DiffRef, ToolCallPublicView, ToolPreview } from "./tool.js";
 
 export type RunEventSource = "control_plane" | "runtime" | "model" | "tool_proxy" | "workspace_guard" | "provider" | "user" | "system";
 
@@ -79,6 +80,107 @@ export interface RunEvent {
   readonly redactionLevel?: RunEventRedactionLevel;
   readonly correlation?: RunEventCorrelation;
   readonly schemaVersion?: "waggle.run_event.v1.1" | (string & {});
+}
+
+export interface MessagePartStartedPayload extends JsonObject {
+  readonly messageId: string;
+  readonly messagePartId: string;
+  readonly role: "assistant";
+  readonly partType: "text" | "reasoning_summary" | "tool_preface" | "final";
+  readonly renderHint?: "plain_streaming" | "markdown" | undefined;
+}
+
+export interface MessagePartDeltaPayload extends JsonObject {
+  readonly messageId: string;
+  readonly messagePartId: string;
+  readonly delta: string;
+  readonly deltaIndex: number;
+}
+
+export interface MessagePartCompletedPayload extends JsonObject {
+  readonly messageId: string;
+  readonly messagePartId: string;
+  readonly finalText: string;
+  readonly tokenCount?: number | undefined;
+  readonly finishReason?: "stop" | "tool_call" | "length" | "cancelled" | "error" | undefined;
+}
+
+export interface ToolCallStartedPayload extends JsonObject {
+  readonly toolCallId: string;
+  readonly toolName: string;
+  readonly effect: "read" | "propose" | "write" | "destructive" | "execute" | "external";
+  readonly riskLevel: "low" | "medium" | "high" | "critical";
+  readonly publicView: ToolCallPublicView;
+}
+
+export interface ToolCallInputAvailablePayload extends JsonObject {
+  readonly toolCallId: string;
+  readonly inputPreview: ToolPreview;
+  readonly rawInputRef?: string | undefined;
+}
+
+export interface ToolCallOutputDeltaPayload extends JsonObject {
+  readonly toolCallId: string;
+  readonly outputPreviewDelta: ToolPreview;
+  readonly streamKind?: "stdout" | "stderr" | "text" | "json_summary" | undefined;
+}
+
+export interface ToolCallCompletedPayload extends JsonObject {
+  readonly toolCallId: string;
+  readonly status: "succeeded";
+  readonly durationMs: number;
+  readonly publicView: ToolCallPublicView;
+  readonly rawOutputRef?: string | undefined;
+}
+
+export interface PublicErrorSummary extends JsonObject {
+  readonly message: string;
+  readonly code?: string | undefined;
+}
+
+export interface ToolCallFailedPayload extends JsonObject {
+  readonly toolCallId: string;
+  readonly status: "failed" | "denied";
+  readonly durationMs?: number | undefined;
+  readonly error: PublicErrorSummary;
+  readonly publicView: ToolCallPublicView;
+}
+
+export interface ConfirmationRequiredPayload extends JsonObject {
+  readonly confirmationId: string;
+  readonly kind: "tool_permission" | "file_modification" | "shell_command" | "business_effect";
+  readonly owner: "waggle" | "product";
+  readonly title: string;
+  readonly reason: string;
+  readonly riskLevel: "medium" | "high" | "critical";
+  readonly toolCallId?: string | undefined;
+  readonly workspaceOperationId?: string | undefined;
+  readonly diffRef?: DiffRef | undefined;
+  readonly artifactRef?: ArtifactRef | undefined;
+  readonly proposalId?: string | undefined;
+  readonly requiredReview?: "diff" | "command" | "file" | "none" | undefined;
+  readonly allowedDecisions: readonly ("approve_once" | "approve_always" | "deny" | "revise_via_chat")[];
+}
+
+export interface WorkspaceOperationRecordedPayload extends JsonObject {
+  readonly workspaceOperationId: string;
+  readonly toolCallId?: string | undefined;
+  readonly operation: "read" | "search" | "write" | "patch" | "artifact_create" | "shell";
+  readonly path?: string | undefined;
+  readonly status: "recorded" | "staged" | "applied" | "reverted" | "failed";
+}
+
+export interface DiffCreatedPayload extends JsonObject {
+  readonly diffId: string;
+  readonly toolCallId?: string | undefined;
+  readonly workspaceOperationId?: string | undefined;
+  readonly changedFiles: readonly {
+    readonly path: string;
+    readonly status: "added" | "modified" | "deleted" | "renamed";
+    readonly additions?: number | undefined;
+    readonly deletions?: number | undefined;
+  }[];
+  readonly diffSummary: string;
 }
 
 export interface RunTraceEvent {

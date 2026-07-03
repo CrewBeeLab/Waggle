@@ -30,7 +30,27 @@ export type { PermissionDecision, PermissionDecisionInput, PermissionDecisionOut
 export type { ConfirmationRule, PermissionBoundaryDecision, ProviderPermissionRules, RunPermissionBoundary, RunPermissionBoundaryRecord, SessionPermissionState, ToolBoundaryRule } from "./run-permission-boundary.js";
 export { runPermissionBoundaryInvariants } from "./run-permission-boundary.js";
 export type { MemoryRecord } from "./memory.js";
-export type { RunEvent, RunEventCorrelation, RunEventRedactionLevel, RunEventSource, RunEventType, RunEventVisibility, RunTraceEvent } from "./trace.js";
+export type {
+  ConfirmationRequiredPayload,
+  DiffCreatedPayload,
+  MessagePartCompletedPayload,
+  MessagePartDeltaPayload,
+  MessagePartStartedPayload,
+  PublicErrorSummary,
+  RunEvent,
+  RunEventCorrelation,
+  RunEventRedactionLevel,
+  RunEventSource,
+  RunEventType,
+  RunEventVisibility,
+  RunTraceEvent,
+  ToolCallCompletedPayload,
+  ToolCallFailedPayload,
+  ToolCallInputAvailablePayload,
+  ToolCallOutputDeltaPayload,
+  ToolCallStartedPayload,
+  WorkspaceOperationRecordedPayload
+} from "./trace.js";
 export type { BusinessEffect, BusinessEffectProposal, ChangeProposal, ConfirmationDecisionRequest, ConfirmationResult, EvidenceRef, ProductCommitResult, ProductConfirmationDecision, ProductUiProposalContract, ProposedBusinessAction, SourceRef } from "./proposal.js";
 export type { ExplainRuleRef, PermissionExplainResult, RunPermissionBoundaryExplain, SandboxExplainResult, SchedulerExplainResult, SessionWorldExplainResult, ToolCallExplainResult } from "./explain.js";
 export type { ReleaseRecord, ReleaseRequest } from "./release.js";
