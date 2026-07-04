@@ -51,7 +51,7 @@ export class WorkspaceManager {
 
     if (project.defaultWorkspaceId !== undefined) {
       const workspace = await this.#repositories.workspaces.get(project.defaultWorkspaceId);
-      if (workspace !== undefined) return { project, workspace };
+      if (workspace !== undefined) return { project, workspace: await this.ensureWorkspaceLayout(project, workspace) };
     }
 
     const workspace = await this.createDefaultWorkspace(project);
@@ -93,7 +93,8 @@ export class WorkspaceManager {
 
   async createRunWorkspaceView(input: CreateRunWorkspaceViewInput): Promise<RunWorkspaceView> {
     const now = this.#clock();
-    const runDir = path.join(input.workspace.stateRoot, "runs", input.runId);
+    const workspace = await this.ensureWorkspaceLayout(input.project, input.workspace);
+    const runDir = path.join(workspace.stateRoot, "runs", input.runId);
     const scratchDir = path.join(runDir, "scratch");
     const artifactDir = path.join(runDir, "artifacts");
     const patchDir = path.join(runDir, "patches");
@@ -104,19 +105,19 @@ export class WorkspaceManager {
       id: input.id ?? this.#idFactory("rwv"),
       runId: input.runId,
       projectId: input.project.id,
-      workspaceId: input.workspace.id,
-      rootUri: input.workspace.rootUri,
-      ...(input.workspace.rootPath === undefined ? {} : { rootPath: input.workspace.rootPath }),
-      ...(input.workspace.canonicalRoot === undefined ? {} : { canonicalRoot: input.workspace.canonicalRoot }),
-      cwdUri: input.workspace.rootUri,
+      workspaceId: workspace.id,
+      rootUri: workspace.rootUri,
+      ...(workspace.rootPath === undefined ? {} : { rootPath: workspace.rootPath }),
+      ...(workspace.canonicalRoot === undefined ? {} : { canonicalRoot: workspace.canonicalRoot }),
+      cwdUri: workspace.rootUri,
       runDir,
       scratchDir,
       artifactDir,
       patchDir,
       contextDir,
-      accessMode: input.workspace.accessMode,
-      overlayMode: input.workspace.accessMode === "staged_write" ? "staged_patch" : "none",
-      policyHash: stablePolicyHash(input.workspace.policy),
+      accessMode: workspace.accessMode,
+      overlayMode: workspace.accessMode === "staged_write" ? "staged_patch" : "none",
+      policyHash: stablePolicyHash(workspace.policy),
       createdAt: now
     };
     await this.#repositories.runWorkspaceViews.create(view);
@@ -143,6 +144,51 @@ export class WorkspaceManager {
     };
     await this.#repositories.filesystemBindings.upsert(binding);
     return binding;
+  }
+
+  private async ensureWorkspaceLayout(project: ProjectRecord, workspace: WorkspaceRecord): Promise<WorkspaceRecord> {
+    const filesystemBinding = await this.activeFileSystemBinding(project);
+    const layout = await this.resolveWorkspaceLayout(project, filesystemBinding);
+    const policy = compileWorkspacePolicy(project.policy, filesystemBinding);
+    const filesystemDriver = normalizeFilesystemDriver(filesystemBinding.driver);
+    const filesystemPlacement = filesystemBinding.placement ?? placementForRuntime();
+    const needsUpdate = workspace.backend !== layout.backend
+      || workspace.rootUri !== layout.rootUri
+      || workspace.rootPath !== layout.rootPath
+      || workspace.canonicalRoot !== layout.canonicalRoot
+      || workspace.stateRoot !== layout.stateRoot
+      || workspace.accessMode !== filesystemBinding.accessMode
+      || stablePolicyHash(workspace.policy) !== stablePolicyHash(policy)
+      || workspace.metadata?.extra?.filesystemBindingId !== filesystemBinding.id
+      || workspace.metadata?.extra?.filesystemDriver !== filesystemDriver
+      || workspace.metadata?.extra?.filesystemPlacement !== filesystemPlacement;
+
+    if (!needsUpdate) return workspace;
+
+    const updated: WorkspaceRecord = {
+      ...workspace,
+      backend: layout.backend,
+      rootUri: layout.rootUri,
+      ...(layout.rootPath === undefined ? {} : { rootPath: layout.rootPath }),
+      ...(layout.canonicalRoot === undefined ? {} : { canonicalRoot: layout.canonicalRoot }),
+      stateRoot: layout.stateRoot,
+      accessMode: filesystemBinding.accessMode,
+      policy,
+      metadata: {
+        ...workspace.metadata,
+        os: workspace.metadata?.os ?? currentOsTag(),
+        extra: {
+          ...(workspace.metadata?.extra ?? {}),
+          filesystemBindingId: filesystemBinding.id,
+          filesystemDriver,
+          filesystemPlacement
+        }
+      },
+      updatedAt: this.#clock()
+    };
+    await mkdir(updated.stateRoot, { recursive: true });
+    await this.#repositories.workspaces.upsert(updated);
+    return updated;
   }
 
   private async resolveWorkspaceLayout(project: ProjectRecord, filesystemBinding: FileSystemBinding): Promise<{ readonly backend: WorkspaceRecord["backend"]; readonly rootUri: string; readonly rootPath?: string; readonly canonicalRoot?: string; readonly stateRoot: string }> {

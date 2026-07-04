@@ -25,7 +25,7 @@ const manifest = readJson("../examples/sample-agent-package/agent.package.json")
 const productIntegrationManifest = readJson("../config/product-integration.sample.json");
 const toolRegistry = readJson("../config/tool-registry.sample.json");
 
-async function createToolExecutorFixture({ packageManifest = manifest, productIntegration = productIntegrationManifest, productToolProvider, now = () => "2026-05-31T00:00:00.000Z", workspaceRoot } = {}) {
+async function createToolExecutorFixture({ packageManifest = manifest, productIntegration = productIntegrationManifest, productToolProvider, now = () => "2026-05-31T00:00:00.000Z", workspaceRoot, managedWorkspaceParent, staleWorkspaceLayout = false } = {}) {
   const repositories = createInMemoryWaggleRepositories();
   await repositories.agentPackages.upsert(packageManifest);
   for (const tool of toolRegistry.tools) {
@@ -50,13 +50,24 @@ async function createToolExecutorFixture({ packageManifest = manifest, productIn
   const executor = new WaggleRuntimeToolExecutor(repositories, productToolProvider, now);
   let projectId;
   let workspaceId = "workspace_tool_executor_1";
-  if (workspaceRoot !== undefined) {
+  if (workspaceRoot !== undefined || managedWorkspaceParent !== undefined) {
     const projects = new ProjectService({ repositories, idFactory: () => "prj_tool_executor_1", clock: now });
-    const created = await projects.create({ displayName: "Tool Executor Workspace", templateId: "desktop-default", filesystem: { driver: "process_local", placement: "desktop_local", rootRef: workspaceRoot, accessMode: "staged_write", shellMode: "ask" } });
-    const manager = new WorkspaceManager({ repositories, idFactory: () => "workspace_tool_executor_1", clock: now });
+    const filesystem = workspaceRoot !== undefined
+      ? { driver: "process_local", placement: "desktop_local", rootRef: workspaceRoot, accessMode: "staged_write", shellMode: "ask" }
+      : { driver: "managed_workspace", placement: "server_managed", accessMode: "staged_write", shellMode: "allow" };
+    const created = await projects.create({ displayName: "Tool Executor Workspace", templateId: "desktop-default", filesystem });
+    const manager = new WorkspaceManager({ repositories, dataRoot: managedWorkspaceParent, idFactory: () => "workspace_tool_executor_1", clock: now });
     const resolved = await manager.resolveProjectWorkspace({ projectId: created.project.id, purpose: "run" });
     projectId = resolved.project.id;
     workspaceId = resolved.workspace.id;
+    if (staleWorkspaceLayout) {
+      const { rootPath: _rootPath, canonicalRoot: _canonicalRoot, ...staleWorkspace } = resolved.workspace;
+      await repositories.workspaces.upsert({
+        ...staleWorkspace,
+        rootUri: `waggle://legacy/${resolved.workspace.id}`,
+        updatedAt: now()
+      });
+    }
   }
   await sessions.create({
     id: "session_tool_executor_1",
@@ -71,7 +82,7 @@ async function createToolExecutorFixture({ packageManifest = manifest, productIn
   if (projectId !== undefined) {
     const workspace = await repositories.workspaces.get(workspaceId);
     assert.ok(workspace);
-    const manager = new WorkspaceManager({ repositories, idFactory: (prefix) => `${prefix}_tool_executor_1`, clock: now });
+    const manager = new WorkspaceManager({ repositories, dataRoot: managedWorkspaceParent, idFactory: (prefix) => `${prefix}_tool_executor_1`, clock: now });
     const view = await manager.createRunWorkspaceView({ id: "rwv_tool_executor_1", project: await repositories.projects.get(projectId), workspace, runId: run.id });
     run = { ...run, workspaceViewId: view.id };
     await repositories.agentRuns.upsert(run);
@@ -373,6 +384,50 @@ test("RuntimeToolExecutor executes governed shell copy through Workspace Shell P
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_shell_copy_1" && operation.operation === "shell" && operation.decision === "allow"));
   } finally {
     rmSync(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test("RuntimeToolExecutor heals managed workspace layout before shell execution", async () => {
+  const managedWorkspaceParent = mkdtempSync(join(tmpdir(), "waggle-managed-shell-"));
+  try {
+    const shellManifest = {
+      ...manifest,
+      agents: manifest.agents.map((agent) => ({
+        ...agent,
+        policyOverlay: { ...agent.policyOverlay, allowedTools: [...agent.policyOverlay.allowedTools, "shell.exec"] }
+      })),
+      toolManifest: { ...manifest.toolManifest, allowedTools: [...manifest.toolManifest.allowedTools, "shell.exec"] },
+      tools: [...manifest.tools, { name: "shell.exec", required: false, decision: "allow", reason: "execute commands governed by Workspace Shell Policy" }],
+      policy: {
+        ...manifest.policy,
+        rules: [...manifest.policy.rules, { match: { tool: "shell.exec" }, decision: "allow", reason: "Workspace Shell Policy remains authoritative for each command" }],
+        deniedTools: manifest.policy.deniedTools.filter((pattern) => pattern !== "shell.*")
+      }
+    };
+    const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({
+      managedWorkspaceParent,
+      staleWorkspaceLayout: true,
+      packageManifest: shellManifest
+    });
+    const workspace = await repositories.workspaces.get(run.workspaceId);
+    assert.ok(workspace.canonicalRoot);
+    assert.match(workspace.rootPath, /waggle-managed-shell-.*[/\\]projects[/\\]prj_tool_executor_1[/\\]root/u);
+
+    const shellResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "shell.exec",
+      toolCallId: "tool_call_managed_shell_1",
+      input: { command: "node -e \"console.log('managed-shell')\"" }
+    }));
+
+    assert.equal(shellResult.status, "ok");
+    assert.equal(shellResult.output.ok, true);
+    assert.match(shellResult.output.stdout, /managed-shell/);
+    const operations = await repositories.workspaceFileOperations.list();
+    assert.equal(operations.some((operation) => operation.reason === "workspace_shell_requires_local_filesystem"), false);
+  } finally {
+    rmSync(managedWorkspaceParent, { recursive: true, force: true });
   }
 });
 
