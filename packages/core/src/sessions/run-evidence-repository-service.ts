@@ -176,8 +176,10 @@ const directProductRunEventTypes = new Set([
   "permission.decision.recorded",
   "artifact.created",
   "business_effect.proposed",
+  "confirmation.required",
   "confirmation.requested",
   "confirmation.recorded",
+  "confirmation.resolved",
   "run.succeeded",
   "run.failed",
   "run.cancelled",
@@ -459,6 +461,7 @@ function sensitiveKey(key: string): boolean {
 
 function confirmationPayload(confirmation: ConfirmationResult): JsonObject {
   return {
+    confirmationId: confirmation.proposalId,
     proposalId: confirmation.proposalId,
     decision: confirmation.decision,
     confirmedBy: confirmation.confirmedBy,

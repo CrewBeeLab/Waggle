@@ -11,6 +11,7 @@ import {
   CallbackDeliveryService,
   HttpProductToolProviderClient,
   ProjectService,
+  RunEvidenceRepositoryService,
   RunPermissionBoundaryRepositoryService,
   WaggleRuntimeToolExecutor,
   WorkspaceManager,
@@ -24,6 +25,15 @@ function readJson(path) {
 const manifest = readJson("../examples/sample-agent-package/agent.package.json");
 const productIntegrationManifest = readJson("../config/product-integration.sample.json");
 const toolRegistry = readJson("../config/tool-registry.sample.json");
+
+async function waitForTrace(repositories, predicate) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const found = (await repositories.traceEvents.list()).find(predicate);
+    if (found !== undefined) return found;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Timed out waiting for trace event");
+}
 
 async function createToolExecutorFixture({ packageManifest = manifest, productIntegration = productIntegrationManifest, productToolProvider, now = () => "2026-05-31T00:00:00.000Z", workspaceRoot, managedWorkspaceParent, staleWorkspaceLayout = false } = {}) {
   const repositories = createInMemoryWaggleRepositories();
@@ -419,6 +429,96 @@ test("RuntimeToolExecutor allows safe echo command under Direct Mode shell ask p
     assert.match(shellResult.output.stdout, /WAGGLE_DESKTOP_SHELL_FIX_OK/);
     const operations = await repositories.workspaceFileOperations.list();
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_shell_echo_1" && operation.operation === "shell" && operation.decision === "allow" && operation.reason === "shell_command_executed"));
+  } finally {
+    rmSync(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test("RuntimeToolExecutor persists and resumes shell confirmation exactly once", async () => {
+  const workspaceRoot = mkdtempSync(join(tmpdir(), "waggle-shell-confirmation-"));
+  try {
+    const shellManifest = {
+      ...manifest,
+      agents: manifest.agents.map((agent) => ({
+        ...agent,
+        policyOverlay: { ...agent.policyOverlay, allowedTools: [...agent.policyOverlay.allowedTools, "shell.exec"] }
+      })),
+      toolManifest: { ...manifest.toolManifest, allowedTools: [...manifest.toolManifest.allowedTools, "shell.exec"] },
+      tools: [...manifest.tools, { name: "shell.exec", required: false, decision: "allow", reason: "execute commands governed by Workspace Shell Policy" }],
+      policy: {
+        ...manifest.policy,
+        rules: [...manifest.policy.rules, { match: { tool: "shell.exec" }, decision: "allow", reason: "Workspace Shell Policy remains authoritative for each command" }],
+        deniedTools: manifest.policy.deniedTools.filter((pattern) => pattern !== "shell.*")
+      }
+    };
+    const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ workspaceRoot, packageManifest: shellManifest });
+    const evidence = new RunEvidenceRepositoryService(repositories);
+    const input = createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "shell.exec",
+      toolCallId: "tool_call_shell_confirm_1",
+      input: { command: "node --version" }
+    });
+
+    const execution = executor.execute(input);
+    const required = await waitForTrace(repositories, (event) => event.type === "confirmation.required" && event.payload.toolCallId === input.toolCallId);
+    assert.equal((await repositories.agentRuns.get(run.id)).status, "waiting_for_confirmation");
+    assert.equal((await repositories.toolCalls.get(input.toolCallId)).status, "allowed");
+    assert.equal(required.payload.kind, "shell_command");
+    assert.equal(required.payload.commandPreview, "node --version");
+
+    await evidence.recordConfirmation(run.id, {
+      proposalId: required.payload.confirmationId,
+      decision: "confirmed",
+      confirmedBy: "user:desktop"
+    });
+    const result = await execution;
+
+    assert.equal(result.status, "ok");
+    assert.equal(result.output.ok, true);
+    assert.equal(result.output.exitCode, 0);
+    assert.match(result.output.stdout, /^v\d+/u);
+    assert.equal((await repositories.agentRuns.get(run.id)).status, "running");
+    assert.equal((await repositories.toolCalls.get(input.toolCallId)).status, "executed");
+    const events = await repositories.traceEvents.list();
+    assert.equal(events.filter((event) => event.type === "tool.call.started" && event.payload.toolCallId === input.toolCallId).length, 1);
+    assert.equal(events.filter((event) => event.type === "tool.call.completed" && event.payload.toolCallId === input.toolCallId).length, 1);
+    assert.equal(events.filter((event) => event.type === "confirmation.required" && event.payload.toolCallId === input.toolCallId).length, 1);
+    const operations = (await repositories.workspaceFileOperations.list()).filter((operation) => operation.toolCallId === input.toolCallId);
+    assert.equal(operations.filter((operation) => operation.decision === "ask").length, 1);
+    assert.equal(operations.filter((operation) => operation.decision === "allow").length, 1);
+  } finally {
+    rmSync(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test("RuntimeToolExecutor denial resumes without executing the shell command", async () => {
+  const workspaceRoot = mkdtempSync(join(tmpdir(), "waggle-shell-denial-"));
+  try {
+    const shellManifest = {
+      ...manifest,
+      agents: manifest.agents.map((agent) => ({ ...agent, policyOverlay: { ...agent.policyOverlay, allowedTools: [...agent.policyOverlay.allowedTools, "shell.exec"] } })),
+      toolManifest: { ...manifest.toolManifest, allowedTools: [...manifest.toolManifest.allowedTools, "shell.exec"] },
+      tools: [...manifest.tools, { name: "shell.exec", required: false, decision: "allow", reason: "governed shell" }],
+      policy: { ...manifest.policy, rules: [...manifest.policy.rules, { match: { tool: "shell.exec" }, decision: "allow", reason: "workspace policy" }], deniedTools: manifest.policy.deniedTools.filter((pattern) => pattern !== "shell.*") }
+    };
+    const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ workspaceRoot, packageManifest: shellManifest });
+    const evidence = new RunEvidenceRepositoryService(repositories);
+    const input = createRuntimeToolCallInput({ run, runPermissionBoundary, toolName: "shell.exec", toolCallId: "tool_call_shell_deny_1", input: { command: "node --version" } });
+    const execution = executor.execute(input);
+    const required = await waitForTrace(repositories, (event) => event.type === "confirmation.required" && event.payload.toolCallId === input.toolCallId);
+    await evidence.recordConfirmation(run.id, { proposalId: required.payload.confirmationId, decision: "rejected", confirmedBy: "user:desktop" });
+    const result = await execution;
+
+    assert.equal(result.status, "deny");
+    assert.equal(result.output.denied, true);
+    assert.equal((await repositories.toolCalls.get(input.toolCallId)).status, "denied");
+    const events = await repositories.traceEvents.list();
+    assert.equal(events.filter((event) => event.type === "tool.call.completed" && event.payload.toolCallId === input.toolCallId).length, 0);
+    assert.equal(events.filter((event) => event.type === "tool.call.denied" && event.payload.toolCallId === input.toolCallId).length, 1);
+    const operations = (await repositories.workspaceFileOperations.list()).filter((operation) => operation.toolCallId === input.toolCallId);
+    assert.equal(operations.filter((operation) => operation.decision === "allow").length, 0);
   } finally {
     rmSync(workspaceRoot, { recursive: true, force: true });
   }

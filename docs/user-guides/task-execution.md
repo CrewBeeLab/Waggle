@@ -315,6 +315,8 @@ Some tools return a confirmation request instead of executing immediately. Read 
 curl -sS "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/confirmations"
 ```
 
+For a Waggle-owned tool permission such as a Direct Mode shell ask, the Control Plane persists `confirmation.required`, changes the Run to `waiting_for_confirmation`, and keeps the original tool invocation suspended. The original `POST /runs/:runId/execute` request completes only after a decision, cancellation, or timeout. A UI may therefore keep that request in the background while another connection watches events and submits the decision.
+
 Approve or deny one confirmation:
 
 ```bash
@@ -327,6 +329,8 @@ curl -sS -X POST "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/confirmations/$
 ```
 
 The legacy CLI wording `approve|deny` maps to the confirmation API decisions used by the Control Plane. For direct HTTP calls, use `confirmed`, `rejected`, `edited`, or `expired`.
+
+`confirmed` resumes the same Run and executes the original tool call once. `rejected` resumes the agent loop with a denied tool result and does not execute the action. Repeating the same decision is idempotent; attempting a conflicting second decision returns `409 confirmation_already_decided`. After reconnecting, rebuild the approval UI from `/confirmations` and `/events`; do not submit a new Run or tool call for the pending action.
 
 ## Common Failures
 

@@ -94,7 +94,7 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
   ) {}
 
   async execute(input: RuntimeToolCallInput): Promise<RuntimeToolCallResult> {
-    const timestamp = this.now();
+    let timestamp = this.now();
     const toolCallId = input.toolCallId ?? input.runtimeToolCallId ?? `tool_call_${randomUUID()}`;
     const run = await this.repositories.agentRuns.get(input.runId);
     if (run === undefined) {
@@ -201,7 +201,45 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     const startedTrace = await this.appendTraceEvent(input.runId, "tool.call.started", "tool", timestamp, { toolCallId, toolName: input.toolName, input: redactJsonObject(inputObject) });
     let providerResult: ProductToolProviderCallResult;
     try {
-      const workspaceResult = await new WorkspaceToolService({ repositories: this.repositories, now: this.now }).execute({ run, toolCallId, toolName: input.toolName, input: inputObject });
+      const workspaceTools = new WorkspaceToolService({ repositories: this.repositories, now: this.now });
+      let workspaceResult = await workspaceTools.execute({ run, toolCallId, toolName: input.toolName, input: inputObject });
+      if (workspaceResult !== undefined && requiresWorkspaceConfirmation(workspaceResult.output)) {
+        const confirmation = await this.waitForWorkspaceConfirmation({
+          input,
+          run,
+          toolCallId,
+          inputObject,
+          reason: readStringProperty(workspaceResult.output, "reason") ?? "workspace_confirmation_required"
+        });
+        timestamp = this.now();
+        if (confirmation.decision === "rejected") {
+          await this.persistToolCall({ input, toolCallId, timestamp, status: "denied", inputObject, output: confirmation.output });
+          const trace = await this.appendTraceEvent(input.runId, "tool.call.denied", "permission_guard", timestamp, {
+            toolCallId,
+            toolName: input.toolName,
+            confirmationId: confirmation.confirmationId,
+            reason: confirmation.reason,
+            output: confirmation.output
+          });
+          const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.confirmation_denied", details: { confirmationId: confirmation.confirmationId, reason: confirmation.reason } });
+          return {
+            status: "deny",
+            reason: confirmation.reason,
+            output: confirmation.output,
+            auditRef: audit.id,
+            traceRef: trace.id,
+            llmSummary: `Tool ${input.toolName} was denied by confirmation.`,
+            redactedDetails: { toolName: input.toolName, confirmationId: confirmation.confirmationId, reason: confirmation.reason }
+          };
+        }
+        workspaceResult = await workspaceTools.execute({
+          run,
+          toolCallId,
+          toolName: input.toolName,
+          input: inputObject,
+          confirmationGrant: { confirmationId: confirmation.confirmationId, toolCallId }
+        });
+      }
       providerResult = workspaceResult ?? (resolvedProviderTool === undefined ? await this.productToolProvider.call({
           productId: run.productId,
           runId: input.runId,
@@ -243,6 +281,85 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
       llmSummary: `Tool ${input.toolName} executed through Waggle Tool Proxy.`,
       redactedDetails: { toolName: input.toolName, output: redactJsonObject(providerResult.output) }
     };
+  }
+
+  private async waitForWorkspaceConfirmation(input: { readonly input: RuntimeToolCallInput; readonly run: AgentRunRecord; readonly toolCallId: string; readonly inputObject: JsonObject; readonly reason: string }): Promise<{ readonly confirmationId: string; readonly decision: "confirmed" | "rejected"; readonly reason: string; readonly output: JsonObject }> {
+    const timestamp = this.now();
+    const confirmationId = `confirmation_${stableHash({ runId: input.run.id, toolCallId: input.toolCallId }).slice(7, 23)}`;
+    const command = readStringProperty(input.inputObject, "command");
+    const requiredPayload: JsonObject = {
+      confirmationId,
+      kind: input.input.toolName === "shell.exec" ? "shell_command" : "tool_permission",
+      owner: "waggle",
+      title: input.input.toolName === "shell.exec" ? "Approve shell command?" : `Approve ${input.input.toolName}?`,
+      reason: input.reason,
+      riskLevel: "medium",
+      toolCallId: input.toolCallId,
+      toolName: input.input.toolName,
+      runPermissionBoundaryId: input.input.runPermissionBoundary.boundaryId,
+      ...(command === undefined ? {} : { commandPreview: command, target: command }),
+      requiredReview: input.input.toolName === "shell.exec" ? "command" : "none",
+      allowedDecisions: ["approve_once", "deny"]
+    };
+
+    await this.persistToolCall({ input: input.input, toolCallId: input.toolCallId, timestamp, status: "allowed", inputObject: input.inputObject });
+    await this.persistPermissionDecision({ input: input.input, toolCallId: input.toolCallId, timestamp, decision: "ask", reason: input.reason, details: { confirmationId, policyLayer: "workspace" } });
+    await this.appendTraceEvent(input.run.id, "confirmation.required", "permission_guard", timestamp, requiredPayload);
+    const waitingTrace = await this.appendTraceEvent(input.run.id, "run.waiting_for_confirmation", "permission_guard", timestamp, requiredPayload);
+    const currentRun = await this.repositories.agentRuns.get(input.run.id);
+    if (currentRun !== undefined) {
+      await this.repositories.agentRuns.upsert({ ...currentRun, status: "waiting_for_confirmation", updatedAt: timestamp });
+    }
+    const audit = await this.persistAudit({ input: input.input, toolCallId: input.toolCallId, timestamp, action: "tool_call.confirmation_required", details: requiredPayload });
+    await scheduleDurableCallbackEvent(this.repositories, {
+      aggregateType: "confirmation",
+      aggregateId: confirmationId,
+      productId: input.run.productId,
+      runId: input.run.id,
+      eventType: "confirmation.required",
+      payload: requiredPayload,
+      now: timestamp
+    });
+
+    const recorded = await this.waitForRecordedConfirmation(input.run.id, confirmationId, input.input.signal);
+    const resolvedAt = this.now();
+    const approved = recorded.decision === "confirmed";
+    const reason = approved ? "confirmation_approved_once" : "confirmation_denied";
+    await this.persistPermissionDecision({ input: input.input, toolCallId: input.toolCallId, timestamp: resolvedAt, decision: approved ? "allow" : "deny", reason, details: { confirmationId, confirmedBy: recorded.confirmedBy } });
+    await this.appendTraceEvent(input.run.id, "confirmation.resolved", "permission_guard", resolvedAt, {
+      confirmationId,
+      toolCallId: input.toolCallId,
+      decision: recorded.decision,
+      confirmedBy: recorded.confirmedBy,
+      requiredTraceRef: waitingTrace.id,
+      auditRef: audit.id
+    });
+    const resumedRun = await this.repositories.agentRuns.get(input.run.id);
+    if (resumedRun !== undefined && resumedRun.status === "waiting_for_confirmation") {
+      await this.repositories.agentRuns.upsert({ ...resumedRun, status: "running", updatedAt: resolvedAt });
+    }
+    return {
+      confirmationId,
+      decision: approved ? "confirmed" : "rejected",
+      reason,
+      output: { ok: false, denied: !approved, requiresConfirmation: false, confirmationId, decision: recorded.decision, reason }
+    };
+  }
+
+  private async waitForRecordedConfirmation(runId: string, confirmationId: string, signal?: AbortSignal): Promise<{ readonly decision: "confirmed" | "rejected"; readonly confirmedBy: string }> {
+    while (true) {
+      if (signal?.aborted === true) throw signal.reason ?? new Error("tool_confirmation_wait_aborted");
+      const events = await this.repositories.traceEvents.list();
+      const recorded = events
+        .filter((event) => event.runId === runId && event.type === "confirmation.recorded")
+        .filter((event) => readStringProperty(event.payload, "proposalId") === confirmationId || readStringProperty(event.payload, "confirmationId") === confirmationId)
+        .sort((left, right) => right.sequence - left.sequence)[0];
+      const decision = recorded === undefined ? undefined : readStringProperty(recorded.payload, "decision");
+      if (decision === "confirmed" || decision === "rejected" || decision === "expired" || decision === "edited") {
+        return { decision: decision === "confirmed" ? "confirmed" : "rejected", confirmedBy: readStringProperty(recorded?.payload, "confirmedBy") ?? "waggle-client" };
+      }
+      await waitForConfirmationPoll(signal);
+    }
   }
 
   private async evaluateRunProviderSurface(input: RuntimeToolCallInput, toolDefinition: ToolDefinition): Promise<{ readonly reason: string; readonly details: Readonly<Record<string, unknown>> } | undefined> {
@@ -505,5 +622,32 @@ interface PersistAuditInput {
   readonly timestamp: string;
   readonly action: string;
   readonly details: JsonObject;
+}
+
+function requiresWorkspaceConfirmation(output: JsonObject): boolean {
+  return output.requiresConfirmation === true;
+}
+
+function readStringProperty(value: JsonObject | undefined, key: string): string | undefined {
+  const found = value?.[key];
+  return typeof found === "string" && found.length > 0 ? found : undefined;
+}
+
+async function waitForConfirmationPoll(signal?: AbortSignal): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const complete = () => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    };
+    const timeout = globalThis.setTimeout(complete, 100);
+    const abort = () => {
+      globalThis.clearTimeout(timeout);
+      signal?.removeEventListener("abort", abort);
+      reject(signal?.reason ?? new Error("tool_confirmation_wait_aborted"));
+    };
+    if (signal === undefined) return;
+    if (signal.aborted) abort();
+    else signal.addEventListener("abort", abort, { once: true });
+  });
 }
 

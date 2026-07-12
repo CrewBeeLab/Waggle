@@ -301,6 +301,10 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
   });
 
   app.post<{ Params: ConfirmationParams }>("/waggle/v1/runs/:runId/confirmations/:confirmationId/decide", async (request, reply) => {
+    const confirmation = (await listRunConfirmations(services, request.params.runId)).find((candidate) => readStringField(candidate, "id") === request.params.confirmationId);
+    if (confirmation === undefined) {
+      return reply.code(404).send({ error: "confirmation_not_found", runId: request.params.runId, confirmationId: request.params.confirmationId });
+    }
     const decision = readConfirmationDecision(request.body);
     if (decision === undefined) {
       return reply.code(400).send({ error: "invalid_confirmation_decision_request", required: ["decision"] });
@@ -359,11 +363,25 @@ async function listRunConfirmations(services: ControlPlaneServices, runId: strin
   const recorded = new Map<string, JsonObject>();
   for (const event of traceEvents) {
     if (event.type !== "confirmation.recorded") continue;
-    const proposalId = readStringField(event.payload, "proposalId");
-    if (proposalId !== undefined) recorded.set(proposalId, event.payload);
+    const confirmationId = readStringField(event.payload, "confirmationId") ?? readStringField(event.payload, "proposalId");
+    if (confirmationId !== undefined) recorded.set(confirmationId, event.payload);
   }
 
   const confirmations: JsonObject[] = [];
+  for (const event of traceEvents) {
+    if (event.type !== "confirmation.required") continue;
+    const confirmationId = readStringField(event.payload, "confirmationId");
+    if (confirmationId === undefined || confirmations.some((confirmation) => confirmation.id === confirmationId)) continue;
+    const recordedPayload = recorded.get(confirmationId);
+    confirmations.push({
+      ...event.payload,
+      id: confirmationId,
+      runId,
+      status: recordedPayload === undefined ? "pending" : "decided",
+      traceRef: event.id,
+      ...(recordedPayload === undefined ? {} : { decision: recordedPayload })
+    });
+  }
   for (const event of traceEvents) {
     if (event.type !== "artifact.created") continue;
     const proposal = readJsonObjectField(event.payload, "businessEffectProposal");
@@ -381,9 +399,9 @@ async function listRunConfirmations(services: ControlPlaneServices, runId: strin
     const recordedPayload = recorded.get(proposalId);
     confirmations.push(recordedPayload === undefined ? { ...confirmation, ...(descriptor === undefined ? {} : { descriptor }) } : { ...confirmation, decision: recordedPayload });
   }
-  for (const [proposalId, recordedPayload] of recorded) {
-    if (confirmations.some((confirmation) => confirmation.id === proposalId)) continue;
-    confirmations.push({ id: proposalId, runId, type: "business_effect", status: "decided", decision: recordedPayload });
+  for (const [confirmationId, recordedPayload] of recorded) {
+    if (confirmations.some((confirmation) => confirmation.id === confirmationId)) continue;
+    confirmations.push({ id: confirmationId, runId, type: "business_effect", status: "decided", decision: recordedPayload });
   }
   return confirmations;
 }
@@ -463,6 +481,16 @@ async function recordConfirmationResponse(services: ControlPlaneServices, runId:
   const body = parseConfirmRunBody(requestBody);
   if (body === undefined) {
     return reply.code(400).send({ error: "invalid_confirmation_request" });
+  }
+  const existingDecision = (await services.runEvidence.listTraceEvents(runId))
+    .filter((event) => event.type === "confirmation.recorded")
+    .find((event) => readStringField(event.payload, "confirmationId") === body.proposalId || readStringField(event.payload, "proposalId") === body.proposalId);
+  if (existingDecision !== undefined) {
+    const decision = readStringField(existingDecision.payload, "decision");
+    if (decision !== body.decision) {
+      return reply.code(409).send({ error: "confirmation_already_decided", runId, confirmationId: body.proposalId, decision });
+    }
+    return reply.code(200).send({ runId, confirmation: existingDecision.payload, traceRef: existingDecision.id, replayed: true });
   }
   const diffReadyError = await validateDiffReadyApproval(services, runId, requestBody);
   if (diffReadyError !== undefined) return reply.code(409).send(diffReadyError);

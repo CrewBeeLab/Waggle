@@ -334,7 +334,7 @@ function toPiToolResult(toolName: string, result: RuntimeToolCallResult): AgentT
       auditRef: result.auditRef,
       traceRef: result.traceRef
     },
-    ...(result.status === "ok" ? {} : { terminate: true })
+    ...(result.terminateTurn === true ? { terminate: true } : {})
   };
 }
 

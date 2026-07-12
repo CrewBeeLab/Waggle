@@ -315,6 +315,8 @@ curl -sS "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/evidence"
 curl -sS "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/confirmations"
 ```
 
+对于 Direct Mode shell ask 这类由 Waggle 管理的工具权限确认，Control Plane 会持久化 `confirmation.required`，把 Run 状态切换为 `waiting_for_confirmation`，并暂停原始工具调用。原 `POST /runs/:runId/execute` 请求会在确认、取消或超时后才结束；UI 可以让该请求在后台等待，同时通过另一条连接监听事件并提交决定。
+
 批准或拒绝某个 confirmation：
 
 ```bash
@@ -327,6 +329,8 @@ curl -sS -X POST "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/confirmations/$
 ```
 
 CLI 中的 `approve|deny` 是交互层用语；直接 HTTP 调用时，请使用 Control Plane confirmation API 的 `confirmed`、`rejected`、`edited` 或 `expired`。
+
+`confirmed` 会恢复同一个 Run，并且只执行一次原始工具调用；`rejected` 会把 denied 工具结果交回 agent loop，且不会执行该操作。重复提交相同决定是幂等的；提交冲突的第二个决定会返回 `409 confirmation_already_decided`。客户端重连后应从 `/confirmations` 与 `/events` 重建审批界面，不要为待确认操作创建新的 Run 或工具调用。
 
 ## 常见失败
 

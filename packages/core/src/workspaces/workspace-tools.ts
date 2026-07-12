@@ -18,6 +18,10 @@ export interface ExecuteWorkspaceToolInput {
   readonly toolCallId: string;
   readonly toolName: string;
   readonly input: JsonObject;
+  readonly confirmationGrant?: {
+    readonly confirmationId: string;
+    readonly toolCallId: string;
+  };
 }
 
 export interface ExecuteWorkspaceToolResult {
@@ -171,7 +175,8 @@ export class WorkspaceToolService {
     }
 
     const policyDecision = evaluateShellPolicy(scope.workspace.policy.shell, command);
-    if (policyDecision.decision !== "allow") {
+    const confirmed = policyDecision.decision === "ask" && input.confirmationGrant?.toolCallId === input.toolCallId;
+    if (policyDecision.decision !== "allow" && !confirmed) {
       await this.recordOperation(input, scope.workspace, "shell", command, policyDecision.decision, policyDecision.reason);
       return { ok: false, denied: policyDecision.decision === "deny", requiresConfirmation: policyDecision.decision === "ask", reason: policyDecision.reason };
     }

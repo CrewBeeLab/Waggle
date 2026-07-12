@@ -83,6 +83,46 @@ const complexChecklistToolProvider = {
   }
 };
 
+const shellConfirmationRuntimeAdapter = {
+  id: "shell-confirmation-runtime",
+  kind: "mock",
+  async execute(input) {
+    const tool = input.allowedTools.find((candidate) => candidate.name === "shell.exec");
+    if (tool === undefined) return { runId: input.runId, status: "failed", error: "shell.exec tool is unavailable" };
+    const toolResult = await input.toolExecutor.execute({
+      runId: input.runId,
+      sessionId: input.sessionId,
+      packageId: input.packageId,
+      workspaceId: input.workspaceId,
+      actorUserId: input.actorUserId,
+      toolName: "shell.exec",
+      toolVersion: tool.version ?? "unversioned",
+      toolCallId: `tool_call_${input.runId}_shell_confirmation`,
+      input: { command: "node --version" },
+      runPermissionBoundary: input.runPermissionBoundary,
+      signal: input.abortSignal
+    });
+    if (toolResult.status !== "ok") return { runId: input.runId, status: "failed", error: toolResult.reason ?? toolResult.llmSummary };
+    const output = toolResult.output;
+    const finalText = `SHELL_CONFIRMATION_RESUME_OK stdout=${String(output.stdout).trim()} exitCode=${output.exitCode}`;
+    await input.eventSink.emit({ runId: input.runId, type: "message.completed", actor: "runtime", payload: { role: "assistant", content: finalText } });
+    return { runId: input.runId, status: "completed", finalText, usage: { inputTokens: input.prompt.length, outputTokens: finalText.length, totalTokens: input.prompt.length + finalText.length } };
+  },
+  async health() {
+    return { id: "shell-confirmation-runtime", healthy: true, metadata: { deterministic: true } };
+  }
+};
+
+async function waitForPendingConfirmation(app, runId) {
+  for (let attempt = 0; attempt < 100; attempt += 1) {
+    const response = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/confirmations` });
+    const pending = response.json().confirmations.find((confirmation) => confirmation.status === "pending");
+    if (pending !== undefined) return pending;
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`Timed out waiting for pending confirmation for ${runId}`);
+}
+
 const prdProviderSurfaceRuntimeAdapter = {
   id: "prd-provider-surface-runtime",
   kind: "mock",
@@ -318,7 +358,8 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
   });
 
-  const { app } = await createControlPlaneApp({ config });
+  const services = await createControlPlaneServices(config);
+  const { app } = await createControlPlaneApp({ config, services });
   try {
     const createSessionResponse = await app.inject({
       method: "POST",
@@ -493,8 +534,39 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(topLevelConfirmationResponse.json().id, "proposal_http_legacy_1");
 
     const topLevelConfirmationDecisionResponse = await app.inject({ method: "POST", url: "/waggle/v1/confirmations/proposal_http_legacy_1/decide", payload: { decision: "approved", decidedBy: "user_http_1" } });
-    assert.equal(topLevelConfirmationDecisionResponse.statusCode, 201);
-    assert.equal(topLevelConfirmationDecisionResponse.json().confirmation.proposalId, "proposal_http_legacy_1");
+    assert.equal(topLevelConfirmationDecisionResponse.statusCode, 409);
+    assert.equal(topLevelConfirmationDecisionResponse.json().error, "confirmation_already_decided");
+
+    await services.storage.repositories.traceEvents.create({
+      id: "trace_run_test_http_1_10",
+      runId: "run_test_http_1",
+      sequence: 10,
+      timestamp: "2026-05-31T00:00:10.000Z",
+      type: "confirmation.required",
+      actor: "permission_guard",
+      payload: { confirmationId: "confirmation_shell_http_1", kind: "shell_command", owner: "waggle", title: "Approve shell command?", reason: "shell_policy_default_ask", riskLevel: "medium", toolCallId: "tool_call_shell_http_1", toolName: "shell.exec", commandPreview: "node --version", requiredReview: "command", allowedDecisions: ["approve_once", "deny"] },
+      redactionLevel: "partial"
+    });
+    const pendingConfirmationsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/confirmations" });
+    assert.equal(pendingConfirmationsResponse.statusCode, 200);
+    const pendingShellConfirmation = pendingConfirmationsResponse.json().confirmations.find((candidate) => candidate.id === "confirmation_shell_http_1");
+    assert.equal(pendingShellConfirmation.status, "pending");
+    assert.equal(pendingShellConfirmation.commandPreview, "node --version");
+    const confirmationEventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/events?fromSequence=9" });
+    assert.equal(confirmationEventsResponse.statusCode, 200);
+    assert.equal(confirmationEventsResponse.json().events[0].type, "confirmation.required");
+    assert.equal(confirmationEventsResponse.json().events[0].correlation.confirmationId, "confirmation_shell_http_1");
+    assert.equal(confirmationEventsResponse.json().events[0].payload.commandPreview, "node --version");
+
+    const shellDecisionResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/confirmations/confirmation_shell_http_1/decide", payload: { decision: "approve", decidedBy: "user_http_1" } });
+    assert.equal(shellDecisionResponse.statusCode, 201);
+    assert.equal(shellDecisionResponse.json().confirmation.proposalId, "confirmation_shell_http_1");
+    const replayedShellDecisionResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/confirmations/confirmation_shell_http_1/decide", payload: { decision: "approve", decidedBy: "user_http_1" } });
+    assert.equal(replayedShellDecisionResponse.statusCode, 200);
+    assert.equal(replayedShellDecisionResponse.json().replayed, true);
+    const conflictingShellDecisionResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/confirmations/confirmation_shell_http_1/decide", payload: { decision: "deny", decidedBy: "user_http_1" } });
+    assert.equal(conflictingShellDecisionResponse.statusCode, 409);
+    assert.equal(conflictingShellDecisionResponse.json().error, "confirmation_already_decided");
 
     const invalidConfirmationResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/confirmations", payload: { decision: "confirmed" } });
     assert.equal(invalidConfirmationResponse.statusCode, 400);
@@ -517,11 +589,12 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
 
     const cancelledTraceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/trace" });
     assert.equal(cancelledTraceResponse.statusCode, 200);
-    assert.deepEqual(cancelledTraceResponse.json().events.map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    assert.deepEqual(cancelledTraceResponse.json().events.map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     assert.equal(cancelledTraceResponse.json().events[7].type, "confirmation.recorded");
     assert.equal(cancelledTraceResponse.json().events[8].type, "confirmation.recorded");
-    assert.equal(cancelledTraceResponse.json().events[9].type, "confirmation.recorded");
-    assert.equal(cancelledTraceResponse.json().events[10].type, "run.cancelled");
+    assert.equal(cancelledTraceResponse.json().events[9].type, "confirmation.required");
+    assert.equal(cancelledTraceResponse.json().events[10].type, "confirmation.recorded");
+    assert.equal(cancelledTraceResponse.json().events[11].type, "run.cancelled");
 
     const archiveResponse = await app.inject({ method: "POST", url: "/waggle/v1/sessions/session_test_http_1/archive" });
     assert.equal(archiveResponse.statusCode, 200);
@@ -664,7 +737,8 @@ test("Control Plane stores run model inline API keys as redacted run-scoped secr
     WAGGLE_STORAGE_DRIVER: "sqlite",
     WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
   });
-  const { app } = await createControlPlaneApp({ config });
+  const services = await createControlPlaneServices(config);
+  const { app } = await createControlPlaneApp({ config, services });
   try {
     const session = await app.inject({
       method: "POST",
@@ -1408,6 +1482,76 @@ test("Control Plane creates a project, auto-creates a session, executes a multi-
     assert.equal(evidenceResponse.json().run.status, "succeeded");
     assert.equal(evidenceResponse.json().toolCalls.length, 1);
     assert.equal(evidenceResponse.json().redaction.secretsIncluded, false);
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane pauses and resumes the same Run for shell confirmation", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-shell-confirmation-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+  const baseServices = await createControlPlaneServices(config);
+  const shellPackage = {
+    ...samplePackageManifest,
+    packageId: "test.shell-confirmation",
+    id: "test.shell-confirmation",
+    displayName: "Shell Confirmation Test",
+    agents: samplePackageManifest.agents.map((agent) => ({ ...agent, policyOverlay: { ...agent.policyOverlay, allowedTools: [...agent.policyOverlay.allowedTools, "shell.exec"] } })),
+    toolManifest: { ...samplePackageManifest.toolManifest, allowedTools: [...samplePackageManifest.toolManifest.allowedTools, "shell.exec"] },
+    tools: [...samplePackageManifest.tools, { name: "shell.exec", required: false, decision: "allow", reason: "Workspace Shell Policy remains authoritative" }],
+    policy: { ...samplePackageManifest.policy, rules: [...samplePackageManifest.policy.rules, { match: { tool: "shell.exec" }, decision: "allow", reason: "Workspace Shell Policy remains authoritative" }], deniedTools: samplePackageManifest.policy.deniedTools.filter((pattern) => pattern !== "shell.*") }
+  };
+  await baseServices.storage.repositories.agentPackages.upsert(shellPackage);
+  const services = { ...baseServices, runExecutions: new LocalRunExecutionService(baseServices.storage.repositories, { runtimeAdapter: shellConfirmationRuntimeAdapter, defaultModel: localFauxModel }) };
+  const { app } = await createControlPlaneApp({ config, services });
+  try {
+    const createProjectResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects",
+      payload: { displayName: "Shell Confirmation Project", externalRef: "test:shell-confirmation", external: { provider: "test", tenantRef: "shell-confirmation", projectRef: "default" }, templateId: "desktop-default", filesystem: { driver: "process_local", placement: "desktop_local", rootRef: tempDir, accessMode: "staged_write", shellMode: "ask" } }
+    });
+    assert.equal(createProjectResponse.statusCode, 201);
+    const projectId = createProjectResponse.json().project.projectId;
+    const createRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: shellPackage.packageId, actorRef: "user:shell-confirmation", input: { message: "Run an approved non-inferable shell command." } } });
+    assert.equal(createRunResponse.statusCode, 201);
+    const runId = createRunResponse.json().runId;
+
+    const execution = app.inject({ method: "POST", url: `/waggle/v1/runs/${runId}/execute`, payload: { workerId: "worker_shell_confirmation", poolId: "pool_shell_confirmation" } });
+    const pending = await waitForPendingConfirmation(app, runId);
+    assert.equal(pending.kind, "shell_command");
+    assert.equal(pending.toolName, "shell.exec");
+    assert.equal(pending.commandPreview, "node --version");
+    const waitingRunResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}` });
+    assert.equal(waitingRunResponse.json().status, "waiting_for_confirmation");
+
+    const decisionResponse = await app.inject({ method: "POST", url: `/waggle/v1/runs/${runId}/confirmations/${pending.id}/decide`, payload: { decision: "approve", decidedBy: "user:shell-confirmation" } });
+    assert.equal(decisionResponse.statusCode, 201);
+    const executeResponse = await execution;
+    assert.equal(executeResponse.statusCode, 200);
+    assert.equal(executeResponse.json().run.status, "succeeded");
+    assert.match(executeResponse.json().run.resultSummary.finalText, /SHELL_CONFIRMATION_RESUME_OK stdout=v\d+.* exitCode=0/u);
+
+    const eventsResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/events?includeDeveloperEvents=true&limit=500` });
+    const events = eventsResponse.json().events;
+    const toolCallId = pending.toolCallId;
+    assert.equal(events.filter((event) => event.type === "tool.call.started" && event.correlation?.toolCallId === toolCallId).length, 1);
+    assert.equal(events.filter((event) => event.type === "tool.call.completed" && event.correlation?.toolCallId === toolCallId).length, 1);
+    assert.ok(events.some((event) => event.type === "confirmation.required" && event.correlation?.confirmationId === pending.id));
+    assert.ok(events.some((event) => event.type === "confirmation.recorded" && event.correlation?.confirmationId === pending.id));
+    assert.ok(events.some((event) => event.type === "confirmation.resolved" && event.correlation?.confirmationId === pending.id));
+    const evidenceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/evidence` });
+    const toolCall = evidenceResponse.json().toolCalls.find((candidate) => candidate.id === toolCallId);
+    assert.equal(toolCall.status, "executed");
+    assert.equal(toolCall.output.exitCode, 0);
+    assert.match(toolCall.output.stdout, /^v\d+/u);
+    const decided = (await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/confirmations` })).json().confirmations.find((candidate) => candidate.id === pending.id);
+    assert.equal(decided.status, "decided");
+    assert.equal(decided.decision.decision, "confirmed");
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });
