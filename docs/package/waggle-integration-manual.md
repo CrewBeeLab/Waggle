@@ -307,6 +307,9 @@ Desktop notes:
 - Map product message IDs to stable `idempotencyKey` values.
 - Store Project mapping for the local user/workspace.
 - Render `pendingConfirmations` as user-readable confirmation cards.
+- For a Waggle-owned tool ask, keep the original Run execution in the background while its status is `waiting_for_confirmation`. Watch `confirmation.required` / `confirmation.requested` and submit the decision through `runs.decideConfirmation`; do not create a replacement Run or tool call.
+- `approve` resumes the same ToolCall and executes it once. `deny` resumes with a denied tool result and executes it zero times. Repeating the same decision is idempotent; a conflicting second decision returns `409 confirmation_already_decided`.
+- After renderer or network reconnect, rebuild pending approval state from `runs.confirmations(runId)` plus RunEvent replay. The durable confirmation ID is the dedupe key.
 - Do not expose workspace, Tool Proxy, or permission boundary objects to ordinary users.
 
 ## 6. Honeydo / external product integration

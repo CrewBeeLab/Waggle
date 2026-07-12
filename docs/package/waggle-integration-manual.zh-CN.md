@@ -293,6 +293,9 @@ Desktop 侧实现建议：
 - 将用户消息 ID 映射为稳定 `idempotencyKey`。
 - 保存 Project 与本地用户 / 工作区映射。
 - 将 `pendingConfirmations` 渲染为用户可理解的确认卡。
+- 遇到 Waggle 管理的工具 ask 时，让原 Run 执行在后台等待，Run 状态为 `waiting_for_confirmation`。监听 `confirmation.required` / `confirmation.requested`，并通过 `runs.decideConfirmation` 提交决定；不要创建替代 Run 或重复工具调用。
+- `approve` 恢复同一个 ToolCall 并只执行一次；`deny` 将 denied 工具结果交回 agent loop，执行次数为零。重复提交相同决定是幂等的；冲突的第二个决定返回 `409 confirmation_already_decided`。
+- renderer 或网络重连后，通过 `runs.confirmations(runId)` 与 RunEvent replay 重建待审批状态，并使用持久化 confirmation ID 去重。
 - 不要求用户理解 workspace、Tool Proxy 或权限边界对象。
 
 ## 6. Honeydo / 外部产品接入流程
