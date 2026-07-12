@@ -6,6 +6,7 @@ import {
   CallbackDeliveryService,
   InMemoryModelCredentialSecretStore,
   LocalRunExecutionService,
+  ProjectFileService,
   ProjectService,
   ProductIntegrationRegistryService,
   RunEvidenceRepositoryService,
@@ -27,6 +28,7 @@ export interface ControlPlaneServices {
   readonly productIntegrations: ProductIntegrationRegistryService;
   readonly projects: ProjectService;
   readonly workspaces: WorkspaceManager;
+  readonly projectFiles: ProjectFileService;
   readonly agentPackages: AgentPackageRegistryService;
   readonly tools: ToolRegistryService;
   readonly sessions: AgentSessionRepositoryService;
@@ -51,12 +53,14 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
   await storage.migrate();
   await seedControlPlaneContractFixtures(config, storage);
   const modelSecretStore = new InMemoryModelCredentialSecretStore();
+  const workspaces = new WorkspaceManager({ repositories: storage.repositories, dataRoot: config.workspace.parent });
 
   return {
     storage,
     productIntegrations: new ProductIntegrationRegistryService(storage.repositories),
     projects: new ProjectService({ repositories: storage.repositories, defaultWorkspacePlacement: defaultWorkspacePlacementFor(config) }),
-    workspaces: new WorkspaceManager({ repositories: storage.repositories, dataRoot: config.workspace.parent }),
+    workspaces,
+    projectFiles: new ProjectFileService({ repositories: storage.repositories, workspaceManager: workspaces }),
     agentPackages: new AgentPackageRegistryService(storage.repositories),
     tools: new ToolRegistryService(storage.repositories),
     sessions: new AgentSessionRepositoryService(storage.repositories),

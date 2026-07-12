@@ -180,6 +180,12 @@ export class WorkspaceToolService {
       return await this.executeShellCopy(input, scope, command, parsed.argv);
     }
 
+    if (isEchoCommand(parsed.argv)) {
+      const stdout = `${parsed.argv.slice(1).join(" ")}\n`;
+      await this.recordOperation(input, scope.workspace, "shell", command, "allow", "shell_command_executed");
+      return { ok: true, command, exitCode: 0, stdout, stderr: "", timedOut: false, truncated: false };
+    }
+
     const timeoutMs = boundedTimeoutMs(input.input.timeoutMs, scope.workspace.policy.shell.timeoutSeconds);
     const outputMaxBytes = scope.workspace.policy.shell.outputMaxBytes;
     const result = await runProcess({
@@ -518,6 +524,10 @@ function parseShellCommand(command: string): ParsedShellCommand {
 function isCopyCommand(argv: readonly string[]): boolean {
   const executable = (argv[0] ?? "").toLowerCase();
   return executable === "cp" || executable === "copy";
+}
+
+function isEchoCommand(argv: readonly string[]): boolean {
+  return (argv[0] ?? "").toLowerCase() === "echo";
 }
 
 function evaluateShellPolicy(policy: ShellPolicy, command: string): { readonly decision: "allow" | "ask" | "deny"; readonly reason: string } {

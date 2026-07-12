@@ -42,6 +42,15 @@ Development Compose services run from Docker images. The required update path is
 
 Do not assume an already-running Compose container contains the latest source change. If Desktop or SDK behavior looks stale, first verify the rebuilt `dist/packages/waggle-<version>-development/` artifact contains the expected change, then rebuild the image and recreate the Compose service.
 
+On a Windows development host with an existing Waggle installation, "start Waggle" means the complete refresh-and-start sequence unless the operator explicitly requests a no-build recovery:
+
+1. Build `dist/packages/waggle-<version>-development/` from the current source with `corepack pnpm package:dev`.
+2. Start Docker Desktop and wait until `docker info` succeeds. Existing containers and volumes may still be installed while the daemon is stopped.
+3. Change to the built development package directory and apply `development + developer-lite + postgres` Compose deployment. This builds the image and starts both PostgreSQL and Control Plane.
+4. Verify Compose status, `/health`, `/doctor`, and `/compatibility`. Tool, SSE, or agent-loop work also requires a real run with events and evidence.
+
+`docker compose up -d` or `restart.mjs --target compose --no-build` only recovers the previously built image. It does not satisfy the latest-source development startup rule.
+
 ## CI workflows
 
 | Workflow | File | Trigger | Purpose |

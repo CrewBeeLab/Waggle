@@ -80,6 +80,36 @@ export interface ProjectFilesystemVerificationResponse {
   readonly verification: JsonObject;
 }
 
+export type ProjectFileErrorCode = "denied" | "not_found" | "secret_redacted" | "unavailable";
+
+export interface ProjectFileTreeEntry {
+  readonly path: string;
+  readonly name: string;
+  readonly kind: "file" | "directory" | "other";
+  readonly size?: number;
+  readonly modifiedAt?: string;
+}
+
+export interface ProjectFilesResponse {
+  readonly projectId: string;
+  readonly path: string;
+  readonly entries: readonly ProjectFileTreeEntry[];
+  readonly nextCursor?: string;
+  readonly truncated: boolean;
+}
+
+export interface ProjectFileContentResponse {
+  readonly projectId: string;
+  readonly path: string;
+  readonly content: string;
+  readonly encoding: "utf-8";
+  readonly contentHash: string;
+  readonly startLine: number;
+  readonly endLine: number;
+  readonly totalLines: number;
+  readonly truncated: boolean;
+}
+
 export interface CreateProjectCapabilityBindingRequest extends ProjectCapabilityBindingInput {}
 
 export interface PatchProjectCapabilityBindingRequest {

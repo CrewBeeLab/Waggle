@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { AgentDefinition, AgentPackageManifest, AgentRunRecord, JsonObject, ModelSelection, PackageRef, RunModelRequest, RunPermissionBoundary, RunProviderRequest, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
+import type { AgentDefinition, AgentPackageManifest, AgentRunRecord, AgentSessionRecord, JsonObject, ModelSelection, PackageRef, RunModelRequest, RunPermissionBoundary, RunProviderRequest, RunStatus, RunTraceEvent } from "@crewbeelab/waggle-protocol";
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import type { ModelCredentialSecretStore } from "../models/model-credential-store.js";
 import { RunModelResolverService } from "../models/run-model-resolver-service.js";
@@ -172,6 +172,7 @@ export class AgentRunRepositoryService {
     await this.repositories.runQueue.create(createRunQueueRecord({ record, manifest, timestamp }));
     await this.persistRunCreationEvidence({ record, manifest, policyHash: boundary.policyHash, timestamp });
     await this.persistIdempotencyCompletion(input, record, timestamp);
+    await this.persistAcceptedUserMessage(session, record, timestamp);
     return record;
   }
 
@@ -264,6 +265,23 @@ export class AgentRunRepositoryService {
     await this.repositories.idempotencyKeys.upsert(idempotencyRecord);
   }
 
+  private async persistAcceptedUserMessage(session: AgentSessionRecord, record: AgentRunRecord, timestamp: string): Promise<void> {
+    const content = readRunInputMessage(record.metadata?.input);
+    if (content === undefined) return;
+    const existing = readSessionMessageObjects(session.metadata);
+    if (existing.some((message) => readMessageRunId(message) === record.id && readMessageSource(message) === "run_input")) return;
+    const acceptedMessage: JsonObject = { role: "user", content, metadata: { source: "run_input", runId: record.id, recordedAt: timestamp, status: "accepted" } };
+    const optimisticIndex = existing.findLastIndex((message) => message.role === "user" && message.content === content && readMessageRunId(message) === undefined);
+    const messages = optimisticIndex === -1
+      ? [...existing, acceptedMessage].slice(-80)
+      : existing.map((message, index) => index === optimisticIndex ? { ...message, ...acceptedMessage, metadata: { ...(isJsonObject(message.metadata) ? message.metadata : {}), ...(acceptedMessage.metadata as JsonObject) } } : message).slice(-80);
+    await this.repositories.agentSessions.upsert({
+      ...session,
+      metadata: { ...(session.metadata ?? {}), messages },
+      updatedAt: timestamp
+    });
+  }
+
   private async nextTraceSequence(runId: string): Promise<number> {
     const events = await this.repositories.traceEvents.list();
     return events.filter((event) => event.runId === runId).reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
@@ -303,6 +321,34 @@ export class AgentRunRepositoryService {
     }
     await this.repositories.auditRecords.create(createRunCreationAuditRecord({ record, manifest, policyHash, timestamp }));
   }
+}
+
+function readRunInputMessage(value: unknown): string | undefined {
+  if (!isJsonObject(value)) return undefined;
+  for (const key of ["message", "query", "task"] as const) {
+    const content = value[key];
+    if (typeof content === "string" && content.length > 0) return content;
+  }
+  return undefined;
+}
+
+function readSessionMessageObjects(metadata: JsonObject | undefined): JsonObject[] {
+  const messages = metadata?.messages;
+  return Array.isArray(messages)
+    ? messages.filter((message): message is JsonObject => isJsonObject(message))
+    : [];
+}
+
+function readMessageRunId(message: JsonObject): string | undefined {
+  return isJsonObject(message.metadata) && typeof message.metadata.runId === "string" ? message.metadata.runId : undefined;
+}
+
+function readMessageSource(message: JsonObject): string | undefined {
+  return isJsonObject(message.metadata) && typeof message.metadata.source === "string" ? message.metadata.source : undefined;
+}
+
+function isJsonObject(value: unknown): value is JsonObject {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function isArchivedSessionStatus(status: string): boolean {

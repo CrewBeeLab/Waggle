@@ -85,7 +85,7 @@ if (openApi?.components?.securitySchemes?.bearerAuth === undefined) failures.pus
 if (openApi?.paths?.["/waggle/v1/runs/{runId}/events/stream"]?.get?.responses?.["200"]?.content?.["text/event-stream"] === undefined) failures.push("OpenAPI SSE event stream response missing text/event-stream content");
 if (openApi?.paths?.["/waggle/v1/runs/{runId}/events:stream"]?.get?.responses?.["200"]?.content?.["text/event-stream"] === undefined) failures.push("OpenAPI canonical SSE event stream response missing text/event-stream content");
 if (openApi?.paths?.["/waggle/v1/projects:upsert"]?.post?.requestBody?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/CreateProjectRequest") failures.push("OpenAPI project upsert request body must reference CreateProjectRequest schema");
-if (openApi?.paths?.["/waggle/v1/sessions/{sessionId}/runs"]?.post?.requestBody?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/RunRequest") failures.push("OpenAPI session run request body must reference RunRequest schema");
+if (openApi?.paths?.["/waggle/v1/sessions/{sessionId}/runs"]?.post?.requestBody?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/CreateSessionRunRequest") failures.push("OpenAPI session run request body must reference CreateSessionRunRequest schema");
 if (openApi?.paths?.["/waggle/v1/sessions/{sessionId}/runs"]?.get?.responses?.["200"]?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/AgentRunListResponse") failures.push("OpenAPI session run list response must reference AgentRunListResponse schema");
 
 const compatibilityMatrixPath = process.env.WAGGLE_COMPATIBILITY_MATRIX;

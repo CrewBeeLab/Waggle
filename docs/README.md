@@ -12,6 +12,7 @@ Workspace-wide product and public-contract documents may also exist outside this
 | Need | Document |
 | --- | --- |
 | Build, deploy, restart, and operate Waggle in every supported environment | [user-guides/build-deploy-operate.md](./user-guides/build-deploy-operate.md) |
+| Submit and execute tasks from the CLI or direct HTTP calls | [user-guides/task-execution.md](./user-guides/task-execution.md) |
 | Understand CI workflows, required checks, package artifacts, and release gates | [user-guides/cicd.md](./user-guides/cicd.md) |
 | Configure LLM provider/model/API key | [user-guides/model-configuration.md](./user-guides/model-configuration.md) |
 | Choose the right unit, contract, integration, packaged Docker, or live run test | [development/testing-strategy.md](./development/testing-strategy.md) |

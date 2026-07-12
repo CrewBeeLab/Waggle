@@ -79,7 +79,7 @@ export function toPiCoreToolResult(result: RuntimeToolCallResult): PiToolResultS
     content: [
       {
         type: "text",
-        text: result.userVisibleText ?? result.llmSummary
+        text: formatRuntimeToolResultForModel(result)
       }
     ],
     details: {
@@ -92,4 +92,20 @@ export function toPiCoreToolResult(result: RuntimeToolCallResult): PiToolResultS
   };
 
   return result.terminateTurn === undefined ? plan : { ...plan, terminate: result.terminateTurn };
+}
+
+export function formatRuntimeToolResultForModel(result: RuntimeToolCallResult, toolName?: string): string {
+  const payload = result.status === "ok"
+    ? {
+        status: result.status,
+        ...(toolName === undefined ? {} : { toolName }),
+        output: result.output ?? null
+      }
+    : {
+        status: result.status,
+        ...(toolName === undefined ? {} : { toolName }),
+        ...(result.reason === undefined ? {} : { reason: result.reason }),
+        details: result.redactedDetails
+      };
+  return JSON.stringify(payload);
 }

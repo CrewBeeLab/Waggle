@@ -175,7 +175,7 @@ function createOpenApiPaths(): JsonObject {
       description: route.description,
       deprecated: route.deprecated === true ? true : undefined,
       tags: [route.ownerModule],
-      parameters: pathParameters(route.path),
+      parameters: routeParameters(route.method, route.path),
       requestBody: requestBodyForRoute(route.method, route.path),
       responses: responsesForRoute(route.method, route.path),
       security: route.path.startsWith("/waggle/console") ? [] : [{ bearerAuth: [] }]
@@ -319,6 +319,8 @@ function responseSchemaNameForRoute(method: string, path: string): string | unde
   if (method === "GET" && path === "/waggle/v1/projects/:projectId/capabilities") return "ProjectCapabilityBindingsResponse";
   if ((method === "POST" && path === "/waggle/v1/projects/:projectId/capabilities") || (method === "PATCH" && path === "/waggle/v1/projects/:projectId/capabilities/:bindingId") || (method === "POST" && path === "/waggle/v1/projects/:projectId/capabilities/:bindingId/disable")) return "ProjectCapabilityBindingResponse";
   if (method === "GET" && path === "/waggle/v1/projects/:projectId/filesystem") return "ProjectFilesystemResponse";
+  if (method === "GET" && path === "/waggle/v1/projects/:projectId/files") return "ProjectFilesResponse";
+  if (method === "GET" && path === "/waggle/v1/projects/:projectId/files/content") return "ProjectFileContentResponse";
   if ((method === "POST" && path === "/waggle/v1/projects/:projectId/filesystem/bind") || (method === "POST" && path === "/waggle/v1/projects/:projectId/filesystem/verify")) return "ProjectFilesystemVerificationResponse";
   if (method === "POST" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunRecord";
   if (method === "GET" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunListResponse";
@@ -341,6 +343,24 @@ function pathParameters(path: string): readonly JsonObject[] {
     required: true,
     schema: { type: "string" }
   }));
+}
+
+function routeParameters(method: string, path: string): readonly JsonObject[] {
+  const parameters = [...pathParameters(path)];
+  if (method === "GET" && (path === "/waggle/v1/projects/:projectId/files" || path === "/waggle/v1/projects/:projectId/files/content")) {
+    parameters.push({ name: "actorRef", in: "query", required: true, schema: { type: "string" } });
+    parameters.push({ name: "path", in: "query", required: path.endsWith("/content"), schema: { type: "string" } });
+    if (path.endsWith("/files")) {
+      parameters.push({ name: "depth", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 8 } });
+      parameters.push({ name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 500 } });
+      parameters.push({ name: "cursor", in: "query", required: false, schema: { type: "string" } });
+    } else {
+      parameters.push({ name: "startLine", in: "query", required: false, schema: { type: "integer", minimum: 1 } });
+      parameters.push({ name: "endLine", in: "query", required: false, schema: { type: "integer", minimum: 1 } });
+      parameters.push({ name: "maxBytes", in: "query", required: false, schema: { type: "integer", minimum: 1 } });
+    }
+  }
+  return parameters;
 }
 
 function jsonRequestBody(schema: JsonObject): JsonObject {

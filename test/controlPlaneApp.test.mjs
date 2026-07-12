@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -457,7 +457,10 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
 
     const messagesResponse = await app.inject({ method: "GET", url: "/waggle/v1/sessions/session_test_http_1/messages" });
     assert.equal(messagesResponse.statusCode, 200);
-    assert.deepEqual(messagesResponse.json().messages, [{ role: "user", content: "Create a safe run" }]);
+    assert.equal(messagesResponse.json().messages.length, 1);
+    assert.equal(messagesResponse.json().messages[0].content, "Create a safe run");
+    assert.equal(messagesResponse.json().messages[0].metadata.runId, "run_test_http_1");
+    assert.equal(messagesResponse.json().messages[0].metadata.status, "accepted");
 
     const confirmationResponse = await app.inject({
       method: "POST",
@@ -1153,6 +1156,76 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     const archiveProjectResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/archive` });
     assert.equal(archiveProjectResponse.statusCode, 200);
     assert.equal(archiveProjectResponse.json().project.status, "archived");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane exposes bounded governed Project file tree and content APIs", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-project-files-"));
+  mkdirSync(join(tempDir, "src"), { recursive: true });
+  writeFileSync(join(tempDir, "README.md"), "line one\nline two\nline three\n", "utf8");
+  writeFileSync(join(tempDir, "src", "alpha.ts"), "export const alpha = 1;\n", "utf8");
+  writeFileSync(join(tempDir, "src", "beta.ts"), "export const beta = 2;\n", "utf8");
+  writeFileSync(join(tempDir, ".env"), "SECRET_VALUE=must-not-leak\n", "utf8");
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.files.db")
+  });
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const projectResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects",
+      payload: { displayName: "Governed files", templateId: "desktop-default", filesystem: { driver: "process_local", placement: "desktop_local", rootRef: tempDir, accessMode: "staged_write", shellMode: "ask" } }
+    });
+    assert.equal(projectResponse.statusCode, 201);
+    const projectId = projectResponse.json().project.projectId;
+    const sessionResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/sessions`, payload: { agentPackageId: "sample.assistant", actorRef: "user:files" } });
+    assert.equal(sessionResponse.statusCode, 201);
+    const sessionId = sessionResponse.json().session.sessionId;
+
+    const missingActor = await app.inject({ method: "GET", url: `/waggle/v1/projects/${projectId}/files` });
+    assert.equal(missingActor.statusCode, 400);
+    assert.equal(missingActor.json().error, "actor_ref_required");
+    const wrongActor = await app.inject({ method: "GET", url: `/waggle/v1/projects/${projectId}/files?actorRef=user%3Aother` });
+    assert.equal(wrongActor.statusCode, 403);
+    assert.equal(wrongActor.json().error, "denied");
+
+    const firstPage = await app.inject({ method: "GET", url: `/waggle/v1/projects/${projectId}/files?actorRef=user%3Afiles&path=.&depth=2&limit=2` });
+    assert.equal(firstPage.statusCode, 200);
+    assert.equal(firstPage.json().entries.length, 2);
+    assert.equal(firstPage.json().truncated, true);
+    assert.equal(firstPage.json().entries.some((entry) => entry.path === ".env"), false);
+    const secondPage = await app.inject({ method: "GET", url: `/waggle/v1/projects/${projectId}/files?actorRef=user%3Afiles&path=.&depth=2&limit=2&cursor=${encodeURIComponent(firstPage.json().nextCursor)}` });
+    assert.equal(secondPage.statusCode, 200);
+    assert.equal(new Set([...firstPage.json().entries, ...secondPage.json().entries].map((entry) => entry.path)).size, firstPage.json().entries.length + secondPage.json().entries.length);
+
+    const content = await app.inject({ method: "GET", url: `/waggle/v1/projects/${projectId}/files/content?actorRef=user%3Afiles&path=README.md&startLine=2&endLine=3` });
+    assert.equal(content.statusCode, 200);
+    assert.equal(content.json().content, "line two\nline three");
+    assert.equal(content.json().startLine, 2);
+    assert.equal(content.json().endLine, 3);
+    assert.match(content.json().contentHash, /^sha256:/u);
+
+    const secret = await app.inject({ method: "GET", url: `/waggle/v1/projects/${projectId}/files/content?actorRef=user%3Afiles&path=.env` });
+    assert.equal(secret.statusCode, 403);
+    assert.equal(secret.json().error, "secret_redacted");
+    assert.equal(JSON.stringify(secret.json()).includes("must-not-leak"), false);
+    const escaped = await app.inject({ method: "GET", url: `/waggle/v1/projects/${projectId}/files/content?actorRef=user%3Afiles&path=..%2Foutside.txt` });
+    assert.equal(escaped.statusCode, 403);
+    assert.equal(escaped.json().error, "denied");
+    const missing = await app.inject({ method: "GET", url: `/waggle/v1/projects/${projectId}/files/content?actorRef=user%3Afiles&path=missing.txt` });
+    assert.equal(missing.statusCode, 404);
+    assert.equal(missing.json().error, "not_found");
+
+    const runResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { sessionId, agentPackageId: "sample.assistant", actorRef: "user:files", input: { message: "persist before execution" } } });
+    assert.equal(runResponse.statusCode, 201);
+    const messagesResponse = await app.inject({ method: "GET", url: `/waggle/v1/sessions/${sessionId}/messages` });
+    assert.equal(messagesResponse.statusCode, 200);
+    assert.ok(messagesResponse.json().messages.some((message) => message.content === "persist before execution" && message.metadata.runId === runResponse.json().runId));
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });

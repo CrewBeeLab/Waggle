@@ -190,8 +190,9 @@ function productRunEventType(traceType: string): string | undefined {
   if (traceType === "run.waiting_for_confirmation") return "confirmation.requested";
   if (traceType === "pi.message_update") return "message.delta";
   if (traceType === "pi.message_end") return "message.completed";
-  if (traceType === "pi.tool_execution_start") return "tool.call.started";
-  if (traceType === "pi.tool_execution_end") return "tool.call.completed";
+  // RuntimeToolExecutor owns the canonical public tool lifecycle. PI emits its
+  // own execution callbacks around that boundary; projecting both produces
+  // duplicate, information-regressing public events for the same toolCallId.
   if (traceType === "tool.call_started") return "tool.call.started";
   if (traceType === "tool.permission_decision") return "permission.decision.recorded";
   if (traceType === "tool.result") return "tool.call.completed";

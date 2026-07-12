@@ -22,6 +22,8 @@ export const waggleErrorCodeRegistry = [
   { code: "provider_required_capability_missing", category: "permission", retryable: false, description: "Required provider capability could not be resolved for the run." },
   { code: "unauthenticated", category: "auth", retryable: false, description: "Caller authentication is missing or invalid." },
   { code: "permission_denied", category: "permission", retryable: false, description: "Request or tool call is outside the caller or RunPermissionBoundary authority." },
+  { code: "denied", category: "permission", retryable: false, description: "Project file access was denied by actor, binding, path, or Workspace policy." },
+  { code: "secret_redacted", category: "permission", retryable: false, description: "Requested Project file content is protected by the Workspace secret policy." },
   { code: "run_permission_boundary_not_found", category: "not_found", retryable: false, description: "RunPermissionBoundary public view was not found for the run." },
   { code: "boundary_expired", category: "permission", retryable: false, description: "RunPermissionBoundary expired before the requested operation." },
   { code: "session_not_found", category: "not_found", retryable: false, description: "AgentSession was not found." },
@@ -30,6 +32,7 @@ export const waggleErrorCodeRegistry = [
   { code: "agent_package_not_found", category: "not_found", retryable: false, description: "AgentPackage was not found." },
   { code: "tool_not_found", category: "not_found", retryable: false, description: "ToolDefinition was not found." },
   { code: "schema_not_found", category: "not_found", retryable: false, description: "Requested protocol JSON Schema was not found." },
+  { code: "not_found", category: "not_found", retryable: false, description: "Requested governed Project file or directory was not found." },
   { code: "provider_bundle_not_found", category: "not_found", retryable: false, description: "ProviderBundle registry record was not found." },
   { code: "provider_installation_not_found", category: "not_found", retryable: false, description: "ProviderInstallation record was not found." },
   { code: "provider_availability_not_found", category: "not_found", retryable: false, description: "ProviderAvailability record was not found." },
@@ -49,6 +52,7 @@ export const waggleErrorCodeRegistry = [
   { code: "tool_input_schema_invalid", category: "request", retryable: false, description: "Tool input failed JSON Schema validation." },
   { code: "tool_output_schema_invalid", category: "runtime", retryable: false, description: "Tool provider output failed JSON Schema validation." },
   { code: "tool_provider_unavailable", category: "runtime", retryable: true, description: "Product Tool Provider could not be reached or timed out." },
+  { code: "unavailable", category: "runtime", retryable: true, description: "Governed Project filesystem or requested preview is currently unavailable." },
   { code: "protocol_drift_detected", category: "protocol", retryable: false, description: "Protocol, OpenAPI, server, SDK, or fixtures drifted from the shared contract." }
 ] as const satisfies readonly WaggleErrorCodeDefinition[];
 

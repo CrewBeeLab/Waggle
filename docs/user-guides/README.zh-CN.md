@@ -7,6 +7,7 @@
 | 文档 | 读者 | 用途 |
 | --- | --- | --- |
 | [build-deploy-operate.zh-CN.md](./build-deploy-operate.zh-CN.md) | 所有用户 / 运维人员 | Desktop Local、Advanced Local、Server Single Node 的唯一构建 / 部署 / 运维手册。 |
+| [task-execution.zh-CN.md](./task-execution.zh-CN.md) | 开发者 / 运维人员 / 接入方 | 通过 CLI 或直接 HTTP 执行 Waggle 任务、监听事件、处理确认并查看 evidence。 |
 | [cicd.zh-CN.md](./cicd.zh-CN.md) | Waggle 开发者 / 发布工程师 | CI workflow、必需检查、打包产物和 release gate。 |
 | [model-configuration.zh-CN.md](./model-configuration.zh-CN.md) | 运维人员 / 开发者 | LLM provider、model、API key 配置。 |
 

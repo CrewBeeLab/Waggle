@@ -7,7 +7,7 @@ import { piEventBridgePlan, type PiEventBridgePlan } from "./pi-event-bridge.js"
 import { createPiMessageBridgePlan, type PiMessageBridgePlan } from "./pi-message-bridge.js";
 import { createPiModelBridgePlan, type PiModelBridgePlan } from "./pi-model-bridge.js";
 import { createEnvironmentPiModelGateway, type PiModelGateway, type PiModelGatewayResolvedModel } from "./pi-model-gateway.js";
-import { piToolBridgePlan, type PiToolBridgePlan } from "./pi-tool-bridge.js";
+import { formatRuntimeToolResultForModel, piToolBridgePlan, type PiToolBridgePlan } from "./pi-tool-bridge.js";
 
 export interface PiCoreImportedTypes {
   readonly context: AgentContext;
@@ -325,7 +325,7 @@ function createPiTool(tool: ToolDefinition, input: RuntimeExecutionInput): Agent
 
 function toPiToolResult(toolName: string, result: RuntimeToolCallResult): AgentToolResult<JsonObject> {
   return {
-    content: [{ type: "text", text: result.llmSummary }],
+    content: [{ type: "text", text: formatRuntimeToolResultForModel(result, toolName) }],
     details: {
       toolName,
       status: result.status,

@@ -198,6 +198,39 @@ node scripts/start.mjs --environment release --profile desktop-local --database 
 
 Use this on a local/private machine when PostgreSQL and Docker Compose are required. It supports both development verification and formal small/local production.
 
+### Windows host with an existing development installation
+
+The standard Windows development installation uses Docker Desktop, Compose project `crewbeelab-waggle`, PostgreSQL, and Control Plane. When Docker Desktop is stopped, port `8787` has no listener and Docker commands cannot inspect the containers, but the containers, image, and named volumes can still be installed. After Docker Desktop starts, `restart: unless-stopped` may restore the previously built containers automatically.
+
+Use this PowerShell sequence when the goal is to start the complete service from the latest local source:
+
+```powershell
+cd E:\1-CrewBeeLab\Waggle\waggle
+corepack pnpm package:dev
+
+# Start Docker Desktop, then wait until this succeeds.
+docker info
+
+cd E:\1-CrewBeeLab\Waggle\waggle\dist\packages\waggle-0.7.0-development
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
+
+docker compose -f docker-compose.yml ps
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/health
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/doctor
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/compatibility
+```
+
+The three phases have distinct purposes: `package:dev` proves the installable artifact contains current source; starting Docker Desktop makes the installed Compose runtime available; `deploy.mjs --apply` rebuilds the image and starts or updates the complete PostgreSQL plus Control Plane service. If the image build fails after `package:dev`, the old container may remain healthy, but the latest-code startup is not complete.
+
+To inspect an existing installation after Docker starts:
+
+```powershell
+docker compose ls --all
+docker ps -a --filter "label=com.docker.compose.project=crewbeelab-waggle"
+```
+
+Use `docker compose up -d` or `restart.mjs --target compose --no-build` only for an explicit no-build recovery. Automatic container recovery after Docker Desktop starts also uses the old image and does not establish that the running service contains current source.
+
 Development mode:
 
 ```bash

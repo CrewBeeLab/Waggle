@@ -48,7 +48,7 @@ export const defaultWorkspacePolicy: WorkspacePolicy = {
   maxPatchBytes: 128_000,
   shell: {
     defaultDecision: "deny",
-    allow: ["git status *", "git diff *"],
+    allow: ["echo *", "git status *", "git diff *"],
     ask: ["npm test *", "pnpm test *", "pytest *"],
     deny: ["rm -rf *", "git push *", "curl * | sh", "sudo *"],
     timeoutSeconds: 60,

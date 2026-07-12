@@ -387,6 +387,43 @@ test("RuntimeToolExecutor executes governed shell copy through Workspace Shell P
   }
 });
 
+test("RuntimeToolExecutor allows safe echo command under Direct Mode shell ask policy", async () => {
+  const workspaceRoot = mkdtempSync(join(tmpdir(), "waggle-shell-echo-"));
+  try {
+    const shellManifest = {
+      ...manifest,
+      agents: manifest.agents.map((agent) => ({
+        ...agent,
+        policyOverlay: { ...agent.policyOverlay, allowedTools: [...agent.policyOverlay.allowedTools, "shell.exec"] }
+      })),
+      toolManifest: { ...manifest.toolManifest, allowedTools: [...manifest.toolManifest.allowedTools, "shell.exec"] },
+      tools: [...manifest.tools, { name: "shell.exec", required: false, decision: "allow", reason: "execute commands governed by Workspace Shell Policy" }],
+      policy: {
+        ...manifest.policy,
+        rules: [...manifest.policy.rules, { match: { tool: "shell.exec" }, decision: "allow", reason: "Workspace Shell Policy remains authoritative for each command" }],
+        deniedTools: manifest.policy.deniedTools.filter((pattern) => pattern !== "shell.*")
+      }
+    };
+    const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ workspaceRoot, packageManifest: shellManifest });
+
+    const shellResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "shell.exec",
+      toolCallId: "tool_call_shell_echo_1",
+      input: { command: "echo WAGGLE_DESKTOP_SHELL_FIX_OK" }
+    }));
+
+    assert.equal(shellResult.status, "ok");
+    assert.equal(shellResult.output.ok, true);
+    assert.match(shellResult.output.stdout, /WAGGLE_DESKTOP_SHELL_FIX_OK/);
+    const operations = await repositories.workspaceFileOperations.list();
+    assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_shell_echo_1" && operation.operation === "shell" && operation.decision === "allow" && operation.reason === "shell_command_executed"));
+  } finally {
+    rmSync(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
 test("RuntimeToolExecutor heals managed workspace layout before shell execution", async () => {
   const managedWorkspaceParent = mkdtempSync(join(tmpdir(), "waggle-managed-shell-"));
   try {

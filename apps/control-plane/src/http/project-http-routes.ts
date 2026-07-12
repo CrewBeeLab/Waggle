@@ -17,6 +17,17 @@ interface ProjectParams {
   readonly projectId: string;
 }
 
+interface ProjectFilesQuery {
+  readonly actorRef?: string;
+  readonly path?: string;
+  readonly depth?: string;
+  readonly limit?: string;
+  readonly cursor?: string;
+  readonly startLine?: string;
+  readonly endLine?: string;
+  readonly maxBytes?: string;
+}
+
 interface WorkspaceParams {
   readonly workspaceId: string;
 }
@@ -168,6 +179,41 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     const binding = await services.projects.activeFilesystemBinding(request.params.projectId);
     if (binding === undefined) return reply.code(404).send({ error: "filesystem_binding_not_found", projectId: request.params.projectId });
     return { projectId: request.params.projectId, filesystem: binding };
+  });
+
+  app.get<{ Params: ProjectParams; Querystring: ProjectFilesQuery }>("/waggle/v1/projects/:projectId/files", async (request, reply) => {
+    const actorRef = readNonEmptyString(request.query.actorRef);
+    if (actorRef === undefined) return reply.code(400).send({ error: "actor_ref_required" });
+    const depth = readQueryInteger(request.query.depth);
+    const limit = readQueryInteger(request.query.limit);
+    const result = await services.projectFiles.list({
+      projectId: request.params.projectId,
+      actorRef,
+      ...(request.query.path === undefined ? {} : { path: request.query.path }),
+      ...(depth === undefined ? {} : { depth }),
+      ...(limit === undefined ? {} : { limit }),
+      ...(request.query.cursor === undefined ? {} : { cursor: request.query.cursor })
+    });
+    return result.status === "ok" ? result.value : sendProjectFileError(result, reply);
+  });
+
+  app.get<{ Params: ProjectParams; Querystring: ProjectFilesQuery }>("/waggle/v1/projects/:projectId/files/content", async (request, reply) => {
+    const actorRef = readNonEmptyString(request.query.actorRef);
+    const filePath = readNonEmptyString(request.query.path);
+    if (actorRef === undefined) return reply.code(400).send({ error: "actor_ref_required" });
+    if (filePath === undefined) return reply.code(400).send({ error: "path_required" });
+    const startLine = readQueryInteger(request.query.startLine);
+    const endLine = readQueryInteger(request.query.endLine);
+    const maxBytes = readQueryInteger(request.query.maxBytes);
+    const result = await services.projectFiles.read({
+      projectId: request.params.projectId,
+      actorRef,
+      path: filePath,
+      ...(startLine === undefined ? {} : { startLine }),
+      ...(endLine === undefined ? {} : { endLine }),
+      ...(maxBytes === undefined ? {} : { maxBytes })
+    });
+    return result.status === "ok" ? result.value : sendProjectFileError(result, reply);
   });
 
   app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/filesystem/bind", async (request, reply) => {
@@ -575,6 +621,17 @@ function projectAgentPackageBindingId(projectId: string, packageId: string): str
 
 function readNonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function readQueryInteger(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isInteger(parsed) ? parsed : undefined;
+}
+
+function sendProjectFileError(result: { readonly error: string; readonly reason?: string }, reply: FastifyReply): unknown {
+  const statusCode = result.error === "not_found" ? 404 : result.error === "denied" || result.error === "secret_redacted" ? 403 : 409;
+  return reply.code(statusCode).send({ error: result.error, ...(result.reason === undefined ? {} : { reason: result.reason }) });
 }
 
 function readStringArray(value: unknown): readonly string[] | undefined {

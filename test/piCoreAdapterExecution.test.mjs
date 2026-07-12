@@ -1,6 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PiCoreAdapter } from "../packages/runtime-pi/dist/index.js";
+import { PiCoreAdapter, formatRuntimeToolResultForModel, toPiCoreToolResult } from "../packages/runtime-pi/dist/index.js";
+
+test("PI tool results expose the governed structured output to the model", () => {
+  const result = {
+    status: "ok",
+    output: { ok: true, stdout: "RANDOM_STDOUT_MARKER_7f92\n", stderr: "", exitCode: 0, timedOut: false, truncated: false },
+    auditRef: "audit_structured_tool_result",
+    traceRef: "trace_structured_tool_result",
+    llmSummary: "generic acknowledgement that must not replace output",
+    redactedDetails: { toolName: "shell.exec" }
+  };
+  const modelPayload = JSON.parse(formatRuntimeToolResultForModel(result, "shell.exec"));
+  assert.equal(modelPayload.toolName, "shell.exec");
+  assert.equal(modelPayload.output.stdout, "RANDOM_STDOUT_MARKER_7f92\n");
+  assert.equal(modelPayload.output.exitCode, 0);
+  assert.deepEqual(JSON.parse(toPiCoreToolResult(result).content[0].text).output, result.output);
+});
 
 test("PiCoreAdapter executes the real PI core loop through Waggle tool boundary", async () => {
   const events = [];

@@ -18,6 +18,8 @@ export const projectApiRoutes: readonly ControlPlaneRoute[] = [
   { method: "PATCH", path: "/waggle/v1/projects/:projectId/capabilities/:bindingId", ownerModule: "projects", description: "Patch a Project CapabilityBinding", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/projects/:projectId/capabilities/:bindingId/disable", ownerModule: "projects", description: "Disable a Project CapabilityBinding", audience: "product_backend" },
   { method: "GET", path: "/waggle/v1/projects/:projectId/filesystem", ownerModule: "workspaces", description: "Read the active Project FileSystemBinding", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/projects/:projectId/files", ownerModule: "workspaces", description: "List a bounded governed Project file tree page", audience: "product_backend" },
+  { method: "GET", path: "/waggle/v1/projects/:projectId/files/content", ownerModule: "workspaces", description: "Read a bounded governed Project file content preview", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/projects/:projectId/filesystem/bind", ownerModule: "workspaces", description: "Bind or replace the active Project FileSystemBinding", audience: "product_backend" },
   { method: "POST", path: "/waggle/v1/projects/:projectId/filesystem/verify", ownerModule: "workspaces", description: "Verify a Project FileSystemBinding", audience: "product_backend" },
   { method: "GET", path: "/waggle/v1/projects/:projectId/doctor", ownerModule: "projects", description: "Read Project-first workspace, package, and run readiness diagnostics", audience: "developer_console" },

@@ -27,6 +27,24 @@ corepack pnpm build
 
 更窄的命令仅用于开发内循环。
 
+## 开发启动规则
+
+开发期间，每次启动 dev-postgres / Docker Compose 都必须先从当前源码刷新运行产物：
+
+```bash
+corepack pnpm package:dev
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
+```
+
+在 Windows 开发主机已有 Waggle 部署时，未特别限定的“启动 Waggle”表示完成以下完整刷新与启动流程：
+
+1. 在 Waggle 源码根目录运行 `corepack pnpm package:dev`，生成包含当前代码的 `dist/packages/waggle-<version>-development/`。
+2. 启动 Docker Desktop，并等待 `docker info` 成功。daemon 停止不代表容器、镜像或 volume 未安装。
+3. 进入刚构建的 development 包目录，应用 `development + developer-lite + postgres` Compose 部署；该步骤重建镜像并启动 PostgreSQL 与 Control Plane。
+4. 验证 Compose 状态、`/health`、`/doctor`、`/compatibility`。涉及 tool、SSE 或 agent loop 时，还要验证真实 run、events 与 evidence。
+
+不要假设正在运行的旧容器包含最新源码。`docker compose up -d` 或 `restart.mjs --target compose --no-build` 只恢复既有镜像，不能满足“从最新代码启动”的开发要求。
+
 ## CI workflow
 
 | Workflow | 文件 | 触发 | 用途 |

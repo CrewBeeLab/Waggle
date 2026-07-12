@@ -18,6 +18,8 @@ export const projectCapabilityBindingsResponseSchemaDescriptor = createSdkSchema
 export const projectCapabilityBindingResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectCapabilityBindingResponse", "waggle.sdk.ProjectCapabilityBindingResponse");
 export const projectFilesystemResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectFilesystemResponse", "waggle.sdk.ProjectFilesystemResponse");
 export const projectFilesystemVerificationResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectFilesystemVerificationResponse", "waggle.sdk.ProjectFilesystemVerificationResponse");
+export const projectFilesResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectFilesResponse", "waggle.sdk.ProjectFilesResponse");
+export const projectFileContentResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectFileContentResponse", "waggle.sdk.ProjectFileContentResponse");
 export const capabilityDefinitionsResponseSchemaDescriptor = createSdkSchemaDescriptor("CapabilityDefinitionsResponse", "waggle.sdk.CapabilityDefinitionsResponse");
 
 const projectFilesystemConfigSchema = {
@@ -153,6 +155,53 @@ export const projectFilesystemVerificationResponseJsonSchema = {
     projectId: { type: "string" },
     filesystem: { $ref: fileSystemBindingSchemaDescriptor.id },
     verification: { type: "object" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectFilesResponseJsonSchema = {
+  $id: projectFilesResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "path", "entries", "truncated"],
+  properties: {
+    projectId: { type: "string" },
+    path: { type: "string" },
+    entries: {
+      type: "array",
+      maxItems: 500,
+      items: {
+        type: "object",
+        required: ["path", "name", "kind"],
+        properties: {
+          path: { type: "string" },
+          name: { type: "string" },
+          kind: { enum: ["file", "directory", "other"] },
+          size: { type: "number" },
+          modifiedAt: { type: "string" }
+        },
+        additionalProperties: false
+      }
+    },
+    nextCursor: { type: "string" },
+    truncated: { type: "boolean" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectFileContentResponseJsonSchema = {
+  $id: projectFileContentResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "path", "content", "encoding", "contentHash", "startLine", "endLine", "totalLines", "truncated"],
+  properties: {
+    projectId: { type: "string" },
+    path: { type: "string" },
+    content: { type: "string" },
+    encoding: { const: "utf-8" },
+    contentHash: { type: "string" },
+    startLine: { type: "number" },
+    endLine: { type: "number" },
+    totalLines: { type: "number" },
+    truncated: { type: "boolean" }
   },
   additionalProperties: false
 } satisfies JsonSchema;

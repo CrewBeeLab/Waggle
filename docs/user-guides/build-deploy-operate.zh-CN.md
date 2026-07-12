@@ -197,6 +197,39 @@ node scripts/start.mjs --environment release --profile desktop-local --database 
 
 用于需要 PostgreSQL 与 Docker Compose 的本机 / 私有机器。它同时支持开发验证和正式小规模 / 本机生产。
 
+### Windows 主机已有 development 安装
+
+Windows 标准开发安装由 Docker Desktop、Compose project `crewbeelab-waggle`、PostgreSQL 和 Control Plane 组成。Docker Desktop 停止时，`8787` 不会监听，Docker 命令也无法检查容器，但容器、镜像和 named volume 仍可能已经安装。Docker Desktop 启动后，`restart: unless-stopped` 可能自动恢复上次构建的容器。
+
+需要“从本机最新代码启动完整服务”时，使用以下 PowerShell 流程：
+
+```powershell
+cd E:\1-CrewBeeLab\Waggle\waggle
+corepack pnpm package:dev
+
+# 启动 Docker Desktop，并等待以下命令成功。
+docker info
+
+cd E:\1-CrewBeeLab\Waggle\waggle\dist\packages\waggle-0.7.0-development
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
+
+docker compose -f docker-compose.yml ps
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/health
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/doctor
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/compatibility
+```
+
+三个阶段含义不同：`package:dev` 确保安装包包含当前源码；启动 Docker Desktop 让已安装的 Compose runtime 可用；`deploy.mjs --apply` 重建镜像并启动或更新 PostgreSQL 与 Control Plane 完整服务。如果 `package:dev` 成功但镜像构建失败，旧容器可能仍然健康，但“最新代码启动”尚未完成。
+
+Docker 启动后，可用以下命令识别本机既有安装：
+
+```powershell
+docker compose ls --all
+docker ps -a --filter "label=com.docker.compose.project=crewbeelab-waggle"
+```
+
+只有明确要求“不重建、仅恢复”时，才使用 `docker compose up -d` 或 `restart.mjs --target compose --no-build`。Docker Desktop 启动后的容器自动恢复同样使用旧镜像，不能证明运行服务包含当前源码。
+
 Development 模式：
 
 ```bash
