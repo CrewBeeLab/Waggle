@@ -121,6 +121,44 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
   assert.equal(completedToolEvent.payload.publicView.outputPreview.stdoutPreview, "RICH_STDOUT_MARKER");
   assert.equal(completedToolEvent.payload.publicView.outputPreview.exitCode, 0);
 
+  await repositories.workspaceFileOperations.upsert({
+    id: "wfo_lifecycle_stable_1",
+    projectId: "project_lifecycle_unit_1",
+    workspaceId: run.workspaceId,
+    runId: run.id,
+    toolCallId: "tool_lifecycle_workspace_1",
+    operation: "patch",
+    path: "src/live.ts",
+    decision: "ask",
+    reason: "workspace_patch_staged_for_review",
+    diffRef: "diff_tool_lifecycle_workspace_1",
+    createdAt: "2026-05-29T00:00:00.000Z"
+  });
+  const firstWorkspaceEvents = await runEvidence.listProductRunEvents(run.id);
+  const stableWorkspaceEvent = firstWorkspaceEvents.find((event) => event.eventId === "workspace_operation_wfo_lifecycle_stable_1");
+  assert.ok(stableWorkspaceEvent);
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const replay = await runEvidence.listProductRunEvents(run.id);
+    assert.deepEqual(replay.find((event) => event.eventId === stableWorkspaceEvent.eventId), stableWorkspaceEvent);
+  }
+  const maxSequence = firstWorkspaceEvents.reduce((max, event) => Math.max(max, event.sequence), 0);
+  await repositories.workspaceFileOperations.upsert({
+    id: "wfo_lifecycle_stable_2",
+    projectId: "project_lifecycle_unit_1",
+    workspaceId: run.workspaceId,
+    runId: run.id,
+    toolCallId: "tool_lifecycle_workspace_2",
+    operation: "read",
+    path: "src/older.ts",
+    decision: "allow",
+    reason: "workspace_path_allowed",
+    createdAt: "2026-05-28T00:00:00.000Z"
+  });
+  const appendedWorkspaceEvents = await runEvidence.listProductRunEvents(run.id);
+  const appendedWorkspaceEvent = appendedWorkspaceEvents.find((event) => event.eventId === "workspace_operation_wfo_lifecycle_stable_2");
+  assert.ok(appendedWorkspaceEvent.sequence > maxSequence);
+  assert.deepEqual(appendedWorkspaceEvents.find((event) => event.eventId === stableWorkspaceEvent.eventId), stableWorkspaceEvent);
+
   const duplicate = await runs.create({
     id: "run_lifecycle_unit_duplicate_not_used",
     sessionId: "session_lifecycle_unit_1",

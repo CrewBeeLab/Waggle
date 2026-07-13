@@ -206,6 +206,9 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
       if (workspaceResult !== undefined && isWorkspaceDenied(workspaceResult.output)) {
         return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: readStringProperty(workspaceResult.output, "reason") ?? "workspace_tool_denied", details: workspaceResult.output });
       }
+      if (workspaceResult !== undefined && workspaceToolFailure(workspaceResult.output) !== undefined) {
+        return this.persistFailedToolCall({ input, toolCallId, timestamp, inputObject, reason: workspaceToolFailure(workspaceResult.output) ?? "workspace_tool_failed", output: workspaceResult.output });
+      }
       if (workspaceResult !== undefined && requiresWorkspaceConfirmation(workspaceResult.output)) {
         const confirmation = await this.waitForWorkspaceConfirmation({
           input,
@@ -245,6 +248,9 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
         });
         if (workspaceResult !== undefined && isWorkspaceDenied(workspaceResult.output)) {
           return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: readStringProperty(workspaceResult.output, "reason") ?? "workspace_tool_denied", details: workspaceResult.output });
+        }
+        if (workspaceResult !== undefined && workspaceToolFailure(workspaceResult.output) !== undefined) {
+          return this.persistFailedToolCall({ input, toolCallId, timestamp, inputObject, reason: workspaceToolFailure(workspaceResult.output) ?? "workspace_tool_failed", output: workspaceResult.output });
         }
       }
       providerResult = workspaceResult ?? (resolvedProviderTool === undefined ? await this.productToolProvider.call({
@@ -460,6 +466,21 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     return { status: "deny", reason, auditRef: audit.id, traceRef: trace.id, llmSummary: `Tool ${input.toolName} was denied by Waggle Tool Proxy.`, redactedDetails: { toolName: input.toolName, reason } };
   }
 
+  private async persistFailedToolCall({ input, toolCallId, timestamp, inputObject, reason, output }: { readonly input: RuntimeToolCallInput; readonly toolCallId: string; readonly timestamp: string; readonly inputObject: JsonObject; readonly reason: string; readonly output: JsonObject }): Promise<RuntimeToolCallResult> {
+    await this.persistToolCall({ input, toolCallId, timestamp, status: "failed", inputObject, output });
+    const trace = await this.appendTraceEvent(input.runId, "tool.call.failed", "tool", timestamp, { toolCallId, toolName: input.toolName, reason, output: redactJsonObject(output) });
+    const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.failed", details: { reason, output: redactJsonObject(output) } });
+    return {
+      status: "error",
+      reason,
+      output: redactJsonObject(output),
+      auditRef: audit.id,
+      traceRef: trace.id,
+      llmSummary: `Tool ${input.toolName} failed during workspace execution.`,
+      redactedDetails: { toolName: input.toolName, reason }
+    };
+  }
+
   private async checkIdempotency({ input, toolDefinition, toolCallId, timestamp, inputObject, idempotencyKey }: CheckIdempotencyInput): Promise<RuntimeToolCallResult | undefined> {
     if (!toolDefinitionRequiresIdempotency(toolDefinition)) {
       return undefined;
@@ -640,6 +661,10 @@ function requiresWorkspaceConfirmation(output: JsonObject): boolean {
 
 function isWorkspaceDenied(output: JsonObject): boolean {
   return output.denied === true;
+}
+
+function workspaceToolFailure(output: JsonObject): string | undefined {
+  return readStringProperty(output, "error");
 }
 
 function readStringProperty(value: JsonObject | undefined, key: string): string | undefined {

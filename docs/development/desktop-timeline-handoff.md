@@ -120,6 +120,8 @@ SSE behavior:
 - Client reconnects with `Last-Event-ID`.
 - For old consumers, `eventName=legacy` returns `event: run.event`.
 
+`RunEvent.sequence` is assigned once in the persisted event log and is immutable. A later-projected event always receives a sequence greater than every event already published for the Run, even when its source timestamp is older. Polling, `fromSequence`, and SSE reconnect therefore expose the same stable `(eventId, sequence)` mapping; clients must not reorder cursor authority by timestamp.
+
 ### Tool public view and output
 
 ```http

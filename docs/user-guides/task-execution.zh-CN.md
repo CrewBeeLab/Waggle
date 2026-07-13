@@ -341,6 +341,8 @@ curl -sS "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/diffs/${DIFF_ID}/files/
 
 summary 包含文件状态、增删行数、hash 与 `contentAvailability`；文件接口为可审阅文本变更返回有界 before/after 内容。secret path 会 fail closed；二进制与超限内容返回明确的 unavailable 元数据。只在全部 changed file 均为 `available` 时启用批准，否则服务端返回 `409 DIFF_NOT_READY`。`confirmed` 会在校验当前 before-hash 后应用已审阅的同一快照，`rejected` 保持工作区不变；重连回放返回相同的 `diffId` 与 `snapshotHash`。
 
+`workspace.patch.patchText` 支持标准 unified diff（推荐），包括 `--- a/path`、`+++ b/path` 和一个或多个 `@@` hunk；为兼容已有调用，仍支持旧的 `*** Begin Patch` envelope。空补丁、非法补丁或无法应用的 hunk 会形成终态 failed / denied ToolCall，绝不会投影为 succeeded。模型收到 `isError=true` 的错误结果，且 `/tool-calls`、RunEvent 回放与 Evidence 对结果保持一致。
+
 ## 常见失败
 
 | 现象 | 常见原因 | 处理 |

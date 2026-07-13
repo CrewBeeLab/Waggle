@@ -124,7 +124,7 @@
     },
     {
       "name": "workspace.patch",
-      "description": "Apply a guarded file-oriented patch inside the run workspace and record staged diff evidence.",
+      "description": "Apply a guarded standard unified diff (preferred) or legacy Waggle patch inside the run workspace and record staged diff evidence.",
       "namespace": "workspace",
       "inputSchema": { "type": "object", "required": ["patchText"], "properties": { "patchText": { "type": "string" }, "reason": { "type": "string" } } },
       "outputSchema": { "type": "object", "properties": { "applied": { "type": "boolean" }, "changedFiles": { "type": "array" }, "diffRef": { "type": "string" }, "backupRef": { "type": "string" }, "staged": { "type": "boolean" }, "denied": { "type": "boolean" }, "reason": { "type": "string" } } },

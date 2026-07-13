@@ -72,6 +72,9 @@ importers:
       '@crewbeelab/waggle-protocol':
         specifier: workspace:*
         version: link:../protocol
+      diff:
+        specifier: ^8.0.4
+        version: 8.0.4
       pg:
         specifier: ^8.20.0
         version: 8.20.0

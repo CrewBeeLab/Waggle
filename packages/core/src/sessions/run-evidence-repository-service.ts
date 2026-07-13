@@ -9,11 +9,14 @@ export interface RunPermissionView {
 }
 
 export class RunEvidenceRepositoryService {
+  readonly #workspaceProjectionLocks = new Map<string, Promise<void>>();
+
   constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "runProviderSurfaces" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "workspaceDiffSnapshots" | "workspaceFileOperations" | "toolDefinitions" | "outboxEvents" | "callbackDeliveries">) {}
 
   async listProductRunEvents(runId: string): Promise<readonly RunEvent[]> {
     const run = await this.repositories.agentRuns.get(runId);
     if (run === undefined) return [];
+    await this.ensureWorkspaceOperationTraceEvents(runId);
     const events = await this.listTraceEvents(runId);
     const toolDefinitions = await this.repositories.toolDefinitions.list();
     const traceRunEvents = events.flatMap((event) => {
@@ -31,16 +34,45 @@ export class RunEvidenceRepositoryService {
         type,
         timestamp: event.timestamp,
         payload,
-        source: runEventSource(event.actor),
+        source: runEventSource(event.actor, type),
         visibility: "product" as const,
         redactionLevel: event.redactionLevel,
         ...(correlation === undefined ? {} : { correlation }),
         schemaVersion: "waggle.run_event.v1.1" as const
       }];
     });
-    const maxTraceSequence = events.reduce((max, event) => Math.max(max, event.sequence), 0);
-    const workspaceRunEvents = (await this.listWorkspaceFileOperations(runId)).flatMap((operation, index): RunEvent[] => workspaceOperationRunEvents({ run, operation, sequenceBase: maxTraceSequence + index * 2 + 1 }));
-    return [...traceRunEvents, ...workspaceRunEvents].sort((left, right) => left.sequence - right.sequence);
+    return traceRunEvents.sort((left, right) => left.sequence - right.sequence);
+  }
+
+  private async ensureWorkspaceOperationTraceEvents(runId: string): Promise<void> {
+    const previous = this.#workspaceProjectionLocks.get(runId) ?? Promise.resolve();
+    const current = previous.then(async () => {
+      const [events, operations] = await Promise.all([this.listTraceEvents(runId), this.listWorkspaceFileOperations(runId)]);
+      const existingIds = new Set(events.map((event) => event.id));
+      let sequence = events.reduce((max, event) => Math.max(max, event.sequence), 0);
+      for (const operation of operations) {
+        const id = `workspace_operation_${operation.id}`;
+        if (existingIds.has(id)) continue;
+        sequence += 1;
+        await this.repositories.traceEvents.create({
+          id,
+          runId,
+          sequence,
+          timestamp: operation.createdAt,
+          type: "workspace.operation.recorded",
+          actor: "tool",
+          payload: workspaceOperationTracePayload(operation),
+          redactionLevel: "partial"
+        });
+        existingIds.add(id);
+      }
+    });
+    this.#workspaceProjectionLocks.set(runId, current);
+    try {
+      await current;
+    } finally {
+      if (this.#workspaceProjectionLocks.get(runId) === current) this.#workspaceProjectionLocks.delete(runId);
+    }
   }
 
   async listTraceEvents(runId: string): Promise<readonly RunTraceEvent[]> {
@@ -193,6 +225,7 @@ const directProductRunEventTypes = new Set([
   "permission.decision.recorded",
   "artifact.created",
   "diff.created",
+  "workspace.operation.recorded",
   "business_effect.proposed",
   "confirmation.required",
   "confirmation.requested",
@@ -221,7 +254,8 @@ function productRunEventType(traceType: string): string | undefined {
   return undefined;
 }
 
-function runEventSource(actor: RunTraceEvent["actor"]): RunEventSource {
+function runEventSource(actor: RunTraceEvent["actor"], type: string): RunEventSource {
+  if (type === "workspace.operation.recorded") return "workspace_guard";
   if (actor === "tool" || actor === "permission_guard") return "tool_proxy";
   if (actor === "product") return "provider";
   if (actor === "agent") return "runtime";
@@ -260,8 +294,7 @@ function sanitizeProductRunEventPayload(type: string, payload: JsonObject, toolD
   return sanitized;
 }
 
-function workspaceOperationRunEvents(input: { readonly run: AgentRunRecord; readonly operation: WorkspaceFileOperation; readonly sequenceBase: number }): RunEvent[] {
-  const operation = input.operation;
+function workspaceOperationTracePayload(operation: WorkspaceFileOperation): JsonObject {
   const workspaceOperationId = operation.id;
   const diffId = operation.diffRef === undefined ? undefined : operation.diffRef.startsWith("diff_") ? operation.diffRef : `diff_${operation.toolCallId}`;
   const basePayload: JsonObject = {
@@ -271,25 +304,9 @@ function workspaceOperationRunEvents(input: { readonly run: AgentRunRecord; read
     ...(operation.path === undefined ? {} : { path: operation.path }),
     status: operation.decision === "allow" ? (operation.operation === "patch" ? "applied" : "recorded") : "failed",
     reason: operation.reason,
-    ...(diffId === undefined ? {} : { diffRef: { diffId } })
+    ...(diffId === undefined ? {} : { diffId, diffRef: { diffId } })
   };
-  const recorded: RunEvent = {
-    id: `workspace_operation_${workspaceOperationId}`,
-    eventId: `workspace_operation_${workspaceOperationId}`,
-    runId: input.run.id,
-    sessionId: input.run.sessionId,
-    ...(input.run.projectId === undefined ? {} : { projectId: input.run.projectId }),
-    sequence: input.sequenceBase,
-    type: "workspace.operation.recorded",
-    timestamp: operation.createdAt,
-    payload: basePayload,
-    source: "workspace_guard",
-    visibility: "product",
-    redactionLevel: "partial",
-    correlation: { toolCallId: operation.toolCallId, workspaceOperationId, ...(diffId === undefined ? {} : { diffId }) },
-    schemaVersion: "waggle.run_event.v1.1"
-  };
-  return [recorded];
+  return basePayload;
 }
 
 function sanitizeJsonObject(value: JsonObject): JsonObject {

@@ -6,6 +6,7 @@
   "main": "dist/index.js",
   "dependencies": {
     "@crewbeelab/waggle-protocol": "workspace:*",
+    "diff": "^8.0.4",
     "pg": "^8.20.0"
   },
   "devDependencies": {

@@ -298,7 +298,7 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
       toolName: "workspace.patch",
       toolCallId: "tool_call_workspace_patch_1",
       input: {
-        patchText: "*** Begin Patch\n*** Update File: notes.md\n@@\n-hello workspace\n+hello governed workspace\n*** End Patch"
+        patchText: "--- a/notes.md\n+++ b/notes.md\n@@ -1,2 +1,2 @@\n-hello workspace\n+hello governed workspace\n needle line"
       }
     }));
     const patchConfirmation = await waitForTrace(repositories, (event) => event.type === "confirmation.required" && event.payload.toolCallId === "tool_call_workspace_patch_1");
@@ -318,6 +318,21 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
     assert.equal(patchResult.output.applied, true);
     assert.deepEqual(patchResult.output.changedFiles, ["notes.md"]);
     assert.match(readFileSync(join(workspaceRoot, "notes.md"), "utf8"), /hello governed workspace/);
+
+    const invalidPatchResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.patch",
+      toolCallId: "tool_call_workspace_invalid_patch_1",
+      input: { patchText: "--- a/notes.md\n+++ b/notes.md\nthis is not a hunk" }
+    }));
+    assert.equal(invalidPatchResult.status, "error");
+    assert.equal(invalidPatchResult.reason, "invalid_unified_diff");
+    const invalidPatchCall = await repositories.toolCalls.get("tool_call_workspace_invalid_patch_1");
+    assert.equal(invalidPatchCall.status, "failed");
+    const invalidPatchEvents = (await repositories.traceEvents.list()).filter((event) => event.payload.toolCallId === "tool_call_workspace_invalid_patch_1");
+    assert.equal(invalidPatchEvents.filter((event) => event.type === "tool.call.failed").length, 1);
+    assert.equal(invalidPatchEvents.filter((event) => event.type === "tool.call.completed").length, 0);
 
     const rejectedPatchExecution = executor.execute(createRuntimeToolCallInput({
       run,

@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { copyFile, mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentRunRecord, JsonObject, RunTraceEvent, RunWorkspaceView, ShellPolicy, WorkspaceDiffFileSnapshot, WorkspaceDiffSnapshot, WorkspaceFileOperation, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import { applyPatch, parsePatch, type StructuredPatch } from "diff";
 import type { WaggleRepositories } from "../storage/repositories.js";
 import { matchWorkspaceGlob, validateWorkspacePath } from "./path-guard.js";
 
@@ -252,7 +253,7 @@ export class WorkspaceToolService {
     }
 
     const parsed = parseWorkspacePatch(patchText);
-    if (parsed.error !== undefined) return { error: "invalid_patch", reason: parsed.error };
+    if (parsed.error !== undefined) return { error: parsed.error };
     if (parsed.sections.length === 0) return { error: "empty_patch" };
 
     const backupRecords: PatchBackupRecord[] = [];
@@ -283,11 +284,14 @@ export class WorkspaceToolService {
         continue;
       }
       const currentContent = before?.toString("utf8") ?? "";
-      const nextContent = section.kind === "add" ? section.content : applyWorkspaceUpdatePatch(currentContent, section.lines);
-      if (nextContent === undefined) {
+      const patchedContent = section.unifiedPatch === undefined
+        ? section.kind === "add" ? section.content : applyWorkspaceUpdatePatch(currentContent, section.lines)
+        : applyPatch(currentContent, section.unifiedPatch, { fuzzFactor: 0 });
+      if (patchedContent === undefined || patchedContent === false) {
         await this.recordOperation(input, scope.workspace, "patch", decision.relativePath, "deny", "patch_context_not_found");
         return { applied: false, denied: true, path: decision.relativePath, reason: "patch_context_not_found" };
       }
+      const nextContent = patchedContent;
       backupRecords.push({
         path: decision.relativePath,
         existed: before !== undefined,
@@ -507,9 +511,9 @@ export class WorkspaceToolService {
 }
 
 type WorkspacePatchSection =
-  | { readonly kind: "add"; readonly path: string; readonly content: string; readonly lines: readonly string[] }
-  | { readonly kind: "update"; readonly path: string; readonly lines: readonly string[] }
-  | { readonly kind: "delete"; readonly path: string; readonly lines: readonly string[] };
+  | { readonly kind: "add"; readonly path: string; readonly content: string; readonly lines: readonly string[]; readonly unifiedPatch?: StructuredPatch }
+  | { readonly kind: "update"; readonly path: string; readonly lines: readonly string[]; readonly unifiedPatch?: StructuredPatch }
+  | { readonly kind: "delete"; readonly path: string; readonly lines: readonly string[]; readonly unifiedPatch?: StructuredPatch };
 
 interface ParseWorkspacePatchResult {
   readonly sections: readonly WorkspacePatchSection[];
@@ -663,6 +667,9 @@ function contentLines(content: string | undefined): readonly string[] {
 }
 
 function parseWorkspacePatch(patchText: string): ParseWorkspacePatchResult {
+  if (!patchText.includes("*** Begin Patch") && !patchText.includes("*** Add File:") && !patchText.includes("*** Update File:") && !patchText.includes("*** Delete File:")) {
+    return parseUnifiedWorkspacePatch(patchText);
+  }
   const lines = patchText.split(/\r?\n/);
   const sections: WorkspacePatchSection[] = [];
   let current: { kind: WorkspacePatchSection["kind"]; path: string; lines: string[] } | undefined;
@@ -689,6 +696,38 @@ function parseWorkspacePatch(patchText: string): ParseWorkspacePatchResult {
   }
   flush();
   return { sections };
+}
+
+function parseUnifiedWorkspacePatch(patchText: string): ParseWorkspacePatchResult {
+  let patches: readonly StructuredPatch[];
+  try {
+    patches = parsePatch(patchText);
+  } catch {
+    return { sections: [], error: "invalid_unified_diff" };
+  }
+  if (patches.length === 0) return { sections: [], error: "empty_patch" };
+  const sections: WorkspacePatchSection[] = [];
+  for (const patch of patches) {
+    const oldPath = normalizeUnifiedDiffPath(patch.oldFileName);
+    const newPath = normalizeUnifiedDiffPath(patch.newFileName);
+    const kind = oldPath === undefined ? "add" : newPath === undefined ? "delete" : "update";
+    const sectionPath = kind === "delete" ? oldPath : newPath;
+    if (sectionPath === undefined) return { sections, error: "empty_section_path" };
+    if (kind === "update" && oldPath !== newPath) return { sections, error: "patch_rename_unsupported" };
+    if (patch.hunks.length === 0 || !patch.hunks.some((hunk) => hunk.lines.some((line) => line.startsWith("+") || line.startsWith("-")))) {
+      return { sections, error: "empty_patch" };
+    }
+    const lines = patch.hunks.flatMap((hunk) => [`@@ -${hunk.oldStart},${hunk.oldLines} +${hunk.newStart},${hunk.newLines} @@`, ...hunk.lines]);
+    if (kind === "add") sections.push({ kind, path: sectionPath, content: "", lines, unifiedPatch: patch });
+    else sections.push({ kind, path: sectionPath, lines, unifiedPatch: patch });
+  }
+  return { sections };
+}
+
+function normalizeUnifiedDiffPath(fileName: string): string | undefined {
+  const trimmed = fileName.trim();
+  if (trimmed === "/dev/null") return undefined;
+  return trimmed.replace(/^[ab]\//, "");
 }
 
 function applyWorkspaceUpdatePatch(currentContent: string, patchLines: readonly string[]): string | undefined {

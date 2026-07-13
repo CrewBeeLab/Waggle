@@ -291,6 +291,12 @@ function createPiAgentLoopConfig(input: RuntimeExecutionInput, modelBinding: PiC
     toolExecution: "sequential",
     convertToLlm: (messages) => messages.flatMap((message) => isLlmMessage(message) ? [message] : []),
     getApiKey: (provider) => provider === modelBinding.model.provider ? modelBinding.apiKey : undefined,
+    afterToolCall: async ({ result }) => {
+      const status = typeof result.details === "object" && result.details !== null && "status" in result.details
+        ? (result.details as { readonly status?: unknown }).status
+        : undefined;
+      return { isError: status === "deny" || status === "error" };
+    },
     shouldStopAfterTurn: ({ message }) => !message.content.some((content) => content.type === "toolCall")
   };
 }
@@ -324,7 +330,7 @@ function createPiTool(tool: ToolDefinition, input: RuntimeExecutionInput): Agent
 }
 
 function toPiToolResult(toolName: string, result: RuntimeToolCallResult): AgentToolResult<JsonObject> {
-  return {
+  const toolResult: AgentToolResult<JsonObject> = {
     content: [{ type: "text", text: formatRuntimeToolResultForModel(result, toolName) }],
     details: {
       toolName,
@@ -336,6 +342,7 @@ function toPiToolResult(toolName: string, result: RuntimeToolCallResult): AgentT
     },
     ...(result.terminateTurn === true ? { terminate: true } : {})
   };
+  return toolResult;
 }
 
 function toPiMessage(message: RuntimeMessage, input: RuntimeExecutionInput): AgentMessage {

@@ -95,8 +95,9 @@ test("PiCoreAdapter executes the real PI core loop through Waggle tool boundary"
       execute: async (input) => {
         toolCalls.push(input);
         return {
-          status: "ok",
-          output: { matches: [{ id: "match_1" }] },
+          status: "error",
+          reason: "invalid_unified_diff",
+          output: { error: "invalid_unified_diff" },
           auditRef: "audit_pi_core_unit_1",
           traceRef: "trace_pi_core_unit_1",
           llmSummary: "sample.read returned one match",
@@ -113,5 +114,6 @@ test("PiCoreAdapter executes the real PI core loop through Waggle tool boundary"
   assert.equal(toolCalls[0].runPermissionBoundary.boundaryId, "rpb_pi_core_unit_1");
   assert.ok(events.some((event) => event.type === "pi.agent_start"));
   assert.ok(events.some((event) => event.type === "pi.tool_execution_start"));
+  assert.ok(events.some((event) => event.type === "pi.tool_execution_end" && event.payload.isError === true));
   assert.ok(events.some((event) => event.type === "pi.agent_end"));
 });

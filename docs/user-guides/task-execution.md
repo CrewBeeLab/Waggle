@@ -341,6 +341,8 @@ curl -sS "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/diffs/${DIFF_ID}/files/
 
 The summary includes file status, line counts, hashes, and `contentAvailability`. The file route returns bounded before/after content for reviewable text changes. Secret paths fail closed; binary and oversized content return explicit unavailable metadata. Keep approval disabled unless every changed file is `available`: the server returns `409 DIFF_NOT_READY` otherwise. `confirmed` applies the exact reviewed snapshot after verifying the current before-hashes; `rejected` leaves the workspace unchanged. Replay returns the same `diffId` and `snapshotHash`.
 
+`workspace.patch.patchText` accepts standard unified diff syntax (preferred), including `--- a/path`, `+++ b/path`, and one or more `@@` hunks. The legacy `*** Begin Patch` envelope remains supported for compatibility. Invalid or empty patches and hunks that do not apply are terminal tool failures or denials: they never produce a succeeded ToolCall. The model receives an error result with `isError=true`, and `/tool-calls`, RunEvent replay, and Evidence report the same outcome.
+
 ## Common Failures
 
 | Symptom | Likely cause | Fix |
