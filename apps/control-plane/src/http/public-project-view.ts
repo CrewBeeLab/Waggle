@@ -1,10 +1,11 @@
-import type { AgentRunRecord, AgentSessionRecord, JsonObject, ProjectRecord, PublicProjectSessionView, PublicProjectView, RunWorkspaceView, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, AgentSessionRecord, FileSystemBinding, JsonObject, ProjectRecord, PublicProjectSessionView, PublicProjectView, PublicProjectWorkspaceSummary, RunWorkspaceView } from "@crewbeelab/waggle-protocol";
 
-export function publicProjectView(project: ProjectRecord, _workspace: WorkspaceRecord | undefined): PublicProjectView {
+export function publicProjectView(project: ProjectRecord, filesystemBinding: FileSystemBinding | undefined): PublicProjectView {
   return {
     projectId: project.id,
     displayName: project.displayName,
     status: project.status,
+    workspaceSummary: publicProjectWorkspaceSummary(project, filesystemBinding),
     ...(project.external === undefined ? {} : { external: project.external }),
     ...(project.metadata === undefined ? {} : { metadata: project.metadata }),
     createdAt: project.createdAt,
@@ -12,7 +13,23 @@ export function publicProjectView(project: ProjectRecord, _workspace: WorkspaceR
   };
 }
 
-export function publicProjectRunView(run: AgentRunRecord, project: ProjectRecord, _workspaceView: RunWorkspaceView): JsonObject {
+export function publicProjectWorkspaceSummary(project: ProjectRecord, filesystemBinding: FileSystemBinding | undefined): PublicProjectWorkspaceSummary {
+  if (filesystemBinding === undefined || filesystemBinding.status !== "active") return { classification: "unavailable" };
+  if (project.metadata?.createdFromTemplate !== "desktop-default") return { classification: "product_workspace" };
+  if (filesystemBinding.driver === "managed_workspace" || filesystemBinding.driver === "sandbox_virtual") {
+    return {
+      classification: "managed_workspace",
+      ...(filesystemBinding.displayPath === undefined ? {} : { displayPath: filesystemBinding.displayPath })
+    };
+  }
+  const displayPath = filesystemBinding.displayPath ?? filesystemBinding.rootRef;
+  return {
+    classification: "local_folder",
+    ...(displayPath === undefined ? {} : { displayPath })
+  };
+}
+
+export function publicProjectRunView(run: AgentRunRecord, project: ProjectRecord, _workspaceView: RunWorkspaceView, filesystemBinding: FileSystemBinding | undefined): JsonObject {
   return {
     runId: run.id,
     id: run.id,
@@ -28,7 +45,7 @@ export function publicProjectRunView(run: AgentRunRecord, project: ProjectRecord
     actorUserId: run.actorUserId,
     inputRef: run.inputRef,
     ...(run.idempotencyKey === undefined ? {} : { idempotencyKey: run.idempotencyKey }),
-    project: publicProjectView(project, undefined)
+    project: publicProjectView(project, filesystemBinding)
   };
 }
 

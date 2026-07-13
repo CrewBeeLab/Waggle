@@ -315,7 +315,8 @@ function responseSchemaNameForRoute(method: string, path: string): string | unde
   if (method === "GET" && path === "/waggle/v1/project-templates") return "ProjectTemplatesResponse";
   if (method === "GET" && path === "/waggle/v1/project-templates/:templateId") return "ProjectTemplate";
   if (method === "POST" && path === "/waggle/v1/project-templates/:templateId/preview") return "ProjectTemplatePreviewResponse";
-  if (method === "GET" && path === "/waggle/v1/capabilities") return "CapabilityDefinitionsResponse";
+    if (method === "GET" && path === "/waggle/v1/capabilities") return "CapabilityDefinitionsResponse";
+    if (method === "GET" && path === "/waggle/v1/projects") return "ListProjectsResponse";
   if (method === "GET" && path === "/waggle/v1/projects/:projectId/capabilities") return "ProjectCapabilityBindingsResponse";
   if ((method === "POST" && path === "/waggle/v1/projects/:projectId/capabilities") || (method === "PATCH" && path === "/waggle/v1/projects/:projectId/capabilities/:bindingId") || (method === "POST" && path === "/waggle/v1/projects/:projectId/capabilities/:bindingId/disable")) return "ProjectCapabilityBindingResponse";
   if (method === "GET" && path === "/waggle/v1/projects/:projectId/filesystem") return "ProjectFilesystemResponse";

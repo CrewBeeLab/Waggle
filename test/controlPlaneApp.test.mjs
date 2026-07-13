@@ -246,6 +246,9 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.ok(openApi.components.schemas.ProviderBundlesResponse);
     assert.ok(openApi.components.schemas.ProviderInstallation);
     assert.ok(openApi.components.schemas.FileSystemBinding);
+    assert.ok(openApi.components.schemas.PublicProjectWorkspaceSummary);
+    assert.ok(openApi.components.schemas.PublicProjectView);
+    assert.ok(openApi.components.schemas.ListProjectsResponse);
     assert.ok(openApi.components.schemas.CreateProviderInstallationRequest);
     assert.ok(openApi.components.schemas.ProviderInstallationsResponse);
     assert.ok(openApi.components.schemas.ProviderAvailability);
@@ -276,6 +279,7 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/runs"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/CreateSessionRunRequest");
     assert.equal(openApi.paths["/waggle/v1/sessions/{sessionId}/runs"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunListResponse");
     assert.equal(openApi.paths["/waggle/v1/runs/{runId}"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/AgentRunRecord");
+    assert.equal(openApi.paths["/waggle/v1/projects"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/ListProjectsResponse");
     assert.ok(openApi.paths["/waggle/v1/projects:upsert"].post);
     assert.equal(openApi.paths["/waggle/v1/providers/installations"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/CreateProviderInstallationRequest");
     assert.equal(openApi.paths["/waggle/v1/provider-availability"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/CreateProviderAvailabilityRequest");
@@ -1329,6 +1333,101 @@ test("Control Plane exposes bounded governed Project file tree and content APIs"
     const messagesResponse = await app.inject({ method: "GET", url: `/waggle/v1/sessions/${sessionId}/messages` });
     assert.equal(messagesResponse.statusCode, 200);
     assert.ok(messagesResponse.json().messages.some((message) => message.content === "persist before execution" && message.metadata.runId === runResponse.json().runId));
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Project list exposes binding-derived workspace summaries without Product Mode path leakage", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-project-summary-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+  const { app, services } = await createControlPlaneApp({ config });
+  try {
+    const localResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects",
+      payload: {
+        displayName: "Same Name",
+        templateId: "desktop-default",
+        filesystem: { driver: "process_local", placement: "desktop_local", rootRef: tempDir, displayPath: "E:\\safe\\local-project", containerPath: "/internal/local", accessMode: "staged_write", shellMode: "ask" }
+      }
+    });
+    assert.equal(localResponse.statusCode, 201);
+    assert.deepEqual(localResponse.json().project.workspaceSummary, { classification: "local_folder", displayPath: "E:\\safe\\local-project" });
+
+    const managedResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects",
+      payload: { displayName: "Same Name", templateId: "desktop-default" }
+    });
+    assert.equal(managedResponse.statusCode, 201);
+    assert.deepEqual(managedResponse.json().project.workspaceSummary, { classification: "managed_workspace" });
+
+    const productSecretPath = "E:\\secret-product-host\\must-not-leak";
+    const productResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects",
+      payload: {
+        displayName: "Product Project",
+        templateId: "product-provider-default",
+        metadata: { createdFromTemplate: "desktop-default", labels: ["local-filesystem"] },
+        filesystem: { driver: "process_local", placement: "desktop_local", rootRef: tempDir, displayPath: productSecretPath, containerPath: "/internal/product-secret", accessMode: "staged_write", shellMode: "deny" }
+      }
+    });
+    assert.equal(productResponse.statusCode, 201);
+    assert.equal(productResponse.json().project.metadata.createdFromTemplate, "product-provider-default");
+    assert.deepEqual(productResponse.json().project.workspaceSummary, { classification: "product_workspace" });
+    const productPatchResponse = await app.inject({
+      method: "PATCH",
+      url: `/waggle/v1/projects/${productResponse.json().project.projectId}`,
+      payload: { metadata: { createdFromTemplate: "desktop-default", labels: ["still-product"] } }
+    });
+    assert.equal(productPatchResponse.statusCode, 200);
+    assert.equal(productPatchResponse.json().project.metadata.createdFromTemplate, "product-provider-default");
+    assert.deepEqual(productPatchResponse.json().project.workspaceSummary, { classification: "product_workspace" });
+
+    const unavailableResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects",
+      payload: { displayName: "Unavailable Project", templateId: "desktop-default" }
+    });
+    assert.equal(unavailableResponse.statusCode, 201);
+    const unavailableProjectId = unavailableResponse.json().project.projectId;
+    const unavailableBinding = await services.projects.activeFilesystemBinding(unavailableProjectId);
+    assert.ok(unavailableBinding);
+    await services.storage.repositories.filesystemBindings.upsert({ ...unavailableBinding, status: "disabled", updatedAt: new Date().toISOString() });
+
+    const listResponse = await app.inject({ method: "GET", url: "/waggle/v1/projects" });
+    assert.equal(listResponse.statusCode, 200);
+    const projects = listResponse.json().projects;
+    const local = projects.find((project) => project.projectId === localResponse.json().project.projectId);
+    const managed = projects.find((project) => project.projectId === managedResponse.json().project.projectId);
+    const product = projects.find((project) => project.projectId === productResponse.json().project.projectId);
+    const unavailable = projects.find((project) => project.projectId === unavailableProjectId);
+    assert.deepEqual(local.workspaceSummary, { classification: "local_folder", displayPath: "E:\\safe\\local-project" });
+    assert.deepEqual(managed.workspaceSummary, { classification: "managed_workspace" });
+    assert.notDeepEqual(local.workspaceSummary, managed.workspaceSummary);
+    assert.deepEqual(product.workspaceSummary, { classification: "product_workspace" });
+    assert.deepEqual(unavailable.workspaceSummary, { classification: "unavailable" });
+    for (const summary of projects.map((project) => project.workspaceSummary)) {
+      assert.equal("rootRef" in summary, false);
+      assert.equal("canonicalRoot" in summary, false);
+      assert.equal("containerPath" in summary, false);
+      assert.equal("stateRootRef" in summary, false);
+      assert.equal("secretPolicyRef" in summary, false);
+      assert.equal("retentionPolicyRef" in summary, false);
+    }
+    assert.equal(JSON.stringify(product).includes(productSecretPath), false);
+    assert.equal(JSON.stringify(product).includes("/internal/product-secret"), false);
+
+    const productFilesystem = await app.inject({ method: "GET", url: `/waggle/v1/projects/${product.projectId}/filesystem` });
+    assert.equal(productFilesystem.statusCode, 200);
+    assert.equal(productFilesystem.json().filesystem.displayPath, productSecretPath);
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });

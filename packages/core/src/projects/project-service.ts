@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { CreateProjectCapabilityBindingRequest, CreateProjectRequest, FileSystemBinding, FileSystemBindingDriver, JsonObject, PatchProjectCapabilityBindingRequest, PatchProjectRequest, ProjectCapabilityBinding, ProjectCapabilityBindingInput, ProjectExternalRef, ProjectFileSystemConfig, ProjectPolicy, ProjectRecord, ProjectTemplate, WorkspacePlacement } from "@crewbeelab/waggle-protocol";
+import type { CreateProjectCapabilityBindingRequest, CreateProjectRequest, FileSystemBinding, FileSystemBindingDriver, JsonObject, PatchProjectCapabilityBindingRequest, PatchProjectRequest, ProjectCapabilityBinding, ProjectCapabilityBindingInput, ProjectExternalRef, ProjectFileSystemConfig, ProjectMetadata, ProjectPolicy, ProjectRecord, ProjectTemplate, WorkspacePlacement } from "@crewbeelab/waggle-protocol";
 import { builtinCapabilityDefinitions, builtinProjectTemplates, defaultProjectPolicy, waggleFilesystemCapabilities } from "@crewbeelab/waggle-protocol";
 import type { WaggleRepositories } from "../storage/repositories.js";
 
@@ -58,7 +58,7 @@ export class ProjectService {
       const external = resolveProjectExternal(input);
       const template = projectTemplateFor(input.templateId);
       const policy = mergeProjectPolicy({ ...existing.policy, ...(input.policy ?? {}) }, template?.defaultPolicy);
-      const metadata = metadataFromInput(input);
+      const metadata = metadataFromInput(input, existing.metadata?.createdFromTemplate);
       const updated: ProjectRecord = {
         ...existing,
         displayName: input.displayName,
@@ -99,7 +99,7 @@ export class ProjectService {
       ...(patch.displayName === undefined ? {} : { displayName: patch.displayName }),
       ...(patch.status === undefined ? {} : { status: patch.status }),
       ...(external === undefined ? {} : { external }),
-      ...(patch.metadata === undefined ? {} : { metadata: patch.metadata }),
+      ...(patch.metadata === undefined ? {} : { metadata: metadataWithTemplateAuthority(patch.metadata, undefined, current.metadata?.createdFromTemplate) }),
       ...(patch.policy === undefined ? {} : { policy: mergeProjectPolicy({ ...current.policy, ...patch.policy }) }),
       updatedAt: this.#clock()
     };
@@ -129,7 +129,7 @@ export class ProjectService {
     if (template === undefined) return undefined;
     const policy = mergeProjectPolicy(input.policy, template.defaultPolicy);
     const filesystem = input.filesystem ?? template.defaultFilesystem;
-    const metadata = { createdFromTemplate: template.id, ...(input.metadata ?? {}) };
+    const metadata = metadataWithTemplateAuthority(input.metadata, template.id);
     const project: CreateProjectRequest = {
       displayName: input.displayName ?? template.displayName,
       templateId: template.id,
@@ -204,6 +204,10 @@ export class ProjectService {
     return (await this.#repositories.filesystemBindings.list()).find((binding) => binding.projectId === projectId && binding.status === "active");
   }
 
+  async listActiveFilesystemBindings(): Promise<readonly FileSystemBinding[]> {
+    return (await this.#repositories.filesystemBindings.list()).filter((binding) => binding.status === "active");
+  }
+
   private async upsertDefaultCapabilityBindings(input: { readonly project: ProjectRecord; readonly input: CreateProjectRequest; readonly now: string; readonly template: ProjectTemplate | undefined }): Promise<void> {
     const desiredBindings = capabilityBindingInputsFor(input);
     const desiredBindingIds = new Set(desiredBindings.map((binding) => capabilityBindingId(input.project.id, binding)));
@@ -252,12 +256,18 @@ export function mergeProjectPolicy(input: Partial<ProjectPolicy> | undefined, ba
   return input.retention === undefined ? policy : { ...policy, retention: input.retention };
 }
 
-function metadataFromInput(input: CreateProjectRequest): ProjectRecord["metadata"] | undefined {
-  const metadata = {
-    ...(input.templateId === undefined ? {} : { createdFromTemplate: input.templateId }),
-    ...(input.metadata ?? {})
-  };
+function metadataFromInput(input: CreateProjectRequest, existingTemplateId?: string): ProjectRecord["metadata"] | undefined {
+  const metadata = metadataWithTemplateAuthority(input.metadata, input.templateId, existingTemplateId);
   return Object.keys(metadata).length === 0 ? undefined : metadata;
+}
+
+function metadataWithTemplateAuthority(metadata: ProjectRecord["metadata"] | undefined, templateId?: string, existingTemplateId?: string): ProjectMetadata {
+  const { createdFromTemplate: _ignored, ...publicMetadata } = metadata ?? {};
+  const authoritativeTemplateId = templateId ?? existingTemplateId;
+  return {
+    ...publicMetadata,
+    ...(authoritativeTemplateId === undefined ? {} : { createdFromTemplate: authoritativeTemplateId })
+  };
 }
 
 function defaultFileSystemBinding(input: { readonly project: ProjectRecord; readonly input: CreateProjectRequest; readonly now: string; readonly policy: ProjectPolicy; readonly defaultPlacement?: WorkspacePlacement }): FileSystemBinding {

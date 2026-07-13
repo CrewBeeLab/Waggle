@@ -189,6 +189,13 @@ export interface FileSystemBinding {
   readonly updatedAt: string;
 }
 
+export type PublicProjectWorkspaceClassification = "local_folder" | "managed_workspace" | "product_workspace" | "unavailable";
+
+export interface PublicProjectWorkspaceSummary {
+  readonly classification: PublicProjectWorkspaceClassification;
+  readonly displayPath?: string;
+}
+
 export interface ProjectMetadata {
   readonly labels?: readonly string[];
   readonly createdFromTemplate?: string;
@@ -371,6 +378,7 @@ export interface PublicProjectView {
   readonly projectId: string;
   readonly displayName: string;
   readonly status: ProjectStatus;
+  readonly workspaceSummary?: PublicProjectWorkspaceSummary;
   readonly external?: ProjectExternalRef;
   readonly metadata?: ProjectMetadata;
   readonly createdAt: string;

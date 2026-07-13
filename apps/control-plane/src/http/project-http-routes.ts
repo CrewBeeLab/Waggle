@@ -83,9 +83,13 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (url.searchParams.has("sourceType") || url.searchParams.has("rootPath") || url.searchParams.has("rootUri")) {
       return reply.code(400).send({ error: "project_source_filter_removed" });
     }
-    const projects = await services.projects.list();
+    const [projects, filesystemBindings] = await Promise.all([
+      services.projects.list(),
+      services.projects.listActiveFilesystemBindings()
+    ]);
+    const filesystemByProjectId = new Map(filesystemBindings.map((binding) => [binding.projectId, binding]));
     return {
-      projects: await Promise.all(projects.map(async (project) => publicProjectView(project, await defaultWorkspaceForProject(services, project))))
+      projects: projects.map((project) => publicProjectView(project, filesystemByProjectId.get(project.id)))
     };
   });
 
@@ -101,7 +105,8 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     }
     const created = await services.projects.create(body);
     const resolved = await services.workspaces.resolveProjectWorkspace({ projectId: created.project.id, purpose: "run" });
-    return reply.code(201).send({ project: publicProjectView(resolved.project, resolved.workspace) });
+    const filesystemBinding = await services.projects.activeFilesystemBinding(resolved.project.id);
+    return reply.code(201).send({ project: publicProjectView(resolved.project, filesystemBinding) });
   });
 
   app.post("/waggle/v1/projects:upsert", async (request, reply) => {
@@ -113,7 +118,8 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (filesystemVerification?.status === "failed") return reply.code(400).send({ error: "filesystem_binding_verify_failed", verification: filesystemVerification });
     const result = await services.projects.upsert(body);
     const resolved = await services.workspaces.resolveProjectWorkspace({ projectId: result.project.id, purpose: "run" });
-    return reply.code(result.status === "created" ? 201 : 200).send({ project: publicProjectView(resolved.project, resolved.workspace), status: result.status });
+    const filesystemBinding = await services.projects.activeFilesystemBinding(resolved.project.id);
+    return reply.code(result.status === "created" ? 201 : 200).send({ project: publicProjectView(resolved.project, filesystemBinding), status: result.status });
   });
 
   app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId", async (request, reply) => {
@@ -121,8 +127,8 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (project === undefined) {
       return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
     }
-    const workspace = project.defaultWorkspaceId === undefined ? undefined : await services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
-    return { project: publicProjectView(project, workspace) };
+    const filesystemBinding = await services.projects.activeFilesystemBinding(project.id);
+    return { project: publicProjectView(project, filesystemBinding) };
   });
 
   app.patch<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId", async (request, reply) => {
@@ -134,8 +140,8 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (project === undefined) {
       return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
     }
-    const workspace = project.defaultWorkspaceId === undefined ? undefined : await services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
-    return { project: publicProjectView(project, workspace) };
+    const filesystemBinding = await services.projects.activeFilesystemBinding(project.id);
+    return { project: publicProjectView(project, filesystemBinding) };
   });
 
   app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/archive", async (request, reply) => {
@@ -143,8 +149,8 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (project === undefined) {
       return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
     }
-    const workspace = project.defaultWorkspaceId === undefined ? undefined : await services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
-    return { project: publicProjectView(project, workspace) };
+    const filesystemBinding = await services.projects.activeFilesystemBinding(project.id);
+    return { project: publicProjectView(project, filesystemBinding) };
   });
 
   app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/capabilities", async (request, reply) => {
@@ -243,6 +249,7 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
       return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
     }
     const workspace = project.defaultWorkspaceId === undefined ? undefined : await services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
+    const filesystemBinding = await services.projects.activeFilesystemBinding(project.id);
     const runs = (await services.storage.repositories.agentRuns.list()).filter((run) => run.projectId === project.id);
     const sessions = (await services.storage.repositories.agentSessions.list()).filter((session) => session.projectId === project.id);
     const bindings = (await services.storage.repositories.projectAgentPackageBindings.list()).filter((binding) => binding.projectId === project.id && binding.enabled);
@@ -254,7 +261,7 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     ];
     return {
       status: workspace === undefined ? "warning" : "ok",
-      project: publicProjectView(project, workspace),
+      project: publicProjectView(project, filesystemBinding),
       ...(workspace === undefined ? {} : { workspace: { workspaceId: workspace.id, role: workspace.role, backend: workspace.backend, status: workspace.status, accessMode: workspace.accessMode } }),
       counts: { sessions: sessions.length, runs: runs.length, enabledAgentPackageBindings: bindings.length },
       checks
@@ -498,10 +505,6 @@ async function runWorkspaceViewDebugResponse(services: ControlPlaneServices, run
     return reply.code(404).send({ error: "workspace_view_not_found", runId });
   }
   return { workspaceView: view };
-}
-
-async function defaultWorkspaceForProject(services: ControlPlaneServices, project: ProjectRecord): Promise<WorkspaceRecord | undefined> {
-  return project.defaultWorkspaceId === undefined ? undefined : services.storage.repositories.workspaces.get(project.defaultWorkspaceId);
 }
 
 function parseBindAgentPackageBody(value: unknown): BindAgentPackageRequest | undefined {
@@ -749,7 +752,8 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
     if (idempotent?.run !== undefined) {
       const existingView = idempotent.run.workspaceViewId === undefined ? undefined : await services.storage.repositories.runWorkspaceViews.get(idempotent.run.workspaceViewId);
       const workspaceView = existingView ?? await services.workspaces.createRunWorkspaceView({ id: workspaceViewId, project: resolvedProject, workspace, runId: idempotent.run.id });
-      return reply.code(201).send(publicProjectRunView(idempotent.run, resolvedProject, workspaceView));
+      const filesystemBinding = await services.projects.activeFilesystemBinding(resolvedProject.id);
+      return reply.code(201).send(publicProjectRunView(idempotent.run, resolvedProject, workspaceView, filesystemBinding));
     }
   }
 
@@ -795,7 +799,8 @@ async function createProjectRunResponse(services: ControlPlaneServices, request:
     throw error;
   }
 
-  return reply.code(201).send(publicProjectRunView(run, resolvedProject, workspaceView));
+  const filesystemBinding = await services.projects.activeFilesystemBinding(resolvedProject.id);
+  return reply.code(201).send(publicProjectRunView(run, resolvedProject, workspaceView, filesystemBinding));
 }
 
 async function resolveIdempotentProjectRun(input: { readonly services: ControlPlaneServices; readonly sessionId: string; readonly idempotencyKey: string; readonly workspaceId: string; readonly workspaceViewId: string; readonly actorUserId: string; readonly inputRef: string; readonly input: JsonObject; readonly providerRequest?: CreateProjectRunRequest["providerRequest"]; readonly modelRequest?: CreateProjectRunRequest["modelRequest"]; readonly requestedAgentPackageId?: string; readonly requestedAgentId?: string; readonly resolvedAgentPackageSource: AgentPackageSource; readonly resolvedAgentId: string; readonly resolvedAgentSource: AgentSource }): Promise<{ readonly status: "conflict" } | { readonly status: "found"; readonly run?: AgentRunRecord } | undefined> {

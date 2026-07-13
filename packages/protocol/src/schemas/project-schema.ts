@@ -21,6 +21,9 @@ export const projectFilesystemVerificationResponseSchemaDescriptor = createSdkSc
 export const projectFilesResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectFilesResponse", "waggle.sdk.ProjectFilesResponse");
 export const projectFileContentResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectFileContentResponse", "waggle.sdk.ProjectFileContentResponse");
 export const capabilityDefinitionsResponseSchemaDescriptor = createSdkSchemaDescriptor("CapabilityDefinitionsResponse", "waggle.sdk.CapabilityDefinitionsResponse");
+export const publicProjectWorkspaceSummarySchemaDescriptor = createSdkSchemaDescriptor("PublicProjectWorkspaceSummary", "waggle.sdk.PublicProjectWorkspaceSummary");
+export const publicProjectViewSchemaDescriptor = createSdkSchemaDescriptor("PublicProjectView", "waggle.sdk.PublicProjectView");
+export const listProjectsResponseSchemaDescriptor = createSdkSchemaDescriptor("ListProjectsResponse", "waggle.sdk.ListProjectsResponse");
 
 const projectFilesystemConfigSchema = {
   type: "object",
@@ -72,6 +75,54 @@ export const createProjectRequestJsonSchema = {
     filesystem: projectFilesystemConfigSchema,
     capabilityBindings: { type: "array", items: projectCapabilityBindingInputSchema },
     policy: { type: "object" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const publicProjectWorkspaceSummaryJsonSchema = {
+  $id: publicProjectWorkspaceSummarySchemaDescriptor.id,
+  type: "object",
+  required: ["classification"],
+  properties: {
+    classification: { enum: ["local_folder", "managed_workspace", "product_workspace", "unavailable"] },
+    displayPath: { type: "string" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const publicProjectViewJsonSchema = {
+  $id: publicProjectViewSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "displayName", "status", "createdAt", "updatedAt"],
+  properties: {
+    projectId: { type: "string" },
+    displayName: { type: "string" },
+    status: { enum: ["active", "archived", "deleted"] },
+    workspaceSummary: { $ref: publicProjectWorkspaceSummarySchemaDescriptor.id },
+    external: {
+      type: "object",
+      required: ["provider", "externalRef"],
+      properties: {
+        provider: { type: "string" },
+        tenantRef: { type: "string" },
+        projectRef: { type: "string" },
+        externalRef: { type: "string" }
+      },
+      additionalProperties: false
+    },
+    metadata: { type: "object" },
+    createdAt: { type: "string" },
+    updatedAt: { type: "string" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const listProjectsResponseJsonSchema = {
+  $id: listProjectsResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projects"],
+  properties: {
+    projects: { type: "array", items: { $ref: publicProjectViewSchemaDescriptor.id } }
   },
   additionalProperties: false
 } satisfies JsonSchema;
