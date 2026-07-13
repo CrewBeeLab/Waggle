@@ -126,8 +126,10 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
   assert.equal(toolEvents.filter((event) => event.type === "tool.call.started").length, 1);
   assert.equal(toolEvents.filter((event) => event.type === "tool.call.completed").length, 1);
   const completedToolEvent = toolEvents.find((event) => event.type === "tool.call.completed");
-  assert.equal(completedToolEvent.payload.publicView.outputPreview.label, "Output content redacted");
-  assert.equal(completedToolEvent.payload.publicView.outputPreview.exitCode, 0);
+  assert.equal("toolName" in completedToolEvent.payload, false);
+  assert.equal("toolName" in completedToolEvent.payload.publicView, false);
+  assert.equal("inputPreview" in completedToolEvent.payload.publicView, false);
+  assert.equal("outputPreview" in completedToolEvent.payload.publicView, false);
 
   await repositories.workspaceFileOperations.upsert({
     id: "wfo_lifecycle_stable_1",
@@ -184,6 +186,62 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
     () => runs.create({ sessionId: "session_lifecycle_unit_1", inputRef: "different", idempotencyKey: "idem_lifecycle_unit_1" }),
     { name: "IdempotencyConflictError" }
   );
+});
+
+test("Direct Mode shell projections retain bounded command and output previews without secrets", async () => {
+  const { repositories, sessions, runs, runEvidence } = await createLifecycleServices();
+  const projectId = "project_direct_shell_projection_1";
+  await repositories.projects.upsert({
+    id: projectId,
+    displayName: "Direct shell projection",
+    status: "active",
+    policy: defaultProjectPolicy,
+    metadata: { createdFromTemplate: "desktop-default", labels: ["desktop"] },
+    createdAt: "2026-05-30T00:00:00.000Z",
+    updatedAt: "2026-05-30T00:00:00.000Z"
+  });
+  await sessions.create({ id: "session_direct_shell_projection_1", productId: "sample-product", productSessionId: "product_direct_shell_projection_1", workspaceId: "workspace_direct_shell_projection_1", actorUserId: "user_direct_shell_projection_1", packageRef: { id: "sample.assistant", version: "0.7.0" } });
+  const createdRun = await runs.create({ id: "run_direct_shell_projection_1", sessionId: "session_direct_shell_projection_1", inputRef: "input_direct_shell_projection_1", input: { type: "message", message: "run shell" }, idempotencyKey: "idem_direct_shell_projection_1" });
+  const run = { ...createdRun, projectId };
+  await repositories.agentRuns.upsert(run);
+  const toolCallId = "tool_direct_shell_projection_1";
+  const secret = "WAGGLE_SECRET_MARKER_DIRECT_1";
+  const command = `echo DIRECT_SAFE_MARKER token=${secret}`;
+  const input = { command, cwd: ".", env: { TOKEN: secret } };
+  const output = { ok: true, stdout: `DIRECT_SAFE_MARKER\n${secret}\n`, stderr: "", exitCode: 0, timedOut: false, truncated: false };
+  await repositories.traceEvents.create({ id: "trace_direct_shell_start", runId: run.id, sequence: 8, timestamp: "2026-05-30T00:00:08.000Z", type: "tool.call.started", actor: "tool", payload: { toolCallId, toolName: "shell.exec", input }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_direct_shell_complete", runId: run.id, sequence: 9, timestamp: "2026-05-30T00:00:09.250Z", type: "tool.call.completed", actor: "tool", payload: { toolCallId, toolName: "shell.exec", output }, redactionLevel: "partial" });
+  await repositories.toolCalls.upsert({ id: toolCallId, runId: run.id, sessionId: run.sessionId, packageId: run.packageRef.id, toolName: "shell.exec", status: "executed", input, output, createdAt: "2026-05-30T00:00:08.000Z" });
+
+  const events = await runEvidence.listProductRunEvents(run.id);
+  const started = events.find((event) => event.type === "tool.call.started" && event.payload.toolCallId === toolCallId);
+  const completed = events.find((event) => event.type === "tool.call.completed" && event.payload.toolCallId === toolCallId);
+  assert.equal(started.payload.publicView.inputPreview.content, "echo DIRECT_SAFE_MARKER token=[redacted]");
+  assert.equal(completed.payload.publicView.inputPreview.content, "echo DIRECT_SAFE_MARKER token=[redacted]");
+  assert.equal(completed.payload.publicView.outputPreview.stdoutPreview, "DIRECT_SAFE_MARKER\n[redacted]\n");
+  assert.equal(completed.payload.publicView.outputPreview.stderrPreview, "");
+  assert.equal(completed.payload.publicView.outputPreview.exitCode, 0);
+  assert.equal(completed.payload.publicView.durationMs, 1250);
+  assert.equal(JSON.stringify(events).includes(secret), false);
+
+  const [toolCall] = await runEvidence.listPublicToolCalls(run.id);
+  assert.equal(toolCall.publicView.inputPreview.content, "echo DIRECT_SAFE_MARKER token=[redacted]");
+  assert.equal(toolCall.publicView.outputPreview.stdoutPreview, "DIRECT_SAFE_MARKER\n[redacted]\n");
+  assert.equal(toolCall.publicView.durationMs, 1250);
+  assert.equal(toolCall.publicView.actions?.some((action) => action.type === "show_full_output") ?? false, false);
+  assert.equal(JSON.stringify(toolCall).includes(secret), false);
+
+  const failedToolCallId = "tool_direct_shell_projection_failed_1";
+  const failedInput = { command: "node -e fail", cwd: "." };
+  const failedOutput = { ok: false, stdout: "", stderr: "DIRECT_FAILURE\n", exitCode: 7, timedOut: false, truncated: false };
+  await repositories.traceEvents.create({ id: "trace_direct_shell_failed_start", runId: run.id, sequence: 10, timestamp: "2026-05-30T00:00:10.000Z", type: "tool.call.started", actor: "tool", payload: { toolCallId: failedToolCallId, toolName: "shell.exec", input: failedInput }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_direct_shell_failed_end", runId: run.id, sequence: 11, timestamp: "2026-05-30T00:00:10.125Z", type: "tool.call.failed", actor: "tool", payload: { toolCallId: failedToolCallId, toolName: "shell.exec", output: failedOutput }, redactionLevel: "partial" });
+  await repositories.toolCalls.upsert({ id: failedToolCallId, runId: run.id, sessionId: run.sessionId, packageId: run.packageRef.id, toolName: "shell.exec", status: "failed", input: failedInput, output: failedOutput, createdAt: "2026-05-30T00:00:10.000Z" });
+  const failedEvent = (await runEvidence.listProductRunEvents(run.id)).find((event) => event.type === "tool.call.failed" && event.payload.toolCallId === failedToolCallId);
+  assert.equal(failedEvent.payload.publicView.status, "failed");
+  assert.equal(failedEvent.payload.publicView.outputPreview.stderrPreview, "DIRECT_FAILURE\n");
+  assert.equal(failedEvent.payload.publicView.outputPreview.exitCode, 7);
+  assert.equal(failedEvent.payload.publicView.durationMs, 125);
 });
 
 test("public PI message projection stays bounded and strips cumulative and tool argument payloads", async () => {

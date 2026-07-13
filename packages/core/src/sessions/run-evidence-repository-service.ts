@@ -1,4 +1,4 @@
-import type { AgentRunRecord, ConfirmationResult, JsonObject, RunEvent, RunEventCorrelation, RunEventSource, RunPermissionBoundary, RunTraceEvent, ToolCallPublicView, ToolDefinition, ToolEffect, ToolPreview, WorkspaceDiffSnapshot, WorkspaceFileOperation } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, ConfirmationResult, JsonObject, ProjectRecord, RunEvent, RunEventCorrelation, RunEventSource, RunPermissionBoundary, RunTraceEvent, ToolCallPublicView, ToolDefinition, ToolEffect, ToolPreview, WorkspaceDiffSnapshot, WorkspaceFileOperation } from "@crewbeelab/waggle-protocol";
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import type { AuditRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";
 import { storageRecordToRunPermissionBoundary } from "./run-permission-boundary-repository-service.js";
@@ -11,20 +11,25 @@ export interface RunPermissionView {
 export class RunEvidenceRepositoryService {
   readonly #workspaceProjectionLocks = new Map<string, Promise<void>>();
 
-  constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "runProviderSurfaces" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "workspaceDiffSnapshots" | "workspaceFileOperations" | "toolDefinitions" | "outboxEvents" | "callbackDeliveries">) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "projects" | "productIntegrations" | "runProviderSurfaces" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "workspaceDiffSnapshots" | "workspaceFileOperations" | "toolDefinitions" | "outboxEvents" | "callbackDeliveries">) {}
 
   async listProductRunEvents(runId: string): Promise<readonly RunEvent[]> {
     const run = await this.repositories.agentRuns.get(runId);
     if (run === undefined) return [];
     await this.ensureWorkspaceOperationTraceEvents(runId);
     const events = await this.listTraceEvents(runId);
-    const toolDefinitions = await this.repositories.toolDefinitions.list();
+    const [toolDefinitions, project] = await Promise.all([
+      this.repositories.toolDefinitions.list(),
+      run.projectId === undefined ? undefined : this.repositories.projects.get(run.projectId)
+    ]);
+    const projectionMode = toolProjectionMode(project);
     const messageProjection = createPublicMessageProjectionState();
+    const toolProjection = createPublicToolProjectionState();
     const traceRunEvents = events.flatMap((event) => {
       observeMessageBoundary(messageProjection, event);
       const type = productRunEventType(event.type);
       if (type === undefined) return [];
-      const payload = sanitizeProductRunEventPayload(type, event, toolDefinitions, messageProjection);
+      const payload = sanitizeProductRunEventPayload(type, event, toolDefinitions, messageProjection, toolProjection, projectionMode);
       if (payload === undefined) return [];
       const correlation = runEventCorrelation(payload);
       return [{
@@ -114,17 +119,26 @@ export class RunEvidenceRepositoryService {
   }
 
   async listPublicToolCalls(runId: string): Promise<readonly JsonObject[]> {
-    const [toolCalls, toolDefinitions] = await Promise.all([this.listToolCalls(runId), this.repositories.toolDefinitions.list()]);
+    const run = await this.repositories.agentRuns.get(runId);
+    const [toolCalls, toolDefinitions, events, project] = await Promise.all([
+      this.listToolCalls(runId),
+      this.repositories.toolDefinitions.list(),
+      this.listTraceEvents(runId),
+      run?.projectId === undefined ? undefined : this.repositories.projects.get(run.projectId)
+    ]);
+    const projectionMode = toolProjectionMode(project);
     return toolCalls.map((toolCall) => {
       const toolDefinition = toolDefinitions.find((definition) => definition.name === toolCall.toolName);
       const status: ToolCallPublicView["status"] = toolCall.status === "executed" ? "succeeded" : toolCall.status === "denied" ? "denied" : toolCall.status === "failed" ? "failed" : "running";
+      const durationMs = toolCallDurationMs(events, toolCall.id);
+      const sensitiveValues = collectSensitiveValues(toolCall.input, toolDefinition);
       return {
         id: toolCall.id,
         runId: toolCall.runId,
-        toolName: toolCall.toolName,
+        ...(projectionMode === "direct" ? { toolName: toolCall.toolName } : {}),
         status: toolCall.status,
         createdAt: toolCall.createdAt,
-        publicView: buildToolCallPublicView({ toolCallId: toolCall.id, toolName: toolCall.toolName, ...(toolDefinition === undefined ? {} : { toolDefinition }), status, input: toolCall.input, ...(toolCall.output === undefined ? {} : { output: toolCall.output }) })
+        publicView: buildToolCallPublicView({ mode: projectionMode, toolCallId: toolCall.id, toolName: toolCall.toolName, ...(toolDefinition === undefined ? {} : { toolDefinition }), status, input: toolCall.input, ...(toolCall.output === undefined ? {} : { output: toolCall.output }), ...(durationMs === undefined ? {} : { durationMs }), sensitiveValues })
       };
     });
   }
@@ -315,6 +329,26 @@ interface PublicMessageProjectionState {
   readonly partIds: Map<string, string>;
 }
 
+type ToolProjectionMode = "direct" | "product";
+
+interface PublicToolProjectionEntry {
+  readonly input?: JsonObject;
+  readonly startedAt?: string;
+  readonly sensitiveValues: readonly string[];
+}
+
+interface PublicToolProjectionState {
+  readonly calls: Map<string, PublicToolProjectionEntry>;
+}
+
+function createPublicToolProjectionState(): PublicToolProjectionState {
+  return { calls: new Map() };
+}
+
+function toolProjectionMode(project: ProjectRecord | undefined): ToolProjectionMode {
+  return project?.metadata?.createdFromTemplate === "desktop-default" ? "direct" : "product";
+}
+
 function createPublicMessageProjectionState(): PublicMessageProjectionState {
   return { partIds: new Map() };
 }
@@ -327,7 +361,7 @@ function observeMessageBoundary(state: PublicMessageProjectionState, event: RunT
   state.partIds.clear();
 }
 
-function sanitizeProductRunEventPayload(type: string, event: RunTraceEvent, toolDefinitions: readonly ToolDefinition[], messageState: PublicMessageProjectionState): JsonObject | undefined {
+function sanitizeProductRunEventPayload(type: string, event: RunTraceEvent, toolDefinitions: readonly ToolDefinition[], messageState: PublicMessageProjectionState, toolState: PublicToolProjectionState, mode: ToolProjectionMode): JsonObject | undefined {
   const payload = event.payload;
   if (event.type === "pi.message_update") return projectPiMessageDelta(event, messageState);
   if (event.type === "pi.message_end") return projectPiMessageCompleted(event, messageState);
@@ -338,14 +372,24 @@ function sanitizeProductRunEventPayload(type: string, event: RunTraceEvent, tool
     const toolCallId = readString(payload, "toolCallId") ?? "tool_call_unknown";
     const toolDefinition = toolName === undefined ? undefined : toolDefinitions.find((definition) => definition.name === toolName);
     const status = type === "tool.call.started" ? "running" : type === "tool.call.completed" ? "succeeded" : type === "tool.call.denied" ? "denied" : type === "tool.call.failed" ? "failed" : "running";
-    const inputObject = readJsonObject(payload, "input") ?? readJsonObject(payload, "args");
+    const eventInput = readJsonObject(payload, "input") ?? readJsonObject(payload, "args");
     const outputObject = readJsonObject(payload, "output");
+    const previous = toolState.calls.get(toolCallId);
+    const inputObject = eventInput ?? previous?.input;
+    const sensitiveValues = mergeSensitiveValues(previous?.sensitiveValues ?? [], collectSensitiveValues(inputObject, toolDefinition));
+    const startedAt = type === "tool.call.started" ? event.timestamp : previous?.startedAt;
+    toolState.calls.set(toolCallId, {
+      ...(inputObject === undefined ? {} : { input: inputObject }),
+      ...(startedAt === undefined ? {} : { startedAt }),
+      sensitiveValues
+    });
+    const durationMs = type === "tool.call.started" || startedAt === undefined ? undefined : elapsedMs(startedAt, event.timestamp);
     return {
       toolCallId,
-      ...(toolName === undefined ? {} : { toolName }),
+      ...(mode !== "direct" || toolName === undefined ? {} : { toolName }),
       ...(readNumber(sanitized, "statusCode") === undefined ? {} : { statusCode: readNumber(sanitized, "statusCode") }),
       ...(Array.isArray(sanitized.schemaErrors) ? { schemaErrorCount: sanitized.schemaErrors.length } : {}),
-      publicView: buildToolCallPublicView({ toolCallId, ...(toolName === undefined ? {} : { toolName }), ...(toolDefinition === undefined ? {} : { toolDefinition }), status, ...(inputObject === undefined ? {} : { input: inputObject }), ...(outputObject === undefined ? {} : { output: outputObject }) })
+      publicView: buildToolCallPublicView({ mode, toolCallId, ...(toolName === undefined ? {} : { toolName }), ...(toolDefinition === undefined ? {} : { toolDefinition }), status, ...(inputObject === undefined ? {} : { input: inputObject }), ...(outputObject === undefined ? {} : { output: outputObject }), ...(durationMs === undefined ? {} : { durationMs }), sensitiveValues })
     };
   }
   if (type.startsWith("confirmation.")) return { ...pickJsonFields(sanitized, ["confirmationId", "proposalId", "toolCallId", "workspaceOperationId", "kind", "owner", "title", "status", "riskLevel", "requiredReview", "allowedDecisions", "diffRef", "artifactRef", "decision", "createdAt", "decidedAt"]), ...(type === "confirmation.requested" ? { confirmationRequired: true } : {}) };
@@ -494,17 +538,17 @@ function workspaceDiffSnapshotSummary(snapshot: WorkspaceDiffSnapshot): JsonObje
   };
 }
 
-function buildToolCallPublicView(input: { readonly toolCallId: string; readonly toolName?: string; readonly toolDefinition?: ToolDefinition; readonly status: ToolCallPublicView["status"]; readonly input?: JsonObject; readonly output?: JsonObject; readonly reason?: string }): ToolCallPublicView {
+function buildToolCallPublicView(input: { readonly mode: ToolProjectionMode; readonly toolCallId: string; readonly toolName?: string; readonly toolDefinition?: ToolDefinition; readonly status: ToolCallPublicView["status"]; readonly input?: JsonObject; readonly output?: JsonObject; readonly reason?: string; readonly durationMs?: number; readonly sensitiveValues: readonly string[] }): ToolCallPublicView {
   const metadata = toolUiMetadata(input.toolName, input.toolDefinition);
-  const target = toolTarget(input.input, input.output, metadata.targetFields);
-  const inputPreview = buildInputPreview(input.toolName, input.input);
-  const outputPreview = buildOutputPreview(input.toolName, input.output, input.reason);
+  const target = input.mode === "product" && input.toolName === "shell.exec" ? undefined : toolTarget(input.input, input.output, metadata.targetFields);
+  const inputPreview = buildInputPreview(input.mode, input.toolName, input.input, input.sensitiveValues);
+  const outputPreview = buildOutputPreview(input.mode, input.toolName, input.output, input.reason, input.sensitiveValues);
   const diffPath = readString(input.output, "diffRef");
   const artifactId = readString(input.output, "artifactId");
-  const actions = toolActions({ toolCallId: input.toolCallId, ...(target === undefined ? {} : { target }), inspectorKind: metadata.inspectorKind, ...(diffPath === undefined ? {} : { diffPath }), ...(artifactId === undefined ? {} : { artifactId }), ...(input.output === undefined ? {} : { outputRef: `tool_output_${input.toolCallId}` }) });
+  const actions = toolActions({ toolCallId: input.toolCallId, ...(target === undefined ? {} : { target }), inspectorKind: metadata.inspectorKind, ...(diffPath === undefined ? {} : { diffPath }), ...(artifactId === undefined ? {} : { artifactId }) });
   return {
     toolCallId: input.toolCallId,
-    ...(input.toolName === undefined ? {} : { toolName: input.toolName }),
+    ...(input.mode !== "direct" || input.toolName === undefined ? {} : { toolName: input.toolName }),
     displayName: metadata.displayName,
     title: target === undefined ? metadata.displayName : `${metadata.displayName} · ${target}`,
     summary: summarizeTool(input.toolName, metadata.displayName, target, input.status),
@@ -512,6 +556,7 @@ function buildToolCallPublicView(input: { readonly toolCallId: string; readonly 
     status: input.status,
     effect: toolEffect(input.toolDefinition),
     riskLevel: input.toolDefinition?.riskLevel ?? "low",
+    ...(input.durationMs === undefined ? {} : { durationMs: input.durationMs }),
     ...(inputPreview === undefined ? {} : { inputPreview }),
     ...(outputPreview === undefined ? {} : { outputPreview }),
     ...(target === undefined || metadata.inspectorKind !== "file" ? {} : { relatedFiles: [{ path: target }] }),
@@ -540,17 +585,42 @@ const builtinToolUiMetadata: Record<string, { readonly displayName: string; read
   "shell.exec": { displayName: "Run command", targetFields: ["cwd"], inspectorKind: "terminal" }
 };
 
-function buildInputPreview(toolName: string | undefined, input: JsonObject | undefined): ToolPreview | undefined {
+function buildInputPreview(mode: ToolProjectionMode, toolName: string | undefined, input: JsonObject | undefined, sensitiveValues: readonly string[]): ToolPreview | undefined {
   if (input === undefined) return undefined;
-  if (toolName === "shell.exec") return { kind: "terminal", label: "Command details redacted", ...(readString(input, "cwd") === undefined ? {} : { path: readString(input, "cwd") }), truncated: readString(input, "command") !== undefined };
+  if (toolName === "shell.exec") {
+    if (mode === "product") return undefined;
+    const command = terminalPreview(readString(input, "command"), sensitiveValues, 2_048, 8);
+    const cwd = terminalPreview(readString(input, "cwd"), sensitiveValues, 1_024, 1);
+    if (command === undefined && cwd === undefined) return undefined;
+    return {
+      kind: "terminal",
+      label: "Command",
+      ...(command === undefined ? {} : { content: command.content }),
+      ...(cwd === undefined ? {} : { path: cwd.content }),
+      truncated: Boolean(command?.truncated || cwd?.truncated)
+    };
+  }
   if (toolName === "workspace.patch") return { kind: "diff", label: "Patch content redacted", ...(readString(input, "path") === undefined ? {} : { path: readString(input, "path") }), truncated: readString(input, "patchText") !== undefined };
   const path = readString(input, "path");
   return { kind: path === undefined ? "json_summary" : "file", ...(path === undefined ? {} : { path }), summaryItems: previewSummaryItems(input, 6) };
 }
 
-function buildOutputPreview(toolName: string | undefined, output: JsonObject | undefined, reason: string | undefined): ToolPreview | undefined {
+function buildOutputPreview(mode: ToolProjectionMode, toolName: string | undefined, output: JsonObject | undefined, reason: string | undefined, sensitiveValues: readonly string[]): ToolPreview | undefined {
   if (output === undefined) return reason === undefined ? undefined : { kind: "text", label: "Failure details redacted" };
-  if (toolName === "shell.exec") return { kind: "terminal", label: "Output content redacted", ...(readNumber(output, "exitCode") === undefined ? {} : { exitCode: readNumber(output, "exitCode") }), truncated: readBoolean(output, "truncated") ?? Boolean(readString(output, "stdout") !== undefined || readString(output, "stderr") !== undefined) };
+  if (toolName === "shell.exec") {
+    if (mode === "product") return undefined;
+    const stdout = terminalPreview(readString(output, "stdout"), sensitiveValues, 4_096, 40);
+    const stderr = terminalPreview(readString(output, "stderr"), sensitiveValues, 4_096, 40);
+    const exitCode = readNumber(output, "exitCode");
+    return {
+      kind: "terminal",
+      label: exitCode === undefined ? "Command output" : `Exit ${exitCode}`,
+      ...(stdout === undefined ? {} : { stdoutPreview: stdout.content }),
+      ...(stderr === undefined ? {} : { stderrPreview: stderr.content }),
+      ...(exitCode === undefined ? {} : { exitCode }),
+      truncated: Boolean(readBoolean(output, "truncated") || stdout?.truncated || stderr?.truncated)
+    };
+  }
   if (toolName === "workspace.read") return { kind: "file", ...(readString(output, "path") === undefined ? {} : { path: readString(output, "path") }), label: "File content redacted", truncated: readBoolean(output, "truncated") ?? readString(output, "content") !== undefined };
   if (toolName === "workspace.patch" || toolName === "workspace.diff") return { kind: "diff", ...(Array.isArray(output.changedFiles) ? { content: `${output.changedFiles.length} file(s) changed` } : {}), ...(readString(output, "diffRef") === undefined ? {} : { path: readString(output, "diffRef") }) };
   if (toolName === "workspace.artifact.create") return { kind: "file", ...(readString(output, "title") === undefined ? {} : { label: readString(output, "title") }), ...(readString(output, "path") === undefined ? {} : { path: readString(output, "path") }) };
@@ -579,12 +649,11 @@ function toolEffect(toolDefinition: ToolDefinition | undefined): ToolEffect {
   return toolDefinition?.effect ?? "external";
 }
 
-function toolActions(input: { readonly toolCallId: string; readonly target?: string; readonly inspectorKind: "file" | "diff" | "terminal" | "artifact" | "json" | "none"; readonly diffPath?: string; readonly artifactId?: string; readonly outputRef?: string }): ToolCallPublicView["actions"] {
+function toolActions(input: { readonly toolCallId: string; readonly target?: string; readonly inspectorKind: "file" | "diff" | "terminal" | "artifact" | "json" | "none"; readonly diffPath?: string; readonly artifactId?: string }): ToolCallPublicView["actions"] {
   const actions: Array<NonNullable<ToolCallPublicView["actions"]>[number]> = [];
   if (input.inspectorKind === "file" && input.target !== undefined) actions.push({ type: "open_file", file: { path: input.target } });
   if (input.diffPath !== undefined) actions.push({ type: "review_diff", diff: { diffId: `diff_${input.toolCallId}`, path: input.diffPath } });
   if (input.artifactId !== undefined) actions.push({ type: "open_artifact", artifact: { artifactId: input.artifactId, path: input.target } });
-  if (input.outputRef !== undefined) actions.push({ type: "show_full_output", outputRef: input.outputRef });
   return actions.length === 0 ? undefined : actions;
 }
 
@@ -644,6 +713,85 @@ function previewShape(value: unknown): string {
   if (Array.isArray(value)) return `${value.length} item(s)`;
   if (typeof value === "object") return "object";
   return "value";
+}
+
+function toolCallDurationMs(events: readonly RunTraceEvent[], toolCallId: string): number | undefined {
+  const relevant = events.filter((event) => readString(event.payload, "toolCallId") === toolCallId);
+  const started = relevant.find((event) => event.type === "tool.call.started");
+  const terminal = relevant.findLast((event) => event.type === "tool.call.completed" || event.type === "tool.call.failed" || event.type === "tool.call.denied");
+  return started === undefined || terminal === undefined ? undefined : elapsedMs(started.timestamp, terminal.timestamp);
+}
+
+function elapsedMs(startedAt: string, endedAt: string): number | undefined {
+  const started = Date.parse(startedAt);
+  const ended = Date.parse(endedAt);
+  return Number.isFinite(started) && Number.isFinite(ended) ? Math.max(0, ended - started) : undefined;
+}
+
+function collectSensitiveValues(value: JsonObject | undefined, toolDefinition: ToolDefinition | undefined): readonly string[] {
+  if (value === undefined) return [];
+  const configuredFields = new Set((toolDefinition?.audit?.redactFields ?? []).map((field) => field.split(".").at(-1)?.toLowerCase()).filter((field): field is string => field !== undefined));
+  const found = new Set<string>();
+  const visit = (entry: unknown, key?: string): void => {
+    if (typeof entry === "string") {
+      if (key !== undefined && key.toLowerCase() !== "command" && (sensitiveKey(key) || configuredFields.has(key.toLowerCase()))) addSensitiveValue(found, entry);
+      return;
+    }
+    if (Array.isArray(entry)) {
+      for (const item of entry) visit(item, key);
+      return;
+    }
+    if (!isJsonObject(entry)) return;
+    for (const [childKey, child] of Object.entries(entry)) visit(child, childKey);
+  };
+  visit(value);
+  const command = readString(value, "command");
+  if (command !== undefined) {
+    for (const match of command.matchAll(/(?:^|\s)(?:--?)?(?:api[-_]?key|token|password|passwd|secret)(?:\s+|=)(?:"([^"]+)"|'([^']+)'|([^\s]+))/giu)) {
+      addSensitiveValue(found, match[1] ?? match[2] ?? match[3] ?? "");
+    }
+  }
+  return [...found];
+}
+
+function addSensitiveValue(target: Set<string>, value: string): void {
+  const normalized = value.trim().replace(/^['"]|['"]$/gu, "");
+  if (normalized.length >= 4 && normalized !== "[redacted]") target.add(normalized);
+}
+
+function mergeSensitiveValues(left: readonly string[], right: readonly string[]): readonly string[] {
+  return [...new Set([...left, ...right])];
+}
+
+function terminalPreview(value: string | undefined, sensitiveValues: readonly string[], maxBytes: number, maxLines: number): { readonly content: string; readonly truncated: boolean } | undefined {
+  if (value === undefined) return undefined;
+  let content = value
+    .replace(/\u001B(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007]*(?:\u0007|\u001B\\))/gu, "")
+    .replace(/\r\n?/gu, "\n")
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/gu, "");
+  for (const secret of sensitiveValues) content = content.replace(new RegExp(escapeRegExp(secret), "gu"), "[redacted]");
+  content = content
+    .replace(/((?:api[-_]?key|token|password|passwd|secret)\s*(?:=|:)\s*)(?:"[^"]*"|'[^']*'|[^\s]+)/giu, "$1[redacted]")
+    .replace(/((?:--?)(?:api[-_]?key|token|password|passwd|secret)(?:=|\s+))(?:"[^"]*"|'[^']*'|[^\s]+)/giu, "$1[redacted]")
+    .replace(/\bWAGGLE_SECRET_MARKER_[A-Za-z0-9_-]+\b/gu, "[redacted]")
+    .replace(/\b(?:sk|ghp|github_pat|xox[baprs])[-_][A-Za-z0-9_-]{8,}\b/gu, "[redacted]")
+    .replace(/\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b/gu, "[redacted]");
+  let truncated = false;
+  const lines = content.split("\n");
+  if (lines.length > maxLines) {
+    content = lines.slice(0, maxLines).join("\n");
+    truncated = true;
+  }
+  const bytes = Buffer.from(content, "utf8");
+  if (bytes.length > maxBytes) {
+    content = bytes.subarray(0, maxBytes).toString("utf8");
+    truncated = true;
+  }
+  return { content, truncated };
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 }
 
 function sensitiveKey(key: string): boolean {

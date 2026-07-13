@@ -1576,10 +1576,12 @@ test("Control Plane pauses and resumes the same Run for shell confirmation", asy
     const toolCall = evidenceResponse.json().toolCalls.find((candidate) => candidate.id === toolCallId);
     assert.equal(toolCall.status, "executed");
     assert.equal(toolCall.publicView.outputPreview.exitCode, 0);
-    assert.equal("stdoutPreview" in toolCall.publicView.outputPreview, false);
+    assert.match(toolCall.publicView.outputPreview.stdoutPreview, /^v\d+/u);
+    assert.equal(toolCall.publicView.inputPreview.content, "node --version");
+    assert.equal(typeof toolCall.publicView.durationMs, "number");
+    assert.equal(toolCall.publicView.actions?.some((action) => action.type === "show_full_output") ?? false, false);
     const serializedEvidence = JSON.stringify(evidenceResponse.json());
-    const commandOffset = serializedEvidence.indexOf("node --version");
-    assert.equal(commandOffset >= 0, false, serializedEvidence.slice(Math.max(0, commandOffset - 160), commandOffset + 160));
+    assert.equal(serializedEvidence.includes("node --version"), true);
     const decided = (await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/confirmations` })).json().confirmations.find((candidate) => candidate.id === pending.id);
     assert.equal(decided.status, "decided");
     assert.equal(decided.decision.decision, "confirmed");
@@ -1826,7 +1828,8 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
 
     const toolCallsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/tool-calls" });
     assert.equal(toolCallsResponse.statusCode, 200);
-    assert.equal(toolCallsResponse.json().toolCalls[0].toolName, "sample.read");
+    assert.equal("toolName" in toolCallsResponse.json().toolCalls[0], false);
+    assert.equal("toolName" in toolCallsResponse.json().toolCalls[0].publicView, false);
     assert.equal(toolCallsResponse.json().toolCalls[0].status, "executed");
     assert.equal("input" in toolCallsResponse.json().toolCalls[0], false);
     assert.equal("output" in toolCallsResponse.json().toolCalls[0], false);
@@ -2892,7 +2895,10 @@ test("Control Plane enforces run-scoped provider surfaces across Product Mode pa
     const taskEvidenceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${taskRunResponse.json().runId}/evidence` });
     assert.equal(taskEvidenceResponse.statusCode, 200);
     assert.equal(taskEvidenceResponse.json().runProviderSurface.tools.some((tool) => tool.toolName === "prd.decision.analyze"), false);
-    assert.equal(taskEvidenceResponse.json().toolCalls.some((toolCall) => toolCall.toolName === "prd.decision.analyze" && toolCall.status === "denied"), true);
+    const deniedCrossPackageCall = taskEvidenceResponse.json().toolCalls.find((toolCall) => toolCall.id === `tool_call_${taskRunResponse.json().runId}_decision_leak_attempt`);
+    assert.equal(deniedCrossPackageCall.status, "denied");
+    assert.equal("toolName" in deniedCrossPackageCall, false);
+    assert.equal("toolName" in deniedCrossPackageCall.publicView, false);
     assert.equal(taskEvidenceResponse.json().redaction.secretsIncluded, false);
 
     const taskOptionalRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: "prd.task-manager", actorRef: "user:prd", input: { message: "Now produce a task delta proposal." }, providerRequest: { requestedTools: ["prd.task.propose_delta"], reason: "User asked for a product-owned proposal" }, idempotencyKey: "prd-surface-task-optional-001" } });
