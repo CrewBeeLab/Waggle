@@ -40,6 +40,21 @@ async function createLifecycleServices(now = () => "2026-05-30T00:00:00.000Z") {
   };
 }
 
+async function createRuntimeTestRun(services, suffix, message = suffix) {
+  const sessionId = `session_${suffix}`;
+  const runId = `run_${suffix}`;
+  await services.sessions.create({
+    id: sessionId,
+    productId: "sample-product",
+    productSessionId: `product_${sessionId}`,
+    workspaceId: `workspace_${suffix}`,
+    actorUserId: `user_${suffix}`,
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+  await services.runs.create({ id: runId, sessionId, input: { type: "message", message } });
+  return { sessionId, runId };
+}
+
 async function seedProjectWithCapabilities(repositories, projectId, now = () => "2026-05-30T00:00:00.000Z") {
   const timestamp = now();
   await repositories.projects.upsert({
@@ -519,6 +534,134 @@ test("LocalRunExecutionService propagates cancellation and timeout to running ad
   assert.equal(timeoutResult.run.failure.code, "run_expired");
   assert.equal((await repositories.runQueue.get("run_queue_run_runtime_timeout_unit_1")).status, "expired");
   assert.ok((await repositories.traceEvents.list()).some((event) => event.runId === "run_runtime_timeout_unit_1" && event.type === "run.expired"));
+});
+
+test("LocalRunExecutionService watchdog terminalizes stalled, reset, denied, and lost-worker runs", async () => {
+  const services = await createLifecycleServices(() => new Date().toISOString());
+
+  const confirmationRun = await createRuntimeTestRun(services, "watchdog_confirmation_wait", "wait for confirmation");
+  const confirmationAdapter = {
+    id: "confirmation-wait-runtime",
+    kind: "mock",
+    execute: async (input) => {
+      const run = await services.repositories.agentRuns.get(input.runId);
+      await services.repositories.agentRuns.upsert({ ...run, status: "waiting_for_confirmation", updatedAt: new Date().toISOString() });
+      await new Promise((resolve) => setTimeout(resolve, 35));
+      return { runId: input.runId, status: "completed", finalText: "confirmation resumed" };
+    }
+  };
+  const confirmationResult = await new LocalRunExecutionService(services.repositories, {
+    runtimeAdapter: confirmationAdapter,
+    defaultRunTimeoutMs: 200,
+    defaultRunProgressTimeoutMs: 15
+  }).executeRun({ runId: confirmationRun.runId, workerId: "worker_watchdog_confirmation", poolId: "pool_watchdog" });
+  assert.equal(confirmationResult.run.status, "succeeded");
+
+  const hardTimeoutRun = await createRuntimeTestRun(services, "watchdog_hard_timeout", "ignore abort forever");
+  const hardTimeoutAdapter = {
+    id: "non-cooperative-runtime",
+    kind: "mock",
+    execute: async () => new Promise(() => undefined)
+  };
+  const hardTimeoutResult = await new LocalRunExecutionService(services.repositories, {
+    runtimeAdapter: hardTimeoutAdapter,
+    defaultRunTimeoutMs: 20,
+    defaultRunProgressTimeoutMs: 200
+  }).executeRun({ runId: hardTimeoutRun.runId, workerId: "worker_watchdog_hard", poolId: "pool_watchdog" });
+  assert.equal(hardTimeoutResult.run.status, "expired");
+  assert.equal(hardTimeoutResult.lease.status, "released");
+  assert.match(hardTimeoutResult.run.failure.reason, /run_timeout_expired/);
+  assert.equal((await services.sessions.summary(hardTimeoutRun.sessionId)).lastRunStatus, "expired");
+  assert.ok((await services.runEvidence.listProductRunEvents(hardTimeoutRun.runId)).some((event) => event.type === "run.expired"));
+
+  const progressRun = await createRuntimeTestRun(services, "watchdog_progress_timeout", "emit once then stall");
+  const progressAdapter = {
+    id: "stalled-stream-runtime",
+    kind: "mock",
+    execute: async (input) => {
+      await input.eventSink.emit({ id: "ignored", runId: input.runId, type: "message.delta", sequence: 1, timestamp: new Date().toISOString(), actor: "model", payload: { delta: "partial" }, redactionLevel: "partial" });
+      return new Promise(() => undefined);
+    }
+  };
+  const progressResult = await new LocalRunExecutionService(services.repositories, {
+    runtimeAdapter: progressAdapter,
+    defaultRunTimeoutMs: 500,
+    defaultRunProgressTimeoutMs: 20
+  }).executeRun({ runId: progressRun.runId, workerId: "worker_watchdog_progress", poolId: "pool_watchdog" });
+  assert.equal(progressResult.run.status, "expired");
+  assert.match(progressResult.run.failure.reason, /run_progress_timeout/);
+  const progressTypes = (await services.repositories.traceEvents.list()).filter((event) => event.runId === progressRun.runId).map((event) => event.type);
+  assert.ok(progressTypes.includes("message.delta"));
+  assert.equal(progressTypes.at(-1), "run.expired");
+
+  const resetRun = await createRuntimeTestRun(services, "watchdog_provider_reset", "provider reset");
+  const resetAdapter = {
+    id: "provider-reset-runtime",
+    kind: "mock",
+    execute: async () => { throw new Error("UND_ERR_SOCKET provider reset token=secret-value"); }
+  };
+  const resetResult = await new LocalRunExecutionService(services.repositories, { runtimeAdapter: resetAdapter }).executeRun({
+    runId: resetRun.runId,
+    workerId: "worker_watchdog_reset",
+    poolId: "pool_watchdog"
+  });
+  assert.equal(resetResult.run.status, "failed");
+  assert.equal(resetResult.run.failure.retryable, true);
+  assert.equal(resetResult.run.failure.reason.includes("secret-value"), false);
+  assert.equal(resetResult.lease.status, "released");
+
+  const deniedRun = await createRuntimeTestRun(services, "watchdog_denied_timeout", "deny shell then stall");
+  const deniedAdapter = {
+    id: "denied-then-stalled-runtime",
+    kind: "mock",
+    execute: async (input) => {
+      const denied = await input.toolExecutor.execute({
+        runId: input.runId,
+        sessionId: input.sessionId,
+        packageId: input.packageId,
+        workspaceId: input.workspaceId,
+        actorUserId: input.actorUserId,
+        toolName: "shell.exec",
+        toolVersion: "unversioned",
+        toolCallId: `tool_call_${input.runId}`,
+        input: { command: "echo denied" },
+        runPermissionBoundary: input.runPermissionBoundary,
+        signal: input.abortSignal
+      });
+      assert.equal(denied.status, "deny");
+      return new Promise(() => undefined);
+    }
+  };
+  const deniedResult = await new LocalRunExecutionService(services.repositories, {
+    runtimeAdapter: deniedAdapter,
+    defaultRunTimeoutMs: 500,
+    defaultRunProgressTimeoutMs: 20
+  }).executeRun({ runId: deniedRun.runId, workerId: "worker_watchdog_denied", poolId: "pool_watchdog" });
+  assert.equal(deniedResult.run.status, "expired");
+  assert.ok((await services.repositories.traceEvents.list()).some((event) => event.runId === deniedRun.runId && event.type === "tool.call.denied"));
+
+  const lostRun = await createRuntimeTestRun(services, "watchdog_worker_lost", "lost worker");
+  const staleRun = await services.repositories.agentRuns.get(lostRun.runId);
+  const staleQueue = await services.repositories.runQueue.get(`run_queue_${lostRun.runId}`);
+  await services.repositories.agentRuns.upsert({ ...staleRun, status: "running", workerId: "worker_lost", startedAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z" });
+  await services.repositories.runQueue.upsert({ ...staleQueue, status: "running", leaseId: "lease_worker_lost", updatedAt: "2026-01-01T00:00:00.000Z" });
+  await services.repositories.workerLeases.upsert({
+    id: "lease_worker_lost",
+    workerId: "worker_lost",
+    runId: lostRun.runId,
+    poolId: "pool_watchdog",
+    status: "active",
+    acquiredAt: "2026-01-01T00:00:00.000Z",
+    expiresAt: "2026-01-01T00:01:00.000Z",
+    heartbeatAt: "2026-01-01T00:00:00.000Z",
+    metadata: { runner: "lost" }
+  });
+  const reaper = new LocalRunExecutionService(services.repositories);
+  const reaped = await reaper.reapExpiredRuns();
+  assert.equal(reaped.find((run) => run.id === lostRun.runId)?.status, "expired");
+  assert.equal((await services.repositories.workerLeases.get("lease_worker_lost")).status, "expired");
+  assert.equal((await services.repositories.runQueue.get(`run_queue_${lostRun.runId}`)).status, "expired");
+  assert.equal((await services.sessions.summary(lostRun.sessionId)).lastRunStatus, "expired");
 });
 
 test("AgentRun cancellation and failure paths are terminal and sanitize evidence", async () => {

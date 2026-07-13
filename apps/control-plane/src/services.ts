@@ -54,6 +54,23 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
   await seedControlPlaneContractFixtures(config, storage);
   const modelSecretStore = new InMemoryModelCredentialSecretStore();
   const workspaces = new WorkspaceManager({ repositories: storage.repositories, dataRoot: config.workspace.parent });
+  const runExecutions = new LocalRunExecutionService(storage.repositories, {
+    defaultModel: config.modelGateway.defaultModel,
+    runtimeAdapter: new PiCoreAdapter({
+      toolExecutor: "RuntimeToolExecutor",
+      eventSink: "RuntimeEventSink",
+      contextPackager: "Waggle Context Packager",
+      modelGateway: "Waggle Model Gateway",
+      modelGatewayClient: createEnvironmentPiModelGateway({
+        secretStoreCredentialResolver: ({ credentialRef }) => modelSecretStore.resolve(credentialRef.ref)
+      })
+    })
+  });
+  await runExecutions.reapExpiredRuns();
+  const staleRunSweep = globalThis.setInterval(() => {
+    void runExecutions.reapExpiredRuns().catch(() => undefined);
+  }, 15_000);
+  staleRunSweep.unref?.();
 
   return {
     storage,
@@ -65,18 +82,7 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     tools: new ToolRegistryService(storage.repositories),
     sessions: new AgentSessionRepositoryService(storage.repositories),
     runs: new AgentRunRepositoryService(storage.repositories, () => new Date().toISOString(), { defaultModel: config.modelGateway.defaultModel, modelSecretStore }),
-    runExecutions: new LocalRunExecutionService(storage.repositories, {
-      defaultModel: config.modelGateway.defaultModel,
-      runtimeAdapter: new PiCoreAdapter({
-        toolExecutor: "RuntimeToolExecutor",
-        eventSink: "RuntimeEventSink",
-        contextPackager: "Waggle Context Packager",
-        modelGateway: "Waggle Model Gateway",
-        modelGatewayClient: createEnvironmentPiModelGateway({
-          secretStoreCredentialResolver: ({ credentialRef }) => modelSecretStore.resolve(credentialRef.ref)
-        })
-      })
-    }),
+    runExecutions,
     runEvidence: new RunEvidenceRepositoryService(storage.repositories),
     runPermissionBoundaries: new RunPermissionBoundaryRepositoryService(storage.repositories),
     callbackDeliveries: new CallbackDeliveryService(storage.repositories, {
@@ -89,7 +95,10 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
       capabilities: capabilitiesForStorageDriver(config.storage.driver)
     }),
     storageHealth: () => storage.health(),
-    close: () => storage.close()
+    close: async () => {
+      globalThis.clearInterval(staleRunSweep);
+      await storage.close();
+    }
   };
 }
 

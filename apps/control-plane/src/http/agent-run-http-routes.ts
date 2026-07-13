@@ -55,6 +55,7 @@ export function registerAgentRunHttpRoutes({ app, config, services }: RegisterAg
   });
 
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId", async (request, reply) => {
+    await services.runExecutions.reapExpiredRuns();
     const run = await services.runs.get(request.params.runId);
     if (run === undefined) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
@@ -144,6 +145,7 @@ export function registerAgentRunHttpRoutes({ app, config, services }: RegisterAg
   });
 
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/evidence", async (request, reply) => {
+    await services.runExecutions.reapExpiredRuns();
     const run = await services.runs.get(request.params.runId);
     if (run === undefined) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });

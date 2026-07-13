@@ -129,6 +129,8 @@ Acceptance evidence:
 
 - queued runs transition to terminal state;
 - worker lease and heartbeat records are consistent;
+- adapters that ignore abort, stalled model streams, provider resets, denied-tool silence, and lost worker leases converge to a persisted terminal state;
+- Run detail, Session summary, terminal event replay, audit, and evidence agree while partial pre-failure events remain readable;
 - trace sequences are monotonic;
 - product-visible events include run lifecycle and message/tool/permission events.
 

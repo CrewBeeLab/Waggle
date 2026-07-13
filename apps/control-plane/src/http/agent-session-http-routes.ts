@@ -67,6 +67,7 @@ export function registerAgentSessionHttpRoutes({ app, services }: RegisterAgentS
   });
 
   app.get<{ Params: SessionParams }>("/waggle/v1/sessions/:sessionId/runs", async (request, reply) => {
+    await services.runExecutions.reapExpiredRuns();
     if (await services.sessions.get(request.params.sessionId) === undefined) {
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId });
     }

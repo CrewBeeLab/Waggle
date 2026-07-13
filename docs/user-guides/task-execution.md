@@ -276,6 +276,8 @@ $execute = Invoke-RestMethod -Method Post `
 
 `/execute` is the Control Plane-owned trigger. It drives the PI/OpenCode-style agent loop to terminal, routes every tool through Waggle Tool Proxy and RunPermissionBoundary, and writes trace/audit/evidence records.
 
+The Control Plane also owns terminal convergence. The Project hard deadline defaults to 900 seconds, while 120 seconds without a durably persisted runtime event expires the Run even if a provider stream or adapter never returns. An explicit `waiting_for_confirmation` state is exempt from the progress deadline but remains subject to the Project hard deadline. During execution Waggle renews the worker lease; after a process loss, an expired lease is recovered as `run.expired`. Provider/socket exceptions become retryable `run.failed` records. In each case, query Run detail, Session runs/summary, event replay, and evidence for the same canonical terminal state; partial output remains available.
+
 ### Watch events
 
 Replay events:
@@ -353,6 +355,7 @@ The summary includes file status, line counts, hashes, and `contentAvailability`
 | `tool.call.denied` | RunPermissionBoundary or AgentPackage policy does not allow the tool. | Check `/run-permission-boundary`, `/permission-decisions`, and AgentPackage allowed tools. |
 | Run stays queued | No worker executed it, or only `--no-execute` was used. | Call `POST /waggle/v1/runs/:runId/execute`, run `waggle run watch`, or start a worker that calls `/workers/:workerId/execute-next`. |
 | Events are incomplete in the UI | Client missed SSE frames or opened after completion. | Replay `/events?afterSequence=<n>` or read `/trace` and `/evidence`. |
+| Run stopped emitting events | Provider stream, adapter, or worker stopped making progress. | Wait for the 120-second progress watchdog, then inspect Run detail and `/evidence`; the canonical result will be retryable `expired` or `failed`. |
 
 ## Choosing CLI, HTTP, or SDK
 

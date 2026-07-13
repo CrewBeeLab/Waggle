@@ -15,6 +15,19 @@ The adapter now has a local executable `PiCoreAdapter.execute()` path through `@
 3. PI tool calls must be bridged only through `RuntimeToolExecutor.execute`; PI built-ins, extension discovery, shell/file/network defaults, and direct Product Tool Provider calls remain disabled unless a future RunPermissionBoundary explicitly allows a governed tool path.
 4. Abort, timeout, failure, retry, and resume behavior must be owned by Waggle run lifecycle state, not by PI local session files.
 
+## Run watchdog and lease recovery
+
+`LocalRunExecutionService` enforces terminal convergence independently of adapter cooperation:
+
+- the hard Run deadline is `Project.policy.maxRunDurationSeconds`, with a 900 second fallback;
+- the no-progress deadline is 120 seconds and is refreshed after a runtime event is durably persisted; an explicit `waiting_for_confirmation` state is exempt while the Project hard deadline continues to apply;
+- reaching either deadline aborts the adapter on a best-effort basis, but Waggle does not wait for adapter cleanup before persisting `run.expired`;
+- provider exceptions such as socket resets become a retryable `run.failed` instead of leaving an HTTP request as the only failure record;
+- active worker leases are renewed while execution is alive, and an expired lease without an in-process owner is reaped to the same canonical `expired` state;
+- late events from an abandoned adapter are ignored after the Run becomes terminal.
+
+Terminalization updates the Run, queue, lease, worker heartbeat, Session summary/history, trace, audit, callback/outbox, SSE replay source, and evidence from one lifecycle operation. Partial message and tool evidence remains available. A denied tool result returns to the agent loop normally; if the loop then becomes silent, the no-progress deadline still applies.
+
 ## Required model gateway implementation
 
 Waggle's model selection and credential path now has the first executable slice:

@@ -31,6 +31,7 @@ export interface RunExecutionServiceOptions {
   readonly now?: () => string;
   readonly leaseTtlMs?: number;
   readonly defaultRunTimeoutMs?: number;
+  readonly defaultRunProgressTimeoutMs?: number;
 }
 
 export interface ExecuteRunInput {
@@ -63,7 +64,7 @@ export class RunExecutionError extends Error {
 }
 
 interface RunExecutionAbortReason {
-  readonly kind: "cancelled" | "timeout";
+  readonly kind: "cancelled" | "hard_timeout" | "progress_timeout";
   readonly terminalOverride: Extract<RunStatus, "cancelled" | "expired">;
   readonly message: string;
 }
@@ -78,6 +79,8 @@ interface ActiveRunExecution {
 interface RunExecutionAbortScope {
   readonly controller: AbortController;
   reason(): RunExecutionAbortReason | undefined;
+  waitForAbort(): Promise<RunExecutionAbortReason>;
+  recordProgress(): void;
   dispose(): void;
 }
 
@@ -87,6 +90,7 @@ interface CompleteRunInput {
   readonly lease: WorkerLeaseRecord;
   readonly runtimeResult: RuntimeExecutionResult;
   readonly terminalOverride?: Extract<RunStatus, "cancelled" | "expired">;
+  readonly leaseCompletionStatus?: Extract<WorkerLeaseRecord["status"], "released" | "expired">;
 }
 
 interface CompleteRunInputBuilder {
@@ -95,6 +99,7 @@ interface CompleteRunInputBuilder {
   readonly lease: WorkerLeaseRecord;
   readonly runtimeResult: RuntimeExecutionResult;
   readonly terminalOverride: Extract<RunStatus, "cancelled" | "expired"> | undefined;
+  readonly leaseCompletionStatus?: Extract<WorkerLeaseRecord["status"], "released" | "expired">;
 }
 
 export class LocalRunExecutionService {
@@ -104,6 +109,7 @@ export class LocalRunExecutionService {
   private readonly now: () => string;
   private readonly leaseTtlMs: number;
   private readonly defaultRunTimeoutMs: number;
+  private readonly defaultRunProgressTimeoutMs: number;
   private readonly activeExecutions = new Map<string, ActiveRunExecution>();
 
   constructor(private readonly repositories: WaggleRepositories, options: RunExecutionServiceOptions = {}) {
@@ -113,9 +119,11 @@ export class LocalRunExecutionService {
     this.now = options.now ?? (() => new Date().toISOString());
     this.leaseTtlMs = options.leaseTtlMs ?? 60_000;
     this.defaultRunTimeoutMs = options.defaultRunTimeoutMs ?? 900_000;
+    this.defaultRunProgressTimeoutMs = options.defaultRunProgressTimeoutMs ?? 120_000;
   }
 
   async executeNext(input: ExecuteNextRunInput = {}): Promise<RunExecutionServiceResult | undefined> {
+    await this.reapExpiredRuns();
     const timestamp = this.now();
     const queued = (await this.repositories.runQueue.list())
       .filter((record) => record.status === "queued" && record.availableAt <= timestamp)
@@ -132,12 +140,13 @@ export class LocalRunExecutionService {
     const claim = await this.claimRun({ runId: input.runId, workerId, poolId });
     let runningRun: AgentRunRecord | undefined;
     let abortScope: RunExecutionAbortScope | undefined;
+    let stopLeaseHeartbeat: (() => void) | undefined;
     try {
       runningRun = await this.markRunRunning({ run: claim.run, queue: claim.queue, lease: claim.lease });
       abortScope = await this.createRunExecutionAbortScope(runningRun);
       this.activeExecutions.set(runningRun.id, { controller: abortScope.controller, workerId, leaseId: claim.lease.id });
-      const runtimeInput = await this.createRuntimeExecutionInput(runningRun, abortScope.controller.signal);
-      const runtimeResult = await this.runtimeAdapter.execute(runtimeInput);
+      stopLeaseHeartbeat = this.startLeaseHeartbeat(claim.lease);
+      const runtimeResult = await this.executeRuntimeWithWatchdog(runningRun, abortScope);
       const completed = await this.completeRunFromRuntimeResult(completeRunInput({ run: runningRun, queue: claim.queue, lease: claim.lease, runtimeResult, terminalOverride: abortScope.reason()?.terminalOverride }));
       return completed;
     } catch (error) {
@@ -154,6 +163,7 @@ export class LocalRunExecutionService {
         this.activeExecutions.delete(runningRun.id);
       }
       abortScope?.dispose();
+      stopLeaseHeartbeat?.();
     }
   }
 
@@ -162,9 +172,43 @@ export class LocalRunExecutionService {
     if (active !== undefined) {
       active.reason = { kind: "cancelled", terminalOverride: "cancelled", message: reason };
       active.controller.abort(new Error(reason));
-      await this.runtimeAdapter.abort?.(runId, reason);
+      this.requestRuntimeAbort(runId, reason);
     }
     return new AgentRunRepositoryService(this.repositories, this.now).cancel(runId, reason);
+  }
+
+  async reapExpiredRuns(): Promise<readonly AgentRunRecord[]> {
+    const timestamp = this.now();
+    const expiredLeases = (await this.repositories.workerLeases.list()).filter((lease) =>
+      lease.status === "active"
+      && lease.runId !== undefined
+      && lease.expiresAt <= timestamp
+      && !this.activeExecutions.has(lease.runId)
+    );
+    const expiredRuns: AgentRunRecord[] = [];
+    for (const lease of expiredLeases) {
+      const run = lease.runId === undefined ? undefined : await this.repositories.agentRuns.get(lease.runId);
+      const queue = lease.runId === undefined ? undefined : await this.queueForRun(lease.runId);
+      if (run === undefined || queue === undefined || isTerminalStatus(run.status)) {
+        await this.releaseLease(lease, "expired");
+        continue;
+      }
+      const runtimeResult: RuntimeExecutionResult = {
+        runId: run.id,
+        status: "failed",
+        error: "worker_lease_expired_before_terminal_state"
+      };
+      const completed = await this.completeRunFromRuntimeResult({
+        run,
+        queue,
+        lease,
+        runtimeResult,
+        terminalOverride: "expired",
+        leaseCompletionStatus: "expired"
+      });
+      expiredRuns.push(completed.run);
+    }
+    return expiredRuns;
   }
 
   private async claimRun(input: Required<ExecuteRunInput> & { readonly poolId: string }): Promise<{ readonly run: AgentRunRecord; readonly queue: RunQueueRecord; readonly lease: WorkerLeaseRecord }> {
@@ -226,7 +270,7 @@ export class LocalRunExecutionService {
     return running;
   }
 
-  private async createRuntimeExecutionInput(run: AgentRunRecord, abortSignal: AbortSignal): Promise<RuntimeExecutionInput> {
+  private async createRuntimeExecutionInput(run: AgentRunRecord, abortScope: RunExecutionAbortScope): Promise<RuntimeExecutionInput> {
     const session = await this.repositories.agentSessions.get(run.sessionId);
     if (session === undefined) {
       throw new RunExecutionError("session_not_found", `AgentSession not found: ${run.sessionId}`, run.id);
@@ -283,9 +327,9 @@ export class LocalRunExecutionService {
           ...(run.runModelSurfaceId === undefined ? {} : { runModelSurfaceId: run.runModelSurfaceId }),
           rawProviderKeysAvailableToRunner: false
         },
-      eventSink: new RepositoryRuntimeEventSink(this.repositories, run.id, this.now),
+      eventSink: new RepositoryRuntimeEventSink(this.repositories, run.id, this.now, () => abortScope.recordProgress()),
       toolExecutor: new WaggleRuntimeToolExecutor(this.repositories, this.productToolProvider, this.now),
-      abortSignal
+      abortSignal: abortScope.controller.signal
     };
   }
 
@@ -297,12 +341,12 @@ export class LocalRunExecutionService {
     });
   }
 
-  private async completeRunFromRuntimeResult({ run, queue, lease, runtimeResult, terminalOverride }: CompleteRunInput): Promise<RunExecutionServiceResult> {
+  private async completeRunFromRuntimeResult({ run, queue, lease, runtimeResult, terminalOverride, leaseCompletionStatus = "released" }: CompleteRunInput): Promise<RunExecutionServiceResult> {
     const timestamp = this.now();
     const currentRun = await this.repositories.agentRuns.get(run.id);
     if (currentRun !== undefined && isTerminalStatus(currentRun.status)) {
       const completedQueue = await this.updateQueue({ ...queue, status: terminalQueueStatus(currentRun.status), updatedAt: timestamp });
-      const releasedLease = await this.releaseLease(lease, "released");
+      const releasedLease = await this.releaseLease(lease, leaseCompletionStatus);
       await this.completeWorkerHeartbeat(releasedLease);
       return { run: currentRun, runtimeResult, queue: completedQueue, lease: releasedLease };
     }
@@ -319,7 +363,7 @@ export class LocalRunExecutionService {
     await this.repositories.agentRuns.upsert(completedRun);
     const queueStatus = terminalQueueStatus(status);
     const completedQueue = await this.updateQueue({ ...queue, status: queueStatus, updatedAt: timestamp });
-    const releasedLease = await this.releaseLease(lease, "released");
+    const releasedLease = await this.releaseLease(lease, leaseCompletionStatus);
     await this.completeWorkerHeartbeat(releasedLease);
     await this.appendTraceEvent(run.id, terminalTraceEventType(status), "runtime", timestamp, createTerminalTracePayload(runtimeResult, releasedLease));
     await this.persistAudit({ id: `audit_${run.id}_run_${status}`, runId: run.id, actor: "runner_worker", action: `run.${status}`, subject: { runId: run.id, workerId: lease.workerId }, details: createResultSummary(runtimeResult), createdAt: timestamp });
@@ -346,16 +390,122 @@ export class LocalRunExecutionService {
   private async createRunExecutionAbortScope(run: AgentRunRecord): Promise<RunExecutionAbortScope> {
     const controller = new AbortController();
     let reason: RunExecutionAbortReason | undefined;
+    let disposed = false;
     const timeoutMs = await this.resolveRunTimeoutMs(run);
-    const timeout = globalThis.setTimeout(() => {
-      reason = { kind: "timeout", terminalOverride: "expired", message: `run_timeout_expired:${timeoutMs}ms` };
-      controller.abort(new Error(reason.message));
-    }, timeoutMs);
+    const progressTimeoutMs = Math.min(timeoutMs, this.defaultRunProgressTimeoutMs);
+    let progressTimeout: ReturnType<typeof globalThis.setTimeout>;
+    let resolveAbort!: (value: RunExecutionAbortReason) => void;
+    const aborted = new Promise<RunExecutionAbortReason>((resolve) => {
+      resolveAbort = resolve;
+    });
+    const readReason = (): RunExecutionAbortReason | undefined => reason ?? this.activeExecutions.get(run.id)?.reason;
+    const trigger = (nextReason: RunExecutionAbortReason): void => {
+      if (disposed || readReason() !== undefined) return;
+      reason = nextReason;
+      controller.abort(new Error(nextReason.message));
+    };
+    const resetProgressTimeout = (): void => {
+      if (disposed) return;
+      globalThis.clearTimeout(progressTimeout);
+      progressTimeout = globalThis.setTimeout(() => {
+        void this.repositories.agentRuns.get(run.id).then((currentRun) => {
+          if (currentRun?.status === "waiting_for_confirmation") {
+            resetProgressTimeout();
+            return;
+          }
+          trigger({
+            kind: "progress_timeout",
+            terminalOverride: "expired",
+            message: `run_progress_timeout:${progressTimeoutMs}ms`
+          });
+        }).catch(() => trigger({
+          kind: "progress_timeout",
+          terminalOverride: "expired",
+          message: `run_progress_timeout:${progressTimeoutMs}ms`
+        }));
+      }, progressTimeoutMs);
+    };
+    const hardTimeout = globalThis.setTimeout(() => trigger({
+      kind: "hard_timeout",
+      terminalOverride: "expired",
+      message: `run_timeout_expired:${timeoutMs}ms`
+    }), timeoutMs);
+    controller.signal.addEventListener("abort", () => {
+      resolveAbort(readReason() ?? { kind: "cancelled", terminalOverride: "cancelled", message: "run_aborted" });
+    }, { once: true });
+    resetProgressTimeout();
     return {
       controller,
-      reason: () => reason ?? this.activeExecutions.get(run.id)?.reason,
-      dispose: () => globalThis.clearTimeout(timeout)
+      reason: readReason,
+      waitForAbort: () => aborted,
+      recordProgress: resetProgressTimeout,
+      dispose: () => {
+        disposed = true;
+        globalThis.clearTimeout(hardTimeout);
+        globalThis.clearTimeout(progressTimeout);
+      }
     };
+  }
+
+  private async executeRuntimeWithWatchdog(run: AgentRunRecord, abortScope: RunExecutionAbortScope): Promise<RuntimeExecutionResult> {
+    const adapterOutcome = this.createRuntimeExecutionInput(run, abortScope).then((input) => {
+      const existingReason = abortScope.reason();
+      if (existingReason !== undefined) {
+        return {
+          runId: run.id,
+          status: existingReason.kind === "cancelled" ? "cancelled" as const : "failed" as const,
+          error: existingReason.message
+        };
+      }
+      return this.runtimeAdapter.execute(input);
+    }).then(
+      (runtimeResult) => ({ kind: "result" as const, runtimeResult }),
+      (error: unknown) => ({ kind: "error" as const, error })
+    );
+    const outcome = await Promise.race([
+      adapterOutcome,
+      abortScope.waitForAbort().then((abortReason) => ({ kind: "abort" as const, abortReason }))
+    ]);
+    if (outcome.kind === "result") return outcome.runtimeResult;
+    if (outcome.kind === "error") return runtimeFailureResult(run.id, outcome.error);
+    this.requestRuntimeAbort(run.id, outcome.abortReason.message);
+    return {
+      runId: run.id,
+      status: outcome.abortReason.kind === "cancelled" ? "cancelled" : "failed",
+      error: outcome.abortReason.message
+    };
+  }
+
+  private requestRuntimeAbort(runId: string, reason: string): void {
+    try {
+      void this.runtimeAdapter.abort?.(runId, reason).catch(() => undefined);
+    } catch {
+      // Terminalization is owned by Waggle even when adapter cleanup fails synchronously.
+    }
+  }
+
+  private startLeaseHeartbeat(lease: WorkerLeaseRecord): () => void {
+    const intervalMs = Math.max(10, Math.min(10_000, Math.floor(this.leaseTtlMs / 3)));
+    const interval = globalThis.setInterval(() => {
+      void this.heartbeatLease(lease.id).catch(() => undefined);
+    }, intervalMs);
+    interval.unref?.();
+    return () => globalThis.clearInterval(interval);
+  }
+
+  private async heartbeatLease(leaseId: string): Promise<void> {
+    const lease = await this.repositories.workerLeases.get(leaseId);
+    if (lease === undefined || lease.status !== "active") return;
+    const timestamp = this.now();
+    await this.repositories.workerLeases.upsert({
+      ...lease,
+      heartbeatAt: timestamp,
+      expiresAt: new Date(Date.parse(timestamp) + this.leaseTtlMs).toISOString()
+    });
+    const heartbeat = await this.repositories.workerHeartbeats.get(`heartbeat_${lease.workerId}`);
+    if (heartbeat !== undefined) {
+      await this.repositories.workerHeartbeats.upsert({ ...heartbeat, observedAt: timestamp });
+    }
   }
 
   private async resolveRunTimeoutMs(run: AgentRunRecord): Promise<number> {
@@ -486,7 +636,7 @@ export class LocalRunExecutionService {
     }
     const assistantText = runtimeResult.finalText ?? (runtimeResult.error === undefined ? undefined : `Run failed: ${sanitizeFailureReason(runtimeResult.error)}`);
     if (assistantText !== undefined) {
-      messages.push({ role: "assistant", content: assistantText, metadata: { source: "run_result", runId: run.id, recordedAt: timestamp, status: runtimeResult.status } });
+      messages.push({ role: "assistant", content: assistantText, metadata: { source: "run_result", runId: run.id, recordedAt: timestamp, status: run.status } });
     }
     const updatedMetadata: JsonObject = {
       ...(session.metadata ?? {}),
@@ -494,7 +644,7 @@ export class LocalRunExecutionService {
       sessionSummary: {
         ...(readJsonObject(session.metadata, "sessionSummary") ?? {}),
         lastRunId: run.id,
-        lastRunStatus: runtimeResult.status,
+        lastRunStatus: run.status,
         updatedAt: timestamp,
         messageCount: Math.min(messages.length, 80)
       }
@@ -597,9 +747,16 @@ export class LocalMockRuntimeAdapter implements RuntimeAdapter {
 }
 
 class RepositoryRuntimeEventSink implements RuntimeEventSink {
-  constructor(private readonly repositories: WaggleRepositories, private readonly runId: string, private readonly now: () => string) {}
+  constructor(
+    private readonly repositories: WaggleRepositories,
+    private readonly runId: string,
+    private readonly now: () => string,
+    private readonly onProgress: () => void
+  ) {}
 
   async emit(event: RunTraceEvent): Promise<void> {
+    const run = await this.repositories.agentRuns.get(this.runId);
+    if (run !== undefined && isTerminalStatus(run.status)) return;
     const sequence = await nextTraceSequence(this.repositories, this.runId);
     await this.repositories.traceEvents.create({
       id: traceEventId(this.runId, sequence),
@@ -611,6 +768,7 @@ class RepositoryRuntimeEventSink implements RuntimeEventSink {
       payload: event.payload,
       redactionLevel: event.redactionLevel
     });
+    this.onProgress();
   }
 }
 
@@ -622,9 +780,14 @@ function compareQueueRecords(left: RunQueueRecord, right: RunQueueRecord): numbe
 }
 
 function completeRunInput(input: CompleteRunInputBuilder): CompleteRunInput {
-  return input.terminalOverride === undefined
-    ? { run: input.run, queue: input.queue, lease: input.lease, runtimeResult: input.runtimeResult }
-    : { run: input.run, queue: input.queue, lease: input.lease, runtimeResult: input.runtimeResult, terminalOverride: input.terminalOverride };
+  return {
+    run: input.run,
+    queue: input.queue,
+    lease: input.lease,
+    runtimeResult: input.runtimeResult,
+    ...(input.terminalOverride === undefined ? {} : { terminalOverride: input.terminalOverride }),
+    ...(input.leaseCompletionStatus === undefined ? {} : { leaseCompletionStatus: input.leaseCompletionStatus })
+  };
 }
 
 async function nextTraceSequence(repositories: Pick<WaggleRepositories, "traceEvents">, runId: string): Promise<number> {
