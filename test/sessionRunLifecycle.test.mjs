@@ -102,13 +102,21 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
   assert.equal(acceptedMessages[0].metadata.runId, run.id);
   assert.equal(acceptedMessages[0].metadata.status, "accepted");
   assert.deepEqual((await repositories.traceEvents.list()).filter((event) => event.runId === run.id).map((event) => event.sequence), [1, 2, 3, 4, 5, 6, 7]);
-  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_message", runId: run.id, sequence: 8, timestamp: "2026-05-30T00:00:08.000Z", type: "pi.message_update", actor: "model", payload: { content: "streaming", token: "secret-token" }, redactionLevel: "partial" });
-  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_tool_start", runId: run.id, sequence: 9, timestamp: "2026-05-30T00:00:09.000Z", type: "pi.tool_execution_start", actor: "tool", payload: { toolCallId: "tool_lifecycle_1", toolName: "shell.exec" }, redactionLevel: "partial" });
-  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_tool_start", runId: run.id, sequence: 10, timestamp: "2026-05-30T00:00:10.000Z", type: "tool.call.started", actor: "tool", payload: { toolCallId: "tool_lifecycle_1", toolName: "shell.exec", input: { command: "echo visible-summary", apiKey: "secret-key" } }, redactionLevel: "partial" });
-  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_tool_complete", runId: run.id, sequence: 11, timestamp: "2026-05-30T00:00:11.000Z", type: "tool.call.completed", actor: "tool", payload: { toolCallId: "tool_lifecycle_1", toolName: "shell.exec", output: { ok: true, stdout: "RICH_STDOUT_MARKER", stderr: "", exitCode: 0, timedOut: false, truncated: false } }, redactionLevel: "partial" });
-  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_tool_end", runId: run.id, sequence: 12, timestamp: "2026-05-30T00:00:12.000Z", type: "pi.tool_execution_end", actor: "tool", payload: { toolCallId: "tool_lifecycle_1", toolName: "shell.exec" }, redactionLevel: "partial" });
+  const secretMarker = "WAGGLE_SECRET_MARKER_LIFECYCLE_1";
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_message_start", runId: run.id, sequence: 8, timestamp: "2026-05-30T00:00:08.000Z", type: "pi.message_start", actor: "model", payload: { type: "message_start", message: { role: "assistant", content: [] } }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_message", runId: run.id, sequence: 9, timestamp: "2026-05-30T00:00:09.000Z", type: "pi.message_update", actor: "model", payload: { type: "message_update", message: { role: "assistant", content: [{ type: "text", text: `streaming ${secretMarker}` }] }, assistantMessageEvent: { type: "text_delta", delta: "streaming", contentIndex: 0, partial: { role: "assistant", content: [{ type: "text", text: `streaming ${secretMarker}` }] } } }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_tool_delta", runId: run.id, sequence: 10, timestamp: "2026-05-30T00:00:10.000Z", type: "pi.message_update", actor: "model", payload: { type: "message_update", message: { role: "assistant", content: [{ type: "toolCall", name: "workspace.patch", arguments: { patchText: secretMarker } }] }, assistantMessageEvent: { type: "toolcall_delta", delta: secretMarker, contentIndex: 1, partial: { arguments: { patchText: secretMarker } } } }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_tool_start", runId: run.id, sequence: 11, timestamp: "2026-05-30T00:00:11.000Z", type: "pi.tool_execution_start", actor: "tool", payload: { toolCallId: "tool_lifecycle_1", toolName: "shell.exec" }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_tool_start", runId: run.id, sequence: 12, timestamp: "2026-05-30T00:00:12.000Z", type: "tool.call.started", actor: "tool", payload: { toolCallId: "tool_lifecycle_1", toolName: "shell.exec", input: { command: `echo ${secretMarker}`, env: { TOKEN: secretMarker }, apiKey: "secret-key" } }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_tool_complete", runId: run.id, sequence: 13, timestamp: "2026-05-30T00:00:13.000Z", type: "tool.call.completed", actor: "tool", payload: { toolCallId: "tool_lifecycle_1", toolName: "shell.exec", output: { ok: true, stdout: secretMarker, stderr: "", exitCode: 0, timedOut: false, truncated: false } }, redactionLevel: "partial" });
+  await repositories.traceEvents.create({ id: "trace_run_lifecycle_unit_1_pi_tool_end", runId: run.id, sequence: 14, timestamp: "2026-05-30T00:00:14.000Z", type: "pi.tool_execution_end", actor: "tool", payload: { toolCallId: "tool_lifecycle_1", toolName: "shell.exec" }, redactionLevel: "partial" });
   const productEvents = await runEvidence.listProductRunEvents(run.id);
-  assert.ok(productEvents.some((event) => event.type === "message.delta" && event.payload.token === "[redacted]"));
+  const messageDelta = productEvents.find((event) => event.type === "message.delta");
+  assert.deepEqual(messageDelta.payload, { messageId: `message_${run.id}_8`, messagePartId: `message_${run.id}_8_text_0`, kind: "text", delta: "streaming", renderHint: "markdown" });
+  assert.equal(productEvents.some((event) => event.sequence === 10), false);
+  assert.equal(JSON.stringify(productEvents).includes(secretMarker), false);
+  assert.equal(JSON.stringify(productEvents).includes('"arguments"'), false);
+  assert.equal(JSON.stringify(productEvents).includes('"patchText"'), false);
   const toolEvent = productEvents.find((event) => event.type === "tool.call.started" && event.payload.toolCallId === "tool_lifecycle_1");
   assert.ok(toolEvent);
   assert.equal("input" in toolEvent.payload, false);
@@ -118,7 +126,7 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
   assert.equal(toolEvents.filter((event) => event.type === "tool.call.started").length, 1);
   assert.equal(toolEvents.filter((event) => event.type === "tool.call.completed").length, 1);
   const completedToolEvent = toolEvents.find((event) => event.type === "tool.call.completed");
-  assert.equal(completedToolEvent.payload.publicView.outputPreview.stdoutPreview, "RICH_STDOUT_MARKER");
+  assert.equal(completedToolEvent.payload.publicView.outputPreview.label, "Output content redacted");
   assert.equal(completedToolEvent.payload.publicView.outputPreview.exitCode, 0);
 
   await repositories.workspaceFileOperations.upsert({
@@ -176,6 +184,38 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
     () => runs.create({ sessionId: "session_lifecycle_unit_1", inputRef: "different", idempotencyKey: "idem_lifecycle_unit_1" }),
     { name: "IdempotencyConflictError" }
   );
+});
+
+test("public PI message projection stays bounded and strips cumulative and tool argument payloads", async () => {
+  const { repositories, sessions, runs, runEvidence } = await createLifecycleServices();
+  await sessions.create({ id: "session_public_message_projection_1", productId: "sample-product", productSessionId: "product_public_message_projection_1", workspaceId: "workspace_public_message_projection_1", actorUserId: "user_public_message_projection_1", packageRef: { id: "sample.assistant", version: "0.7.0" } });
+  const run = await runs.create({ id: "run_public_message_projection_1", sessionId: "session_public_message_projection_1", inputRef: "input_public_message_projection_1", input: { type: "message", message: "stream tokens" }, idempotencyKey: "idem_public_message_projection_1" });
+  const initialSequence = Math.max(...(await repositories.traceEvents.list()).filter((event) => event.runId === run.id).map((event) => event.sequence));
+  await repositories.traceEvents.create({ id: "trace_public_message_projection_start", runId: run.id, sequence: initialSequence + 1, timestamp: "2026-05-30T00:01:00.000Z", type: "pi.message_start", actor: "model", payload: { type: "message_start", message: { role: "assistant", content: [] } }, redactionLevel: "partial" });
+  let cumulative = "";
+  let rawBytes = 0;
+  for (let index = 0; index < 1000; index += 1) {
+    cumulative += "token ";
+    const payload = { type: "message_update", message: { role: "assistant", content: [{ type: "text", text: cumulative }] }, assistantMessageEvent: { type: "text_delta", delta: "token ", contentIndex: 0, partial: { role: "assistant", content: [{ type: "text", text: cumulative }] } } };
+    rawBytes += Buffer.byteLength(JSON.stringify(payload));
+    await repositories.traceEvents.create({ id: `trace_public_message_projection_delta_${index}`, runId: run.id, sequence: initialSequence + 2 + index, timestamp: "2026-05-30T00:01:01.000Z", type: "pi.message_update", actor: "model", payload, redactionLevel: "partial" });
+  }
+  const secretMarker = "WAGGLE_SECRET_MARKER_PROJECTION_1";
+  await repositories.traceEvents.create({ id: "trace_public_message_projection_end", runId: run.id, sequence: initialSequence + 1002, timestamp: "2026-05-30T00:01:02.000Z", type: "pi.message_end", actor: "model", payload: { type: "message_end", message: { role: "assistant", content: [{ type: "text", text: cumulative }, { type: "toolCall", name: "workspace.patch", arguments: { patchText: secretMarker } }] } }, redactionLevel: "partial" });
+
+  const events = await runEvidence.listProductRunEvents(run.id);
+  const deltas = events.filter((event) => event.type === "message.delta");
+  const completed = events.find((event) => event.type === "message.completed");
+  const publicBytes = Buffer.byteLength(JSON.stringify(deltas));
+  assert.equal(deltas.length, 1000);
+  assert.equal(new Set(deltas.map((event) => event.payload.messagePartId)).size, 1);
+  assert.ok(Math.max(...deltas.map((event) => Buffer.byteLength(JSON.stringify(event.payload)))) < 256);
+  assert.ok(rawBytes > publicBytes * 5);
+  assert.equal(completed.payload.finalText, cumulative);
+  assert.equal(JSON.stringify(events).includes(secretMarker), false);
+  assert.equal(JSON.stringify(events).includes('"message"'), false);
+  assert.equal(JSON.stringify(events).includes('"partial":'), false);
+  assert.equal(JSON.stringify(await runEvidence.listPublicTraceEvents(run.id)).includes(secretMarker), false);
 });
 
 test("RunPermissionBoundary allows package tools and denies prohibited runtime tool calls", async () => {

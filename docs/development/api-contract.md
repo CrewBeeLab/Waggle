@@ -89,3 +89,25 @@ GET    /waggle/v1/runtime-adapters/:adapterId/health
 ```
 
 Storage Profile Architecture adds a system diagnostics route at `/waggle/v1/system/storage`. The route exposes storage profile, driver, capability level, queue mode, worker lease mode, outbox mode, and migration status without exposing database URLs, product credentials, provider API keys, or secret material. Product-facing APIs do not change between SQLite Local Control Plane and PostgreSQL Server Control Plane profiles.
+
+## Public event and Evidence projection
+
+`/runs/:runId/events`, typed/legacy SSE, `/trace`, `/audit`, `/tool-calls`, and `/evidence` are product-facing projections. They must not return runtime persistence records or provider-native payloads.
+
+Runtime PI text and thinking updates project to:
+
+```json
+{
+  "messageId": "message_run_123_14",
+  "messagePartId": "message_run_123_14_text_1",
+  "kind": "text",
+  "delta": "incremental text only",
+  "renderHint": "markdown"
+}
+```
+
+`message.completed` uses the same correlation and may contain one bounded `finalText`. PI `toolcall_delta` is never a public `message.delta`; canonical tool lifecycle events carry only `ToolCallPublicView` / `ToolPreview`. Public tool-call list/detail responses omit persisted `input` and `output`. Command bodies, patch text, environment values, raw file/tool output, runtime `message` / `partial`, and provider response objects are forbidden on these routes.
+
+Public `sequence` is an immutable cursor inherited from the trace log. Internal or redacted events can create numeric gaps; clients resume with the last observed sequence and must not wait for every integer. SDK 0.8.9 enables sparse cursor handling in its timeline controller.
+
+Raw records remain internal storage concerns. The existing raw tool-output Developer route is disabled unless `WAGGLE_DEVELOPER_API_TOKEN` is configured and requires the same value through `Authorization: Bearer ...` or `X-Waggle-Developer-Token`. Adding any other Developer raw-data route requires the same explicit authentication guard and a deployment redaction policy; a `/dev` path by itself is not an authorization boundary.

@@ -30,6 +30,9 @@ export interface ControlPlaneConfig {
   readonly callbackDelivery: {
     readonly hmacSecret?: string;
   };
+  readonly developerApi: {
+    readonly token?: string;
+  };
   readonly storage: WaggleStorageRuntimeConfig;
   readonly workspace: {
     readonly parent: string;
@@ -69,6 +72,7 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
     rawProviderKeysAvailableToRunner: false
   },
   callbackDelivery: {},
+  developerApi: {},
   storage: defaultDesktopLocalStorageConfig,
   workspace: {
     parent: ".waggle/workspaces"
@@ -89,6 +93,7 @@ export interface ControlPlaneEnvironment {
   readonly WAGGLE_MODEL_CREDENTIAL_ENV?: string;
   readonly WAGGLE_MODEL_THINKING_LEVEL?: string;
   readonly WAGGLE_CALLBACK_HMAC_SECRET?: string;
+  readonly WAGGLE_DEVELOPER_API_TOKEN?: string;
   readonly WAGGLE_WORKSPACE_PARENT?: string;
 }
 
@@ -160,6 +165,7 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
       rawProviderKeysAvailableToRunner: false
     },
     callbackDelivery: env.WAGGLE_CALLBACK_HMAC_SECRET === undefined ? {} : { hmacSecret: env.WAGGLE_CALLBACK_HMAC_SECRET },
+    developerApi: env.WAGGLE_DEVELOPER_API_TOKEN === undefined ? {} : { token: env.WAGGLE_DEVELOPER_API_TOKEN },
     workspace: {
       parent: env.WAGGLE_WORKSPACE_PARENT ?? defaultWorkspaceParentFor(profile)
     },

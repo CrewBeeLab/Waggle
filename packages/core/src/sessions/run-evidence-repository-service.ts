@@ -19,11 +19,14 @@ export class RunEvidenceRepositoryService {
     await this.ensureWorkspaceOperationTraceEvents(runId);
     const events = await this.listTraceEvents(runId);
     const toolDefinitions = await this.repositories.toolDefinitions.list();
+    const messageProjection = createPublicMessageProjectionState();
     const traceRunEvents = events.flatMap((event) => {
+      observeMessageBoundary(messageProjection, event);
       const type = productRunEventType(event.type);
       if (type === undefined) return [];
-      const payload = sanitizeProductRunEventPayload(type, event.payload, toolDefinitions);
-      const correlation = runEventCorrelation(event.payload);
+      const payload = sanitizeProductRunEventPayload(type, event, toolDefinitions, messageProjection);
+      if (payload === undefined) return [];
+      const correlation = runEventCorrelation(payload);
       return [{
         id: event.id,
         eventId: event.id,
@@ -80,14 +83,50 @@ export class RunEvidenceRepositoryService {
     return events.filter((event) => event.runId === runId).sort((left, right) => left.sequence - right.sequence);
   }
 
+  async listPublicTraceEvents(runId: string): Promise<readonly RunTraceEvent[]> {
+    return (await this.listTraceEvents(runId)).map((event) => ({
+      ...event,
+      payload: publicTracePayload(event),
+      redactionLevel: "full"
+    }));
+  }
+
   async listAuditRecords(runId: string): Promise<readonly AuditRecord[]> {
     const records = await this.repositories.auditRecords.list();
     return records.filter((record) => record.runId === runId).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
   }
 
+  async listPublicAuditRecords(runId: string): Promise<readonly JsonObject[]> {
+    return (await this.listAuditRecords(runId)).map((record) => ({
+      id: record.id,
+      runId: record.runId,
+      actor: record.actor,
+      action: record.action,
+      subject: sanitizeJsonObject(record.subject),
+      details: { recordRef: record.id },
+      createdAt: record.createdAt
+    }));
+  }
+
   async listToolCalls(runId: string): Promise<readonly ToolCallRecord[]> {
     const toolCalls = await this.repositories.toolCalls.list();
     return toolCalls.filter((toolCall) => toolCall.runId === runId).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  }
+
+  async listPublicToolCalls(runId: string): Promise<readonly JsonObject[]> {
+    const [toolCalls, toolDefinitions] = await Promise.all([this.listToolCalls(runId), this.repositories.toolDefinitions.list()]);
+    return toolCalls.map((toolCall) => {
+      const toolDefinition = toolDefinitions.find((definition) => definition.name === toolCall.toolName);
+      const status: ToolCallPublicView["status"] = toolCall.status === "executed" ? "succeeded" : toolCall.status === "denied" ? "denied" : toolCall.status === "failed" ? "failed" : "running";
+      return {
+        id: toolCall.id,
+        runId: toolCall.runId,
+        toolName: toolCall.toolName,
+        status: toolCall.status,
+        createdAt: toolCall.createdAt,
+        publicView: buildToolCallPublicView({ toolCallId: toolCall.id, toolName: toolCall.toolName, ...(toolDefinition === undefined ? {} : { toolDefinition }), status, input: toolCall.input, ...(toolCall.output === undefined ? {} : { output: toolCall.output }) })
+      };
+    });
   }
 
   async listPermissionDecisions(runId: string): Promise<readonly PermissionDecisionRecord[]> {
@@ -271,27 +310,107 @@ function runEventCorrelation(payload: JsonObject): RunEventCorrelation | undefin
   return Object.keys(correlation).length === 0 ? undefined : correlation as RunEventCorrelation;
 }
 
-function sanitizeProductRunEventPayload(type: string, payload: JsonObject, toolDefinitions: readonly ToolDefinition[]): JsonObject {
+interface PublicMessageProjectionState {
+  activeMessageId?: string;
+  readonly partIds: Map<string, string>;
+}
+
+function createPublicMessageProjectionState(): PublicMessageProjectionState {
+  return { partIds: new Map() };
+}
+
+function observeMessageBoundary(state: PublicMessageProjectionState, event: RunTraceEvent): void {
+  if (event.type !== "pi.message_start") return;
+  const message = readJsonObject(event.payload, "message");
+  if (readString(message, "role") !== "assistant") return;
+  state.activeMessageId = `message_${event.runId}_${event.sequence}`;
+  state.partIds.clear();
+}
+
+function sanitizeProductRunEventPayload(type: string, event: RunTraceEvent, toolDefinitions: readonly ToolDefinition[], messageState: PublicMessageProjectionState): JsonObject | undefined {
+  const payload = event.payload;
+  if (event.type === "pi.message_update") return projectPiMessageDelta(event, messageState);
+  if (event.type === "pi.message_end") return projectPiMessageCompleted(event, messageState);
+  if (type.startsWith("message.")) return projectDirectMessageEvent(type, event, messageState);
   const sanitized = sanitizeJsonObject(payload);
   if (type.startsWith("tool.call.")) {
-    const toolName = readString(sanitized, "toolName");
-    const toolCallId = readString(sanitized, "toolCallId") ?? "tool_call_unknown";
+    const toolName = readString(payload, "toolName");
+    const toolCallId = readString(payload, "toolCallId") ?? "tool_call_unknown";
     const toolDefinition = toolName === undefined ? undefined : toolDefinitions.find((definition) => definition.name === toolName);
     const status = type === "tool.call.started" ? "running" : type === "tool.call.completed" ? "succeeded" : type === "tool.call.denied" ? "denied" : type === "tool.call.failed" ? "failed" : "running";
-    const inputObject = readJsonObject(sanitized, "input") ?? readJsonObject(sanitized, "args");
-    const outputObject = readJsonObject(sanitized, "output");
-    const reason = readString(sanitized, "reason");
+    const inputObject = readJsonObject(payload, "input") ?? readJsonObject(payload, "args");
+    const outputObject = readJsonObject(payload, "output");
     return {
       toolCallId,
       ...(toolName === undefined ? {} : { toolName }),
-      ...(reason === undefined ? {} : { reason }),
       ...(readNumber(sanitized, "statusCode") === undefined ? {} : { statusCode: readNumber(sanitized, "statusCode") }),
-      ...(Array.isArray(sanitized.schemaErrors) ? { schemaErrors: sanitized.schemaErrors } : {}),
-      publicView: buildToolCallPublicView({ toolCallId, ...(toolName === undefined ? {} : { toolName }), ...(toolDefinition === undefined ? {} : { toolDefinition }), status, ...(inputObject === undefined ? {} : { input: inputObject }), ...(outputObject === undefined ? {} : { output: outputObject }), ...(reason === undefined ? {} : { reason }) })
+      ...(Array.isArray(sanitized.schemaErrors) ? { schemaErrorCount: sanitized.schemaErrors.length } : {}),
+      publicView: buildToolCallPublicView({ toolCallId, ...(toolName === undefined ? {} : { toolName }), ...(toolDefinition === undefined ? {} : { toolDefinition }), status, ...(inputObject === undefined ? {} : { input: inputObject }), ...(outputObject === undefined ? {} : { output: outputObject }) })
     };
   }
-  if (type === "confirmation.requested") return { ...sanitized, confirmationRequired: true };
+  if (type.startsWith("confirmation.")) return { ...pickJsonFields(sanitized, ["confirmationId", "proposalId", "toolCallId", "workspaceOperationId", "kind", "owner", "title", "status", "riskLevel", "requiredReview", "allowedDecisions", "diffRef", "artifactRef", "decision", "createdAt", "decidedAt"]), ...(type === "confirmation.requested" ? { confirmationRequired: true } : {}) };
+  if (type === "workspace.operation.recorded" && readString(sanitized, "operation") === "shell") return pickJsonFields(sanitized, ["workspaceOperationId", "toolCallId", "operation", "status", "decision", "diffId", "diffRef", "createdAt"]);
   return sanitized;
+}
+
+function projectPiMessageDelta(event: RunTraceEvent, state: PublicMessageProjectionState): JsonObject | undefined {
+  const assistantEvent = readJsonObject(event.payload, "assistantMessageEvent");
+  const subtype = readString(assistantEvent, "type");
+  if (subtype !== "text_delta" && subtype !== "thinking_delta") return undefined;
+  const delta = truncate(readString(assistantEvent, "delta"), 16_384);
+  if (delta === undefined || delta.length === 0) return undefined;
+  const kind = subtype === "thinking_delta" ? "thinking" : "text";
+  const contentIndex = readNumber(assistantEvent, "contentIndex") ?? 0;
+  const { messageId, messagePartId } = publicMessageCorrelation(event, state, kind, contentIndex);
+  return { messageId, messagePartId, kind, delta, renderHint: kind === "text" ? "markdown" : "plain_streaming" };
+}
+
+function projectPiMessageCompleted(event: RunTraceEvent, state: PublicMessageProjectionState): JsonObject | undefined {
+  const message = readJsonObject(event.payload, "message");
+  if (readString(message, "role") !== "assistant") return undefined;
+  const content = Array.isArray(message?.content) ? message.content : [];
+  const finalText = truncate(content.flatMap((part) => isJsonObject(part) && readString(part, "type") === "text" ? [readString(part, "text") ?? ""] : []).join(""), 65_536);
+  const { messageId, messagePartId } = publicMessageCorrelation(event, state, "text", firstContentIndex(content, "text"));
+  delete state.activeMessageId;
+  state.partIds.clear();
+  return { messageId, messagePartId, kind: "text", role: "assistant", status: "completed", ...(finalText === undefined || finalText.length === 0 ? {} : { finalText }), renderHint: "markdown" };
+}
+
+function projectDirectMessageEvent(type: string, event: RunTraceEvent, state: PublicMessageProjectionState): JsonObject | undefined {
+  const payload = event.payload;
+  const kind = readString(payload, "kind") === "thinking" ? "thinking" : "text";
+  const messageId = readString(payload, "messageId") ?? state.activeMessageId ?? `message_${event.runId}_${event.sequence}`;
+  const messagePartId = readString(payload, "messagePartId") ?? state.partIds.get(`${kind}:0`) ?? `${messageId}_${kind}_0`;
+  state.activeMessageId = messageId;
+  state.partIds.set(`${kind}:0`, messagePartId);
+  if (type === "message.delta" || type === "message.part.delta") {
+    const delta = truncate(readString(payload, "delta") ?? readString(payload, "content"), 16_384);
+    if (delta === undefined || delta.length === 0) return undefined;
+    return { messageId, messagePartId, kind, delta, ...(readNumber(payload, "deltaIndex") === undefined ? {} : { deltaIndex: readNumber(payload, "deltaIndex") }), renderHint: readString(payload, "renderHint") ?? (kind === "text" ? "markdown" : "plain_streaming") };
+  }
+  if (type === "message.completed" || type === "message.part.completed") {
+    const finalText = truncate(readString(payload, "finalText") ?? readString(payload, "content"), 65_536);
+    const completed = { messageId, messagePartId, kind, role: "assistant", status: "completed", ...(finalText === undefined ? {} : { finalText }), renderHint: readString(payload, "renderHint") ?? "markdown" };
+    delete state.activeMessageId;
+    state.partIds.clear();
+    return completed;
+  }
+  if (type === "message.part.started") return { messageId, messagePartId, kind, role: "assistant", renderHint: readString(payload, "renderHint") ?? (kind === "text" ? "markdown" : "plain_streaming") };
+  return undefined;
+}
+
+function publicMessageCorrelation(event: RunTraceEvent, state: PublicMessageProjectionState, kind: "text" | "thinking", contentIndex: number): { readonly messageId: string; readonly messagePartId: string } {
+  const messageId = state.activeMessageId ?? `message_${event.runId}_${event.sequence}`;
+  state.activeMessageId = messageId;
+  const key = `${kind}:${contentIndex}`;
+  const messagePartId = state.partIds.get(key) ?? `${messageId}_${kind}_${contentIndex}`;
+  state.partIds.set(key, messagePartId);
+  return { messageId, messagePartId };
+}
+
+function firstContentIndex(content: readonly unknown[], type: string): number {
+  const found = content.findIndex((part) => isJsonObject(part) && readString(part, "type") === type);
+  return found < 0 ? 0 : found;
 }
 
 function workspaceOperationTracePayload(operation: WorkspaceFileOperation): JsonObject {
@@ -301,7 +420,7 @@ function workspaceOperationTracePayload(operation: WorkspaceFileOperation): Json
     workspaceOperationId,
     toolCallId: operation.toolCallId,
     operation: operation.operation === "artifact" ? "artifact_create" : operation.operation,
-    ...(operation.path === undefined ? {} : { path: operation.path }),
+    ...(operation.path === undefined || operation.operation === "shell" ? {} : { path: operation.path }),
     status: operation.decision === "allow" ? (operation.operation === "patch" ? "applied" : "recorded") : "failed",
     reason: operation.reason,
     ...(diffId === undefined ? {} : { diffId, diffRef: { diffId } })
@@ -309,9 +428,39 @@ function workspaceOperationTracePayload(operation: WorkspaceFileOperation): Json
   return basePayload;
 }
 
+function publicTracePayload(event: RunTraceEvent): JsonObject {
+  const payload: Record<string, unknown> = { eventRef: event.id };
+  if (event.type.startsWith("pi.message_")) {
+    const assistantEvent = readJsonObject(event.payload, "assistantMessageEvent");
+    const message = readJsonObject(event.payload, "message");
+    const runtimeEventType = readString(event.payload, "type");
+    const messageEventType = readString(assistantEvent, "type");
+    const role = readString(message, "role");
+    if (runtimeEventType !== undefined) payload.runtimeEventType = runtimeEventType;
+    if (messageEventType !== undefined) payload.messageEventType = messageEventType;
+    if (role !== undefined) payload.role = role;
+    return payload as JsonObject;
+  }
+  for (const key of ["messageId", "messagePartId", "toolCallId", "permissionDecisionId", "confirmationId", "workspaceOperationId", "diffId", "artifactId", "proposalId", "runProviderSurfaceId", "runPermissionBoundaryId", "status", "decision", "operation", "phase", "kind", "code", "path"] as const) {
+    const value = event.payload[key];
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null) payload[key] = value;
+  }
+  return payload as JsonObject;
+}
+
+function pickJsonFields(value: JsonObject, fields: readonly string[]): JsonObject {
+  const picked: Record<string, unknown> = {};
+  for (const field of fields) {
+    const found = value[field];
+    if (found !== undefined) picked[field] = found;
+  }
+  return picked as JsonObject;
+}
+
 function sanitizeJsonObject(value: JsonObject): JsonObject {
   const sanitized: Record<string, unknown> = {};
   for (const [key, entry] of Object.entries(value)) {
+    if (publicForbiddenKey(key)) continue;
     sanitized[key] = sensitiveKey(key) ? "[redacted]" : sanitizeJsonValue(entry);
   }
   return sanitized as JsonObject;
@@ -376,41 +525,40 @@ function toolUiMetadata(toolName: string | undefined, toolDefinition: ToolDefini
   const builtin = builtinToolUiMetadata[toolName ?? ""];
   return {
     displayName: toolDefinition?.ui?.displayName ?? builtin?.displayName ?? fallbackToolDisplayName(toolName),
-    targetFields: toolDefinition?.ui?.targetFields ?? builtin?.targetFields ?? ["path", "query", "command", "pattern"],
+    targetFields: (toolDefinition?.ui?.targetFields ?? builtin?.targetFields ?? ["path"]).filter((field) => field === "path" || field === "cwd" || field === "title"),
     inspectorKind: toolDefinition?.ui?.inspectorKind ?? builtin?.inspectorKind ?? "json"
   };
 }
 
 const builtinToolUiMetadata: Record<string, { readonly displayName: string; readonly targetFields: readonly string[]; readonly inspectorKind: "file" | "diff" | "terminal" | "artifact" | "json" | "none" }> = {
   "workspace.read": { displayName: "Read file", targetFields: ["path"], inspectorKind: "file" },
-  "workspace.search": { displayName: "Search project", targetFields: ["query", "path"], inspectorKind: "json" },
-  "workspace.glob": { displayName: "Find files", targetFields: ["pattern"], inspectorKind: "json" },
+  "workspace.search": { displayName: "Search project", targetFields: ["path"], inspectorKind: "json" },
+  "workspace.glob": { displayName: "Find files", targetFields: ["path"], inspectorKind: "json" },
   "workspace.artifact.create": { displayName: "Create artifact", targetFields: ["title", "path"], inspectorKind: "artifact" },
   "workspace.patch": { displayName: "Prepare file change", targetFields: ["path"], inspectorKind: "diff" },
   "workspace.diff": { displayName: "Generate diff", targetFields: ["path"], inspectorKind: "diff" },
-  "shell.exec": { displayName: "Run command", targetFields: ["command"], inspectorKind: "terminal" }
+  "shell.exec": { displayName: "Run command", targetFields: ["cwd"], inspectorKind: "terminal" }
 };
 
 function buildInputPreview(toolName: string | undefined, input: JsonObject | undefined): ToolPreview | undefined {
   if (input === undefined) return undefined;
-  if (toolName === "shell.exec") return { kind: "terminal", label: "Command", ...(readString(input, "command") === undefined ? {} : { content: readString(input, "command") }), ...(readString(input, "cwd") === undefined ? {} : { path: readString(input, "cwd") }) };
-  if (toolName === "workspace.patch") return { kind: "diff", label: "Patch", ...(truncate(readString(input, "patchText"), 1200) === undefined ? {} : { content: truncate(readString(input, "patchText"), 1200) }), truncated: Boolean(isTruncated(readString(input, "patchText"), 1200)) };
+  if (toolName === "shell.exec") return { kind: "terminal", label: "Command details redacted", ...(readString(input, "cwd") === undefined ? {} : { path: readString(input, "cwd") }), truncated: readString(input, "command") !== undefined };
+  if (toolName === "workspace.patch") return { kind: "diff", label: "Patch content redacted", ...(readString(input, "path") === undefined ? {} : { path: readString(input, "path") }), truncated: readString(input, "patchText") !== undefined };
   const path = readString(input, "path");
-  const query = readString(input, "query") ?? readString(input, "pattern");
-  return { kind: path === undefined ? "json_summary" : "file", ...(path === undefined ? {} : { path }), summaryItems: previewSummaryItems(input, 6), ...(query === undefined ? {} : { content: query }) };
+  return { kind: path === undefined ? "json_summary" : "file", ...(path === undefined ? {} : { path }), summaryItems: previewSummaryItems(input, 6) };
 }
 
 function buildOutputPreview(toolName: string | undefined, output: JsonObject | undefined, reason: string | undefined): ToolPreview | undefined {
-  if (output === undefined) return reason === undefined ? undefined : { kind: "text", content: reason };
-  if (toolName === "shell.exec") return { kind: "terminal", ...(truncate(readString(output, "stdout"), 1200) === undefined ? {} : { stdoutPreview: truncate(readString(output, "stdout"), 1200) }), ...(truncate(readString(output, "stderr"), 1200) === undefined ? {} : { stderrPreview: truncate(readString(output, "stderr"), 1200) }), ...(readNumber(output, "exitCode") === undefined ? {} : { exitCode: readNumber(output, "exitCode") }), truncated: readBoolean(output, "truncated") ?? Boolean(isTruncated(readString(output, "stdout"), 1200) || isTruncated(readString(output, "stderr"), 1200)) };
-  if (toolName === "workspace.read") return { kind: "file", ...(readString(output, "path") === undefined ? {} : { path: readString(output, "path") }), ...(truncate(readString(output, "content"), 1200) === undefined ? {} : { content: truncate(readString(output, "content"), 1200) }), truncated: readBoolean(output, "truncated") ?? Boolean(isTruncated(readString(output, "content"), 1200)) };
+  if (output === undefined) return reason === undefined ? undefined : { kind: "text", label: "Failure details redacted" };
+  if (toolName === "shell.exec") return { kind: "terminal", label: "Output content redacted", ...(readNumber(output, "exitCode") === undefined ? {} : { exitCode: readNumber(output, "exitCode") }), truncated: readBoolean(output, "truncated") ?? Boolean(readString(output, "stdout") !== undefined || readString(output, "stderr") !== undefined) };
+  if (toolName === "workspace.read") return { kind: "file", ...(readString(output, "path") === undefined ? {} : { path: readString(output, "path") }), label: "File content redacted", truncated: readBoolean(output, "truncated") ?? readString(output, "content") !== undefined };
   if (toolName === "workspace.patch" || toolName === "workspace.diff") return { kind: "diff", ...(Array.isArray(output.changedFiles) ? { content: `${output.changedFiles.length} file(s) changed` } : {}), ...(readString(output, "diffRef") === undefined ? {} : { path: readString(output, "diffRef") }) };
   if (toolName === "workspace.artifact.create") return { kind: "file", ...(readString(output, "title") === undefined ? {} : { label: readString(output, "title") }), ...(readString(output, "path") === undefined ? {} : { path: readString(output, "path") }) };
   return { kind: "json_summary", summaryItems: previewSummaryItems(output, 8) };
 }
 
 function previewSummaryItems(value: JsonObject, limit: number): readonly { readonly label: string; readonly value: string }[] {
-  return Object.entries(value).filter(([label]) => !sensitiveKey(label)).slice(0, limit).map(([label, entry]) => ({ label, value: previewValue(entry) }));
+  return Object.entries(value).filter(([label]) => !sensitiveKey(label) && !publicForbiddenKey(label)).slice(0, limit).map(([label, entry]) => ({ label, value: previewShape(entry) }));
 }
 
 function toolTarget(input: JsonObject | undefined, output: JsonObject | undefined, targetFields: readonly string[]): string | undefined {
@@ -424,7 +572,6 @@ function toolTarget(input: JsonObject | undefined, output: JsonObject | undefine
 function summarizeTool(toolName: string | undefined, displayName: string, target: string | undefined, status: ToolCallPublicView["status"]): string {
   if (status === "denied") return target === undefined ? `${displayName} denied` : `${displayName} denied for ${target}`;
   if (status === "failed") return target === undefined ? `${displayName} failed` : `${displayName} failed for ${target}`;
-  if (toolName === "shell.exec" && target !== undefined) return `$ ${target}`;
   return target === undefined ? displayName : `${displayName} ${target}`;
 }
 
@@ -437,7 +584,6 @@ function toolActions(input: { readonly toolCallId: string; readonly target?: str
   if (input.inspectorKind === "file" && input.target !== undefined) actions.push({ type: "open_file", file: { path: input.target } });
   if (input.diffPath !== undefined) actions.push({ type: "review_diff", diff: { diffId: `diff_${input.toolCallId}`, path: input.diffPath } });
   if (input.artifactId !== undefined) actions.push({ type: "open_artifact", artifact: { artifactId: input.artifactId, path: input.target } });
-  if (input.inspectorKind === "terminal") actions.push({ type: "copy_command" });
   if (input.outputRef !== undefined) actions.push({ type: "show_full_output", outputRef: input.outputRef });
   return actions.length === 0 ? undefined : actions;
 }
@@ -491,18 +637,23 @@ function isTruncated(value: string | undefined, maxChars: number): boolean | und
   return value === undefined ? undefined : value.length > maxChars;
 }
 
-function previewValue(value: unknown): string {
+function previewShape(value: unknown): string {
   if (value === null) return "null";
-  if (typeof value === "string") return truncate(value, 120) ?? "";
+  if (typeof value === "string") return `${value.length} char(s)`;
   if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (Array.isArray(value)) return `${value.length} item(s)`;
   if (typeof value === "object") return "object";
-  return String(value);
+  return "value";
 }
 
 function sensitiveKey(key: string): boolean {
   const normalized = key.toLowerCase();
   return normalized.includes("secret") || normalized.includes("token") || normalized.includes("password") || normalized.includes("apikey") || normalized === "api_key";
+}
+
+function publicForbiddenKey(key: string): boolean {
+  const normalized = key.toLowerCase().replace(/[_-]/gu, "");
+  return normalized === "message" || normalized === "partial" || normalized === "arguments" || normalized === "args" || normalized === "patchtext" || normalized === "command" || normalized === "commandpreview" || normalized === "env" || normalized === "environment" || normalized === "input" || normalized === "output" || normalized === "providerresponse" || normalized.startsWith("raw");
 }
 
 function confirmationPayload(confirmation: ConfirmationResult): JsonObject {

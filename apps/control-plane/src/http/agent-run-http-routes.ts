@@ -1,6 +1,7 @@
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentResolutionError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, RunModelPolicyError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
 import type { AgentRunRecord, JsonObject, RunEvent, WorkspaceDiffSnapshot } from "@crewbeelab/waggle-protocol";
-import type { FastifyInstance, FastifyReply } from "fastify";
+import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
+import type { ControlPlaneConfig } from "../config.js";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
 import { publicAgentRunView } from "./public-agent-run-view.js";
@@ -8,6 +9,7 @@ import { streamRunEventsAsSse, type RunEventsQuery } from "./run-event-sse-strea
 
 interface RegisterAgentRunHttpRoutesInput {
   readonly app: FastifyInstance;
+  readonly config: ControlPlaneConfig;
   readonly services: ControlPlaneServices;
 }
 
@@ -43,7 +45,7 @@ interface ConfirmationOnlyParams {
   readonly confirmationId: string;
 }
 
-export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHttpRoutesInput): void {
+export function registerAgentRunHttpRoutes({ app, config, services }: RegisterAgentRunHttpRoutesInput): void {
   app.post<{ Params: SessionParams }>("/waggle/v1/sessions/:sessionId/runs", async (request, reply) => {
     const body = parseCreateRunBody(request.body, request.params.sessionId);
     if (body === undefined) {
@@ -131,14 +133,14 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     if (!await runExists(services, request.params.runId)) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    return { events: await services.runEvidence.listTraceEvents(request.params.runId) };
+    return { events: await services.runEvidence.listPublicTraceEvents(request.params.runId) };
   });
 
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/audit", async (request, reply) => {
     if (!await runExists(services, request.params.runId)) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    return { records: await services.runEvidence.listAuditRecords(request.params.runId) };
+    return { records: await services.runEvidence.listPublicAuditRecords(request.params.runId) };
   });
 
   app.get<{ Params: RunParams }>("/waggle/v1/runs/:runId/evidence", async (request, reply) => {
@@ -151,9 +153,9 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       findRunProviderSurface(services, request.params.runId),
       findRunModelSurface(services, request.params.runId),
       services.runEvidence.listProductRunEvents(request.params.runId),
-      services.runEvidence.listTraceEvents(request.params.runId),
-      services.runEvidence.listAuditRecords(request.params.runId),
-      services.runEvidence.listToolCalls(request.params.runId),
+      services.runEvidence.listPublicTraceEvents(request.params.runId),
+      services.runEvidence.listPublicAuditRecords(request.params.runId),
+      services.runEvidence.listPublicToolCalls(request.params.runId),
       services.runEvidence.listPermissionDecisions(request.params.runId),
       services.runEvidence.getPermissionView(request.params.runId),
       listRunConfirmations(services, request.params.runId),
@@ -176,14 +178,14 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       trace,
       audit,
       toolCalls,
-      permissionDecisions,
-      permissions,
-      confirmations,
-      workspaceOperations,
+      permissionDecisions: permissionDecisions.map(publicEvidencePermissionDecision),
+      permissions: { ...permissions, permissionDecisions: permissions.permissionDecisions.map(publicEvidencePermissionDecision) },
+      confirmations: confirmations.map(publicEvidenceConfirmation),
+      workspaceOperations: workspaceOperations.map(publicEvidenceWorkspaceOperation),
       diffSnapshots: diffSnapshots.map(publicDiffSnapshot),
       artifacts,
       diff,
-      redaction: { secretsIncluded: false, rawCredentialsIncluded: false, payloads: "redacted_or_summary" }
+      redaction: { secretsIncluded: false, rawCredentialsIncluded: false, payloads: "canonical_public_projection" }
     };
   });
 
@@ -233,7 +235,7 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     if (!await runExists(services, request.params.runId)) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    return { toolCalls: await services.runEvidence.listToolCalls(request.params.runId) };
+    return { toolCalls: await services.runEvidence.listPublicToolCalls(request.params.runId) };
   });
 
   app.get<{ Params: ToolCallParams }>("/waggle/v1/runs/:runId/tool-calls/:toolCallId", async (request, reply) => {
@@ -252,6 +254,7 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
   });
 
   app.get<{ Params: ToolCallParams }>("/waggle/v1/dev/runs/:runId/tool-calls/:toolCallId/raw-output", async (request, reply) => {
+    if (!authorizeDeveloperApi(request, reply, config)) return;
     if (!await runExists(services, request.params.runId)) return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     const toolCall = (await services.runEvidence.listToolCalls(request.params.runId)).find((candidate) => candidate.id === request.params.toolCallId);
     if (toolCall === undefined) return reply.code(404).send({ error: "tool_call_not_found", runId: request.params.runId, toolCallId: request.params.toolCallId });
@@ -351,6 +354,23 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       metadata: readJsonObjectField(request.body, "metadata") ?? { clientDecisionRoute: true, topLevelConfirmationRoute: true }
     }, reply);
   });
+}
+
+function authorizeDeveloperApi(request: FastifyRequest, reply: FastifyReply, config: ControlPlaneConfig): boolean {
+  const configuredToken = config.developerApi.token;
+  if (configuredToken === undefined || configuredToken.length === 0) {
+    void reply.code(403).send({ error: "developer_api_disabled" });
+    return false;
+  }
+  const authorization = request.headers.authorization;
+  const bearerToken = typeof authorization === "string" && authorization.startsWith("Bearer ") ? authorization.slice("Bearer ".length) : undefined;
+  const developerHeader = request.headers["x-waggle-developer-token"];
+  const suppliedToken = bearerToken ?? (typeof developerHeader === "string" ? developerHeader : undefined);
+  if (suppliedToken !== configuredToken) {
+    void reply.code(401).send({ error: "developer_api_authentication_required" });
+    return false;
+  }
+  return true;
 }
 
 async function findConfirmation(services: ControlPlaneServices, confirmationId: string): Promise<{ readonly runId: string; readonly confirmation: JsonObject } | undefined> {
@@ -653,6 +673,29 @@ function readConfirmationDecision(value: unknown): "confirmed" | "rejected" | "e
   if (decision === "deny" || decision === "denied" || decision === "rejected") return "rejected";
   if (decision === "edited" || decision === "expired") return decision;
   return undefined;
+}
+
+function publicEvidencePermissionDecision(value: unknown): JsonObject {
+  return pickPublicEvidenceFields(value, ["id", "runId", "toolCallId", "toolName", "decision", "status", "riskLevel", "createdAt", "decidedAt"]);
+}
+
+function publicEvidenceConfirmation(value: unknown): JsonObject {
+  return pickPublicEvidenceFields(value, ["id", "runId", "proposalId", "toolCallId", "workspaceOperationId", "kind", "owner", "title", "status", "riskLevel", "requiredReview", "allowedDecisions", "diffRef", "artifactRef", "createdAt", "decidedAt"]);
+}
+
+function publicEvidenceWorkspaceOperation(value: unknown): JsonObject {
+  const operation = readStringField(value, "operation");
+  return pickPublicEvidenceFields(value, ["id", "projectId", "workspaceId", "runId", "toolCallId", "operation", ...(operation === "shell" ? [] : ["path"]), "decision", "beforeHash", "afterHash", "diffRef", "createdAt"]);
+}
+
+function pickPublicEvidenceFields(value: unknown, fields: readonly string[]): JsonObject {
+  if (!isJsonObject(value)) return {};
+  const picked: Record<string, JsonObject[string]> = {};
+  for (const field of fields) {
+    const found = value[field];
+    if (found !== undefined) picked[field] = found;
+  }
+  return picked;
 }
 
 function readStringField(value: unknown, key: string): string | undefined {

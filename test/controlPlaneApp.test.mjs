@@ -585,7 +585,7 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(confirmationEventsResponse.statusCode, 200);
     assert.equal(confirmationEventsResponse.json().events[0].type, "confirmation.required");
     assert.equal(confirmationEventsResponse.json().events[0].correlation.confirmationId, "confirmation_shell_http_1");
-    assert.equal(confirmationEventsResponse.json().events[0].payload.commandPreview, "node --version");
+    assert.equal("commandPreview" in confirmationEventsResponse.json().events[0].payload, false);
 
     const shellDecisionResponse = await app.inject({ method: "POST", url: "/waggle/v1/runs/run_test_http_1/confirmations/confirmation_shell_http_1/decide", payload: { decision: "approve", decidedBy: "user_http_1" } });
     assert.equal(shellDecisionResponse.statusCode, 201);
@@ -650,7 +650,7 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     const auditResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/audit" });
     assert.equal(auditResponse.statusCode, 200);
     assert.equal(auditResponse.json().records[0].action, "run_permission_boundary.compiled");
-    assert.equal(auditResponse.json().records[0].details.productBusinessObjectsStored, false);
+    assert.deepEqual(auditResponse.json().records[0].details, { recordRef: auditResponse.json().records[0].id });
 
     const permissionsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/permissions" });
     assert.equal(permissionsResponse.statusCode, 200);
@@ -1487,10 +1487,9 @@ test("Control Plane creates a project, auto-creates a session, executes a multi-
     const [toolCall] = toolCallsResponse.json().toolCalls;
     assert.equal(toolCall.toolName, "sample.read");
     assert.equal(toolCall.status, "executed");
-    assert.equal(toolCall.input.query, "complex onboarding checklist");
-    assert.equal(toolCall.input.limit, 1);
-    assert.equal(toolCall.output.matches[0].title, "Complex onboarding checklist");
-    assert.equal(toolCall.output.matches[0].nextAction, "Send the setup confirmation to the project owner.");
+    assert.equal("input" in toolCall, false);
+    assert.equal("output" in toolCall, false);
+    assert.equal(toolCall.publicView.toolCallId, toolCall.id);
 
     const permissionsResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${createdRun.runId}/permission-decisions` });
     assert.equal(permissionsResponse.statusCode, 200);
@@ -1576,8 +1575,11 @@ test("Control Plane pauses and resumes the same Run for shell confirmation", asy
     const evidenceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/evidence` });
     const toolCall = evidenceResponse.json().toolCalls.find((candidate) => candidate.id === toolCallId);
     assert.equal(toolCall.status, "executed");
-    assert.equal(toolCall.output.exitCode, 0);
-    assert.match(toolCall.output.stdout, /^v\d+/u);
+    assert.equal(toolCall.publicView.outputPreview.exitCode, 0);
+    assert.equal("stdoutPreview" in toolCall.publicView.outputPreview, false);
+    const serializedEvidence = JSON.stringify(evidenceResponse.json());
+    const commandOffset = serializedEvidence.indexOf("node --version");
+    assert.equal(commandOffset >= 0, false, serializedEvidence.slice(Math.max(0, commandOffset - 160), commandOffset + 160));
     const decided = (await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/confirmations` })).json().confirmations.find((candidate) => candidate.id === pending.id);
     assert.equal(decided.status, "decided");
     assert.equal(decided.decision.decision, "confirmed");
@@ -1706,7 +1708,8 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     WAGGLE_PROFILE: "desktop-local",
     WAGGLE_STORAGE_DRIVER: "sqlite",
     WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db"),
-    WAGGLE_CALLBACK_HMAC_SECRET: "control-plane-callback-secret"
+    WAGGLE_CALLBACK_HMAC_SECRET: "control-plane-callback-secret",
+    WAGGLE_DEVELOPER_API_TOKEN: "developer-test-token"
   });
   assert.equal(config.modelGateway.defaultModel.providerId, "zai");
   assert.equal(config.modelGateway.defaultModel.model, "glm-5.1");
@@ -1781,6 +1784,9 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     assert.ok(eventTypes.includes("tool.call.started"));
     assert.ok(eventTypes.includes("tool.call.completed"));
     assert.equal(eventTypes.at(-1), "run.succeeded");
+    const messageEvents = eventsResponse.json().events.filter((event) => event.type === "message.delta" || event.type === "message.completed");
+    assert.equal(messageEvents.every((event) => typeof event.payload.messageId === "string" && typeof event.payload.messagePartId === "string"), true);
+    assert.equal(messageEvents.every((event) => !("message" in event.payload) && !("partial" in event.payload) && !("arguments" in event.payload) && !("patchText" in event.payload)), true);
 
     const startedEvent = eventsResponse.json().events.find((event) => event.type === "run.started");
     assert.ok(startedEvent);
@@ -1822,6 +1828,8 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     assert.equal(toolCallsResponse.statusCode, 200);
     assert.equal(toolCallsResponse.json().toolCalls[0].toolName, "sample.read");
     assert.equal(toolCallsResponse.json().toolCalls[0].status, "executed");
+    assert.equal("input" in toolCallsResponse.json().toolCalls[0], false);
+    assert.equal("output" in toolCallsResponse.json().toolCalls[0], false);
 
     const toolCallId = toolCallsResponse.json().toolCalls[0].id;
     const toolCallViewResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/run_runtime_http_1/tool-calls/${toolCallId}` });
@@ -1834,7 +1842,9 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     assert.equal(toolOutputResponse.json().toolCallId, toolCallId);
     const rawPublicOutputResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/run_runtime_http_1/tool-calls/${toolCallId}/output?view=raw` });
     assert.equal(rawPublicOutputResponse.statusCode, 403);
-    const rawDevOutputResponse = await app.inject({ method: "GET", url: `/waggle/v1/dev/runs/run_runtime_http_1/tool-calls/${toolCallId}/raw-output` });
+    const unauthenticatedRawDevOutputResponse = await app.inject({ method: "GET", url: `/waggle/v1/dev/runs/run_runtime_http_1/tool-calls/${toolCallId}/raw-output` });
+    assert.equal(unauthenticatedRawDevOutputResponse.statusCode, 401);
+    const rawDevOutputResponse = await app.inject({ method: "GET", url: `/waggle/v1/dev/runs/run_runtime_http_1/tool-calls/${toolCallId}/raw-output`, headers: { authorization: "Bearer developer-test-token" } });
     assert.equal(rawDevOutputResponse.statusCode, 200);
     assert.equal(rawDevOutputResponse.json().toolCallId, toolCallId);
 

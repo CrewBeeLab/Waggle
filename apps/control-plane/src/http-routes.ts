@@ -27,7 +27,7 @@ export function registerControlPlaneHttpRoutes({ app, config, services }: Regist
   registerAgentPackageHttpRoutes({ app, services });
   registerToolHttpRoutes({ app, services });
   registerAgentSessionHttpRoutes({ app, services });
-  registerAgentRunHttpRoutes({ app, services });
+  registerAgentRunHttpRoutes({ app, config, services });
   registerGovernanceHttpRoutes({ app, services });
   registerWorkerHttpRoutes({ app, config, services });
   registerExplainHttpRoutes({ app, services });
