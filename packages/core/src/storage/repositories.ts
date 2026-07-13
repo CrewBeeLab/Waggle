@@ -24,6 +24,7 @@ import type {
   SessionProviderProfile,
   ToolDefinition,
   WorkspaceFileOperation,
+  WorkspaceDiffSnapshot,
   WorkspaceRecord,
   WorkspaceSnapshot
 } from "@crewbeelab/waggle-protocol";
@@ -86,6 +87,7 @@ export interface ProjectWorkspaceRepositories {
   readonly workspaces: WaggleRepository<WorkspaceRecord>;
   readonly runWorkspaceViews: WaggleRepository<RunWorkspaceView>;
   readonly workspaceSnapshots: WaggleRepository<WorkspaceSnapshot>;
+  readonly workspaceDiffSnapshots: WaggleRepository<WorkspaceDiffSnapshot>;
   readonly workspaceFileOperations: WaggleRepository<WorkspaceFileOperation>;
 }
 

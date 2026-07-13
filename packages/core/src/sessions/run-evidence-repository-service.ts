@@ -1,4 +1,4 @@
-import type { AgentRunRecord, ConfirmationResult, JsonObject, RunEvent, RunEventCorrelation, RunEventSource, RunPermissionBoundary, RunTraceEvent, ToolCallPublicView, ToolDefinition, ToolEffect, ToolPreview, WorkspaceFileOperation } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, ConfirmationResult, JsonObject, RunEvent, RunEventCorrelation, RunEventSource, RunPermissionBoundary, RunTraceEvent, ToolCallPublicView, ToolDefinition, ToolEffect, ToolPreview, WorkspaceDiffSnapshot, WorkspaceFileOperation } from "@crewbeelab/waggle-protocol";
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import type { AuditRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";
 import { storageRecordToRunPermissionBoundary } from "./run-permission-boundary-repository-service.js";
@@ -9,7 +9,7 @@ export interface RunPermissionView {
 }
 
 export class RunEvidenceRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "runProviderSurfaces" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "workspaceFileOperations" | "toolDefinitions" | "outboxEvents" | "callbackDeliveries">) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "runProviderSurfaces" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "workspaceDiffSnapshots" | "workspaceFileOperations" | "toolDefinitions" | "outboxEvents" | "callbackDeliveries">) {}
 
   async listProductRunEvents(runId: string): Promise<readonly RunEvent[]> {
     const run = await this.repositories.agentRuns.get(runId);
@@ -68,6 +68,16 @@ export class RunEvidenceRepositoryService {
     return operations.filter((operation) => operation.runId === runId).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
   }
 
+  async listWorkspaceDiffSnapshots(runId: string): Promise<readonly WorkspaceDiffSnapshot[]> {
+    const snapshots = await this.repositories.workspaceDiffSnapshots.list();
+    return snapshots.filter((snapshot) => snapshot.runId === runId).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+  }
+
+  async getWorkspaceDiffSnapshot(runId: string, diffId: string): Promise<WorkspaceDiffSnapshot | undefined> {
+    const snapshot = await this.repositories.workspaceDiffSnapshots.get(diffId);
+    return snapshot?.runId === runId ? snapshot : undefined;
+  }
+
   async listWorkspaceArtifacts(runId: string): Promise<readonly JsonObject[]> {
     const operations = await this.listWorkspaceFileOperations(runId);
     return operations
@@ -87,9 +97,16 @@ export class RunEvidenceRepositoryService {
   async getWorkspaceDiffSummary(runId: string): Promise<JsonObject> {
     const operations = await this.listWorkspaceFileOperations(runId);
     const patchOperations = operations.filter((operation) => (operation.operation === "patch" || operation.operation === "revert") && operation.decision === "allow");
-    const changedFiles = [...new Set(patchOperations.flatMap((operation) => operation.path?.split(",").filter((value) => value.length > 0) ?? []))];
+    const snapshots = await this.listWorkspaceDiffSnapshots(runId);
+    const changedFiles = [...new Set([
+      ...snapshots.flatMap((snapshot) => snapshot.files.map((file) => file.path)),
+      ...patchOperations.flatMap((operation) => operation.path?.split(",").filter((value) => value.length > 0) ?? [])
+    ])];
     return {
       changedFiles,
+      additions: snapshots.reduce((total, snapshot) => total + snapshot.additions, 0),
+      deletions: snapshots.reduce((total, snapshot) => total + snapshot.deletions, 0),
+      snapshots: snapshots.map((snapshot) => workspaceDiffSnapshotSummary(snapshot)),
       operations: patchOperations.map((operation) => ({ id: operation.id, toolCallId: operation.toolCallId, operation: operation.operation, path: operation.path, decision: operation.decision, reason: operation.reason, diffRef: operation.diffRef, createdAt: operation.createdAt }))
     };
   }
@@ -175,6 +192,7 @@ const directProductRunEventTypes = new Set([
   "permission.decision",
   "permission.decision.recorded",
   "artifact.created",
+  "diff.created",
   "business_effect.proposed",
   "confirmation.required",
   "confirmation.requested",
@@ -245,6 +263,7 @@ function sanitizeProductRunEventPayload(type: string, payload: JsonObject, toolD
 function workspaceOperationRunEvents(input: { readonly run: AgentRunRecord; readonly operation: WorkspaceFileOperation; readonly sequenceBase: number }): RunEvent[] {
   const operation = input.operation;
   const workspaceOperationId = operation.id;
+  const diffId = operation.diffRef === undefined ? undefined : operation.diffRef.startsWith("diff_") ? operation.diffRef : `diff_${operation.toolCallId}`;
   const basePayload: JsonObject = {
     workspaceOperationId,
     toolCallId: operation.toolCallId,
@@ -252,7 +271,7 @@ function workspaceOperationRunEvents(input: { readonly run: AgentRunRecord; read
     ...(operation.path === undefined ? {} : { path: operation.path }),
     status: operation.decision === "allow" ? (operation.operation === "patch" ? "applied" : "recorded") : "failed",
     reason: operation.reason,
-    ...(operation.diffRef === undefined ? {} : { diffRef: { diffId: `diff_${operation.toolCallId}`, path: operation.diffRef } })
+    ...(diffId === undefined ? {} : { diffRef: { diffId } })
   };
   const recorded: RunEvent = {
     id: `workspace_operation_${workspaceOperationId}`,
@@ -267,28 +286,10 @@ function workspaceOperationRunEvents(input: { readonly run: AgentRunRecord; read
     source: "workspace_guard",
     visibility: "product",
     redactionLevel: "partial",
-    correlation: { toolCallId: operation.toolCallId, workspaceOperationId, ...(operation.diffRef === undefined ? {} : { diffId: `diff_${operation.toolCallId}` }) },
+    correlation: { toolCallId: operation.toolCallId, workspaceOperationId, ...(diffId === undefined ? {} : { diffId }) },
     schemaVersion: "waggle.run_event.v1.1"
   };
-  if (operation.diffRef === undefined || (operation.operation !== "patch" && operation.operation !== "revert")) return [recorded];
-  const changedFiles = (operation.path ?? "").split(",").filter((path) => path.length > 0).map((filePath) => ({ path: filePath, status: "modified" as const }));
-  const diff: RunEvent = {
-    id: `diff_${operation.toolCallId}`,
-    eventId: `diff_${operation.toolCallId}`,
-    runId: input.run.id,
-    sessionId: input.run.sessionId,
-    ...(input.run.projectId === undefined ? {} : { projectId: input.run.projectId }),
-    sequence: input.sequenceBase + 1,
-    type: "diff.created",
-    timestamp: operation.createdAt,
-    payload: { diffId: `diff_${operation.toolCallId}`, toolCallId: operation.toolCallId, workspaceOperationId, changedFiles, diffSummary: changedFiles.length === 1 ? "1 file changed" : `${changedFiles.length} files changed` },
-    source: "workspace_guard",
-    visibility: "product",
-    redactionLevel: "partial",
-    correlation: { toolCallId: operation.toolCallId, workspaceOperationId, diffId: `diff_${operation.toolCallId}` },
-    schemaVersion: "waggle.run_event.v1.1"
-  };
-  return [recorded, diff];
+  return [recorded];
 }
 
 function sanitizeJsonObject(value: JsonObject): JsonObject {
@@ -297,6 +298,34 @@ function sanitizeJsonObject(value: JsonObject): JsonObject {
     sanitized[key] = sensitiveKey(key) ? "[redacted]" : sanitizeJsonValue(entry);
   }
   return sanitized as JsonObject;
+}
+
+function workspaceDiffSnapshotSummary(snapshot: WorkspaceDiffSnapshot): JsonObject {
+  return {
+    diffId: snapshot.diffId,
+    toolCallId: snapshot.toolCallId,
+    workspaceOperationId: snapshot.workspaceOperationId,
+    operation: snapshot.operation,
+    changedFiles: snapshot.files.map((file) => ({
+      path: file.path,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      contentAvailability: file.contentAvailability,
+      redacted: file.redacted,
+      binary: file.binary,
+      truncated: file.truncated,
+      beforeHash: file.beforeHash ?? null,
+      afterHash: file.afterHash ?? null,
+      ...(file.unavailableReason === undefined ? {} : { unavailableReason: file.unavailableReason })
+    })),
+    additions: snapshot.additions,
+    deletions: snapshot.deletions,
+    contentAvailable: snapshot.contentAvailable,
+    snapshotHash: snapshot.patchHash,
+    diffSummary: `${snapshot.files.length} file(s) changed, +${snapshot.additions}/-${snapshot.deletions}`,
+    createdAt: snapshot.createdAt
+  };
 }
 
 function buildToolCallPublicView(input: { readonly toolCallId: string; readonly toolName?: string; readonly toolDefinition?: ToolDefinition; readonly status: ToolCallPublicView["status"]; readonly input?: JsonObject; readonly output?: JsonObject; readonly reason?: string }): ToolCallPublicView {

@@ -3,6 +3,24 @@ import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
 export const runRequestSchemaDescriptor = createSdkSchemaDescriptor("RunRequest", "waggle.sdk.RunRequest");
 export const createSessionRunRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateSessionRunRequest", "waggle.sdk.CreateSessionRunRequest");
+export const runDiffResponseSchemaDescriptor = createSdkSchemaDescriptor("RunDiffResponse", "waggle.sdk.RunDiffResponse");
+export const runDiffFileResponseSchemaDescriptor = createSdkSchemaDescriptor("RunDiffFileResponse", "waggle.sdk.RunDiffFileResponse");
+
+const runDiffChangedFileProperties = {
+  path: { type: "string" },
+  status: { enum: ["added", "modified", "deleted", "renamed"] },
+  additions: { type: "integer", minimum: 0 },
+  deletions: { type: "integer", minimum: 0 },
+  contentAvailability: { enum: ["available", "redacted", "binary_unavailable", "oversized_unavailable"] },
+  redacted: { type: "boolean" },
+  binary: { type: "boolean" },
+  truncated: { type: "boolean" },
+  beforeHash: { type: ["string", "null"] },
+  afterHash: { type: ["string", "null"] },
+  unavailableReason: { type: "string" }
+} as const;
+
+const runDiffChangedFileRequired = ["path", "status", "additions", "deletions", "contentAvailability", "redacted", "binary", "truncated", "beforeHash", "afterHash"] as const;
 
 export const runRequestJsonSchema = {
   $id: runRequestSchemaDescriptor.id,
@@ -96,4 +114,58 @@ export const createSessionRunRequestJsonSchema = {
     },
     metadata: { type: "object" }
   }
+} satisfies JsonSchema;
+
+export const runDiffResponseJsonSchema = {
+  $id: runDiffResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["diffId", "toolCallId", "workspaceOperationId", "operation", "changedFiles", "additions", "deletions", "contentAvailable", "snapshotHash", "diffSummary", "createdAt"],
+  properties: {
+    diffId: { type: "string" },
+    toolCallId: { type: "string" },
+    workspaceOperationId: { type: "string" },
+    operation: { enum: ["patch", "revert"] },
+    changedFiles: {
+      type: "array",
+      items: {
+        type: "object",
+        required: runDiffChangedFileRequired,
+        properties: runDiffChangedFileProperties,
+        additionalProperties: false
+      }
+    },
+    additions: { type: "integer", minimum: 0 },
+    deletions: { type: "integer", minimum: 0 },
+    contentAvailable: { type: "boolean" },
+    snapshotHash: { type: "string" },
+    diffSummary: { type: "string" },
+    createdAt: { type: "string" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const runDiffFileResponseJsonSchema = {
+  $id: runDiffFileResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["diffId", "snapshotHash", "file"],
+  properties: {
+    diffId: { type: "string" },
+    snapshotHash: { type: "string" },
+    file: {
+      type: "object",
+      required: [...runDiffChangedFileRequired.filter((field) => field !== "beforeHash" && field !== "afterHash"), "beforeExists", "afterExists"],
+      properties: {
+        ...runDiffChangedFileProperties,
+        beforeExists: { type: "boolean" },
+        afterExists: { type: "boolean" },
+        beforeHash: { type: "string" },
+        afterHash: { type: "string" },
+        beforeContent: { type: "string" },
+        afterContent: { type: "string" },
+        unifiedDiff: { type: "string" }
+      },
+      additionalProperties: false
+    }
+  },
+  additionalProperties: false
 } satisfies JsonSchema;

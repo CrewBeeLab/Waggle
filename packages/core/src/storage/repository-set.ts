@@ -23,6 +23,7 @@ import type {
   SessionProviderProfile,
   ToolDefinition,
   WorkspaceFileOperation,
+  WorkspaceDiffSnapshot,
   WorkspaceRecord,
   WorkspaceSnapshot
 } from "@crewbeelab/waggle-protocol";
@@ -67,6 +68,7 @@ export function createRepositorySetWithFactory(factory: RepositorySetFactory): W
     workspaces: factory.create<WorkspaceRecord>("workspaces", (workspace) => workspace.id),
     runWorkspaceViews: factory.create<RunWorkspaceView>("run_workspace_views", (view) => view.id),
     workspaceSnapshots: factory.create<WorkspaceSnapshot>("workspace_snapshots", (snapshot) => snapshot.id),
+    workspaceDiffSnapshots: factory.create<WorkspaceDiffSnapshot>("workspace_diff_snapshots", (snapshot) => snapshot.id),
     workspaceFileOperations: factory.create<WorkspaceFileOperation>("workspace_file_operations", (operation) => operation.id),
     agentPackages: factory.create<AgentPackageManifest>("agent_packages", (manifest) => manifest.packageId),
     agentPackageVersions: factory.create<AgentPackageVersion>("agent_package_versions", (version) => version.id),

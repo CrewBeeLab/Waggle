@@ -113,6 +113,35 @@ const shellConfirmationRuntimeAdapter = {
   }
 };
 
+const workspacePatchConfirmationRuntimeAdapter = {
+  id: "workspace-patch-confirmation-runtime",
+  kind: "mock",
+  async execute(input) {
+    const deniedCase = input.prompt.includes("DENY_CASE");
+    const before = deniedCase ? "reviewed content" : "original content";
+    const after = deniedCase ? "must not be written" : "reviewed content";
+    const toolResult = await input.toolExecutor.execute({
+      runId: input.runId,
+      sessionId: input.sessionId,
+      packageId: input.packageId,
+      workspaceId: input.workspaceId,
+      actorUserId: input.actorUserId,
+      toolName: "workspace.patch",
+      toolVersion: "0.1.0",
+      toolCallId: `tool_call_${input.runId}_workspace_patch`,
+      input: { patchText: `*** Begin Patch\n*** Update File: README.md\n@@\n-${before}\n+${after}\n*** End Patch` },
+      runPermissionBoundary: input.runPermissionBoundary,
+      signal: input.abortSignal
+    });
+    const finalText = toolResult.status === "ok" ? `WORKSPACE_PATCH_REVIEW_OK ${JSON.stringify(toolResult.output)}` : `WORKSPACE_PATCH_NOT_APPLIED ${toolResult.reason ?? toolResult.status}`;
+    await input.eventSink.emit({ runId: input.runId, type: "message.completed", actor: "runtime", payload: { role: "assistant", content: finalText } });
+    return { runId: input.runId, status: "completed", finalText, usage: { inputTokens: input.prompt.length, outputTokens: finalText.length, totalTokens: input.prompt.length + finalText.length } };
+  },
+  async health() {
+    return { id: "workspace-patch-confirmation-runtime", healthy: true, metadata: { deterministic: true } };
+  }
+};
+
 async function waitForPendingConfirmation(app, runId) {
   for (let attempt = 0; attempt < 100; attempt += 1) {
     const response = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/confirmations` });
@@ -1552,6 +1581,119 @@ test("Control Plane pauses and resumes the same Run for shell confirmation", asy
     const decided = (await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/confirmations` })).json().confirmations.find((candidate) => candidate.id === pending.id);
     assert.equal(decided.status, "decided");
     assert.equal(decided.decision.decision, "confirmed");
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
+test("Control Plane exposes immutable diff content before applying a staged workspace patch", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-diff-review-"));
+  writeFileSync(join(tempDir, "README.md"), "original content\n", "utf8");
+  const config = loadControlPlaneConfigFromEnv({ WAGGLE_PROFILE: "desktop-local", WAGGLE_STORAGE_DRIVER: "sqlite", WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db") });
+  const baseServices = await createControlPlaneServices(config);
+  const services = { ...baseServices, runExecutions: new LocalRunExecutionService(baseServices.storage.repositories, { runtimeAdapter: workspacePatchConfirmationRuntimeAdapter, defaultModel: localFauxModel }) };
+  const { app } = await createControlPlaneApp({ config, services });
+  try {
+    const createProjectResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/projects",
+      payload: { displayName: "Diff Review Project", externalRef: "test:diff-review", external: { provider: "test", tenantRef: "diff-review", projectRef: "default" }, templateId: "desktop-default", filesystem: { driver: "process_local", placement: "desktop_local", rootRef: tempDir, accessMode: "staged_write", shellMode: "ask" } }
+    });
+    assert.equal(createProjectResponse.statusCode, 201);
+    const projectId = createProjectResponse.json().project.projectId;
+    const createRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: "sample.assistant", actorRef: "user:diff-review", input: { message: "APPROVE_CASE prepare a reviewed patch" } } });
+    assert.equal(createRunResponse.statusCode, 201);
+    const runId = createRunResponse.json().runId;
+    const execution = app.inject({ method: "POST", url: `/waggle/v1/runs/${runId}/execute` });
+    const pending = await waitForPendingConfirmation(app, runId);
+    assert.equal(pending.kind, "file_modification");
+    assert.equal(pending.requiredReview, "diff");
+    assert.match(pending.diffRef.diffId, /^diff_/u);
+    assert.equal(readFileSync(join(tempDir, "README.md"), "utf8"), "original content\n");
+
+    const diffResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/diffs/${pending.diffRef.diffId}` });
+    assert.equal(diffResponse.statusCode, 200);
+    assert.equal(diffResponse.json().contentAvailable, true);
+    assert.equal(diffResponse.json().changedFiles[0].path, "README.md");
+    assert.equal(diffResponse.json().changedFiles[0].additions, 1);
+    assert.equal(diffResponse.json().changedFiles[0].deletions, 1);
+    assert.equal(diffResponse.json().changedFiles[0].contentAvailability, "available");
+    const diffFileResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/diffs/${pending.diffRef.diffId}/files/${encodeURIComponent("README.md")}` });
+    assert.equal(diffFileResponse.statusCode, 200);
+    assert.equal(diffFileResponse.json().file.beforeContent, "original content\n");
+    assert.equal(diffFileResponse.json().file.afterContent, "reviewed content\n");
+    assert.match(diffFileResponse.json().file.beforeHash, /^sha256:/u);
+    assert.match(diffFileResponse.json().file.afterHash, /^sha256:/u);
+
+    const approveResponse = await app.inject({ method: "POST", url: `/waggle/v1/runs/${runId}/confirmations/${pending.id}/decide`, payload: { decision: "approve", decidedBy: "user:diff-review" } });
+    assert.equal(approveResponse.statusCode, 201);
+    const executeResponse = await execution;
+    assert.equal(executeResponse.statusCode, 200);
+    assert.equal(executeResponse.json().run.status, "succeeded");
+    assert.equal(readFileSync(join(tempDir, "README.md"), "utf8"), "reviewed content\n");
+    const replayedDiffFileResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/diffs/${pending.diffRef.diffId}/files/${encodeURIComponent("README.md")}` });
+    assert.deepEqual(replayedDiffFileResponse.json(), diffFileResponse.json());
+    const events = (await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/events?includeDeveloperEvents=true&limit=500` })).json().events;
+    assert.equal(events.filter((event) => event.type === "diff.created" && event.correlation?.diffId === pending.diffRef.diffId).length, 1);
+    const evidence = (await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/evidence` })).json();
+    assert.equal(evidence.diffSnapshots[0].diffId, pending.diffRef.diffId);
+    assert.equal(evidence.diffSnapshots[0].snapshotHash, diffResponse.json().snapshotHash);
+
+    await baseServices.storage.repositories.workspaceDiffSnapshots.create({
+      id: "diff_binary_unavailable_http_1",
+      diffId: "diff_binary_unavailable_http_1",
+      projectId,
+      workspaceId: evidence.workspace.workspaceId,
+      runId,
+      toolCallId: "tool_call_binary_unavailable_http_1",
+      workspaceOperationId: "wfo_binary_unavailable_http_1",
+      operation: "patch",
+      files: [{ path: "binary.dat", status: "modified", additions: 0, deletions: 0, beforeExists: true, afterExists: true, beforeHash: "sha256:before", contentAvailability: "binary_unavailable", redacted: false, binary: true, truncated: false, unavailableReason: "binary_diff_unavailable" }],
+      additions: 0,
+      deletions: 0,
+      contentAvailable: false,
+      patchHash: "sha256:binary-unavailable",
+      createdAt: "2026-07-13T00:00:00.000Z"
+    });
+    const unavailableDiffResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/diffs/diff_binary_unavailable_http_1` });
+    assert.equal(unavailableDiffResponse.statusCode, 200);
+    assert.equal(unavailableDiffResponse.json().changedFiles[0].contentAvailability, "binary_unavailable");
+    assert.equal(unavailableDiffResponse.json().contentAvailable, false);
+    const unavailableFileResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/diffs/diff_binary_unavailable_http_1/files/${encodeURIComponent("binary.dat")}` });
+    assert.equal(unavailableFileResponse.statusCode, 200);
+    assert.equal(unavailableFileResponse.json().file.binary, true);
+    assert.equal("beforeContent" in unavailableFileResponse.json().file, false);
+    assert.equal("afterContent" in unavailableFileResponse.json().file, false);
+    const traceEvents = await baseServices.storage.repositories.traceEvents.list();
+    const nextSequence = traceEvents.filter((event) => event.runId === runId).reduce((maximum, event) => Math.max(maximum, event.sequence), 0) + 1;
+    await baseServices.storage.repositories.traceEvents.create({
+      id: `trace_${runId}_binary_confirmation`,
+      runId,
+      sequence: nextSequence,
+      timestamp: "2026-07-13T00:00:01.000Z",
+      type: "confirmation.required",
+      actor: "permission_guard",
+      payload: { confirmationId: "confirmation_binary_unavailable_http_1", kind: "file_modification", owner: "waggle", title: "Approve file changes?", reason: "workspace_patch_confirmation_required", riskLevel: "high", toolCallId: "tool_call_binary_unavailable_http_1", diffRef: { diffId: "diff_binary_unavailable_http_1" }, requiredReview: "diff", allowedDecisions: ["approve_once", "deny"] },
+      redactionLevel: "partial"
+    });
+    const unavailableApprovalResponse = await app.inject({ method: "POST", url: `/waggle/v1/runs/${runId}/confirmations/confirmation_binary_unavailable_http_1/decide`, payload: { decision: "approve", decidedBy: "user:diff-review" } });
+    assert.equal(unavailableApprovalResponse.statusCode, 409);
+    assert.equal(unavailableApprovalResponse.json().errorCode, "DIFF_NOT_READY");
+    const missingSecretDiffResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${runId}/diffs/diff_secret_not_persisted` });
+    assert.equal(missingSecretDiffResponse.statusCode, 404);
+
+    const denyRunResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${projectId}/runs`, payload: { agentPackageId: "sample.assistant", actorRef: "user:diff-review", input: { message: "DENY_CASE prepare but do not apply this patch" } } });
+    const denyRunId = denyRunResponse.json().runId;
+    const denyExecution = app.inject({ method: "POST", url: `/waggle/v1/runs/${denyRunId}/execute` });
+    const denyPending = await waitForPendingConfirmation(app, denyRunId);
+    assert.equal(readFileSync(join(tempDir, "README.md"), "utf8"), "reviewed content\n");
+    const denyResponse = await app.inject({ method: "POST", url: `/waggle/v1/runs/${denyRunId}/confirmations/${denyPending.id}/decide`, payload: { decision: "deny", decidedBy: "user:diff-review" } });
+    assert.equal(denyResponse.statusCode, 201);
+    await denyExecution;
+    assert.equal(readFileSync(join(tempDir, "README.md"), "utf8"), "reviewed content\n");
+    const deniedToolCalls = (await app.inject({ method: "GET", url: `/waggle/v1/runs/${denyRunId}/tool-calls` })).json().toolCalls;
+    assert.equal(deniedToolCalls.find((toolCall) => toolCall.toolName === "workspace.patch").status, "denied");
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });

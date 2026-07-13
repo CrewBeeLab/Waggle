@@ -2,11 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
 import { copyFile, mkdir, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { AgentRunRecord, JsonObject, RunWorkspaceView, ShellPolicy, WorkspaceFileOperation, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, JsonObject, RunTraceEvent, RunWorkspaceView, ShellPolicy, WorkspaceDiffFileSnapshot, WorkspaceDiffSnapshot, WorkspaceFileOperation, WorkspaceRecord } from "@crewbeelab/waggle-protocol";
 import type { WaggleRepositories } from "../storage/repositories.js";
 import { matchWorkspaceGlob, validateWorkspacePath } from "./path-guard.js";
 
-export interface WorkspaceToolRepositories extends Pick<WaggleRepositories, "workspaces" | "runWorkspaceViews" | "workspaceFileOperations"> {}
+export interface WorkspaceToolRepositories extends Pick<WaggleRepositories, "workspaces" | "runWorkspaceViews" | "workspaceDiffSnapshots" | "workspaceFileOperations" | "traceEvents"> {}
 
 export interface WorkspaceToolServiceOptions {
   readonly repositories: WorkspaceToolRepositories;
@@ -32,6 +32,8 @@ interface ResolvedWorkspaceScope {
   readonly workspace: WorkspaceRecord;
   readonly view?: RunWorkspaceView;
 }
+
+const maxDiffContentBytes = 128 * 1024;
 
 export class WorkspaceToolService {
   readonly #repositories: WorkspaceToolRepositories;
@@ -241,12 +243,20 @@ export class WorkspaceToolService {
     if (patchText === undefined) return { error: "patch_text_required" };
     if (Buffer.byteLength(patchText, "utf8") > scope.workspace.policy.maxPatchBytes) return { error: "patch_too_large", maxPatchBytes: scope.workspace.policy.maxPatchBytes };
 
+    const diffId = `diff_${input.toolCallId}`;
+    const existing = await this.#repositories.workspaceDiffSnapshots.get(diffId);
+    if (existing !== undefined) {
+      if (existing.patchHash !== hashString(patchText)) return { applied: false, denied: true, reason: "diff_snapshot_input_mismatch", diffRef: diffId };
+      if (input.confirmationGrant !== undefined || scope.workspace.accessMode !== "staged_write") return this.applyDiffSnapshot(input, scope, existing);
+      return stagedDiffResult(existing);
+    }
+
     const parsed = parseWorkspacePatch(patchText);
     if (parsed.error !== undefined) return { error: "invalid_patch", reason: parsed.error };
     if (parsed.sections.length === 0) return { error: "empty_patch" };
 
     const backupRecords: PatchBackupRecord[] = [];
-    const changedFiles: string[] = [];
+    const files: WorkspaceDiffFileSnapshot[] = [];
     for (const section of parsed.sections) {
       const operation = section.kind === "delete" ? "delete" : "write";
       const decision = validateWorkspacePath({ workspace: scope.workspace, policy: scope.workspace.policy, userPath: section.path, operation });
@@ -267,6 +277,11 @@ export class WorkspaceToolService {
         await this.recordOperation(input, scope.workspace, "patch", decision.relativePath, "deny", "update_file_not_found");
         return { applied: false, denied: true, path: decision.relativePath, reason: "update_file_not_found" };
       }
+      const unavailable = diffContentUnavailable(before, scope.workspace.policy.maxFileBytes);
+      if (unavailable !== undefined) {
+        files.push(unavailableDiffFile(section, decision.relativePath, before, unavailable));
+        continue;
+      }
       const currentContent = before?.toString("utf8") ?? "";
       const nextContent = section.kind === "add" ? section.content : applyWorkspaceUpdatePatch(currentContent, section.lines);
       if (nextContent === undefined) {
@@ -278,19 +293,118 @@ export class WorkspaceToolService {
         existed: before !== undefined,
         ...(before === undefined ? {} : { contentBase64: before.toString("base64"), beforeHash: hashBuffer(before) })
       });
-      await mkdir(path.dirname(decision.absolutePath), { recursive: true });
-      await writeFile(decision.absolutePath, nextContent, "utf8");
-      changedFiles.push(decision.relativePath);
+      files.push(createReviewableDiffFile(decision.relativePath, before, nextContent));
     }
 
     await mkdir(view.patchDir, { recursive: true });
-    const diffRef = path.join(view.patchDir, `${input.toolCallId}.patch`);
+    const patchRef = path.join(view.patchDir, `${input.toolCallId}.patch`);
     const backupRef = path.join(view.patchDir, `${input.toolCallId}.backup.json`);
-    await writeFile(diffRef, patchText, "utf8");
+    await writeFile(patchRef, patchText, "utf8");
     await writeFile(backupRef, JSON.stringify({ toolCallId: input.toolCallId, files: backupRecords }, null, 2), "utf8");
-    const afterHash = hashString(JSON.stringify(changedFiles));
-    await this.recordOperation(input, scope.workspace, "patch", changedFiles.join(","), "allow", "workspace_patch_applied", undefined, afterHash, diffRef);
-    return { applied: true, changedFiles, diffRef, backupRef, staged: scope.workspace.accessMode === "staged_write" };
+    const snapshot = await this.persistDiffSnapshot(input, scope.workspace, "patch", files, patchText);
+    if (!snapshot.contentAvailable) {
+      await this.recordDiffOperation(input, scope.workspace, snapshot, "deny", "workspace_patch_diff_unavailable");
+      return { applied: false, denied: true, reason: "workspace_patch_diff_unavailable", changedFiles: snapshot.files.map((file) => file.path), diffRef: diffId, backupRef, staged: false };
+    }
+    if (scope.workspace.accessMode === "staged_write" && input.confirmationGrant === undefined) {
+      await this.recordDiffOperation(input, scope.workspace, snapshot, "ask", "workspace_patch_staged_for_review");
+      return stagedDiffResult(snapshot, backupRef);
+    }
+    return this.applyDiffSnapshot(input, scope, snapshot, backupRef);
+  }
+
+  private async persistDiffSnapshot(input: ExecuteWorkspaceToolInput, workspace: WorkspaceRecord, operation: "patch" | "revert", files: readonly WorkspaceDiffFileSnapshot[], source: string): Promise<WorkspaceDiffSnapshot> {
+    const diffId = `diff_${input.toolCallId}`;
+    const existing = await this.#repositories.workspaceDiffSnapshots.get(diffId);
+    if (existing !== undefined) return existing;
+    const snapshot: WorkspaceDiffSnapshot = {
+      id: diffId,
+      diffId,
+      projectId: workspace.projectId,
+      workspaceId: workspace.id,
+      runId: input.run.id,
+      toolCallId: input.toolCallId,
+      workspaceOperationId: `wfo_${input.toolCallId}_${operation}`,
+      operation,
+      files,
+      additions: files.reduce((total, file) => total + file.additions, 0),
+      deletions: files.reduce((total, file) => total + file.deletions, 0),
+      contentAvailable: files.length > 0 && files.every((file) => file.contentAvailability === "available"),
+      patchHash: hashString(source),
+      createdAt: this.#now()
+    };
+    await this.#repositories.workspaceDiffSnapshots.create(snapshot);
+    await this.appendDiffCreatedTrace(snapshot);
+    return snapshot;
+  }
+
+  private async appendDiffCreatedTrace(snapshot: WorkspaceDiffSnapshot): Promise<void> {
+    const id = `trace_${snapshot.runId}_diff_${snapshot.toolCallId}`;
+    if (await this.#repositories.traceEvents.get(id) !== undefined) return;
+    const events = await this.#repositories.traceEvents.list();
+    const sequence = events.filter((event) => event.runId === snapshot.runId).reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
+    const event: RunTraceEvent = {
+      id,
+      runId: snapshot.runId,
+      sequence,
+      timestamp: snapshot.createdAt,
+      type: "diff.created",
+      actor: "tool",
+      payload: diffSnapshotSummary(snapshot),
+      redactionLevel: "partial"
+    };
+    await this.#repositories.traceEvents.create(event);
+  }
+
+  private async recordDiffOperation(input: ExecuteWorkspaceToolInput, workspace: WorkspaceRecord, snapshot: WorkspaceDiffSnapshot, decision: WorkspaceFileOperation["decision"], reason: string): Promise<void> {
+    await this.#repositories.workspaceFileOperations.upsert({
+      id: snapshot.workspaceOperationId,
+      projectId: workspace.projectId,
+      workspaceId: workspace.id,
+      runId: input.run.id,
+      toolCallId: input.toolCallId,
+      operation: snapshot.operation,
+      path: snapshot.files.map((file) => file.path).join(","),
+      decision,
+      reason,
+      diffRef: snapshot.diffId,
+      afterHash: snapshot.patchHash,
+      createdAt: snapshot.createdAt
+    });
+  }
+
+  private async applyDiffSnapshot(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope, snapshot: WorkspaceDiffSnapshot, backupRef?: string): Promise<JsonObject> {
+    if (!snapshot.contentAvailable) return { applied: false, denied: true, reason: "diff_content_unavailable", diffRef: snapshot.diffId };
+    const targets: Array<{ readonly absolutePath: string; readonly file: WorkspaceDiffFileSnapshot }> = [];
+    for (const file of snapshot.files) {
+      const operation = file.afterExists ? "write" : "delete";
+      const decision = validateWorkspacePath({ workspace: scope.workspace, policy: scope.workspace.policy, userPath: file.path, operation });
+      if (decision.decision !== "allow" || decision.absolutePath === undefined) return { applied: false, denied: true, reason: decision.reason, path: file.path, diffRef: snapshot.diffId };
+      const current = await readFile(decision.absolutePath).catch(() => undefined);
+      const currentHash = current === undefined ? undefined : hashBuffer(current);
+      if ((current !== undefined) !== file.beforeExists || currentHash !== file.beforeHash) {
+        return { applied: false, denied: true, reason: "workspace_changed_since_diff_review", path: file.path, diffRef: snapshot.diffId };
+      }
+      targets.push({ absolutePath: decision.absolutePath, file });
+    }
+    for (const target of targets) {
+      if (!target.file.afterExists) {
+        await unlink(target.absolutePath).catch(() => undefined);
+        continue;
+      }
+      await mkdir(path.dirname(target.absolutePath), { recursive: true });
+      await writeFile(target.absolutePath, target.file.afterContent ?? "", "utf8");
+    }
+    await this.recordDiffOperation(input, scope.workspace, snapshot, "allow", snapshot.operation === "patch" ? "workspace_patch_applied_after_review" : "workspace_patch_reverted_after_review");
+    return {
+      applied: snapshot.operation === "patch",
+      reverted: snapshot.operation === "revert",
+      changedFiles: snapshot.files.map((file) => file.path),
+      ...(snapshot.operation === "revert" ? { revertedFiles: snapshot.files.map((file) => file.path) } : {}),
+      diffRef: snapshot.diffId,
+      ...(backupRef === undefined ? {} : { backupRef }),
+      staged: false
+    };
   }
 
   private async executeDiffTool(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope): Promise<JsonObject> {
@@ -304,27 +418,47 @@ export class WorkspaceToolService {
   private async executeRevertTool(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope): Promise<JsonObject> {
     const view = scope.view;
     if (view === undefined) return { error: "run_workspace_view_required" };
+    const diffId = `diff_${input.toolCallId}`;
+    const existing = await this.#repositories.workspaceDiffSnapshots.get(diffId);
+    if (existing !== undefined) {
+      if (input.confirmationGrant !== undefined || scope.workspace.accessMode !== "staged_write") return this.applyDiffSnapshot(input, scope, existing);
+      return stagedDiffResult(existing);
+    }
     const patchOperations = (await this.#repositories.workspaceFileOperations.list())
       .filter((operation) => operation.runId === input.run.id && operation.operation === "patch" && operation.decision === "allow")
       .reverse();
-    const revertedFiles: string[] = [];
+    const targets = new Map<string, PatchBackupRecord>();
     for (const operation of patchOperations) {
       const backup = await readPatchBackup(path.join(view.patchDir, `${operation.toolCallId}.backup.json`));
       if (backup === undefined) continue;
-      for (const file of backup.files) {
-        const decision = validateWorkspacePath({ workspace: scope.workspace, policy: scope.workspace.policy, userPath: file.path, operation: file.existed ? "write" : "delete" });
-        if (decision.decision !== "allow" || decision.absolutePath === undefined) continue;
-        if (file.existed) {
-          await mkdir(path.dirname(decision.absolutePath), { recursive: true });
-          await writeFile(decision.absolutePath, Buffer.from(file.contentBase64 ?? "", "base64"));
-        } else {
-          await unlink(decision.absolutePath).catch(() => undefined);
-        }
-        revertedFiles.push(file.path);
-      }
+      for (const file of backup.files) targets.set(file.path, file);
     }
-    await this.recordOperation(input, scope.workspace, "revert", revertedFiles.join(","), "allow", "workspace_patch_reverted");
-    return { reverted: true, revertedFiles: [...new Set(revertedFiles)] };
+    if (targets.size === 0) return { reverted: true, revertedFiles: [] };
+    const files: WorkspaceDiffFileSnapshot[] = [];
+    for (const target of targets.values()) {
+      const decision = validateWorkspacePath({ workspace: scope.workspace, policy: scope.workspace.policy, userPath: target.path, operation: target.existed ? "write" : "delete" });
+      if (decision.decision !== "allow" || decision.absolutePath === undefined || decision.relativePath === undefined) {
+        await this.recordOperation(input, scope.workspace, "revert", target.path, decision.decision, decision.reason);
+        return { reverted: false, denied: true, path: target.path, reason: decision.reason };
+      }
+      const before = await readFile(decision.absolutePath).catch(() => undefined);
+      const after = target.existed ? Buffer.from(target.contentBase64 ?? "", "base64") : undefined;
+      const unavailable = diffContentUnavailable(before, scope.workspace.policy.maxFileBytes) ?? diffContentUnavailable(after, scope.workspace.policy.maxFileBytes);
+      files.push(unavailable === undefined
+        ? createReviewableContentDiffFile(decision.relativePath, before, after)
+        : unavailableContentDiffFile(decision.relativePath, before, after, unavailable));
+    }
+    const source = JSON.stringify([...targets.values()].map((target) => ({ path: target.path, existed: target.existed, beforeHash: target.beforeHash })));
+    const snapshot = await this.persistDiffSnapshot(input, scope.workspace, "revert", files, source);
+    if (!snapshot.contentAvailable) {
+      await this.recordDiffOperation(input, scope.workspace, snapshot, "deny", "workspace_revert_diff_unavailable");
+      return { reverted: false, denied: true, reason: "workspace_revert_diff_unavailable", revertedFiles: [], diffRef: diffId };
+    }
+    if (scope.workspace.accessMode === "staged_write" && input.confirmationGrant === undefined) {
+      await this.recordDiffOperation(input, scope.workspace, snapshot, "ask", "workspace_revert_staged_for_review");
+      return stagedDiffResult(snapshot);
+    }
+    return this.applyDiffSnapshot(input, scope, snapshot);
   }
 
   private async listReadableFiles(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope, limit: number): Promise<readonly string[]> {
@@ -392,6 +526,140 @@ interface PatchBackupRecord {
 interface PatchBackupFile {
   readonly toolCallId: string;
   readonly files: readonly PatchBackupRecord[];
+}
+
+type DiffUnavailable = "binary_unavailable" | "oversized_unavailable";
+
+function stagedDiffResult(snapshot: WorkspaceDiffSnapshot, backupRef?: string): JsonObject {
+  return {
+    applied: false,
+    reverted: false,
+    staged: true,
+    requiresConfirmation: true,
+    confirmationKind: "file_modification",
+    requiredReview: "diff",
+    reason: `${snapshot.operation}_confirmation_required`,
+    changedFiles: snapshot.files.map((file) => file.path),
+    diffRef: snapshot.diffId,
+    ...(backupRef === undefined ? {} : { backupRef })
+  };
+}
+
+function diffSnapshotSummary(snapshot: WorkspaceDiffSnapshot): JsonObject {
+  return {
+    diffId: snapshot.diffId,
+    toolCallId: snapshot.toolCallId,
+    workspaceOperationId: snapshot.workspaceOperationId,
+    operation: snapshot.operation,
+    changedFiles: snapshot.files.map((file) => ({
+      path: file.path,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      contentAvailability: file.contentAvailability,
+      redacted: file.redacted,
+      binary: file.binary,
+      truncated: file.truncated,
+      beforeHash: file.beforeHash ?? null,
+      afterHash: file.afterHash ?? null,
+      ...(file.unavailableReason === undefined ? {} : { unavailableReason: file.unavailableReason })
+    })),
+    additions: snapshot.additions,
+    deletions: snapshot.deletions,
+    contentAvailable: snapshot.contentAvailable,
+    snapshotHash: snapshot.patchHash,
+    diffSummary: `${snapshot.files.length} file(s) changed, +${snapshot.additions}/-${snapshot.deletions}`
+  };
+}
+
+function diffContentUnavailable(content: Buffer | undefined, maxFileBytes: number): DiffUnavailable | undefined {
+  if (content === undefined) return undefined;
+  if (content.includes(0)) return "binary_unavailable";
+  if (content.byteLength > Math.min(maxFileBytes, maxDiffContentBytes)) return "oversized_unavailable";
+  return undefined;
+}
+
+function unavailableDiffFile(section: WorkspacePatchSection, relativePath: string, before: Buffer | undefined, availability: DiffUnavailable): WorkspaceDiffFileSnapshot {
+  const counts = patchLineCounts(section);
+  return {
+    path: relativePath,
+    status: section.kind === "add" ? "added" : section.kind === "delete" ? "deleted" : "modified",
+    additions: counts.additions,
+    deletions: counts.deletions,
+    beforeExists: before !== undefined,
+    afterExists: section.kind !== "delete",
+    ...(before === undefined ? {} : { beforeHash: hashBuffer(before) }),
+    contentAvailability: availability,
+    redacted: false,
+    binary: availability === "binary_unavailable",
+    truncated: availability === "oversized_unavailable",
+    unavailableReason: availability === "binary_unavailable" ? "binary_diff_unavailable" : "diff_content_too_large"
+  };
+}
+
+function unavailableContentDiffFile(relativePath: string, before: Buffer | undefined, after: Buffer | undefined, availability: DiffUnavailable): WorkspaceDiffFileSnapshot {
+  return {
+    path: relativePath,
+    status: before === undefined ? "added" : after === undefined ? "deleted" : "modified",
+    additions: 0,
+    deletions: 0,
+    beforeExists: before !== undefined,
+    afterExists: after !== undefined,
+    ...(before === undefined ? {} : { beforeHash: hashBuffer(before) }),
+    ...(after === undefined ? {} : { afterHash: hashBuffer(after) }),
+    contentAvailability: availability,
+    redacted: false,
+    binary: availability === "binary_unavailable",
+    truncated: availability === "oversized_unavailable",
+    unavailableReason: availability === "binary_unavailable" ? "binary_diff_unavailable" : "diff_content_too_large"
+  };
+}
+
+function createReviewableDiffFile(relativePath: string, before: Buffer | undefined, nextContent: string): WorkspaceDiffFileSnapshot {
+  return createReviewableContentDiffFile(relativePath, before, Buffer.from(nextContent, "utf8"));
+}
+
+function createReviewableContentDiffFile(relativePath: string, before: Buffer | undefined, after: Buffer | undefined): WorkspaceDiffFileSnapshot {
+  const beforeContent = before?.toString("utf8");
+  const afterContent = after?.toString("utf8");
+  const counts = changedLineCounts(beforeContent, afterContent);
+  return {
+    path: relativePath,
+    status: before === undefined ? "added" : after === undefined ? "deleted" : "modified",
+    additions: counts.additions,
+    deletions: counts.deletions,
+    beforeExists: before !== undefined,
+    afterExists: after !== undefined,
+    ...(before === undefined ? {} : { beforeHash: hashBuffer(before), beforeContent: beforeContent ?? "" }),
+    ...(after === undefined ? {} : { afterHash: hashBuffer(after), afterContent: afterContent ?? "" }),
+    contentAvailability: "available",
+    redacted: false,
+    binary: false,
+    truncated: false
+  };
+}
+
+function patchLineCounts(section: WorkspacePatchSection): { readonly additions: number; readonly deletions: number } {
+  if (section.kind === "add") return { additions: contentLines(section.content).length, deletions: 0 };
+  return {
+    additions: section.lines.filter((line) => line.startsWith("+")).length,
+    deletions: section.lines.filter((line) => line.startsWith("-")).length
+  };
+}
+
+function changedLineCounts(before: string | undefined, after: string | undefined): { readonly additions: number; readonly deletions: number } {
+  const beforeLines = contentLines(before);
+  const afterLines = contentLines(after);
+  let prefix = 0;
+  while (prefix < beforeLines.length && prefix < afterLines.length && beforeLines[prefix] === afterLines[prefix]) prefix += 1;
+  let suffix = 0;
+  while (suffix < beforeLines.length - prefix && suffix < afterLines.length - prefix && beforeLines[beforeLines.length - 1 - suffix] === afterLines[afterLines.length - 1 - suffix]) suffix += 1;
+  return { additions: afterLines.length - prefix - suffix, deletions: beforeLines.length - prefix - suffix };
+}
+
+function contentLines(content: string | undefined): readonly string[] {
+  if (content === undefined || content.length === 0) return [];
+  return content.split(/\r?\n/);
 }
 
 function parseWorkspacePatch(patchText: string): ParseWorkspacePatchResult {

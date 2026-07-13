@@ -146,3 +146,41 @@ export interface WorkspaceFileOperation {
   readonly diffRef?: string;
   readonly createdAt: string;
 }
+
+export type WorkspaceDiffContentAvailability = "available" | "redacted" | "binary_unavailable" | "oversized_unavailable";
+
+export interface WorkspaceDiffFileSnapshot {
+  readonly path: string;
+  readonly status: "added" | "modified" | "deleted" | "renamed";
+  readonly additions: number;
+  readonly deletions: number;
+  readonly beforeExists: boolean;
+  readonly afterExists: boolean;
+  readonly beforeHash?: string;
+  readonly afterHash?: string;
+  readonly contentAvailability: WorkspaceDiffContentAvailability;
+  readonly redacted: boolean;
+  readonly binary: boolean;
+  readonly truncated: boolean;
+  readonly unavailableReason?: string;
+  readonly beforeContent?: string;
+  readonly afterContent?: string;
+  readonly unifiedDiff?: string;
+}
+
+export interface WorkspaceDiffSnapshot {
+  readonly id: string;
+  readonly diffId: string;
+  readonly projectId: string;
+  readonly workspaceId: string;
+  readonly runId: string;
+  readonly toolCallId: string;
+  readonly workspaceOperationId: string;
+  readonly operation: "patch" | "revert";
+  readonly files: readonly WorkspaceDiffFileSnapshot[];
+  readonly additions: number;
+  readonly deletions: number;
+  readonly contentAvailable: boolean;
+  readonly patchHash: string;
+  readonly createdAt: string;
+}

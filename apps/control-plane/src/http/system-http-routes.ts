@@ -331,6 +331,8 @@ function responseSchemaNameForRoute(method: string, path: string): string | unde
   if (path === "/waggle/v1/runs/:runId/run-permission-boundary") return "RunPermissionBoundary";
   if (path === "/waggle/v1/runs/:runId/provider-surface") return "RunProviderSurfaceResponse";
   if (path === "/waggle/v1/runs/:runId/provider-surface/explain") return "RunProviderSurfaceExplainResponse";
+  if (method === "GET" && path === "/waggle/v1/runs/:runId/diffs/:diffId") return "RunDiffResponse";
+  if (method === "GET" && path === "/waggle/v1/runs/:runId/diffs/:diffId/files/:path") return "RunDiffFileResponse";
   if (path === "/waggle/v1/schemas/:schemaName.json") return undefined;
   return undefined;
 }

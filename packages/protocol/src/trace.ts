@@ -179,7 +179,18 @@ export interface DiffCreatedPayload extends JsonObject {
     readonly status: "added" | "modified" | "deleted" | "renamed";
     readonly additions?: number | undefined;
     readonly deletions?: number | undefined;
+    readonly contentAvailability?: "available" | "redacted" | "binary_unavailable" | "oversized_unavailable" | undefined;
+    readonly redacted?: boolean | undefined;
+    readonly binary?: boolean | undefined;
+    readonly truncated?: boolean | undefined;
+    readonly beforeHash?: string | null | undefined;
+    readonly afterHash?: string | null | undefined;
+    readonly unavailableReason?: string | undefined;
   }[];
+  readonly additions?: number | undefined;
+  readonly deletions?: number | undefined;
+  readonly contentAvailable?: boolean | undefined;
+  readonly snapshotHash?: string | undefined;
   readonly diffSummary: string;
 }
 

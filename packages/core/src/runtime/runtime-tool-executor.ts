@@ -32,7 +32,7 @@ export const runtimeToolExecutorBoundaries = {
 export { HttpProductToolProviderClient, ProductToolProviderCallError, normalizeProductToolProviderError } from "./product-tool-provider-client.js";
 export type { HttpProductToolProviderClientOptions, ProductToolProviderCallInput, ProductToolProviderCallResult, ProductToolProviderClient, ProductToolProviderFetch, ProductToolProviderFetchInit, ProductToolProviderFetchResponse } from "./product-tool-provider-client.js";
 
-export interface RuntimeToolExecutorRepositories extends Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "providerInstallations" | "toolDefinitions" | "runProviderSurfaces" | "providerInvocationRecords" | "toolCalls" | "permissionDecisions" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "workspaces" | "runWorkspaceViews" | "workspaceFileOperations" | "outboxEvents" | "callbackDeliveries"> {}
+export interface RuntimeToolExecutorRepositories extends Pick<WaggleRepositories, "agentRuns" | "productIntegrations" | "providerInstallations" | "toolDefinitions" | "runProviderSurfaces" | "providerInvocationRecords" | "toolCalls" | "permissionDecisions" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "workspaces" | "runWorkspaceViews" | "workspaceDiffSnapshots" | "workspaceFileOperations" | "outboxEvents" | "callbackDeliveries"> {}
 
 interface ResolvedRunProviderTool {
   readonly surface: RunProviderSurface;
@@ -203,13 +203,17 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     try {
       const workspaceTools = new WorkspaceToolService({ repositories: this.repositories, now: this.now });
       let workspaceResult = await workspaceTools.execute({ run, toolCallId, toolName: input.toolName, input: inputObject });
+      if (workspaceResult !== undefined && isWorkspaceDenied(workspaceResult.output)) {
+        return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: readStringProperty(workspaceResult.output, "reason") ?? "workspace_tool_denied", details: workspaceResult.output });
+      }
       if (workspaceResult !== undefined && requiresWorkspaceConfirmation(workspaceResult.output)) {
         const confirmation = await this.waitForWorkspaceConfirmation({
           input,
           run,
           toolCallId,
           inputObject,
-          reason: readStringProperty(workspaceResult.output, "reason") ?? "workspace_confirmation_required"
+          reason: readStringProperty(workspaceResult.output, "reason") ?? "workspace_confirmation_required",
+          workspaceOutput: workspaceResult.output
         });
         timestamp = this.now();
         if (confirmation.decision === "rejected") {
@@ -239,6 +243,9 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
           input: inputObject,
           confirmationGrant: { confirmationId: confirmation.confirmationId, toolCallId }
         });
+        if (workspaceResult !== undefined && isWorkspaceDenied(workspaceResult.output)) {
+          return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: readStringProperty(workspaceResult.output, "reason") ?? "workspace_tool_denied", details: workspaceResult.output });
+        }
       }
       providerResult = workspaceResult ?? (resolvedProviderTool === undefined ? await this.productToolProvider.call({
           productId: run.productId,
@@ -283,22 +290,25 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     };
   }
 
-  private async waitForWorkspaceConfirmation(input: { readonly input: RuntimeToolCallInput; readonly run: AgentRunRecord; readonly toolCallId: string; readonly inputObject: JsonObject; readonly reason: string }): Promise<{ readonly confirmationId: string; readonly decision: "confirmed" | "rejected"; readonly reason: string; readonly output: JsonObject }> {
+  private async waitForWorkspaceConfirmation(input: { readonly input: RuntimeToolCallInput; readonly run: AgentRunRecord; readonly toolCallId: string; readonly inputObject: JsonObject; readonly reason: string; readonly workspaceOutput: JsonObject }): Promise<{ readonly confirmationId: string; readonly decision: "confirmed" | "rejected"; readonly reason: string; readonly output: JsonObject }> {
     const timestamp = this.now();
     const confirmationId = `confirmation_${stableHash({ runId: input.run.id, toolCallId: input.toolCallId }).slice(7, 23)}`;
     const command = readStringProperty(input.inputObject, "command");
+    const diffId = readStringProperty(input.workspaceOutput, "diffRef");
+    const fileModification = readStringProperty(input.workspaceOutput, "confirmationKind") === "file_modification";
     const requiredPayload: JsonObject = {
       confirmationId,
-      kind: input.input.toolName === "shell.exec" ? "shell_command" : "tool_permission",
+      kind: input.input.toolName === "shell.exec" ? "shell_command" : fileModification ? "file_modification" : "tool_permission",
       owner: "waggle",
-      title: input.input.toolName === "shell.exec" ? "Approve shell command?" : `Approve ${input.input.toolName}?`,
+      title: input.input.toolName === "shell.exec" ? "Approve shell command?" : fileModification ? "Approve file changes?" : `Approve ${input.input.toolName}?`,
       reason: input.reason,
-      riskLevel: "medium",
+      riskLevel: fileModification ? "high" : "medium",
       toolCallId: input.toolCallId,
       toolName: input.input.toolName,
       runPermissionBoundaryId: input.input.runPermissionBoundary.boundaryId,
       ...(command === undefined ? {} : { commandPreview: command, target: command }),
-      requiredReview: input.input.toolName === "shell.exec" ? "command" : "none",
+      ...(diffId === undefined ? {} : { diffRef: { diffId } }),
+      requiredReview: input.input.toolName === "shell.exec" ? "command" : fileModification ? "diff" : "none",
       allowedDecisions: ["approve_once", "deny"]
     };
 
@@ -626,6 +636,10 @@ interface PersistAuditInput {
 
 function requiresWorkspaceConfirmation(output: JsonObject): boolean {
   return output.requiresConfirmation === true;
+}
+
+function isWorkspaceDenied(output: JsonObject): boolean {
+  return output.denied === true;
 }
 
 function readStringProperty(value: JsonObject | undefined, key: string): string | undefined {

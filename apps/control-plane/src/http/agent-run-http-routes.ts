@@ -1,5 +1,5 @@
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentResolutionError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError, ProviderHttpClient, ProviderResolutionError, RunExecutionError, RunModelPolicyError, evaluateToolCall, providerCredentialResolverFromEnv } from "@crewbeelab/waggle-core";
-import type { AgentRunRecord, JsonObject, RunEvent } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, JsonObject, RunEvent, WorkspaceDiffSnapshot } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCancelRunBody, parseConfirmRunBody, parseCreateRunBody, parseExecuteRunBody, type CreateRunBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -146,7 +146,7 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
     if (run === undefined) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    const [boundary, providerSurface, modelSurface, events, trace, audit, toolCalls, permissionDecisions, permissions, confirmations, workspaceOperations, artifacts, diff] = await Promise.all([
+    const [boundary, providerSurface, modelSurface, events, trace, audit, toolCalls, permissionDecisions, permissions, confirmations, workspaceOperations, diffSnapshots, artifacts, diff] = await Promise.all([
       services.runPermissionBoundaries.getForRun(request.params.runId),
       findRunProviderSurface(services, request.params.runId),
       findRunModelSurface(services, request.params.runId),
@@ -158,6 +158,7 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       services.runEvidence.getPermissionView(request.params.runId),
       listRunConfirmations(services, request.params.runId),
       services.runEvidence.listWorkspaceFileOperations(request.params.runId),
+      services.runEvidence.listWorkspaceDiffSnapshots(request.params.runId),
       services.runEvidence.listWorkspaceArtifacts(request.params.runId),
       services.runEvidence.getWorkspaceDiffSummary(request.params.runId)
     ]);
@@ -179,6 +180,7 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
       permissions,
       confirmations,
       workspaceOperations,
+      diffSnapshots: diffSnapshots.map(publicDiffSnapshot),
       artifacts,
       diff,
       redaction: { secretsIncluded: false, rawCredentialsIncluded: false, payloads: "redacted_or_summary" }
@@ -265,6 +267,12 @@ export function registerAgentRunHttpRoutes({ app, services }: RegisterAgentRunHt
 
   app.get<{ Params: DiffFileParams }>("/waggle/v1/runs/:runId/diffs/:diffId/files/:path", async (request, reply) => {
     if (!await runExists(services, request.params.runId)) return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
+    const snapshot = await services.runEvidence.getWorkspaceDiffSnapshot(request.params.runId, request.params.diffId);
+    if (snapshot !== undefined) {
+      const file = snapshot.files.find((candidate) => candidate.path === request.params.path);
+      if (file === undefined) return reply.code(404).send({ error: "diff_file_not_found", runId: request.params.runId, diffId: request.params.diffId, path: request.params.path });
+      return { diffId: snapshot.diffId, snapshotHash: snapshot.patchHash, file };
+    }
     const diff = await findRunDiff(services, request.params.runId, request.params.diffId);
     if (diff === undefined) return reply.code(404).send({ error: "diff_not_found", runId: request.params.runId, diffId: request.params.diffId });
     const file = (Array.isArray(diff.changedFiles) ? diff.changedFiles : []).find((candidate) => isJsonObject(candidate) && readStringField(candidate, "path") === request.params.path);
@@ -465,6 +473,8 @@ async function findToolCallPublicView(services: ControlPlaneServices, runId: str
 }
 
 async function findRunDiff(services: ControlPlaneServices, runId: string, diffId: string): Promise<JsonObject | undefined> {
+  const snapshot = await services.runEvidence.getWorkspaceDiffSnapshot(runId, diffId);
+  if (snapshot !== undefined) return publicDiffSnapshot(snapshot);
   const eventDiff = (await services.runEvidence.listProductRunEvents(runId)).find((event) => event.type === "diff.created" && readStringField(event.payload, "diffId") === diffId)?.payload;
   if (eventDiff !== undefined) return eventDiff;
   const operations = await services.runEvidence.listWorkspaceFileOperations(runId);
@@ -472,6 +482,34 @@ async function findRunDiff(services: ControlPlaneServices, runId: string, diffId
   if (operation === undefined) return undefined;
   const changedFiles = (operation.path ?? "").split(",").filter((path) => path.length > 0).map((path) => ({ path, status: "modified" }));
   return { diffId, toolCallId: operation.toolCallId, workspaceOperationId: operation.id, changedFiles, diffSummary: changedFiles.length === 1 ? "1 file changed" : `${changedFiles.length} files changed` };
+}
+
+function publicDiffSnapshot(snapshot: WorkspaceDiffSnapshot): JsonObject {
+  return {
+    diffId: snapshot.diffId,
+    toolCallId: snapshot.toolCallId,
+    workspaceOperationId: snapshot.workspaceOperationId,
+    operation: snapshot.operation,
+    changedFiles: snapshot.files.map((file) => ({
+      path: file.path,
+      status: file.status,
+      additions: file.additions,
+      deletions: file.deletions,
+      contentAvailability: file.contentAvailability,
+      redacted: file.redacted,
+      binary: file.binary,
+      truncated: file.truncated,
+      beforeHash: file.beforeHash ?? null,
+      afterHash: file.afterHash ?? null,
+      ...(file.unavailableReason === undefined ? {} : { unavailableReason: file.unavailableReason })
+    })),
+    additions: snapshot.additions,
+    deletions: snapshot.deletions,
+    contentAvailable: snapshot.contentAvailable,
+    snapshotHash: snapshot.patchHash,
+    diffSummary: `${snapshot.files.length} file(s) changed, +${snapshot.additions}/-${snapshot.deletions}`,
+    createdAt: snapshot.createdAt
+  };
 }
 
 async function recordConfirmationResponse(services: ControlPlaneServices, runId: string, requestBody: unknown, reply: FastifyReply): Promise<unknown> {
@@ -492,19 +530,21 @@ async function recordConfirmationResponse(services: ControlPlaneServices, runId:
     }
     return reply.code(200).send({ runId, confirmation: existingDecision.payload, traceRef: existingDecision.id, replayed: true });
   }
-  const diffReadyError = await validateDiffReadyApproval(services, runId, requestBody);
+  const diffReadyError = await validateDiffReadyApproval(services, runId, body.proposalId, requestBody);
   if (diffReadyError !== undefined) return reply.code(409).send(diffReadyError);
   return reply.code(201).send(await services.runEvidence.recordConfirmation(runId, body));
 }
 
-async function validateDiffReadyApproval(services: ControlPlaneServices, runId: string, requestBody: unknown): Promise<JsonObject | undefined> {
+async function validateDiffReadyApproval(services: ControlPlaneServices, runId: string, confirmationId: string, requestBody: unknown): Promise<JsonObject | undefined> {
   const decision = readConfirmationDecision(requestBody);
   if (decision !== "confirmed") return undefined;
-  const requiredReview = readStringField(requestBody, "requiredReview") ?? readStringField(readJsonObjectField(requestBody, "metadata"), "requiredReview");
-  const kind = readStringField(requestBody, "kind") ?? readStringField(readJsonObjectField(requestBody, "metadata"), "kind");
+  const confirmation = (await listRunConfirmations(services, runId)).find((candidate) => readStringField(candidate, "id") === confirmationId);
+  const requiredReview = readStringField(confirmation, "requiredReview") ?? readStringField(requestBody, "requiredReview") ?? readStringField(readJsonObjectField(requestBody, "metadata"), "requiredReview");
+  const kind = readStringField(confirmation, "kind") ?? readStringField(requestBody, "kind") ?? readStringField(readJsonObjectField(requestBody, "metadata"), "kind");
   if (requiredReview !== "diff" && kind !== "file_modification") return undefined;
-  const diffId = readStringField(requestBody, "diffId") ?? readStringField(readJsonObjectField(requestBody, "diffRef"), "diffId") ?? readStringField(readJsonObjectField(readJsonObjectField(requestBody, "metadata"), "diffRef"), "diffId");
-  if (diffId === undefined || await findRunDiff(services, runId, diffId) === undefined) {
+  const diffId = readStringField(readJsonObjectField(confirmation, "diffRef"), "diffId") ?? readStringField(requestBody, "diffId") ?? readStringField(readJsonObjectField(requestBody, "diffRef"), "diffId") ?? readStringField(readJsonObjectField(readJsonObjectField(requestBody, "metadata"), "diffRef"), "diffId");
+  const snapshot = diffId === undefined ? undefined : await services.runEvidence.getWorkspaceDiffSnapshot(runId, diffId);
+  if (snapshot === undefined || !snapshot.contentAvailable || snapshot.files.some((file) => file.contentAvailability !== "available")) {
     return { error: "DIFF_NOT_READY", errorCode: "DIFF_NOT_READY", message: "Review diff is required before approving this file modification." };
   }
   return undefined;

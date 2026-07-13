@@ -332,6 +332,15 @@ The legacy CLI wording `approve|deny` maps to the confirmation API decisions use
 
 `confirmed` resumes the same Run and executes the original tool call once. `rejected` resumes the agent loop with a denied tool result and does not execute the action. Repeating the same decision is idempotent; attempting a conflicting second decision returns `409 confirmation_already_decided`. After reconnecting, rebuild the approval UI from `/confirmations` and `/events`; do not submit a new Run or tool call for the pending action.
 
+For `workspace.patch` and `workspace.revert` under `staged_write`, review the immutable diff snapshot before confirming. Read the confirmation's `diffRef.diffId`, then load both the summary and each file:
+
+```bash
+curl -sS "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/diffs/${DIFF_ID}"
+curl -sS "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/diffs/${DIFF_ID}/files/${FILE_PATH}"
+```
+
+The summary includes file status, line counts, hashes, and `contentAvailability`. The file route returns bounded before/after content for reviewable text changes. Secret paths fail closed; binary and oversized content return explicit unavailable metadata. Keep approval disabled unless every changed file is `available`: the server returns `409 DIFF_NOT_READY` otherwise. `confirmed` applies the exact reviewed snapshot after verifying the current before-hashes; `rejected` leaves the workspace unchanged. Replay returns the same `diffId` and `snapshotHash`.
+
 ## Common Failures
 
 | Symptom | Likely cause | Fix |

@@ -243,6 +243,8 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
   try {
     writeFileSync(join(workspaceRoot, "notes.md"), "hello workspace\nneedle line\n", "utf8");
     writeFileSync(join(workspaceRoot, ".env"), "TOKEN=secret", "utf8");
+    writeFileSync(join(workspaceRoot, "binary.dat"), Buffer.from([0, 1, 2, 3]));
+    writeFileSync(join(workspaceRoot, "oversized.txt"), "x".repeat(129 * 1024), "utf8");
     const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ workspaceRoot });
     assert.ok(runPermissionBoundary.sandboxRules.some((rule) => rule.profileRef === "product-api-no-sandbox" && rule.scope === "none"));
 
@@ -265,9 +267,8 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
       toolCallId: "tool_call_workspace_secret_1",
       input: { path: ".env" }
     }));
-    assert.equal(secretResult.status, "ok");
-    assert.equal(secretResult.output.denied, true);
-    assert.equal(secretResult.output.reason, "secret_path_denied");
+    assert.equal(secretResult.status, "deny");
+    assert.equal(secretResult.reason, "secret_path_denied");
 
     const searchResult = await executor.execute(createRuntimeToolCallInput({
       run,
@@ -290,7 +291,8 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
     assert.match(artifactResult.output.artifactId, /^artifact_run_tool_executor_1_/);
     assert.match(artifactResult.output.contentHash, /^sha256:/);
 
-    const patchResult = await executor.execute(createRuntimeToolCallInput({
+    const evidence = new RunEvidenceRepositoryService(repositories);
+    const patchExecution = executor.execute(createRuntimeToolCallInput({
       run,
       runPermissionBoundary,
       toolName: "workspace.patch",
@@ -299,10 +301,37 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
         patchText: "*** Begin Patch\n*** Update File: notes.md\n@@\n-hello workspace\n+hello governed workspace\n*** End Patch"
       }
     }));
+    const patchConfirmation = await waitForTrace(repositories, (event) => event.type === "confirmation.required" && event.payload.toolCallId === "tool_call_workspace_patch_1");
+    assert.match(readFileSync(join(workspaceRoot, "notes.md"), "utf8"), /hello workspace/);
+    const patchSnapshot = await repositories.workspaceDiffSnapshots.get("diff_tool_call_workspace_patch_1");
+    assert.ok(patchSnapshot);
+    assert.equal(patchSnapshot.contentAvailable, true);
+    assert.equal(patchSnapshot.files[0].path, "notes.md");
+    assert.equal(patchSnapshot.files[0].additions, 1);
+    assert.equal(patchSnapshot.files[0].deletions, 1);
+    assert.match(patchSnapshot.files[0].beforeContent, /hello workspace/);
+    assert.match(patchSnapshot.files[0].afterContent, /hello governed workspace/);
+    assert.equal(patchConfirmation.payload.diffRef.diffId, patchSnapshot.diffId);
+    await evidence.recordConfirmation(run.id, { proposalId: patchConfirmation.payload.confirmationId, decision: "confirmed", confirmedBy: "user:workspace-review" });
+    const patchResult = await patchExecution;
     assert.equal(patchResult.status, "ok");
     assert.equal(patchResult.output.applied, true);
     assert.deepEqual(patchResult.output.changedFiles, ["notes.md"]);
     assert.match(readFileSync(join(workspaceRoot, "notes.md"), "utf8"), /hello governed workspace/);
+
+    const rejectedPatchExecution = executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.patch",
+      toolCallId: "tool_call_workspace_rejected_patch_1",
+      input: { patchText: "*** Begin Patch\n*** Update File: notes.md\n@@\n-hello governed workspace\n+this must not be written\n*** End Patch" }
+    }));
+    const rejectedPatchConfirmation = await waitForTrace(repositories, (event) => event.type === "confirmation.required" && event.payload.toolCallId === "tool_call_workspace_rejected_patch_1");
+    await evidence.recordConfirmation(run.id, { proposalId: rejectedPatchConfirmation.payload.confirmationId, decision: "rejected", confirmedBy: "user:workspace-review" });
+    const rejectedPatchResult = await rejectedPatchExecution;
+    assert.equal(rejectedPatchResult.status, "deny");
+    assert.match(readFileSync(join(workspaceRoot, "notes.md"), "utf8"), /hello governed workspace/);
+    assert.doesNotMatch(readFileSync(join(workspaceRoot, "notes.md"), "utf8"), /must not be written/);
 
     const deniedPatchResult = await executor.execute(createRuntimeToolCallInput({
       run,
@@ -313,9 +342,38 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
         patchText: "*** Begin Patch\n*** Update File: .env\n@@\n-TOKEN=secret\n+TOKEN=changed\n*** End Patch"
       }
     }));
-    assert.equal(deniedPatchResult.status, "ok");
-    assert.equal(deniedPatchResult.output.applied, false);
-    assert.equal(deniedPatchResult.output.denied, true);
+    assert.equal(deniedPatchResult.status, "deny");
+    assert.equal(deniedPatchResult.reason, "secret_path_denied");
+    assert.equal(await repositories.workspaceDiffSnapshots.get("diff_tool_call_workspace_denied_patch_1"), undefined);
+
+    const binaryPatchResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.patch",
+      toolCallId: "tool_call_workspace_binary_patch_1",
+      input: { patchText: "*** Begin Patch\n*** Update File: binary.dat\n@@\n-old\n+new\n*** End Patch" }
+    }));
+    assert.equal(binaryPatchResult.status, "deny");
+    assert.equal(binaryPatchResult.reason, "workspace_patch_diff_unavailable");
+    const binarySnapshot = await repositories.workspaceDiffSnapshots.get("diff_tool_call_workspace_binary_patch_1");
+    assert.equal(binarySnapshot.contentAvailable, false);
+    assert.equal(binarySnapshot.files[0].contentAvailability, "binary_unavailable");
+    assert.equal("beforeContent" in binarySnapshot.files[0], false);
+    assert.equal("afterContent" in binarySnapshot.files[0], false);
+
+    const oversizedPatchResult = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "workspace.patch",
+      toolCallId: "tool_call_workspace_oversized_patch_1",
+      input: { patchText: "*** Begin Patch\n*** Update File: oversized.txt\n@@\n-old\n+new\n*** End Patch" }
+    }));
+    assert.equal(oversizedPatchResult.status, "deny");
+    const oversizedSnapshot = await repositories.workspaceDiffSnapshots.get("diff_tool_call_workspace_oversized_patch_1");
+    assert.equal(oversizedSnapshot.contentAvailable, false);
+    assert.equal(oversizedSnapshot.files[0].contentAvailability, "oversized_unavailable");
+    assert.equal(oversizedSnapshot.files[0].truncated, true);
+    assert.equal("beforeContent" in oversizedSnapshot.files[0], false);
 
     const diffResult = await executor.execute(createRuntimeToolCallInput({
       run,
@@ -329,13 +387,21 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
     assert.ok(diffResult.output.operations.some((operation) => operation.toolCallId === "tool_call_workspace_patch_1" && operation.operation === "patch"));
     assert.equal(diffResult.output.operations.some((operation) => operation.toolCallId === "tool_call_workspace_denied_patch_1"), false);
 
-    const revertResult = await executor.execute(createRuntimeToolCallInput({
+    const revertExecution = executor.execute(createRuntimeToolCallInput({
       run,
       runPermissionBoundary,
       toolName: "workspace.revert",
       toolCallId: "tool_call_workspace_revert_1",
       input: {}
     }));
+    const revertConfirmation = await waitForTrace(repositories, (event) => event.type === "confirmation.required" && event.payload.toolCallId === "tool_call_workspace_revert_1");
+    assert.match(readFileSync(join(workspaceRoot, "notes.md"), "utf8"), /hello governed workspace/);
+    const revertSnapshot = await repositories.workspaceDiffSnapshots.get("diff_tool_call_workspace_revert_1");
+    assert.ok(revertSnapshot);
+    assert.match(revertSnapshot.files[0].beforeContent, /hello governed workspace/);
+    assert.match(revertSnapshot.files[0].afterContent, /hello workspace/);
+    await evidence.recordConfirmation(run.id, { proposalId: revertConfirmation.payload.confirmationId, decision: "confirmed", confirmedBy: "user:workspace-review" });
+    const revertResult = await revertExecution;
     assert.equal(revertResult.status, "ok");
     assert.deepEqual(revertResult.output.revertedFiles, ["notes.md"]);
     assert.match(readFileSync(join(workspaceRoot, "notes.md"), "utf8"), /hello workspace/);

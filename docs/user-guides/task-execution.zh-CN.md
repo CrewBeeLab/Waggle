@@ -332,6 +332,15 @@ CLI 中的 `approve|deny` 是交互层用语；直接 HTTP 调用时，请使用
 
 `confirmed` 会恢复同一个 Run，并且只执行一次原始工具调用；`rejected` 会把 denied 工具结果交回 agent loop，且不会执行该操作。重复提交相同决定是幂等的；提交冲突的第二个决定会返回 `409 confirmation_already_decided`。客户端重连后应从 `/confirmations` 与 `/events` 重建审批界面，不要为待确认操作创建新的 Run 或工具调用。
 
+对于 `staged_write` 下的 `workspace.patch` 与 `workspace.revert`，确认前必须审阅不可变 diff 快照。从 confirmation 的 `diffRef.diffId` 取出 ID，再读取 summary 和每个文件：
+
+```bash
+curl -sS "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/diffs/${DIFF_ID}"
+curl -sS "http://127.0.0.1:8787/waggle/v1/runs/${RUN_ID}/diffs/${DIFF_ID}/files/${FILE_PATH}"
+```
+
+summary 包含文件状态、增删行数、hash 与 `contentAvailability`；文件接口为可审阅文本变更返回有界 before/after 内容。secret path 会 fail closed；二进制与超限内容返回明确的 unavailable 元数据。只在全部 changed file 均为 `available` 时启用批准，否则服务端返回 `409 DIFF_NOT_READY`。`confirmed` 会在校验当前 before-hash 后应用已审阅的同一快照，`rejected` 保持工作区不变；重连回放返回相同的 `diffId` 与 `snapshotHash`。
+
 ## 常见失败
 
 | 现象 | 常见原因 | 处理 |
