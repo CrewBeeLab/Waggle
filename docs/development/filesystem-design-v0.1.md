@@ -43,3 +43,6 @@ Projects remain typeless. Do not add `project.kind`, `project.source.type`, or f
 - Workspace file operations must go through Tool Proxy, RunPermissionBoundary, and Workspace Guard.
 - Docker runtime rejects unmounted host-looking `process_local` paths such as Windows drive paths with `HOST_PATH_NOT_ACCESSIBLE_FROM_CONTAINER`.
 - Workspace writes remain staged/diff/evidence oriented; shell is ask/deny by policy, never broadly allowed by default.
+- `shell.exec` terminal state follows process semantics: spawn failure, invalid working directory, timeout, signal termination, and non-zero exit are failed ToolCalls; exit code zero is succeeded even when stderr is non-empty.
+- Shell failures return bounded output plus stable `error` and user-safe `reason` fields. Spawn diagnostics may include a sanitized system code such as `ENOENT` or `EACCES`, but never environment values, credentials, or unrestricted process error text.
+- A failed ToolCall is returned to the Agent loop as a tool error and does not by itself force the containing Run to fail. The Agent may handle the failure and complete the Run successfully.

@@ -174,7 +174,17 @@ export class WorkspaceToolService {
     const cwdStats = await stat(cwdDecision.absolutePath).catch(() => undefined);
     if (cwdStats === undefined || !cwdStats.isDirectory()) {
       await this.recordOperation(input, scope.workspace, "shell", cwdDecision.relativePath, "deny", "cwd_not_directory");
-      return { ok: false, denied: true, reason: "cwd_not_directory" };
+      return {
+        ok: false,
+        command,
+        exitCode: null,
+        stdout: "",
+        stderr: "",
+        timedOut: false,
+        truncated: false,
+        error: "shell_invalid_cwd",
+        reason: "Command working directory does not exist or is not a directory."
+      };
     }
 
     const policyDecision = evaluateShellPolicy(scope.workspace.policy.shell, command);
@@ -203,8 +213,20 @@ export class WorkspaceToolService {
       timeoutMs,
       outputMaxBytes
     });
-    await this.recordOperation(input, scope.workspace, "shell", command, result.ok ? "allow" : "deny", result.timedOut ? "shell_command_timed_out" : "shell_command_executed");
-    return { ok: result.ok, command, exitCode: result.exitCode, stdout: result.stdout, stderr: result.stderr, timedOut: result.timedOut, truncated: result.truncated };
+    await this.recordOperation(input, scope.workspace, "shell", command, result.ok ? "allow" : "deny", result.error ?? "shell_command_executed");
+    return {
+      ok: result.ok,
+      command,
+      exitCode: result.exitCode,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      timedOut: result.timedOut,
+      truncated: result.truncated,
+      ...(result.error === undefined ? {} : { error: result.error }),
+      ...(result.reason === undefined ? {} : { reason: result.reason }),
+      ...(result.systemCode === undefined ? {} : { systemCode: result.systemCode }),
+      ...(result.signal === undefined ? {} : { signal: result.signal })
+    };
   }
 
   private async executeShellCopy(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope, command: string, argv: readonly string[]): Promise<JsonObject> {
@@ -863,7 +885,20 @@ function boundedTimeoutMs(value: unknown, policyTimeoutSeconds: number): number 
   return Math.max(1, Math.min(requested, policyTimeoutSeconds * 1000));
 }
 
-async function runProcess(input: { readonly executable: string; readonly args: readonly string[]; readonly cwd: string; readonly timeoutMs: number; readonly outputMaxBytes: number }): Promise<{ readonly ok: boolean; readonly exitCode: number | null; readonly stdout: string; readonly stderr: string; readonly timedOut: boolean; readonly truncated: boolean }> {
+interface ProcessResult {
+  readonly ok: boolean;
+  readonly exitCode: number | null;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly timedOut: boolean;
+  readonly truncated: boolean;
+  readonly error?: "shell_spawn_failed" | "shell_command_nonzero_exit" | "shell_command_timed_out" | "shell_command_signaled";
+  readonly reason?: string;
+  readonly systemCode?: string;
+  readonly signal?: string;
+}
+
+async function runProcess(input: { readonly executable: string; readonly args: readonly string[]; readonly cwd: string; readonly timeoutMs: number; readonly outputMaxBytes: number }): Promise<ProcessResult> {
   return await new Promise((resolve) => {
     const child = spawn(input.executable, [...input.args], { cwd: input.cwd, shell: false, windowsHide: true, env: process.env });
     const stdoutChunks: Buffer[] = [];
@@ -872,6 +907,7 @@ async function runProcess(input: { readonly executable: string; readonly args: r
     let stderrBytes = 0;
     let truncated = false;
     let timedOut = false;
+    let settled = false;
     const collect = (chunks: Buffer[], currentBytes: number, chunk: Buffer): number => {
       if (currentBytes >= input.outputMaxBytes) {
         truncated = true;
@@ -890,6 +926,12 @@ async function runProcess(input: { readonly executable: string; readonly args: r
       timedOut = true;
       child.kill();
     }, input.timeoutMs);
+    const complete = (result: ProcessResult): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(result);
+    };
     child.stdout.on("data", (chunk: Buffer) => {
       stdoutBytes = collect(stdoutChunks, stdoutBytes, chunk);
     });
@@ -897,19 +939,41 @@ async function runProcess(input: { readonly executable: string; readonly args: r
       stderrBytes = collect(stderrChunks, stderrBytes, chunk);
     });
     child.on("error", (error) => {
-      clearTimeout(timer);
-      resolve({ ok: false, exitCode: null, stdout: "", stderr: error.message, timedOut, truncated });
+      const systemCode = safeProcessToken((error as NodeJS.ErrnoException).code);
+      const reason = systemCode === undefined ? "Unable to start command." : `Unable to start command (${systemCode}).`;
+      complete({ ok: false, exitCode: null, stdout: "", stderr: reason, timedOut, truncated, error: "shell_spawn_failed", reason, ...(systemCode === undefined ? {} : { systemCode }) });
     });
-    child.on("close", (exitCode) => {
-      clearTimeout(timer);
-      resolve({
-        ok: exitCode === 0 && !timedOut,
+    child.on("close", (exitCode, rawSignal) => {
+      const signal = safeProcessToken(rawSignal ?? undefined);
+      const error = timedOut
+        ? "shell_command_timed_out"
+        : signal !== undefined
+          ? "shell_command_signaled"
+          : exitCode === 0
+            ? undefined
+            : "shell_command_nonzero_exit";
+      const reason = error === "shell_command_timed_out"
+        ? `Command timed out after ${input.timeoutMs} ms.`
+        : error === "shell_command_signaled"
+          ? `Command terminated by signal ${signal}.`
+          : error === "shell_command_nonzero_exit"
+            ? `Command exited with code ${exitCode ?? "unknown"}.`
+            : undefined;
+      complete({
+        ok: error === undefined,
         exitCode,
         stdout: Buffer.concat(stdoutChunks).toString("utf8"),
         stderr: Buffer.concat(stderrChunks).toString("utf8"),
         timedOut,
-        truncated
+        truncated,
+        ...(error === undefined ? {} : { error }),
+        ...(reason === undefined ? {} : { reason }),
+        ...(signal === undefined ? {} : { signal })
       });
     });
   });
+}
+
+function safeProcessToken(value: string | undefined): string | undefined {
+  return value !== undefined && /^[A-Z0-9_]+$/u.test(value) ? value.slice(0, 64) : undefined;
 }

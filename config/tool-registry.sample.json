@@ -199,7 +199,7 @@
       "description": "Execute a governed workspace command through Workspace Shell Policy.",
       "namespace": "shell",
       "inputSchema": { "type": "object", "required": ["command"], "properties": { "command": { "type": "string" }, "cwd": { "type": "string" }, "timeoutMs": { "type": "integer", "minimum": 1, "maximum": 60000 } } },
-      "outputSchema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" }, "command": { "type": "string" }, "exitCode": { "type": ["integer", "null"] }, "stdout": { "type": "string" }, "stderr": { "type": "string" }, "timedOut": { "type": "boolean" }, "truncated": { "type": "boolean" }, "denied": { "type": "boolean" }, "requiresConfirmation": { "type": "boolean" }, "reason": { "type": "string" } } },
+      "outputSchema": { "type": "object", "required": ["ok"], "properties": { "ok": { "type": "boolean" }, "command": { "type": "string" }, "exitCode": { "type": ["integer", "null"] }, "stdout": { "type": "string" }, "stderr": { "type": "string" }, "timedOut": { "type": "boolean" }, "truncated": { "type": "boolean" }, "denied": { "type": "boolean" }, "requiresConfirmation": { "type": "boolean" }, "error": { "type": "string" }, "reason": { "type": "string" }, "systemCode": { "type": "string" }, "signal": { "type": "string" } } },
       "implementationType": "waggle_builtin",
       "endpoint": "shell.exec",
       "requiredScope": "workspace:shell",

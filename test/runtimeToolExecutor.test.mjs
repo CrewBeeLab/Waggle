@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { test } from "node:test";
 import {
   AgentRunRepositoryService,
@@ -512,6 +512,121 @@ test("RuntimeToolExecutor allows safe echo command under Direct Mode shell ask p
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_shell_echo_1" && operation.operation === "shell" && operation.decision === "allow" && operation.reason === "shell_command_executed"));
   } finally {
     rmSync(workspaceRoot, { recursive: true, force: true });
+  }
+});
+
+test("RuntimeToolExecutor publishes governed shell process failures canonically", async () => {
+  const managedWorkspaceParent = mkdtempSync(join(tmpdir(), "waggle-shell-failures-"));
+  try {
+    const shellManifest = {
+      ...manifest,
+      agents: manifest.agents.map((agent) => ({ ...agent, policyOverlay: { ...agent.policyOverlay, allowedTools: [...agent.policyOverlay.allowedTools, "shell.exec"] } })),
+      toolManifest: { ...manifest.toolManifest, allowedTools: [...manifest.toolManifest.allowedTools, "shell.exec"] },
+      tools: [...manifest.tools, { name: "shell.exec", required: false, decision: "allow", reason: "governed shell" }],
+      policy: { ...manifest.policy, rules: [...manifest.policy.rules, { match: { tool: "shell.exec" }, decision: "allow", reason: "workspace policy" }], deniedTools: manifest.policy.deniedTools.filter((pattern) => pattern !== "shell.*") }
+    };
+    const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ managedWorkspaceParent, packageManifest: shellManifest });
+    const evidence = new RunEvidenceRepositoryService(repositories);
+    const executeShell = async (toolCallId, input) => await executor.execute(createRuntimeToolCallInput({ run, runPermissionBoundary, toolName: "shell.exec", toolCallId, input }));
+
+    const missing = await executeShell("tool_call_shell_missing_1", { command: "waggle-command-that-does-not-exist" });
+    assert.equal(missing.status, "error");
+    assert.equal(missing.reason, "shell_spawn_failed");
+    assert.equal(missing.output.ok, false);
+    assert.equal(missing.output.exitCode, null);
+    assert.equal(missing.output.error, "shell_spawn_failed");
+    assert.equal(missing.output.systemCode, "ENOENT");
+    assert.match(missing.output.reason, /ENOENT/u);
+    assert.ok(missing.output.reason.length < 128);
+
+    const nonzero = await executeShell("tool_call_shell_nonzero_1", { command: "node -e \"process.stdout.write('kept-out'),process.stderr.write('kept-err'),process.exit(1)\"" });
+    assert.equal(nonzero.status, "error");
+    assert.equal(nonzero.reason, "shell_command_nonzero_exit");
+    assert.equal(nonzero.output.exitCode, 1);
+    assert.match(nonzero.output.stdout, /kept-out/u);
+    assert.match(nonzero.output.stderr, /kept-err/u);
+
+    const stderrSuccess = await executeShell("tool_call_shell_stderr_success_1", { command: "node -e \"process.stderr.write('warning-only')\"" });
+    assert.equal(stderrSuccess.status, "ok");
+    assert.equal(stderrSuccess.output.exitCode, 0);
+    assert.match(stderrSuccess.output.stderr, /warning-only/u);
+
+    const timedOut = await executeShell("tool_call_shell_timeout_1", { command: "node -e \"setTimeout(function(){},10000)\"", timeoutMs: 10 });
+    assert.equal(timedOut.status, "error");
+    assert.equal(timedOut.reason, "shell_command_timed_out");
+    assert.equal(timedOut.output.timedOut, true);
+
+    const invalidCwd = await executeShell("tool_call_shell_invalid_cwd_1", { command: "echo unreachable", cwd: "missing-directory" });
+    assert.equal(invalidCwd.status, "error");
+    assert.equal(invalidCwd.reason, "shell_invalid_cwd");
+    assert.equal(invalidCwd.output.exitCode, null);
+
+    for (const toolCallId of ["tool_call_shell_missing_1", "tool_call_shell_nonzero_1", "tool_call_shell_timeout_1", "tool_call_shell_invalid_cwd_1"]) {
+      assert.equal((await repositories.toolCalls.get(toolCallId)).status, "failed");
+      const events = await repositories.traceEvents.list();
+      assert.equal(events.filter((event) => event.type === "tool.call.failed" && event.payload.toolCallId === toolCallId).length, 1);
+      assert.equal(events.filter((event) => event.type === "tool.call.completed" && event.payload.toolCallId === toolCallId).length, 0);
+    }
+    assert.equal((await repositories.toolCalls.get("tool_call_shell_stderr_success_1")).status, "executed");
+
+    const publicCalls = await evidence.listPublicToolCalls(run.id);
+    const missingPublic = publicCalls.find((toolCall) => toolCall.id === "tool_call_shell_missing_1");
+    assert.equal(missingPublic.status, "failed");
+    assert.equal(missingPublic.publicView.status, "failed");
+    assert.equal(missingPublic.publicView.outputPreview.kind, "terminal");
+    assert.equal(missingPublic.publicView.outputPreview.exitCode, undefined);
+    const publicEvents = await evidence.listProductRunEvents(run.id);
+    assert.equal(publicEvents.find((event) => event.type === "tool.call.failed" && event.payload.toolCallId === "tool_call_shell_missing_1").payload.publicView.status, "failed");
+  } finally {
+    rmSync(managedWorkspaceParent, { recursive: true, force: true });
+  }
+});
+
+test("RuntimeToolExecutor classifies non-executable and signaled processes as failed shell calls", { skip: process.platform === "win32" }, async () => {
+  const managedWorkspaceParent = mkdtempSync(join(tmpdir(), "waggle-shell-signal-"));
+  const originalPath = process.env.PATH;
+  try {
+    const nonExecutableName = "waggle-non-executable-command";
+    const nonExecutablePath = join(managedWorkspaceParent, nonExecutableName);
+    writeFileSync(nonExecutablePath, "#!/bin/sh\nexit 0\n", "utf8");
+    chmodSync(nonExecutablePath, 0o644);
+    process.env.PATH = `${managedWorkspaceParent}${delimiter}${originalPath ?? ""}`;
+    const shellManifest = {
+      ...manifest,
+      agents: manifest.agents.map((agent) => ({ ...agent, policyOverlay: { ...agent.policyOverlay, allowedTools: [...agent.policyOverlay.allowedTools, "shell.exec"] } })),
+      toolManifest: { ...manifest.toolManifest, allowedTools: [...manifest.toolManifest.allowedTools, "shell.exec"] },
+      tools: [...manifest.tools, { name: "shell.exec", required: false, decision: "allow", reason: "governed shell" }],
+      policy: { ...manifest.policy, rules: [...manifest.policy.rules, { match: { tool: "shell.exec" }, decision: "allow", reason: "workspace policy" }], deniedTools: manifest.policy.deniedTools.filter((pattern) => pattern !== "shell.*") }
+    };
+    const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture({ managedWorkspaceParent, packageManifest: shellManifest });
+    const nonExecutable = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "shell.exec",
+      toolCallId: "tool_call_shell_eacces_1",
+      input: { command: nonExecutableName }
+    }));
+    assert.equal(nonExecutable.status, "error");
+    assert.equal(nonExecutable.reason, "shell_spawn_failed");
+    assert.equal(nonExecutable.output.systemCode, "EACCES");
+
+    const result = await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "shell.exec",
+      toolCallId: "tool_call_shell_signal_1",
+      input: { command: "node -e \"process.kill(process.pid,'SIGTERM')\"" }
+    }));
+
+    assert.equal(result.status, "error");
+    assert.equal(result.reason, "shell_command_signaled");
+    assert.equal(result.output.signal, "SIGTERM");
+    assert.equal((await repositories.toolCalls.get("tool_call_shell_eacces_1")).status, "failed");
+    assert.equal((await repositories.toolCalls.get("tool_call_shell_signal_1")).status, "failed");
+  } finally {
+    if (originalPath === undefined) delete process.env.PATH;
+    else process.env.PATH = originalPath;
+    rmSync(managedWorkspaceParent, { recursive: true, force: true });
   }
 });
 

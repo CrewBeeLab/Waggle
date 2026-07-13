@@ -228,6 +228,13 @@ Acceptance evidence for a tool run:
 - tool output satisfies the ToolDefinition output schema;
 - workspace/file operations or artifacts appear in evidence when workspace tools are used.
 
+Shell failure regression coverage must additionally prove:
+
+- missing/non-executable commands, invalid cwd, timeout, signal termination, and non-zero exit produce exactly one `tool.call.failed` and a failed ToolCall record;
+- exit code zero with non-empty stderr remains `tool.call.completed` / succeeded;
+- bounded stdout/stderr, exit code when present, and safe structured failure code/reason agree across ToolCall detail, public event, preview, audit, and evidence projections;
+- the runtime receives the failed tool result and can continue the Agent loop, so a handled tool failure may still end with `run.succeeded`.
+
 If a live run fails before tool events with `401` or similar provider errors, treat it as model credential/configuration failure, not a Tool Proxy failure. Re-run with valid per-run credentials or a verified environment-backed credential.
 
 ## Benchmark smoke boundary

@@ -93,6 +93,8 @@ Timeline-relevant event types include:
 - `run.cancelled`
 - `run.expired`
 
+Tool terminal state is authoritative from the event type and `publicView.status`. In particular, `shell.exec` spawn errors, invalid working directories, timeouts, signal termination, and non-zero exits publish `tool.call.failed`; exit code zero publishes `tool.call.completed` even when stderr is non-empty. Desktop and SDK reducers must not infer failure from stderr, stdout, preview text, or the presence of an exit code.
+
 ## Core HTTP / SSE APIs Desktop should use
 
 ### Replay events
