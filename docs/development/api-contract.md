@@ -38,6 +38,10 @@ POST   /waggle/v1/packages/:packageId/versions/:version/deprecate
 POST   /waggle/v1/projects
 GET    /waggle/v1/projects/:projectId
 POST   /waggle/v1/projects/:projectId/runs
+GET    /waggle/v1/projects/:projectId/sessions
+POST   /waggle/v1/projects/:projectId/sessions
+GET    /waggle/v1/projects/:projectId/sessions/:sessionId
+POST   /waggle/v1/projects/:projectId/sessions/:sessionId/archive
 POST   /waggle/v1/runs
 GET    /waggle/internal/v1/projects/:projectId/workspaces
 GET    /waggle/internal/v1/workspaces/:workspaceId
@@ -89,6 +93,14 @@ GET    /waggle/v1/runtime-adapters/:adapterId/health
 ```
 
 Storage Profile Architecture adds a system diagnostics route at `/waggle/v1/system/storage`. The route exposes storage profile, driver, capability level, queue mode, worker lease mode, outbox mode, and migration status without exposing database URLs, product credentials, provider API keys, or secret material. Product-facing APIs do not change between SQLite Local Control Plane and PostgreSQL Server Control Plane profiles.
+
+## Project Session list projection
+
+`GET /waggle/v1/projects/:projectId/sessions` is the authoritative list endpoint for project workbenches. Each `PublicProjectSessionView` includes `latestRunSummary`, derived in one batch from canonical Run and confirmation trace records. It is never reconstructed from `metadata.sessionSummary`; that legacy internal metadata member is removed from the public projection.
+
+The public status vocabulary is `idle`, `running`, `waiting_for_approval`, `succeeded`, `failed`, `cancelled`, and `expired`. `idle` means that the Session has no Run and therefore has no `runId`. All non-terminal internal scheduling/execution statuses map to `running`; `waiting_for_confirmation` maps to `waiting_for_approval`. The summary also includes `updatedAt` and `pendingConfirmationCount`. Terminal summaries always report zero pending confirmations.
+
+Clients should render Session list status, activity, latest Run navigation, and approval badges directly from this response. They may still call `/sessions/:sessionId/runs` for a selected Session's detailed history, but must not fan that request out once per visible row. `latestRunSummary` remains optional in the schema for rolling compatibility with older Control Planes.
 
 ## Public event and Evidence projection
 

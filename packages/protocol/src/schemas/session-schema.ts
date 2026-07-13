@@ -7,6 +7,17 @@ export const projectSessionsResponseSchemaDescriptor = createSdkSchemaDescriptor
 export const agentRunRecordSchemaDescriptor = createSdkSchemaDescriptor("AgentRunRecord", "waggle.sdk.AgentRunRecord");
 
 const packageRefJsonSchema = { type: "object", required: ["id", "version"], properties: { id: { type: "string" }, version: { type: "string" } }, additionalProperties: false } as const;
+const publicProjectSessionLatestRunSummaryJsonSchema = {
+  type: "object",
+  required: ["status", "updatedAt", "pendingConfirmationCount"],
+  properties: {
+    runId: { type: "string" },
+    status: { enum: ["idle", "running", "waiting_for_approval", "succeeded", "failed", "cancelled", "expired"] },
+    updatedAt: { type: "string" },
+    pendingConfirmationCount: { type: "integer", minimum: 0 }
+  },
+  additionalProperties: false
+} as const;
 
 export const agentSessionRecordJsonSchema = {
   $id: agentSessionRecordSchemaDescriptor.id,
@@ -43,6 +54,7 @@ export const publicProjectSessionViewJsonSchema = {
     createdAt: { type: "string" },
     updatedAt: { type: "string" },
     archivedAt: { type: "string" },
+    latestRunSummary: publicProjectSessionLatestRunSummaryJsonSchema,
     metadata: { type: "object" }
   },
   additionalProperties: false

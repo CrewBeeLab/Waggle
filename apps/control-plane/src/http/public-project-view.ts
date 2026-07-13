@@ -1,4 +1,4 @@
-import type { AgentRunRecord, AgentSessionRecord, FileSystemBinding, JsonObject, ProjectRecord, PublicProjectSessionView, PublicProjectView, PublicProjectWorkspaceSummary, RunWorkspaceView } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, AgentSessionRecord, FileSystemBinding, JsonObject, ProjectRecord, PublicProjectSessionLatestRunSummary, PublicProjectSessionRunStatus, PublicProjectSessionView, PublicProjectView, PublicProjectWorkspaceSummary, RunTraceEvent, RunWorkspaceView } from "@crewbeelab/waggle-protocol";
 
 export function publicProjectView(project: ProjectRecord, filesystemBinding: FileSystemBinding | undefined): PublicProjectView {
   return {
@@ -49,8 +49,9 @@ export function publicProjectRunView(run: AgentRunRecord, project: ProjectRecord
   };
 }
 
-export function publicProjectSessionView(session: AgentSessionRecord): PublicProjectSessionView {
+export function publicProjectSessionView(session: AgentSessionRecord, latestRunSummary: PublicProjectSessionLatestRunSummary = idleProjectSessionRunSummary(session)): PublicProjectSessionView {
   const archivedAt = session.archivedAt ?? session.closedAt;
+  const metadata = publicProjectSessionMetadata(session.metadata);
   return {
     sessionId: session.id,
     id: session.id,
@@ -62,6 +63,77 @@ export function publicProjectSessionView(session: AgentSessionRecord): PublicPro
     createdAt: session.createdAt,
     updatedAt: session.updatedAt,
     ...(archivedAt === undefined ? {} : { archivedAt }),
-    ...(session.metadata === undefined ? {} : { metadata: session.metadata })
+    latestRunSummary,
+    ...(metadata === undefined ? {} : { metadata })
   };
+}
+
+export function publicProjectSessionLatestRunSummary(session: AgentSessionRecord, runs: readonly AgentRunRecord[], traceEvents: readonly RunTraceEvent[]): PublicProjectSessionLatestRunSummary {
+  const latestRun = runs
+    .filter((run) => run.sessionId === session.id)
+    .sort(compareRunsByCreation)[0];
+  if (latestRun === undefined) return idleProjectSessionRunSummary(session);
+
+  const status = publicProjectSessionRunStatus(latestRun.status);
+  return {
+    runId: latestRun.id,
+    status,
+    updatedAt: latestRun.updatedAt ?? latestRun.completedAt ?? latestRun.startedAt ?? latestRun.createdAt,
+    pendingConfirmationCount: terminalPublicRunStatuses.has(status)
+      ? 0
+      : pendingConfirmationCount(latestRun, traceEvents)
+  };
+}
+
+const terminalPublicRunStatuses = new Set<PublicProjectSessionRunStatus>(["succeeded", "failed", "cancelled", "expired"]);
+
+function idleProjectSessionRunSummary(session: AgentSessionRecord): PublicProjectSessionLatestRunSummary {
+  return { status: "idle", updatedAt: session.updatedAt, pendingConfirmationCount: 0 };
+}
+
+function publicProjectSessionRunStatus(status: AgentRunRecord["status"]): PublicProjectSessionRunStatus {
+  if (status === "waiting_for_confirmation") return "waiting_for_approval";
+  if (status === "succeeded" || status === "failed" || status === "cancelled" || status === "expired") return status;
+  return "running";
+}
+
+function compareRunsByCreation(left: AgentRunRecord, right: AgentRunRecord): number {
+  return right.createdAt.localeCompare(left.createdAt)
+    || (right.updatedAt ?? "").localeCompare(left.updatedAt ?? "")
+    || right.id.localeCompare(left.id);
+}
+
+function pendingConfirmationCount(run: AgentRunRecord, traceEvents: readonly RunTraceEvent[]): number {
+  const unresolved = new Set<string>();
+  const events = traceEvents
+    .filter((event) => event.runId === run.id)
+    .sort((left, right) => left.sequence - right.sequence || left.id.localeCompare(right.id));
+  for (const event of events) {
+    const confirmationId = confirmationIdFromTrace(event);
+    if (confirmationId === undefined) continue;
+    if (event.type === "confirmation.required" || event.type === "confirmation.requested" || event.type === "run.waiting_for_confirmation") {
+      unresolved.add(confirmationId);
+    } else if (event.type === "confirmation.recorded" || event.type === "confirmation.resolved" || event.type === "confirmation.received") {
+      unresolved.delete(confirmationId);
+    }
+  }
+  return run.status === "waiting_for_confirmation" ? Math.max(1, unresolved.size) : unresolved.size;
+}
+
+function confirmationIdFromTrace(event: RunTraceEvent): string | undefined {
+  for (const value of [event.payload.confirmationId, event.payload.proposalId]) {
+    if (typeof value === "string" && value.length > 0) return value;
+  }
+  const proposal = event.payload.businessEffectProposal;
+  if (typeof proposal === "object" && proposal !== null && !Array.isArray(proposal)) {
+    const proposalId = (proposal as Record<string, unknown>).proposalId;
+    if (typeof proposalId === "string" && proposalId.length > 0) return proposalId;
+  }
+  return undefined;
+}
+
+function publicProjectSessionMetadata(metadata: JsonObject | undefined): JsonObject | undefined {
+  if (metadata === undefined) return undefined;
+  const { sessionSummary: _internalSessionSummary, ...publicMetadata } = metadata;
+  return publicMetadata;
 }

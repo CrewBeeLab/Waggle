@@ -2,11 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import { AgentSessionArchivedError, normalizeFilesystemDriver, ProviderResolutionError, RequiredCapabilityMissingError, RunModelPolicyError } from "@crewbeelab/waggle-core";
 import { builtinCapabilityDefinitions } from "@crewbeelab/waggle-protocol";
-import type { AgentDefinition, AgentPackageBinding, AgentPackageManifest, AgentRunRecord, CreateProjectCapabilityBindingRequest, CreateProjectRequest, CreateProjectRunRequest, FileSystemBinding, PatchProjectCapabilityBindingRequest, ProjectArtifactView, ProjectRecord, ProjectTemplatePreviewRequest, WorkspaceRecord, JsonObject } from "@crewbeelab/waggle-protocol";
+import type { AgentDefinition, AgentPackageBinding, AgentPackageManifest, AgentRunRecord, AgentSessionRecord, CreateProjectCapabilityBindingRequest, CreateProjectRequest, CreateProjectRunRequest, FileSystemBinding, PatchProjectCapabilityBindingRequest, ProjectArtifactView, ProjectRecord, ProjectTemplatePreviewRequest, WorkspaceRecord, JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCreateProjectBody, parseCreateProjectRunBody, parseCreateProjectSessionBody, parsePatchProjectBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
-import { publicProjectRunView, publicProjectSessionView, publicProjectView } from "./public-project-view.js";
+import { publicProjectRunView, publicProjectSessionLatestRunSummary, publicProjectSessionView, publicProjectView } from "./public-project-view.js";
 
 interface RegisterProjectHttpRoutesInput {
   readonly app: FastifyInstance;
@@ -367,11 +367,16 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
       return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
     }
     const includeArchived = new URL(request.url, "http://waggle.local").searchParams.get("includeArchived") === "true";
-    const sessions = (await services.storage.repositories.agentSessions.list())
+    const [sessionRecords, runs, traceEvents] = await Promise.all([
+      services.storage.repositories.agentSessions.list(),
+      services.storage.repositories.agentRuns.list(),
+      services.storage.repositories.traceEvents.list()
+    ]);
+    const sessions = sessionRecords
       .filter((session) => session.projectId === project.id)
       .filter((session) => includeArchived || !isArchivedSessionStatus(session.status))
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-      .map((session) => publicProjectSessionView(session));
+      .map((session) => publicProjectSessionView(session, publicProjectSessionLatestRunSummary(session, runs, traceEvents)));
     return { projectId: project.id, sessions };
   });
 
@@ -380,7 +385,7 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (session === undefined || session.projectId !== request.params.projectId) {
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
     }
-    return { session: publicProjectSessionView(session) };
+    return { session: await publicProjectSessionViewWithLatestRun(services, session) };
   });
 
   app.post<{ Params: ProjectParams & { readonly sessionId: string } }>("/waggle/v1/projects/:projectId/sessions/:sessionId/archive", async (request, reply) => {
@@ -392,7 +397,7 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (archived === undefined) {
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
     }
-    return { session: publicProjectSessionView(archived) };
+    return { session: await publicProjectSessionViewWithLatestRun(services, archived) };
   });
 
   app.post<{ Params: ProjectParams & { readonly sessionId: string } }>("/waggle/v1/projects/:projectId/sessions/:sessionId/close", async (request, reply) => {
@@ -404,7 +409,7 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     if (archived === undefined) {
       return reply.code(404).send({ error: "session_not_found", sessionId: request.params.sessionId, projectId: request.params.projectId });
     }
-    return { session: publicProjectSessionView(archived) };
+    return { session: await publicProjectSessionViewWithLatestRun(services, archived) };
   });
 
   app.post("/waggle/v1/runs", async (request, reply) => {
@@ -460,6 +465,14 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     }
     return { runId: request.params.runId, operations: await services.runEvidence.listWorkspaceFileOperations(request.params.runId), diff: await services.runEvidence.getWorkspaceDiffSummary(request.params.runId) };
   });
+}
+
+async function publicProjectSessionViewWithLatestRun(services: ControlPlaneServices, session: AgentSessionRecord) {
+  const [runs, traceEvents] = await Promise.all([
+    services.storage.repositories.agentRuns.list(),
+    services.storage.repositories.traceEvents.list()
+  ]);
+  return publicProjectSessionView(session, publicProjectSessionLatestRunSummary(session, runs, traceEvents));
 }
 
 async function listProjectArtifacts(services: ControlPlaneServices, projectId: string): Promise<readonly ProjectArtifactView[]> {

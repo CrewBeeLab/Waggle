@@ -11,6 +11,17 @@ export interface PackageRef {
 
 export type AgentSessionStatus = "active" | "idle" | "archived";
 
+/** Stable, product-safe status vocabulary for the latest Run in a Session list. */
+export type PublicProjectSessionRunStatus = "idle" | "running" | "waiting_for_approval" | "succeeded" | "failed" | "cancelled" | "expired";
+
+export interface PublicProjectSessionLatestRunSummary {
+  /** Absent only when status is idle because the Session has no Runs. */
+  readonly runId?: string;
+  readonly status: PublicProjectSessionRunStatus;
+  readonly updatedAt: string;
+  readonly pendingConfirmationCount: number;
+}
+
 export interface AgentSessionRecord {
   readonly id: string;
   readonly projectId?: string;
@@ -41,6 +52,8 @@ export interface PublicProjectSessionView {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly archivedAt?: string;
+  /** Server-derived from canonical Run and confirmation records. Never sourced from Session metadata. */
+  readonly latestRunSummary?: PublicProjectSessionLatestRunSummary;
   readonly metadata?: JsonObject;
 }
 
