@@ -12,6 +12,8 @@ Waggle 必须允许 Desktop、CLI、SDK 调用方和产品后端选择 LLM，同
 
 本文是前后端联调、验收测试和后续模型 Provider 迭代的实现需求。公开协议类型以 `packages/protocol/src/model.ts` 为准。
 
+本文由 Waggle 仓库维护，是 Desktop、CLI、SDK 调用方及其他接入产品理解 Waggle 能力的唯一规范入口。接入方仓库不应复制或派生本文；若实现需要调整，应以 Waggle 的公开契约为依据，由对应项目自行维护其内部实现说明。
+
 本文对应实现的交付状态：
 
 | 范围 | 已交付能力 |
