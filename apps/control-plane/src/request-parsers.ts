@@ -327,7 +327,10 @@ export function parseCreateProjectRunBody(value: unknown, projectIdFromPath?: st
 
 function readRunModelRequest(value: unknown): RunModelRequest | undefined {
   if (!isJsonObject(value)) return undefined;
+  const connectionId = readNonEmptyStringField(value, "connectionId");
   const providerId = readNonEmptyStringField(value, "providerId");
+  const providerKind = readModelProviderKind(value.providerKind);
+  if ("providerKind" in value && providerKind === undefined) return undefined;
   const modelId = readNonEmptyStringField(value, "modelId") ?? readNonEmptyStringField(value, "model");
   const smallModelId = readNonEmptyStringField(value, "smallModelId") ?? readNonEmptyStringField(value, "small_model");
   const baseUrl = readNonEmptyStringField(value, "baseUrl") ?? readNonEmptyStringField(value, "baseURL");
@@ -337,7 +340,9 @@ function readRunModelRequest(value: unknown): RunModelRequest | undefined {
   if ("credential" in value && credential === undefined) return undefined;
   const reason = readNonEmptyStringField(value, "reason");
   const request: RunModelRequest = {
+    ...(connectionId === undefined ? {} : { connectionId }),
     ...(providerId === undefined ? {} : { providerId }),
+    ...(providerKind === undefined ? {} : { providerKind }),
     ...(modelId === undefined ? {} : { modelId }),
     ...(smallModelId === undefined ? {} : { smallModelId }),
     ...(baseUrl === undefined ? {} : { baseUrl }),
@@ -346,6 +351,10 @@ function readRunModelRequest(value: unknown): RunModelRequest | undefined {
     ...(reason === undefined ? {} : { reason })
   };
   return Object.keys(request).length === 0 ? undefined : request;
+}
+
+function readModelProviderKind(value: unknown): RunModelRequest["providerKind"] | undefined {
+  return value === "openai-responses" || value === "openai-chat-completions" || value === "anthropic-messages" || value === "google-generative-ai" || value === "google-vertex" || value === "bedrock-converse" || value === "openai-compatible" || value === "ollama" || value === "custom" ? value : undefined;
 }
 
 function readModelSettings(value: unknown): RunModelRequest["settings"] | undefined {
@@ -443,19 +452,32 @@ function normalizeCredentialFieldName(key: string): string {
   return key.replace(/[_-]/g, "").toLowerCase();
 }
 
-function isUnsafeModelBaseUrl(value: string | undefined): boolean {
+export function isUnsafeModelBaseUrl(value: string | undefined): boolean {
   if (value === undefined) {
     return false;
   }
   try {
     const parsed = new URL(value);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return true;
+    if (parsed.protocol === "http:" && !isLocalModelHost(parsed.hostname)) return true;
     if (parsed.username.length > 0 || parsed.password.length > 0) {
       return true;
     }
+    if (isCloudMetadataHost(parsed.hostname)) return true;
     return Array.from(parsed.searchParams.keys()).some((key) => /api[_-]?key|token|secret|authorization/i.test(key));
   } catch {
-    return /(?:api[_-]?key|token|secret|authorization)=/i.test(value);
+    return true;
   }
+}
+
+function isLocalModelHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return normalized === "localhost" || normalized === "::1" || normalized === "host.docker.internal" || normalized.startsWith("127.");
+}
+
+function isCloudMetadataHost(hostname: string): boolean {
+  const normalized = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return normalized === "169.254.169.254" || normalized === "metadata.google.internal";
 }
 
 function readModelCredentialRef(value: unknown): ModelCredentialRef | undefined {

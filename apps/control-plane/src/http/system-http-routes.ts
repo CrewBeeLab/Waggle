@@ -28,6 +28,8 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
       permissionExplain: true,
       trace: true,
       audit: true,
+      modelCatalog: true,
+      modelConnections: true,
       desktopSidecar: false,
       workerPool: true,
       sandbox: false

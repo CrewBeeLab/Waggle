@@ -2,6 +2,49 @@
 
 This guide covers only LLM provider/model configuration. It does not cover external product capability providers. Product capability providers continue to use ProviderBundle / ProviderInstallation / ProviderAvailability / RunProviderSurface. LLM providers use the separate ModelProvider / ModelProfile / ModelCredential / RunModelSurface path.
 
+For the frontend/backend requirements, API acceptance criteria, and iteration boundary behind this guide, see [Model Catalog and Connection Requirements](../development/model-catalog-connections-requirements.md).
+
+## Catalog and reusable connections
+
+The Control Plane exposes the model registry bundled with its installed runtime and reusable model connections:
+
+```text
+GET  /waggle/v1/model-catalog
+GET  /waggle/v1/model-connections
+POST /waggle/v1/model-connections
+GET  /waggle/v1/model-connections/:connectionId
+PATCH /waggle/v1/model-connections/:connectionId
+```
+
+Catalog metadata contains no credentials. A persistent connection stores an `env_ref`, external `secret_ref`, or an explicitly supported credentialless mode; it never stores an inline API key in ordinary configuration.
+
+```json
+{
+  "id": "mconn_team_zai",
+  "displayName": "Team Z.ai",
+  "providerId": "zai",
+  "providerKind": "openai-chat-completions",
+  "scope": { "type": "project", "projectId": "prj_example" },
+  "models": { "glm-5.1": { "name": "GLM 5.1" } },
+  "defaultModelId": "glm-5.1",
+  "credential": { "type": "env_ref", "envKey": "ZAI_API_KEY" },
+  "source": "catalog"
+}
+```
+
+Runs should normally reference the saved connection:
+
+```json
+{
+  "modelRequest": {
+    "connectionId": "mconn_team_zai",
+    "modelId": "glm-5.1"
+  }
+}
+```
+
+Do not combine `connectionId` with `providerId`, `providerKind`, `baseUrl`, or `credential`; the Control Plane rejects ambiguous mixed requests.
+
 ## Desktop config file
 
 Waggle Desktop and CLI Direct Mode can read a project `waggle.json` file with OpenCode-like model configuration:

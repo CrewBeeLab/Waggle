@@ -2,6 +2,7 @@ export type { ControlPlaneRoute, ControlPlaneRouteAudience, HttpMethod } from ".
 import { devApiRoutes } from "./dev-routes.js";
 import { healthApiRoutes } from "./health-routes.js";
 import { memoryApiRoutes } from "./memory-routes.js";
+import { modelApiRoutes } from "./model-routes.js";
 import { packageApiRoutes } from "./package-routes.js";
 import { proposalApiRoutes } from "./proposal-routes.js";
 import { productIntegrationApiRoutes } from "./product-integration-routes.js";
@@ -18,6 +19,7 @@ export {
   devApiRoutes,
   healthApiRoutes,
   memoryApiRoutes,
+  modelApiRoutes,
   packageApiRoutes,
   proposalApiRoutes,
   productIntegrationApiRoutes,
@@ -33,6 +35,7 @@ export {
 
 export const controlPlaneRoutes = [
   ...healthApiRoutes,
+  ...modelApiRoutes,
   ...sessionApiRoutes,
   ...projectApiRoutes,
   ...runApiRoutes,

@@ -7,6 +7,7 @@ import type {
   ChangeProposal,
   FileSystemBinding,
   MemoryRecord,
+  ModelConnection,
   ModelCredentialRecord,
   ModelProfile,
   ModelProviderConfig,
@@ -58,6 +59,7 @@ export function createRepositorySetWithFactory(factory: RepositorySetFactory): W
   return {
     productIntegrations: factory.create<ProductIntegrationRegistryRecord>("product_integrations", (integration) => integration.productId),
     modelProviderConfigs: factory.create<ModelProviderConfig>("model_provider_configs", (provider) => provider.id),
+    modelConnections: factory.create<ModelConnection>("model_connections", (connection) => connection.id),
     providerInstallations: factory.create<ProviderInstallation>("provider_installations", (installation) => installation.id),
     projects: factory.create<ProjectRecord>("projects", (project) => project.id),
     projectAgentPackageBindings: factory.create<AgentPackageBinding>("project_agent_package_bindings", (binding) => binding.id),

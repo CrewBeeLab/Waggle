@@ -6,6 +6,7 @@ import { registerAgentSessionHttpRoutes } from "./http/agent-session-http-routes
 import { registerDevConsoleHttpRoutes } from "./http/dev-console-http-routes.js";
 import { registerExplainHttpRoutes } from "./http/explain-http-routes.js";
 import { registerGovernanceHttpRoutes } from "./http/governance-http-routes.js";
+import { registerModelHttpRoutes } from "./http/model-http-routes.js";
 import { registerProductIntegrationHttpRoutes } from "./http/product-integration-http-routes.js";
 import { registerProjectHttpRoutes } from "./http/project-http-routes.js";
 import { registerSystemHttpRoutes } from "./http/system-http-routes.js";
@@ -22,6 +23,7 @@ interface RegisterControlPlaneHttpRoutesInput {
 export function registerControlPlaneHttpRoutes({ app, config, services }: RegisterControlPlaneHttpRoutesInput): void {
   registerDevConsoleHttpRoutes({ app });
   registerSystemHttpRoutes({ app, config, services });
+  registerModelHttpRoutes({ app, services });
   registerProductIntegrationHttpRoutes({ app, services });
   registerProjectHttpRoutes({ app, services });
   registerAgentPackageHttpRoutes({ app, services });

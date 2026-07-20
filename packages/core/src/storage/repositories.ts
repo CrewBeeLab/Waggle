@@ -7,6 +7,7 @@ import type {
   ChangeProposal,
   FileSystemBinding,
   MemoryRecord,
+  ModelConnection,
   ModelCredentialRecord,
   ModelProfile,
   ModelProviderConfig,
@@ -71,6 +72,7 @@ export interface WaggleRepository<TEntity> {
 export interface RegistryRepositories {
   readonly productIntegrations: WaggleRepository<ProductIntegrationRegistryRecord>;
   readonly modelProviderConfigs: WaggleRepository<ModelProviderConfig>;
+  readonly modelConnections: WaggleRepository<ModelConnection>;
   readonly providerInstallations: WaggleRepository<ProviderInstallation>;
   readonly agentPackages: WaggleRepository<AgentPackageManifest>;
   readonly agentPackageVersions: WaggleRepository<AgentPackageVersion>;

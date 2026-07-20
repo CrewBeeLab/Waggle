@@ -9,19 +9,40 @@ export interface ModelCredentialRef {
 export interface ModelSelection {
   readonly providerId: string;
   readonly model: string;
+  readonly providerKind?: ModelProviderKind;
   readonly baseUrl?: string;
   readonly credentialRef?: ModelCredentialRef;
   readonly thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
 }
 
-export type ModelProviderKind = "openai-responses" | "openai-chat-completions" | "anthropic-messages" | "openai-compatible" | "ollama" | "custom";
+export type ModelProviderKind = "openai-responses" | "openai-chat-completions" | "anthropic-messages" | "google-generative-ai" | "google-vertex" | "bedrock-converse" | "openai-compatible" | "ollama" | "custom";
 
 export interface ModelDefinition {
   readonly name?: string;
+  readonly providerKind?: ModelProviderKind;
+  readonly status?: "stable" | "preview" | "deprecated";
   readonly supportsToolCalling?: boolean;
   readonly supportsReasoning?: boolean;
   readonly supportsVision?: boolean;
   readonly supportsJsonSchema?: boolean;
+  readonly contextWindow?: number;
+  readonly maxOutputTokens?: number;
+}
+
+export interface ModelCatalogProvider {
+  readonly id: string;
+  readonly displayName: string;
+  readonly kind: ModelProviderKind;
+  readonly defaultBaseURL?: string;
+  readonly credentialEnvKeys: readonly string[];
+  readonly models: Readonly<Record<string, ModelDefinition>>;
+}
+
+export interface ModelCatalog {
+  readonly version: string;
+  readonly generatedAt: string;
+  readonly source: { readonly id: string; readonly version: string };
+  readonly providers: readonly ModelCatalogProvider[];
 }
 
 export interface ModelProviderConfig {
@@ -45,6 +66,51 @@ export interface ModelProviderConfig {
     readonly defaultEnvKey?: string;
     readonly allowInlineInConfig: false;
   };
+}
+
+export type ModelConnectionScope =
+  | { readonly type: "user"; readonly userId: string }
+  | { readonly type: "project"; readonly projectId: string }
+  | { readonly type: "system" };
+
+export type ModelConnectionCredential =
+  | { readonly type: "env_ref"; readonly envKey: string }
+  | { readonly type: "secret_ref"; readonly secretRef: string }
+  | { readonly type: "none" };
+
+export interface ModelConnection {
+  readonly id: string;
+  readonly displayName: string;
+  readonly providerId: string;
+  readonly providerKind: ModelProviderKind;
+  readonly scope: ModelConnectionScope;
+  readonly baseURL?: string;
+  readonly models: Readonly<Record<string, ModelDefinition>>;
+  readonly defaultModelId?: string;
+  readonly credential: ModelConnectionCredential;
+  readonly status: "active" | "disabled";
+  readonly source: "catalog" | "custom";
+  readonly catalogVersion?: string;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface CreateModelConnectionRequest {
+  readonly id?: string;
+  readonly displayName: string;
+  readonly providerId: string;
+  readonly providerKind: ModelProviderKind;
+  readonly scope: ModelConnectionScope;
+  readonly baseURL?: string;
+  readonly models: Readonly<Record<string, ModelDefinition>>;
+  readonly defaultModelId?: string;
+  readonly credential: ModelConnectionCredential;
+  readonly source?: "catalog" | "custom";
+  readonly catalogVersion?: string;
+}
+
+export interface ModelConnectionsResponse {
+  readonly modelConnections: readonly ModelConnection[];
 }
 
 export type ModelProfileScope =
@@ -93,7 +159,9 @@ export interface ModelSettings {
 }
 
 export interface RunModelRequest {
+  readonly connectionId?: string;
   readonly providerId?: string;
+  readonly providerKind?: ModelProviderKind;
   readonly modelId?: string;
   readonly smallModelId?: string;
   readonly baseUrl?: string;
@@ -113,6 +181,9 @@ export interface RunModelSurface {
   readonly agentPackageId: string;
   readonly actorRef: string;
   readonly providerId: string;
+  readonly providerKind?: ModelProviderKind;
+  readonly connectionId?: string;
+  readonly catalogVersion?: string;
   readonly modelId: string;
   readonly smallModelId?: string;
   readonly baseURLHash?: string;

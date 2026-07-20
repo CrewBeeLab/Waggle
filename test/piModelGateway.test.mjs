@@ -38,6 +38,34 @@ test("EnvironmentPiModelGateway fails closed when credential ref is unresolved",
   );
 });
 
+test("EnvironmentPiModelGateway honors explicit custom adapters and credentialless Ollama", async () => {
+  const gateway = new EnvironmentPiModelGateway({ env: { ANTHROPIC_API_KEY: "test-anthropic-key" } });
+  const anthropic = await gateway.resolve({
+    gateway: "waggle_model_gateway",
+    source: "run_request",
+    providerId: "company-anthropic",
+    providerKind: "anthropic-messages",
+    model: "company-sonnet",
+    baseUrl: "https://llm.example.com",
+    credentialRef: { kind: "env", ref: "ANTHROPIC_API_KEY" },
+    rawProviderKeysAvailableToRunner: false
+  });
+  assert.equal(anthropic.model.api, "anthropic-messages");
+  assert.equal(anthropic.model.baseUrl, "https://llm.example.com");
+
+  const ollama = await gateway.resolve({
+    gateway: "waggle_model_gateway",
+    source: "run_request",
+    providerId: "ollama",
+    providerKind: "ollama",
+    model: "qwen-coder",
+    baseUrl: "http://127.0.0.1:11434/v1",
+    rawProviderKeysAvailableToRunner: false
+  });
+  assert.equal(ollama.model.api, "openai-completions");
+  assert.equal(ollama.apiKey, undefined);
+});
+
 test("EnvironmentPiModelGateway resolves secret-store credential refs through injected resolver", async () => {
   const gateway = new EnvironmentPiModelGateway({
     env: {},

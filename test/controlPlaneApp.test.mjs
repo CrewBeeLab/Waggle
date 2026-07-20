@@ -833,6 +833,92 @@ test("Control Plane stores run model inline API keys as redacted run-scoped secr
   }
 });
 
+test("Control Plane exposes the runtime model catalog and resolves reusable model connections", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-model-connection-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+  const { app } = await createControlPlaneApp({ config });
+  try {
+    const catalogResponse = await app.inject({ method: "GET", url: "/waggle/v1/model-catalog" });
+    assert.equal(catalogResponse.statusCode, 200);
+    const catalog = catalogResponse.json();
+    assert.match(catalog.version, /^sha256:/);
+    assert.equal(catalog.source.id, "pi-ai-model-registry");
+    const zai = catalog.providers.find((provider) => provider.id === "zai");
+    assert.ok(zai);
+    assert.ok(zai.models["glm-5.1"]);
+
+    const connectionResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/model-connections",
+      payload: {
+        id: "mconn_test_zai",
+        displayName: "Test Z.ai",
+        providerId: "zai",
+        providerKind: "anthropic-messages",
+        scope: { type: "user", userId: "user_model_connection" },
+        models: { "glm-5.1": {} },
+        defaultModelId: "glm-5.1",
+        credential: { type: "env_ref", envKey: "ZAI_API_KEY" },
+        source: "catalog",
+        catalogVersion: catalog.version
+      }
+    });
+    assert.equal(connectionResponse.statusCode, 201);
+    assert.equal(connectionResponse.json().providerKind, zai.kind);
+    assert.equal(connectionResponse.json().credential.envKey, "ZAI_API_KEY");
+    assert.equal(JSON.stringify(connectionResponse.json()).includes("apiKey"), false);
+
+    const listResponse = await app.inject({ method: "GET", url: "/waggle/v1/model-connections" });
+    assert.equal(listResponse.statusCode, 200);
+    assert.equal(listResponse.json().modelConnections.length, 1);
+
+    const sessionResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions",
+      payload: {
+        id: "session_model_connection",
+        productId: "sample.product",
+        productSessionId: "product_session_model_connection",
+        workspaceId: "workspace_model_connection",
+        actorUserId: "user_model_connection",
+        packageRef: { id: "sample.assistant", version: "0.7.0" }
+      }
+    });
+    assert.equal(sessionResponse.statusCode, 201);
+
+    const runResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_model_connection/runs",
+      payload: {
+        id: "run_model_connection",
+        input: { type: "message", message: "Use the registered model connection" },
+        modelRequest: { connectionId: "mconn_test_zai" }
+      }
+    });
+    assert.equal(runResponse.statusCode, 201);
+    assert.equal(runResponse.json().metadata.modelSurface.connectionId, "mconn_test_zai");
+    assert.equal(runResponse.json().metadata.modelSurface.catalogVersion, catalog.version);
+
+    const conflictingResponse = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions/session_model_connection/runs",
+      payload: {
+        id: "run_model_connection_conflict",
+        input: { type: "message", message: "Do not mix connection and endpoint fields" },
+        modelRequest: { connectionId: "mconn_test_zai", baseUrl: "https://example.com/v1" }
+      }
+    });
+    assert.notEqual(conflictingResponse.statusCode, 201);
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("Control Plane creates Project-first run with internal workspace view", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-"));
   const config = loadControlPlaneConfigFromEnv({

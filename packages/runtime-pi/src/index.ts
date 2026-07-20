@@ -6,6 +6,7 @@ export * from "./pi-error-map.js";
 export * from "./pi-event-bridge.js";
 export * from "./pi-message-bridge.js";
 export * from "./pi-model-bridge.js";
+export * from "./pi-model-catalog.js";
 export * from "./pi-model-gateway.js";
 export * from "./pi-resource-loader.js";
 export * from "./pi-runtime-adapter.js";

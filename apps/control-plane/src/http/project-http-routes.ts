@@ -851,7 +851,9 @@ async function resolveIdempotentProjectRun(input: { readonly services: ControlPl
 
 function sanitizeProjectRunModelRequest(request: NonNullable<CreateProjectRunRequest["modelRequest"]>): JsonObject {
   return {
+    ...(request.connectionId === undefined ? {} : { connectionId: request.connectionId }),
     ...(request.providerId === undefined ? {} : { providerId: request.providerId }),
+    ...(request.providerKind === undefined ? {} : { providerKind: request.providerKind }),
     ...(request.modelId === undefined ? {} : { modelId: request.modelId }),
     ...(request.smallModelId === undefined ? {} : { smallModelId: request.smallModelId }),
     ...(request.baseUrl === undefined ? {} : { baseUrl: request.baseUrl }),

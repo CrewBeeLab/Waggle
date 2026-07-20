@@ -871,6 +871,7 @@ function resolveRuntimeModelSelection(runModel: ModelSelection | undefined, defa
   return {
     providerId: selected.providerId,
     model: selected.model,
+    ...(selected.providerKind === undefined ? {} : { providerKind: selected.providerKind }),
     ...(selected.baseUrl === undefined ? {} : { baseUrl: selected.baseUrl }),
     ...(selected.credentialRef === undefined ? {} : { credentialRef: selected.credentialRef }),
     ...(selected.thinkingLevel === undefined ? {} : { thinkingLevel: selected.thinkingLevel })

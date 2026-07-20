@@ -1,4 +1,4 @@
-import type { StorageHealth, StorageProfileInfo } from "@crewbeelab/waggle-protocol";
+import type { ModelCatalog, StorageHealth, StorageProfileInfo } from "@crewbeelab/waggle-protocol";
 import {
   AgentRunRepositoryService,
   AgentPackageRegistryService,
@@ -18,12 +18,13 @@ import {
   validateStorageRuntimeConfig,
   type StorageAdapter
 } from "@crewbeelab/waggle-core";
-import { createEnvironmentPiModelGateway, PiCoreAdapter } from "@crewbeelab/waggle-runtime-pi";
+import { createEnvironmentPiModelGateway, createPiModelCatalog, PiCoreAdapter } from "@crewbeelab/waggle-runtime-pi";
 import type { ControlPlaneConfig } from "./config.js";
 import { seedControlPlaneContractFixtures } from "./contract-fixture-seeding.js";
 import { createControlPlaneStorageAdapter } from "./control-plane-storage-adapter.js";
 
 export interface ControlPlaneServices {
+  readonly modelCatalog: ModelCatalog;
   readonly storage: StorageAdapter;
   readonly productIntegrations: ProductIntegrationRegistryService;
   readonly projects: ProjectService;
@@ -73,6 +74,7 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
   staleRunSweep.unref?.();
 
   return {
+    modelCatalog: createPiModelCatalog(),
     storage,
     productIntegrations: new ProductIntegrationRegistryService(storage.repositories),
     projects: new ProjectService({ repositories: storage.repositories, defaultWorkspacePlacement: defaultWorkspacePlacementFor(config) }),

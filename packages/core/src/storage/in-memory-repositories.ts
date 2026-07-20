@@ -1,6 +1,7 @@
 import type {
   AgentPackageManifest,
   AgentPackageVersion,
+  ModelConnection,
   ModelProviderConfig,
   ProductIntegrationRegistryRecord,
   ProviderInstallation,
@@ -51,6 +52,7 @@ export function createInMemoryRegistryRepositories(): RegistryRepositories {
   return {
     productIntegrations: new InMemoryRepository<ProductIntegrationRegistryRecord>("product_integrations", (integration) => integration.productId),
     modelProviderConfigs: new InMemoryRepository<ModelProviderConfig>("model_provider_configs", (provider) => provider.id),
+    modelConnections: new InMemoryRepository<ModelConnection>("model_connections", (connection) => connection.id),
     providerInstallations: new InMemoryRepository<ProviderInstallation>("provider_installations", (installation) => installation.id),
     agentPackages: new InMemoryRepository<AgentPackageManifest>("agent_packages", (manifest) => manifest.packageId),
     agentPackageVersions: new InMemoryRepository<AgentPackageVersion>("agent_package_versions", (version) => version.id),

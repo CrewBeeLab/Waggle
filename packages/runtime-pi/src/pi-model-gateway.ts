@@ -1,5 +1,5 @@
 import type { RuntimeModelSelection } from "@crewbeelab/waggle-protocol";
-import { getModels } from "@earendil-works/pi-ai";
+import { getModels, getProviders } from "@earendil-works/pi-ai";
 import type { Api, Model } from "@earendil-works/pi-ai";
 
 export interface PiModelGatewayBindingPlan {
@@ -71,12 +71,12 @@ export class EnvironmentPiModelGateway implements PiModelGateway {
       };
     }
     const apiKey = await this.resolveApiKey(selection);
-    if (apiKey === undefined) {
+    if (apiKey === undefined && !allowsAmbientCredential(selection)) {
       throw new Error(`model credential ref unresolved for provider=${selection.providerId} model=${selection.model} credentialKind=${selection.credentialRef?.kind ?? "none"}`);
     }
     return {
       model: resolvePiModel(selection),
-      apiKey,
+      ...(apiKey === undefined ? {} : { apiKey }),
       ...(selection.credentialRef === undefined ? {} : { credentialRef: selection.credentialRef }),
       mode: "provider",
       rawProviderKeysAvailableToRunner: false
@@ -113,7 +113,8 @@ export function createEnvironmentPiModelGateway(options: EnvironmentPiModelGatew
 }
 
 function resolvePiModel(selection: RuntimeModelSelection): Model<Api> {
-  const knownModel = selection.providerId === "zai" ? getModels("zai").find((model) => model.id === selection.model) : undefined;
+  const knownProvider = getProviders().find((provider) => provider === selection.providerId);
+  const knownModel = knownProvider === undefined ? undefined : getModels(knownProvider).find((model) => model.id === selection.model);
   const baseModel = knownModel ?? createOpenAICompatibleModel(selection, selection.providerId);
   const resolved: Model<Api> = {
     ...baseModel,
@@ -128,9 +129,9 @@ function createOpenAICompatibleModel(selection: RuntimeModelSelection, providerI
   const model: Model<Api> = {
     id: selection.model,
     name: selection.model,
-    api: "openai-completions",
+    api: apiForProviderKind(selection.providerKind),
     provider: providerId,
-    baseUrl: selection.baseUrl ?? "https://open.bigmodel.cn/api/coding/paas/v4",
+    baseUrl: selection.baseUrl ?? defaultBaseUrl(providerId),
     reasoning: selection.thinkingLevel !== "off",
     input: ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
@@ -138,6 +139,26 @@ function createOpenAICompatibleModel(selection: RuntimeModelSelection, providerI
     maxTokens: 131072
   };
   return applyBigModelCompatOverrides(providerId === "zai" ? { ...model, compat: { supportsDeveloperRole: false, thinkingFormat: "zai", zaiToolStream: true } } : model);
+}
+
+function apiForProviderKind(kind: RuntimeModelSelection["providerKind"]): Api {
+  if (kind === "openai-responses") return "openai-responses";
+  if (kind === "anthropic-messages") return "anthropic-messages";
+  if (kind === "google-generative-ai") return "google-generative-ai";
+  if (kind === "google-vertex") return "google-vertex";
+  if (kind === "bedrock-converse") return "bedrock-converse-stream";
+  return "openai-completions";
+}
+
+function defaultBaseUrl(providerId: string): string {
+  if (providerId === "local_faux") return "http://127.0.0.1/v1";
+  if (providerId === "zai") return "https://open.bigmodel.cn/api/coding/paas/v4";
+  if (providerId === "ollama") return "http://127.0.0.1:11434/v1";
+  throw new Error(`custom model provider requires baseUrl: provider=${providerId}`);
+}
+
+function allowsAmbientCredential(selection: RuntimeModelSelection): boolean {
+  return selection.providerKind === "ollama" || selection.providerId === "ollama" || selection.providerId === "amazon-bedrock" || selection.providerId === "google-vertex";
 }
 
 function applyBigModelCompatOverrides(model: Model<Api>): Model<Api> {

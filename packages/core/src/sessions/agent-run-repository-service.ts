@@ -32,7 +32,7 @@ export interface CreateAgentRunInput {
 }
 
 export class AgentRunRepositoryService {
-  constructor(private readonly repositories: Pick<WaggleRepositories, "projects" | "projectCapabilityBindings" | "productIntegrations" | "providerAvailability" | "providerInstallations" | "sessionProviderProfiles" | "runProviderSurfaces" | "runModelSurfaces" | "modelCredentials" | "toolDefinitions" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue" | "outboxEvents" | "callbackDeliveries">, private readonly now: () => string = () => new Date().toISOString(), private readonly options: { readonly defaultModel?: ModelSelection; readonly modelSecretStore?: ModelCredentialSecretStore } = {}) {}
+  constructor(private readonly repositories: Pick<WaggleRepositories, "projects" | "projectCapabilityBindings" | "productIntegrations" | "providerAvailability" | "providerInstallations" | "sessionProviderProfiles" | "runProviderSurfaces" | "runModelSurfaces" | "modelConnections" | "modelCredentials" | "toolDefinitions" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue" | "outboxEvents" | "callbackDeliveries">, private readonly now: () => string = () => new Date().toISOString(), private readonly options: { readonly defaultModel?: ModelSelection; readonly modelSecretStore?: ModelCredentialSecretStore } = {}) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
     const idempotency = await this.resolveIdempotentCreate(input);
@@ -586,7 +586,9 @@ function createIdempotencyComparableRequest(input: CreateAgentRunInput): JsonObj
 function sanitizeRunModelRequestForMetadata(request: RunModelRequest | undefined): JsonObject {
   if (request === undefined) return {};
   return {
+    ...(request.connectionId === undefined ? {} : { connectionId: request.connectionId }),
     ...(request.providerId === undefined ? {} : { providerId: request.providerId }),
+    ...(request.providerKind === undefined ? {} : { providerKind: request.providerKind }),
     ...(request.modelId === undefined ? {} : { modelId: request.modelId }),
     ...(request.smallModelId === undefined ? {} : { smallModelId: request.smallModelId }),
     ...(request.baseUrl === undefined ? {} : { baseUrl: request.baseUrl }),
@@ -596,10 +598,13 @@ function sanitizeRunModelRequestForMetadata(request: RunModelRequest | undefined
   };
 }
 
-function sanitizeRunModelSurfaceForMetadata(surface: { readonly id: string; readonly providerId: string; readonly modelId: string; readonly credentialSource: string; readonly credentialFingerprint?: string; readonly resolvedFrom: readonly string[] }): JsonObject {
+function sanitizeRunModelSurfaceForMetadata(surface: { readonly id: string; readonly providerId: string; readonly providerKind?: string; readonly connectionId?: string; readonly catalogVersion?: string; readonly modelId: string; readonly credentialSource: string; readonly credentialFingerprint?: string; readonly resolvedFrom: readonly string[] }): JsonObject {
   return {
     id: surface.id,
     providerId: surface.providerId,
+    ...(surface.providerKind === undefined ? {} : { providerKind: surface.providerKind }),
+    ...(surface.connectionId === undefined ? {} : { connectionId: surface.connectionId }),
+    ...(surface.catalogVersion === undefined ? {} : { catalogVersion: surface.catalogVersion }),
     modelId: surface.modelId,
     credentialSource: surface.credentialSource,
     ...(surface.credentialFingerprint === undefined ? {} : { credentialFingerprint: surface.credentialFingerprint }),
@@ -610,6 +615,7 @@ function sanitizeRunModelSurfaceForMetadata(surface: { readonly id: string; read
 function sanitizeModelSelectionForMetadata(model: ModelSelection): JsonObject {
   return {
     providerId: model.providerId,
+    ...(model.providerKind === undefined ? {} : { providerKind: model.providerKind }),
     model: model.model,
     ...(model.baseUrl === undefined ? {} : { baseUrl: model.baseUrl }),
     ...(model.thinkingLevel === undefined ? {} : { thinkingLevel: model.thinkingLevel }),
