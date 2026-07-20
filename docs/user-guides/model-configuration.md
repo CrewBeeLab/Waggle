@@ -45,6 +45,43 @@ Runs should normally reference the saved connection:
 
 Do not combine `connectionId` with `providerId`, `providerKind`, `baseUrl`, or `credential`; the Control Plane rejects ambiguous mixed requests.
 
+## Frontend and SDK integration
+
+The delivered SDK surface is available from `@crewbeelab/waggle-sdk` `0.8.14` or newer:
+
+```ts
+const [catalog, response] = await Promise.all([
+  client.models.catalog(),
+  client.models.connections()
+]);
+
+const connection = await client.models.saveConnection({
+  displayName: "Project Z.ai",
+  providerId: "zai",
+  providerKind: "openai-chat-completions",
+  scope: { type: "project", projectId: "prj_example" },
+  models: { "glm-5.1": {} },
+  defaultModelId: "glm-5.1",
+  credential: { type: "env_ref", envKey: "ZAI_API_KEY" },
+  source: "catalog",
+  catalogVersion: catalog.version
+});
+
+await client.projects.createRun("prj_example", {
+  actorRef: "user:yong",
+  input: { task: "Review the project" },
+  modelRequest: { connectionId: connection.id, modelId: "glm-5.1" }
+});
+
+await client.models.setConnectionStatus(connection.id, "disabled");
+```
+
+Posting an explicit existing `id` through `saveConnection` replaces the Connection configuration while retaining its original creation time. The status method only enables or disables. There is no delete API in this iteration.
+
+Frontend model selectors should show Catalog models for discovery but treat them as unavailable until a usable Connection exists. One provider may have multiple Connections, so clients must key server rows by `connectionId`, not collapse them by `providerId`. The Control Plane default emits no `modelRequest`; a server Connection emits only `connectionId`, `modelId`, and optional settings.
+
+Waggle Desktop currently implements Catalog/Connection loading and selection plus the existing device-local provider dialog. The next server-management UI can use the SDK calls above, but must offer only environment references, external secret references, or supported credentialless modes. The current server API does not accept a raw key for a persistent Connection. See the [frontend integration specification](../development/model-catalog-connections-requirements.md#5-frontend-integration-specification) for merge rules, states, errors, refresh behavior, and test cases.
+
 ## Desktop config file
 
 Waggle Desktop and CLI Direct Mode can read a project `waggle.json` file with OpenCode-like model configuration:

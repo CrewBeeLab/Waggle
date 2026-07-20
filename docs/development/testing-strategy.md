@@ -89,6 +89,28 @@ Acceptance evidence:
 - public responses do not expose internal workspace handles unless the endpoint is explicitly dev/evidence scoped;
 - run evidence includes RunPermissionBoundary, trace, audit, tool calls, permission decisions, workspace operations, and redacted model credentials where relevant.
 
+### Model Catalog and Connection integration
+
+Use when changing Catalog generation, provider adapters, Connection persistence/validation, model request parsing, RunModelSurface resolution, SDK model APIs, or Desktop model selection.
+
+Minimum source-side path:
+
+```bash
+npm run build:ts
+node --test --test-name-pattern "Control Plane exposes the runtime model catalog" test/controlPlaneApp.test.mjs
+node --test test/piModelGateway.test.mjs
+npm run verify:sdk-drift
+```
+
+Cross-repository path:
+
+```bash
+cd ../waggle-sdk && npm run check
+cd ../waggle-desktop && npm run ci
+```
+
+Acceptance evidence must prove Catalog version/source, Catalog/provider model validation, Connection persistence without raw keys, active/scope/model policy enforcement, no mixed Connection/inline authority, native/custom adapter selection, Desktop server-Connection request mapping, and preserved Control Plane default/device-provider compatibility. For a packaged live check, rebuild Waggle, register an env-ref Connection, create and execute a real Run through it, then inspect RunModelSurface and evidence for `connectionId`/Catalog provenance and credential redaction.
+
 ### Tool Proxy and workspace tool integration
 
 Use when changing `RuntimeToolExecutor`, Tool Registry schema, Product Provider protocol, workspace tools, permission decisions, or tool output validation.

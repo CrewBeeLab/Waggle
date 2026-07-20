@@ -25,6 +25,12 @@ GET    /waggle/v1/protocol
 GET    /waggle/v1/openapi.json
 GET    /waggle/v1/schemas/:schemaName.json
 
+GET    /waggle/v1/model-catalog
+GET    /waggle/v1/model-connections
+POST   /waggle/v1/model-connections
+GET    /waggle/v1/model-connections/:connectionId
+PATCH  /waggle/v1/model-connections/:connectionId
+
 POST   /waggle/v1/packages
 GET    /waggle/v1/packages
 GET    /waggle/v1/packages/:packageId
@@ -93,6 +99,14 @@ GET    /waggle/v1/runtime-adapters/:adapterId/health
 ```
 
 Storage Profile Architecture adds a system diagnostics route at `/waggle/v1/system/storage`. The route exposes storage profile, driver, capability level, queue mode, worker lease mode, outbox mode, and migration status without exposing database URLs, product credentials, provider API keys, or secret material. Product-facing APIs do not change between SQLite Local Control Plane and PostgreSQL Server Control Plane profiles.
+
+## Model Catalog and Connection contract
+
+`GET /waggle/v1/model-catalog` returns the versioned provider/model metadata bundled with the running Waggle runtime. Catalog data contains no account or credential state. `GET /waggle/v1/model-connections` returns reusable Connection records, and `POST /waggle/v1/model-connections` creates or replaces a record. Posting the same explicit `id` is the current full-update operation; `PATCH` changes only `status` between `active` and `disabled`. Delete is not implemented.
+
+Persistent Connection credentials are references only: `env_ref`, external `secret_ref`, or an explicitly allowed credentialless `none`. Raw keys remain available only on the run-scoped `modelRequest.credential.inline_api_key` compatibility path with `persist=false`. A Connection-backed Run sends `connectionId` and optional `modelId`; combining `connectionId` with provider, adapter, endpoint, or credential fields is rejected with `409 run_model_policy_denied`.
+
+Connection-management validation failures return HTTP `400` with a stable `error` field such as `invalid_model_connection_request`, `model_catalog_provider_not_found`, `model_connection_requires_models`, `model_connection_default_model_not_found`, `model_connection_requires_base_url`, `unsafe_model_base_url`, or `model_connection_requires_credential_ref`. Missing Connections return `404 model_connection_not_found`. Frontend behavior, error recovery, and current authorization limitations are specified in [Model Catalog and Connection Requirements](./model-catalog-connections-requirements.md).
 
 ## Project Session list projection
 
