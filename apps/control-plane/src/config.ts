@@ -64,8 +64,8 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
   modelGateway: {
     defaultModel: {
       providerId: "zai",
-      model: "glm-5.1",
-      baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
+      model: "glm-5.2",
+      baseUrl: "https://api.z.ai/api/coding/paas/v4",
       credentialRef: { kind: "env", ref: "ZAI_API_KEY" },
       thinkingLevel: "medium"
     },

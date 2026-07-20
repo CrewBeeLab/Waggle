@@ -1,6 +1,6 @@
 import type { RuntimeModelSelection } from "@crewbeelab/waggle-protocol";
-import { getModels, getProviders } from "@earendil-works/pi-ai";
 import type { Api, Model } from "@earendil-works/pi-ai";
+import { getBuiltinModels, getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 
 export interface PiModelGatewayBindingPlan {
   readonly providerId: string;
@@ -113,8 +113,8 @@ export function createEnvironmentPiModelGateway(options: EnvironmentPiModelGatew
 }
 
 function resolvePiModel(selection: RuntimeModelSelection): Model<Api> {
-  const knownProvider = getProviders().find((provider) => provider === selection.providerId);
-  const knownModel = knownProvider === undefined ? undefined : getModels(knownProvider).find((model) => model.id === selection.model);
+  const knownProvider = getBuiltinProviders().find((provider) => provider === selection.providerId);
+  const knownModel = knownProvider === undefined ? undefined : getBuiltinModels(knownProvider).find((model) => model.id === selection.model);
   const baseModel = knownModel ?? createOpenAICompatibleModel(selection, selection.providerId);
   const resolved: Model<Api> = {
     ...baseModel,
@@ -152,7 +152,7 @@ function apiForProviderKind(kind: RuntimeModelSelection["providerKind"]): Api {
 
 function defaultBaseUrl(providerId: string): string {
   if (providerId === "local_faux") return "http://127.0.0.1/v1";
-  if (providerId === "zai") return "https://open.bigmodel.cn/api/coding/paas/v4";
+  if (providerId === "zai") return "https://api.z.ai/api/coding/paas/v4";
   if (providerId === "ollama") return "http://127.0.0.1:11434/v1";
   throw new Error(`custom model provider requires baseUrl: provider=${providerId}`);
 }

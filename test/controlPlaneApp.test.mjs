@@ -15,7 +15,7 @@ function readJson(path) {
 
 const samplePackageManifest = readJson("../examples/sample-agent-package/agent.package.json");
 const localFauxModel = { providerId: "local_faux", model: "local-deterministic-runtime" };
-const bigModelSelection = { providerId: "zai", model: "glm-5.1", baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4", credentialRef: { kind: "env", ref: "ZAI_API_KEY" }, thinkingLevel: "medium" };
+const bigModelSelection = { providerId: "zai", model: "glm-5.2", baseUrl: "https://api.z.ai/api/coding/paas/v4", credentialRef: { kind: "env", ref: "ZAI_API_KEY" }, thinkingLevel: "medium" };
 
 function createPackageManifest(packageId, version) {
   return {
@@ -422,8 +422,7 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
         inputRef: "input_ref_http_1",
         idempotencyKey: "idem_run_test_http_1",
         input: { type: "message", message: "Create a safe run" },
-        contextPatch: { currentRoute: "/test" },
-        model: bigModelSelection
+        contextPatch: { currentRoute: "/test" }
       }
     });
     assert.equal(createRunResponse.statusCode, 201);
@@ -447,8 +446,7 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
         inputRef: "input_ref_http_1",
         idempotencyKey: "idem_run_test_http_1",
         input: { type: "message", message: "Create a safe run" },
-        contextPatch: { currentRoute: "/test" },
-        model: bigModelSelection
+        contextPatch: { currentRoute: "/test" }
       }
     });
     assert.equal(duplicateIdempotentRunResponse.statusCode, 201);
@@ -487,7 +485,7 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     const modelSurfaceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/run-model-surface" });
     assert.equal(modelSurfaceResponse.statusCode, 200);
     assert.equal(modelSurfaceResponse.json().runModelSurface.providerId, "zai");
-    assert.equal(modelSurfaceResponse.json().runModelSurface.modelId, "glm-5.1");
+    assert.equal(modelSurfaceResponse.json().runModelSurface.modelId, "glm-5.2");
     assert.equal(modelSurfaceResponse.json().runModelSurface.credentialSource, "env");
     assert.equal("apiKey" in modelSurfaceResponse.json().runModelSurface, false);
 
@@ -847,9 +845,21 @@ test("Control Plane exposes the runtime model catalog and resolves reusable mode
     const catalog = catalogResponse.json();
     assert.match(catalog.version, /^sha256:/);
     assert.equal(catalog.source.id, "pi-ai-model-registry");
+    assert.equal(catalog.source.version, "pi-ai@0.80.10");
     const zai = catalog.providers.find((provider) => provider.id === "zai");
     assert.ok(zai);
-    assert.ok(zai.models["glm-5.1"]);
+    assert.equal(zai.kind, "openai-chat-completions");
+    assert.equal(zai.defaultBaseURL, "https://api.z.ai/api/coding/paas/v4");
+    assert.deepEqual(zai.models["glm-5.2"], {
+      name: "GLM-5.2",
+      providerKind: "openai-chat-completions",
+      supportsToolCalling: true,
+      supportsReasoning: true,
+      supportsVision: false,
+      contextWindow: 1_000_000,
+      maxOutputTokens: 131_072
+    });
+    assert.equal("supportsJsonSchema" in zai.models["glm-5.2"], false);
 
     const connectionResponse = await app.inject({
       method: "POST",
@@ -860,8 +870,8 @@ test("Control Plane exposes the runtime model catalog and resolves reusable mode
         providerId: "zai",
         providerKind: "anthropic-messages",
         scope: { type: "user", userId: "user_model_connection" },
-        models: { "glm-5.1": {} },
-        defaultModelId: "glm-5.1",
+        models: { "glm-5.2": {} },
+        defaultModelId: "glm-5.2",
         credential: { type: "env_ref", envKey: "ZAI_API_KEY" },
         source: "catalog",
         catalogVersion: catalog.version
@@ -902,6 +912,22 @@ test("Control Plane exposes the runtime model catalog and resolves reusable mode
     assert.equal(runResponse.statusCode, 201);
     assert.equal(runResponse.json().metadata.modelSurface.connectionId, "mconn_test_zai");
     assert.equal(runResponse.json().metadata.modelSurface.catalogVersion, catalog.version);
+    assert.equal(runResponse.json().metadata.modelSurface.modelId, "glm-5.2");
+    assert.equal(runResponse.json().metadata.modelSurface.credentialSource, "env");
+    assert.equal(JSON.stringify(runResponse.json()).includes("apiKey"), false);
+
+    const surfaceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_model_connection/run-model-surface" });
+    assert.equal(surfaceResponse.statusCode, 200);
+    assert.equal(surfaceResponse.json().runModelSurface.connectionId, "mconn_test_zai");
+    assert.equal(surfaceResponse.json().runModelSurface.modelId, "glm-5.2");
+    assert.equal(surfaceResponse.json().runModelSurface.credentialSource, "env");
+    assert.equal(JSON.stringify(surfaceResponse.json()).includes("apiKey"), false);
+
+    const evidenceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_model_connection/evidence" });
+    assert.equal(evidenceResponse.statusCode, 200);
+    assert.equal(evidenceResponse.json().runModelSurface.connectionId, "mconn_test_zai");
+    assert.equal(evidenceResponse.json().runModelSurface.modelId, "glm-5.2");
+    assert.equal(JSON.stringify(evidenceResponse.json()).includes("apiKey"), false);
 
     const conflictingResponse = await app.inject({
       method: "POST",
@@ -1899,8 +1925,8 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     WAGGLE_DEVELOPER_API_TOKEN: "developer-test-token"
   });
   assert.equal(config.modelGateway.defaultModel.providerId, "zai");
-  assert.equal(config.modelGateway.defaultModel.model, "glm-5.1");
-  assert.equal(config.modelGateway.defaultModel.baseUrl, "https://open.bigmodel.cn/api/coding/paas/v4");
+  assert.equal(config.modelGateway.defaultModel.model, "glm-5.2");
+  assert.equal(config.modelGateway.defaultModel.baseUrl, "https://api.z.ai/api/coding/paas/v4");
   assert.deepEqual(config.modelGateway.defaultModel.credentialRef, { kind: "env", ref: "ZAI_API_KEY" });
 
   const deliveredCallbackCalls = [];

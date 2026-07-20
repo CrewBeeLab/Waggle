@@ -1,6 +1,7 @@
 import { agentLoopContinue, runAgentLoop } from "@earendil-works/pi-agent-core";
 import type { AgentContext, AgentEvent, AgentLoopConfig, AgentMessage, AgentTool, AgentToolResult } from "@earendil-works/pi-agent-core";
-import { fauxAssistantMessage, fauxToolCall, registerFauxProvider } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
+import { registerFauxProvider } from "@earendil-works/pi-ai/compat";
 import type { Message, Model, TSchema } from "@earendil-works/pi-ai";
 import type { JsonObject, RunTraceEvent, RuntimeExecutionInput, RuntimeExecutionResult, RuntimeMessage, RuntimeRunInput, RuntimeToolCallResult, ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { piEventBridgePlan, type PiEventBridgePlan } from "./pi-event-bridge.js";

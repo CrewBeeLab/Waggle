@@ -482,8 +482,8 @@ if (typeof corePackage.devDependencies?.["@types/pg"] !== "string") {
 
 const runtimePiPackage = readJson("packages/runtime-pi/package.json");
 for (const piDependency of ["@earendil-works/pi-agent-core", "@earendil-works/pi-ai", "@earendil-works/pi-coding-agent"]) {
-  if (runtimePiPackage.dependencies?.[piDependency] !== "0.74.0") {
-    errors.push(`runtime-pi package must pin PI dependency ${piDependency}@0.74.0`);
+  if (runtimePiPackage.dependencies?.[piDependency] !== "0.80.10") {
+    errors.push(`runtime-pi package must pin PI dependency ${piDependency}@0.80.10`);
   }
 }
 

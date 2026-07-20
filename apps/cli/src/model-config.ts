@@ -28,9 +28,9 @@ interface ProviderPreset {
 
 const providerPresets: Record<string, ProviderPreset> = {
   zai: {
-    name: "Zhipu Coding Plan",
-    baseURL: "https://open.bigmodel.cn/api/coding/paas/v4",
-    models: { "glm-5.1": { name: "GLM 5.1" } }
+    name: "Z.ai Coding Plan",
+    baseURL: "https://api.z.ai/api/coding/paas/v4",
+    models: { "glm-5.2": { name: "GLM-5.2" } }
   }
 };
 
@@ -140,17 +140,17 @@ export function redactRunModelRequest(request: RunModelRequest | undefined): Run
 export function projectModelConfigTemplate(): WaggleModelConfig {
   return {
     $schema: "https://waggle.dev/config.json",
-    model: "zai/glm-5.1",
-    small_model: "zai/glm-5.1",
+    model: "zai/glm-5.2",
+    small_model: "zai/glm-5.2",
     provider: {
       zai: {
         name: "Z.ai",
         kind: "openai-compatible",
         options: {
-          baseURL: "https://open.bigmodel.cn/api/coding/paas/v4",
+          baseURL: "https://api.z.ai/api/coding/paas/v4",
           apiKey: "{env:ZAI_API_KEY}"
         },
-        models: { "glm-5.1": { name: "GLM 5.1" } }
+        models: { "glm-5.2": { name: "GLM-5.2" } }
       }
     }
   };

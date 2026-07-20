@@ -9,18 +9,18 @@ Waggle Desktop 和 CLI Direct Mode 可以读取项目中的 `waggle.json` 文件
 ```json
 {
   "$schema": "https://waggle.dev/config.json",
-  "model": "zai/glm-5.1",
-  "small_model": "zai/glm-5.1",
+  "model": "zai/glm-5.2",
+  "small_model": "zai/glm-5.2",
   "provider": {
     "zai": {
       "name": "Z.ai",
       "kind": "openai-compatible",
       "options": {
-        "baseURL": "https://open.bigmodel.cn/api/coding/paas/v4",
+        "baseURL": "https://api.z.ai/api/coding/paas/v4",
         "apiKey": "{env:ZAI_API_KEY}"
       },
       "models": {
-        "glm-5.1": { "name": "GLM 5.1" }
+        "glm-5.2": { "name": "GLM-5.2" }
       }
     }
   }
@@ -41,13 +41,13 @@ Waggle Desktop 和 CLI Direct Mode 可以读取项目中的 `waggle.json` 文件
 CLI helper：
 
 ```bash
-waggle connect zai --env ZAI_API_KEY --base-url https://open.bigmodel.cn/api/coding/paas/v4
-waggle connect zai --api-key <provider-key> --base-url https://open.bigmodel.cn/api/coding/paas/v4
+waggle connect zai --env ZAI_API_KEY --base-url https://api.z.ai/api/coding/paas/v4
+waggle connect zai --api-key <provider-key> --base-url https://api.z.ai/api/coding/paas/v4
 waggle connect zai --api-key-file .local/zai_token
 cat .local/zai_token | waggle connect zai --api-key-stdin
 waggle models list
-waggle models use zai/glm-5.1
-waggle models use-small zai/glm-5.1
+waggle models use zai/glm-5.2
+waggle models use-small zai/glm-5.2
 waggle models doctor
 ```
 
@@ -61,8 +61,8 @@ Control Plane 在启动时从环境变量读取默认模型。
 
 ```bash
 WAGGLE_MODEL_PROVIDER_ID=zai
-WAGGLE_MODEL_ID=glm-5.1
-WAGGLE_MODEL_BASE_URL=https://open.bigmodel.cn/api/coding/paas/v4
+WAGGLE_MODEL_ID=glm-5.2
+WAGGLE_MODEL_BASE_URL=https://api.z.ai/api/coding/paas/v4
 WAGGLE_MODEL_CREDENTIAL_ENV=ZAI_API_KEY
 WAGGLE_MODEL_THINKING_LEVEL=medium
 ZAI_API_KEY=<real-provider-key>
@@ -72,8 +72,8 @@ ZAI_API_KEY=<real-provider-key>
 
 ```text
 providerId: zai
-model: glm-5.1
-baseUrl: https://open.bigmodel.cn/api/coding/paas/v4
+model: glm-5.2
+baseUrl: https://api.z.ai/api/coding/paas/v4
 credentialRef: env/ZAI_API_KEY
 thinkingLevel: medium
 ```
@@ -83,7 +83,7 @@ thinkingLevel: medium
 | 环境变量 | 是否必需 | 用途 |
 | --- | --- | --- |
 | `WAGGLE_MODEL_PROVIDER_ID` | 否 | 逻辑 LLM provider id。默认 `zai`。 |
-| `WAGGLE_MODEL_ID` | 否 | 通过 model gateway 发送的 model id。默认 `glm-5.1`。 |
+| `WAGGLE_MODEL_ID` | 否 | 通过 model gateway 发送的 model id。默认 `glm-5.2`。 |
 | `WAGGLE_MODEL_BASE_URL` | 否 | Provider endpoint base URL。 |
 | `WAGGLE_MODEL_CREDENTIAL_ENV` | 否 | 保存真实 provider key 的环境变量名。默认 `ZAI_API_KEY`。 |
 | `WAGGLE_MODEL_THINKING_LEVEL` | 否 | 取值为 `off`、`minimal`、`low`、`medium`、`high`、`xhigh` 之一。 |
@@ -107,8 +107,8 @@ thinkingLevel: medium
 {
   "model": {
     "providerId": "zai",
-    "model": "glm-5.1",
-    "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
+    "model": "glm-5.2",
+    "baseUrl": "https://api.z.ai/api/coding/paas/v4",
     "credentialRef": {
       "kind": "env",
       "ref": "ZAI_API_KEY"
@@ -132,7 +132,7 @@ Honeydo 等外部产品可以通过 `modelRequest` 传入 run-scoped model key�
   "input": { "message": "整理今天会议记录为待办" },
   "modelRequest": {
     "providerId": "zai",
-    "modelId": "glm-5.1",
+    "modelId": "glm-5.2",
     "settings": {
       "reasoningEffort": "medium",
       "maxOutputTokens": 8192
@@ -175,8 +175,8 @@ product_integration
 
 ```bash
 export WAGGLE_MODEL_PROVIDER_ID=zai
-export WAGGLE_MODEL_ID=glm-5.1
-export WAGGLE_MODEL_BASE_URL=https://open.bigmodel.cn/api/coding/paas/v4
+export WAGGLE_MODEL_ID=glm-5.2
+export WAGGLE_MODEL_BASE_URL=https://api.z.ai/api/coding/paas/v4
 export WAGGLE_MODEL_CREDENTIAL_ENV=ZAI_API_KEY
 export WAGGLE_MODEL_THINKING_LEVEL=medium
 export ZAI_API_KEY='<real-provider-key>'
@@ -186,8 +186,8 @@ export ZAI_API_KEY='<real-provider-key>'
 
 ```powershell
 $env:WAGGLE_MODEL_PROVIDER_ID = "zai"
-$env:WAGGLE_MODEL_ID = "glm-5.1"
-$env:WAGGLE_MODEL_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"
+$env:WAGGLE_MODEL_ID = "glm-5.2"
+$env:WAGGLE_MODEL_BASE_URL = "https://api.z.ai/api/coding/paas/v4"
 $env:WAGGLE_MODEL_CREDENTIAL_ENV = "ZAI_API_KEY"
 $env:WAGGLE_MODEL_THINKING_LEVEL = "medium"
 $env:ZAI_API_KEY = "<real-provider-key>"

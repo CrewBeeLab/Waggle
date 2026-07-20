@@ -49,9 +49,9 @@ test("PI runtime adapter uses core layer as production default", () => {
   assert.ok(codingSdkAdapter.includes('from "@earendil-works/pi-coding-agent"'));
   assert.ok(codingSdkAdapter.includes("createAgentSession"));
   assert.ok(codingSdkAdapter.includes("productionDefault: false"));
-  assert.ok(runtimePiPackage.includes('"@earendil-works/pi-agent-core": "0.74.0"'));
-  assert.ok(runtimePiPackage.includes('"@earendil-works/pi-ai": "0.74.0"'));
-  assert.ok(runtimePiPackage.includes('"@earendil-works/pi-coding-agent": "0.74.0"'));
+  assert.ok(runtimePiPackage.includes('"@earendil-works/pi-agent-core": "0.80.10"'));
+  assert.ok(runtimePiPackage.includes('"@earendil-works/pi-ai": "0.80.10"'));
+  assert.ok(runtimePiPackage.includes('"@earendil-works/pi-coding-agent": "0.80.10"'));
   assert.ok(securityPolicy.includes('"productionAdapter": "pi-core"'));
   assert.ok(securityPolicy.includes('"debugAdapter": "pi-coding-sdk"'));
   assert.ok(runner.includes("PiCoreAdapter"));

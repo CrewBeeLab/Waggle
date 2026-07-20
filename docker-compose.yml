@@ -37,8 +37,8 @@ services:
       WAGGLE_HTTP_HOST: 0.0.0.0
       WAGGLE_HTTP_PORT: 8787
       WAGGLE_MODEL_PROVIDER_ID: ${WAGGLE_MODEL_PROVIDER_ID:-zai}
-      WAGGLE_MODEL_ID: ${WAGGLE_MODEL_ID:-glm-5.1}
-      WAGGLE_MODEL_BASE_URL: ${WAGGLE_MODEL_BASE_URL:-https://open.bigmodel.cn/api/coding/paas/v4}
+      WAGGLE_MODEL_ID: ${WAGGLE_MODEL_ID:-glm-5.2}
+      WAGGLE_MODEL_BASE_URL: ${WAGGLE_MODEL_BASE_URL:-https://api.z.ai/api/coding/paas/v4}
       WAGGLE_MODEL_CREDENTIAL_ENV: ${WAGGLE_MODEL_CREDENTIAL_ENV:-ZAI_API_KEY}
       WAGGLE_MODEL_THINKING_LEVEL: ${WAGGLE_MODEL_THINKING_LEVEL:-medium}
       ZAI_API_KEY: ${ZAI_API_KEY:-replace-with-local-model-provider-key}

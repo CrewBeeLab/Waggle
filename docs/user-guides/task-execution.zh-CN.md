@@ -32,13 +32,13 @@ Waggle CLI 是 HTTP-first 的：本地模式连接 localhost Control Plane sidec
 
 ```bash
 export ZAI_API_KEY="..."
-waggle connect zai --env ZAI_API_KEY --base-url https://open.bigmodel.cn/api/coding/paas/v4
+waggle connect zai --env ZAI_API_KEY --base-url https://api.z.ai/api/coding/paas/v4
 ```
 
 或把 key 保存到本机 auth fallback，不提交原始 key：
 
 ```bash
-waggle connect zai --api-key-file ./zai-api-key.txt --base-url https://open.bigmodel.cn/api/coding/paas/v4
+waggle connect zai --api-key-file ./zai-api-key.txt --base-url https://api.z.ai/api/coding/paas/v4
 ```
 
 ### 创建或打开 Project
@@ -204,8 +204,8 @@ curl -sS -X POST "http://127.0.0.1:8787/waggle/v1/projects/${PROJECT_ID}/runs" \
     },
     "modelRequest": {
       "providerId": "zai",
-      "modelId": "glm-5.1",
-      "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
+      "modelId": "glm-5.2",
+      "baseUrl": "https://api.z.ai/api/coding/paas/v4",
       "credential": {
         "type": "env_ref",
         "envKey": "ZAI_API_KEY"
@@ -230,8 +230,8 @@ $runBody = @{
   }
   modelRequest = @{
     providerId = "zai"
-    modelId = "glm-5.1"
-    baseUrl = "https://open.bigmodel.cn/api/coding/paas/v4"
+    modelId = "glm-5.2"
+    baseUrl = "https://api.z.ai/api/coding/paas/v4"
     credential = @{
       type = "env_ref"
       envKey = "ZAI_API_KEY"

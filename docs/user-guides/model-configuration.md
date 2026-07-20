@@ -25,8 +25,8 @@ Catalog metadata contains no credentials. A persistent connection stores an `env
   "providerId": "zai",
   "providerKind": "openai-chat-completions",
   "scope": { "type": "project", "projectId": "prj_example" },
-  "models": { "glm-5.1": { "name": "GLM 5.1" } },
-  "defaultModelId": "glm-5.1",
+  "models": { "glm-5.2": { "name": "GLM-5.2" } },
+  "defaultModelId": "glm-5.2",
   "credential": { "type": "env_ref", "envKey": "ZAI_API_KEY" },
   "source": "catalog"
 }
@@ -38,7 +38,7 @@ Runs should normally reference the saved connection:
 {
   "modelRequest": {
     "connectionId": "mconn_team_zai",
-    "modelId": "glm-5.1"
+    "modelId": "glm-5.2"
   }
 }
 ```
@@ -60,8 +60,8 @@ const connection = await client.models.saveConnection({
   providerId: "zai",
   providerKind: "openai-chat-completions",
   scope: { type: "project", projectId: "prj_example" },
-  models: { "glm-5.1": {} },
-  defaultModelId: "glm-5.1",
+  models: { "glm-5.2": {} },
+  defaultModelId: "glm-5.2",
   credential: { type: "env_ref", envKey: "ZAI_API_KEY" },
   source: "catalog",
   catalogVersion: catalog.version
@@ -70,7 +70,7 @@ const connection = await client.models.saveConnection({
 await client.projects.createRun("prj_example", {
   actorRef: "user:yong",
   input: { task: "Review the project" },
-  modelRequest: { connectionId: connection.id, modelId: "glm-5.1" }
+  modelRequest: { connectionId: connection.id, modelId: "glm-5.2" }
 });
 
 await client.models.setConnectionStatus(connection.id, "disabled");
@@ -89,18 +89,18 @@ Waggle Desktop and CLI Direct Mode can read a project `waggle.json` file with Op
 ```json
 {
   "$schema": "https://waggle.dev/config.json",
-  "model": "zai/glm-5.1",
-  "small_model": "zai/glm-5.1",
+  "model": "zai/glm-5.2",
+  "small_model": "zai/glm-5.2",
   "provider": {
     "zai": {
       "name": "Z.ai",
       "kind": "openai-compatible",
       "options": {
-        "baseURL": "https://open.bigmodel.cn/api/coding/paas/v4",
+        "baseURL": "https://api.z.ai/api/coding/paas/v4",
         "apiKey": "{env:ZAI_API_KEY}"
       },
       "models": {
-        "glm-5.1": { "name": "GLM 5.1" }
+        "glm-5.2": { "name": "GLM-5.2" }
       }
     }
   }
@@ -121,13 +121,13 @@ Project-shared config may declare provider/model/baseURL/env references. It must
 CLI helpers:
 
 ```bash
-waggle connect zai --env ZAI_API_KEY --base-url https://open.bigmodel.cn/api/coding/paas/v4
-waggle connect zai --api-key <provider-key> --base-url https://open.bigmodel.cn/api/coding/paas/v4
+waggle connect zai --env ZAI_API_KEY --base-url https://api.z.ai/api/coding/paas/v4
+waggle connect zai --api-key <provider-key> --base-url https://api.z.ai/api/coding/paas/v4
 waggle connect zai --api-key-file .local/zai_token
 cat .local/zai_token | waggle connect zai --api-key-stdin
 waggle models list
-waggle models use zai/glm-5.1
-waggle models use-small zai/glm-5.1
+waggle models use zai/glm-5.2
+waggle models use-small zai/glm-5.2
 waggle models doctor
 ```
 
@@ -141,8 +141,8 @@ The Control Plane reads the default model from environment variables at startup.
 
 ```bash
 WAGGLE_MODEL_PROVIDER_ID=zai
-WAGGLE_MODEL_ID=glm-5.1
-WAGGLE_MODEL_BASE_URL=https://open.bigmodel.cn/api/coding/paas/v4
+WAGGLE_MODEL_ID=glm-5.2
+WAGGLE_MODEL_BASE_URL=https://api.z.ai/api/coding/paas/v4
 WAGGLE_MODEL_CREDENTIAL_ENV=ZAI_API_KEY
 WAGGLE_MODEL_THINKING_LEVEL=medium
 ZAI_API_KEY=<real-provider-key>
@@ -152,8 +152,8 @@ Default values are defined in `apps/control-plane/src/config.ts`:
 
 ```text
 providerId: zai
-model: glm-5.1
-baseUrl: https://open.bigmodel.cn/api/coding/paas/v4
+model: glm-5.2
+baseUrl: https://api.z.ai/api/coding/paas/v4
 credentialRef: env/ZAI_API_KEY
 thinkingLevel: medium
 ```
@@ -163,7 +163,7 @@ thinkingLevel: medium
 | Environment variable | Required | Purpose |
 | --- | --- | --- |
 | `WAGGLE_MODEL_PROVIDER_ID` | No | Logical LLM provider id. Defaults to `zai`. |
-| `WAGGLE_MODEL_ID` | No | Model id sent through the model gateway. Defaults to `glm-5.1`. |
+| `WAGGLE_MODEL_ID` | No | Model id sent through the model gateway. Defaults to `glm-5.2`. |
 | `WAGGLE_MODEL_BASE_URL` | No | Provider endpoint base URL. |
 | `WAGGLE_MODEL_CREDENTIAL_ENV` | No | Name of the env var containing the real provider key. Defaults to `ZAI_API_KEY`. |
 | `WAGGLE_MODEL_THINKING_LEVEL` | No | One of `off`, `minimal`, `low`, `medium`, `high`, `xhigh`. |
@@ -187,8 +187,8 @@ Run creation may override the model by passing a `model` object:
 {
   "model": {
     "providerId": "zai",
-    "model": "glm-5.1",
-    "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
+    "model": "glm-5.2",
+    "baseUrl": "https://api.z.ai/api/coding/paas/v4",
     "credentialRef": {
       "kind": "env",
       "ref": "ZAI_API_KEY"
@@ -212,7 +212,7 @@ External products such as Honeydo can pass a run-scoped model key through `model
   "input": { "message": "整理今天会议记录为待办" },
   "modelRequest": {
     "providerId": "zai",
-    "modelId": "glm-5.1",
+    "modelId": "glm-5.2",
     "settings": {
       "reasoningEffort": "medium",
       "maxOutputTokens": 8192
@@ -255,8 +255,8 @@ The default executable resolver supports env-backed credentials. The Control Pla
 
 ```bash
 export WAGGLE_MODEL_PROVIDER_ID=zai
-export WAGGLE_MODEL_ID=glm-5.1
-export WAGGLE_MODEL_BASE_URL=https://open.bigmodel.cn/api/coding/paas/v4
+export WAGGLE_MODEL_ID=glm-5.2
+export WAGGLE_MODEL_BASE_URL=https://api.z.ai/api/coding/paas/v4
 export WAGGLE_MODEL_CREDENTIAL_ENV=ZAI_API_KEY
 export WAGGLE_MODEL_THINKING_LEVEL=medium
 export ZAI_API_KEY='<real-provider-key>'
@@ -266,8 +266,8 @@ export ZAI_API_KEY='<real-provider-key>'
 
 ```powershell
 $env:WAGGLE_MODEL_PROVIDER_ID = "zai"
-$env:WAGGLE_MODEL_ID = "glm-5.1"
-$env:WAGGLE_MODEL_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"
+$env:WAGGLE_MODEL_ID = "glm-5.2"
+$env:WAGGLE_MODEL_BASE_URL = "https://api.z.ai/api/coding/paas/v4"
 $env:WAGGLE_MODEL_CREDENTIAL_ENV = "ZAI_API_KEY"
 $env:WAGGLE_MODEL_THINKING_LEVEL = "medium"
 $env:ZAI_API_KEY = "<real-provider-key>"

@@ -23,6 +23,8 @@ Waggle 必须允许 Desktop、CLI、SDK 调用方和产品后端选择 LLM，同
 | Waggle Desktop | 读取并合并服务端 Catalog/Connection 与设备 Provider，展示不可直接执行的 Catalog 条目，选择服务端 Connection，并发送 `connectionId`。 |
 | Desktop 服务端 Connection 管理 UI | 本轮未交付。创建、更新、启停 API 已通过 SDK/HTTP 提供，供下一轮前端迭代使用。 |
 
+当前经审查的 Runtime Registry 基线为 `@earendil-works/pi-ai@0.80.10`。Control Plane 内置默认模型为 Z.ai `glm-5.2`，使用上游定义的 `openai-completions` adapter、`https://api.z.ai/api/coding/paas/v4` Coding endpoint 和 `{ kind: "env", ref: "ZAI_API_KEY" }` 凭据引用；原始 key 不进入普通配置或持久化记录。
+
 本文对“当前已实现”和“下一轮前端迭代”的区分是规范性边界。前端不能因为 Catalog 中存在某个条目，就推断服务端已经支持密钥托管、OAuth、实时模型发现或自动 fallback。
 
 ## 2. 技术基线与设计原则
@@ -177,7 +179,7 @@ UI 应只向普通用户呈现三个概念：
 
 | 概念 | 含义 | 是否可执行 |
 | --- | --- | --- |
-| Model | 一个命名的 LLM 能力，例如 `glm-5.1`；仅有元数据不代表已有访问权。 | 只有通过可用 Connection 或 Control Plane Default 才能执行。 |
+| Model | 一个命名的 LLM 能力，例如 `glm-5.2`；仅有元数据不代表已有访问权。 | 只有通过可用 Connection 或 Control Plane Default 才能执行。 |
 | Provider | 用于发现和分组的厂商或协议来源。 | 否。Catalog Provider 不是已认证账号。 |
 | Connection | 可复用的端点、凭据绑定和模型 Allowlist。 | Active 且 Scope 匹配时可执行。 |
 

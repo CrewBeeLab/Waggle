@@ -8,8 +8,8 @@ test("EnvironmentPiModelGateway resolves BigModel GLM through credential ref", a
     gateway: "waggle_model_gateway",
     source: "waggle_default",
     providerId: "zai",
-    model: "glm-5.1",
-    baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
+    model: "glm-5.2",
+    baseUrl: "https://api.z.ai/api/coding/paas/v4",
     credentialRef: { kind: "env", ref: "ZAI_API_KEY" },
     thinkingLevel: "medium",
     rawProviderKeysAvailableToRunner: false
@@ -17,8 +17,15 @@ test("EnvironmentPiModelGateway resolves BigModel GLM through credential ref", a
 
   assert.equal(resolved.mode, "provider");
   assert.equal(resolved.model.provider, "zai");
-  assert.equal(resolved.model.id, "glm-5.1");
-  assert.equal(resolved.model.baseUrl, "https://open.bigmodel.cn/api/coding/paas/v4");
+  assert.equal(resolved.model.id, "glm-5.2");
+  assert.equal(resolved.model.api, "openai-completions");
+  assert.equal(resolved.model.baseUrl, "https://api.z.ai/api/coding/paas/v4");
+  assert.equal(resolved.model.reasoning, true);
+  assert.deepEqual(resolved.model.input, ["text"]);
+  assert.equal(resolved.model.contextWindow, 1_000_000);
+  assert.equal(resolved.model.maxTokens, 131_072);
+  assert.equal(resolved.model.compat?.zaiToolStream, true);
+  assert.equal(resolved.model.compat?.supportsReasoningEffort, true);
   assert.equal(resolved.apiKey, "test-secret-key");
   assert.equal(resolved.rawProviderKeysAvailableToRunner, false);
 });
