@@ -1,95 +1,95 @@
-# Model Catalog and Connection Requirements
+# Model Catalog 与 Model Connection 需求及前端接入方案
 
-## 1. Purpose
+## 1. 目标
 
-Waggle must let Desktop, CLI, SDK clients, and product backends select an LLM without coupling UI state, provider credentials, runtime protocol details, and run evidence into one object.
+Waggle 必须允许 Desktop、CLI、SDK 调用方和产品后端选择 LLM，同时避免把 UI 状态、Provider 凭据、运行时协议细节和 Run 证据耦合到同一个对象中。
 
-The minimum product flow is:
+最小产品流程为：
 
 ```text
-choose a model -> connect credentials or endpoint -> select the connection -> create a run
+选择模型 -> 配置凭据或端点 -> 选择 Connection -> 创建 Run
 ```
 
-This document is the implementation requirement for frontend/backend integration, acceptance testing, and later model-provider iteration. Public protocol types remain authoritative in `packages/protocol/src/model.ts`.
+本文是前后端联调、验收测试和后续模型 Provider 迭代的实现需求。公开协议类型以 `packages/protocol/src/model.ts` 为准。
 
-Delivery snapshot for the implementation documented here:
+本文对应实现的交付状态：
 
-| Surface | Delivered behavior |
+| 范围 | 已交付能力 |
 | --- | --- |
-| Waggle Control Plane | Catalog and Connection HTTP APIs, persistent Connection repositories, Connection-backed Run resolution, sanitized RunModelSurface evidence. |
-| `@crewbeelab/waggle-sdk` | Typed `client.models.*` APIs and public model contracts, released in `0.8.14`. |
-| Waggle Desktop | Reads and merges server Catalog/Connections with device providers, renders unavailable Catalog entries, selects server Connections, and sends `connectionId`. |
-| Desktop server-Connection management UI | Not delivered in this iteration. Create/update/status operations are available through SDK/HTTP for the next frontend iteration. |
+| Waggle Control Plane | Catalog 与 Connection HTTP API、Connection 持久化仓储、基于 Connection 的 Run 解析、脱敏后的 RunModelSurface 证据。 |
+| `@crewbeelab/waggle-sdk` | 类型化 `client.models.*` API 和公开模型契约，已在 `0.8.14` 发布。 |
+| Waggle Desktop | 读取并合并服务端 Catalog/Connection 与设备 Provider，展示不可直接执行的 Catalog 条目，选择服务端 Connection，并发送 `connectionId`。 |
+| Desktop 服务端 Connection 管理 UI | 本轮未交付。创建、更新、启停 API 已通过 SDK/HTTP 提供，供下一轮前端迭代使用。 |
 
-When this document distinguishes **implemented now** from **next frontend iteration**, that boundary is normative. Frontend code must not infer server-side key storage, OAuth, live model discovery, or automatic fallback from the presence of a Catalog entry.
+本文对“当前已实现”和“下一轮前端迭代”的区分是规范性边界。前端不能因为 Catalog 中存在某个条目，就推断服务端已经支持密钥托管、OAuth、实时模型发现或自动 fallback。
 
-## 2. Baseline and principles
+## 2. 技术基线与设计原则
 
-The design follows the current agent-harness baseline:
+本方案对齐当前 Agent Harness 技术基线：
 
-- OpenCode separates `/connect` credentials from provider/model configuration and obtains standard provider metadata from AI SDK and Models.dev: <https://opencode.ai/docs/providers>.
-- Codex separates model selection, model-provider configuration, base URL, environment-backed headers, and auth commands: <https://github.com/openai/codex/blob/main/codex-rs/core/config.schema.json>.
-- Claude Code documents LLM gateways as the central point for authentication, routing, cost controls, and audit logging: <https://docs.anthropic.com/en/docs/claude-code/llm-gateway>.
+- OpenCode 将 `/connect` 凭据与 Provider/Model 配置分离，并从 AI SDK 和 Models.dev 获取标准 Provider 元数据：<https://opencode.ai/docs/providers>。
+- Codex 将模型选择、Model Provider 配置、Base URL、环境变量 Header 和认证命令分离：<https://github.com/openai/codex/blob/main/codex-rs/core/config.schema.json>。
+- Claude Code 将 LLM Gateway 定义为认证、路由、成本控制和审计的集中入口：<https://docs.anthropic.com/en/docs/claude-code/llm-gateway>。
 
-Waggle therefore applies these rules:
+Waggle 因此遵循以下规则：
 
-1. Catalog metadata is not a credential or user account.
-2. A Model Connection represents one executable endpoint and credential binding.
-3. A Run normally references a Connection; complete provider parameters remain an ephemeral compatibility path.
-4. Raw provider keys never enter normal configuration, run metadata, traces, events, evidence, or repository records.
-5. Runtime adapter selection is explicit. OpenAI Responses, Chat Completions, Anthropic Messages, Google, Bedrock, and Ollama are not assumed to be interchangeable.
-6. Every accepted model selection is resolved by the Control Plane and recorded as a sanitized RunModelSurface.
+1. Catalog 元数据不是凭据，也不是用户账号。
+2. Model Connection 表示一个可执行端点及其凭据绑定。
+3. Run 通常引用 Connection；完整 Provider 参数只保留为一次性兼容路径。
+4. Provider 原始密钥不得进入普通配置、Run 元数据、Trace、Event、Evidence 或 Repository Record。
+5. 运行时 Adapter 必须显式选择，不能假设 OpenAI Responses、Chat Completions、Anthropic Messages、Google、Bedrock 和 Ollama 互相兼容。
+6. 每次被接受的模型选择都必须由 Control Plane 解析，并以脱敏 RunModelSurface 记录。
 
-## 3. Domain model
+## 3. 领域模型
 
 ### 3.1 Model Catalog
 
-`ModelCatalog` is read-only metadata generated from the model registry bundled with the installed runtime package.
+`ModelCatalog` 是从已安装 Runtime Package 内置模型注册表生成的只读元数据。
 
-Required fields:
+必需字段：
 
-| Field | Requirement |
+| 字段 | 要求 |
 | --- | --- |
-| `version` | Deterministic hash of normalized provider/model metadata. |
-| `generatedAt` | Time this Control Plane materialized the catalog. |
-| `source` | Registry identity and installed registry version. |
-| `providers` | Provider descriptors and their known models. |
+| `version` | 规范化 Provider/Model 元数据的确定性哈希。 |
+| `generatedAt` | 当前 Control Plane 生成 Catalog 的时间。 |
+| `source` | 注册表标识和已安装版本。 |
+| `providers` | Provider 描述及其已知模型。 |
 
-Each model may describe display name, runtime adapter kind, reasoning/vision support, context window, and output-token limit. Missing capability data means unknown, not unsupported.
+每个模型可以包含显示名称、运行时 Adapter 类型、Reasoning/Vision 支持、Context Window 和最大输出 Token。能力字段缺失表示“未知”，不表示“不支持”。
 
-Catalog updates are delivered through runtime/package dependency updates and CI review. A running server must not silently download and activate unreviewed provider metadata.
+Catalog 更新随 Runtime/Package 依赖更新进入，并经过 CI 审查。运行中的服务不得静默下载并启用未经审查的 Provider 元数据。
 
 ### 3.2 Model Connection
 
-`ModelConnection` is a reusable executable configuration:
+`ModelConnection` 是可复用的可执行配置，包含：
 
-- stable connection ID and display name;
-- logical provider ID;
-- runtime adapter kind;
-- user, project, or system scope;
-- optional base URL;
-- allowed model definitions and optional default model;
-- credential reference (`env_ref`, external `secret_ref`, or `none`);
-- active/disabled status;
-- catalog/custom source and optional catalog version;
-- creation/update timestamps.
+- 稳定的 Connection ID 和显示名称；
+- 逻辑 Provider ID；
+- 运行时 Adapter 类型；
+- User、Project 或 System Scope；
+- 可选 Base URL；
+- 允许使用的模型定义和可选默认模型；
+- 凭据引用：`env_ref`、外部 `secret_ref` 或 `none`；
+- Active/Disabled 状态；
+- Catalog/Custom 来源及可选 Catalog Version；
+- 创建和更新时间。
 
-A catalog provider may have multiple Connections, for example two accounts, regions, gateways, or billing scopes. A Connection may expose multiple models.
+同一个 Catalog Provider 可以拥有多个 Connection，例如不同账号、Region、Gateway 或计费范围。一个 Connection 也可以暴露多个模型。
 
-### 3.3 Credential ownership
+### 3.3 凭据归属
 
-| Mode | Key owner | Run behavior |
+| 模式 | 密钥所有者 | Run 行为 |
 | --- | --- | --- |
-| Desktop local key | Electron main-process credential store | Desktop sends `inline_api_key`, `persist:false`; Control Plane creates a run-scoped secret. |
-| Environment reference | Control Plane deployment | Connection stores only `envKey`; runtime resolves the environment value. |
-| Secret-manager reference | Server secret integration | Connection stores only `secretRef`; an injected resolver returns the secret. |
-| Credentialless local/ambient auth | Ollama, Bedrock, Vertex where supported | Connection stores `none`; runtime uses local or ambient identity. |
+| Desktop 本机密钥 | Electron Main Process Credential Store | Desktop 发送 `inline_api_key` 和 `persist:false`；Control Plane 创建 Run Scope Secret。 |
+| 环境变量引用 | Control Plane 部署环境 | Connection 只保存 `envKey`，Runtime 解析环境变量值。 |
+| Secret Manager 引用 | 服务端 Secret Integration | Connection 只保存 `secretRef`，由注入的 Resolver 返回 Secret。 |
+| 无凭据或 Ambient Auth | Ollama、Bedrock、Vertex 等明确支持的实现 | Connection 保存 `none`，Runtime 使用本机或环境身份。 |
 
-Browser localStorage, project configuration, ordinary database records, logs, and evidence must never contain raw keys.
+Browser localStorage、Project 配置、普通数据库记录、日志和 Evidence 都不得包含原始密钥。
 
-### 3.4 Run selection
+### 3.4 Run 模型选择
 
-Preferred request:
+推荐请求：
 
 ```json
 {
@@ -100,7 +100,7 @@ Preferred request:
 }
 ```
 
-Compatibility/BYOK request:
+兼容/BYOK 请求：
 
 ```json
 {
@@ -118,72 +118,72 @@ Compatibility/BYOK request:
 }
 ```
 
-`connectionId` cannot be combined with provider ID, adapter kind, base URL, or credential fields. This removes ambiguous precedence and prevents a caller from replacing part of a governed Connection.
+`connectionId` 不能与 Provider ID、Adapter 类型、Base URL 或 Credential 字段组合使用。这样可以消除优先级歧义，并防止调用方替换受治理 Connection 的部分配置。
 
-## 4. Backend requirements
+## 4. 后端需求
 
-### 4.1 API surface
+### 4.1 API
 
-| Method | Route | Success | Behavior |
+| Method | Route | 成功状态 | 行为 |
 | --- | --- | --- | --- |
-| `GET` | `/waggle/v1/model-catalog` | `200` | Return the installed, versioned Catalog. |
-| `GET` | `/waggle/v1/model-connections` | `200` | List repository-visible Connections. The current route is not yet authorization-filtered for untrusted multi-tenant callers. |
-| `POST` | `/waggle/v1/model-connections` | `201` create, `200` replace | Create or replace a Connection using credential references. |
-| `GET` | `/waggle/v1/model-connections/:connectionId` | `200` | Return one Connection; missing IDs return `404`. |
-| `PATCH` | `/waggle/v1/model-connections/:connectionId` | `200` | Enable or disable one Connection. |
+| `GET` | `/waggle/v1/model-catalog` | `200` | 返回已安装且带版本的 Catalog。 |
+| `GET` | `/waggle/v1/model-connections` | `200` | 返回 Repository 可见的 Connection。当前接口尚未针对不可信多租户调用方做授权过滤。 |
+| `POST` | `/waggle/v1/model-connections` | 新建 `201`，替换 `200` | 使用凭据引用创建或替换 Connection。 |
+| `GET` | `/waggle/v1/model-connections/:connectionId` | `200` | 返回一个 Connection；ID 不存在时返回 `404`。 |
+| `PATCH` | `/waggle/v1/model-connections/:connectionId` | `200` | 启用或停用 Connection。 |
 
-Connection responses must never contain raw secrets.
+Connection Response 不得包含原始 Secret。
 
-### 4.2 Connection validation
+### 4.2 Connection 校验
 
-The Control Plane must reject:
+Control Plane 必须拒绝：
 
-- unknown catalog providers when `source=catalog`;
-- catalog model IDs absent from the selected catalog provider;
-- missing or unknown default model IDs;
-- custom OpenAI-compatible/Ollama Connections without a base URL;
-- unsupported adapter kinds;
-- malformed environment-variable names;
-- raw inline keys in persistent Connection requests;
-- credentialless providers without an explicitly supported local/ambient-auth path;
-- URLs with embedded credentials, sensitive query parameters, unsupported schemes, metadata hosts, or non-local plain HTTP.
+- `source=catalog` 时不存在的 Catalog Provider；
+- 不属于所选 Catalog Provider 的 Model ID；
+- 缺失或不存在的默认 Model ID；
+- 缺少 Base URL 的 Custom OpenAI-Compatible/Ollama Connection；
+- 不支持的 Adapter 类型；
+- 格式错误的环境变量名；
+- Persistent Connection Request 中的原始 Inline Key；
+- 未明确支持本机/Ambient Auth 的无凭据 Provider；
+- 包含内嵌凭据、敏感 Query、非支持协议、Metadata Host 或非本机明文 HTTP 的 URL。
 
-DNS resolution, redirect revalidation, private-network policy, and deployment-specific egress allowlists remain a required server-hardening follow-up before arbitrary untrusted tenants can register URLs.
+在允许不可信租户注册任意 URL 之前，服务端仍需补充 DNS 解析、Redirect 重校验、Private Network Policy 和部署级 Egress Allowlist。
 
-### 4.3 Resolution and evidence
+### 4.3 解析与 Evidence
 
-For a Connection-backed Run, the resolver must:
+对于基于 Connection 的 Run，Resolver 必须：
 
-1. load the Connection and require `status=active`;
-2. enforce user/project scope;
-3. choose explicit `modelId` or the Connection default;
-4. require that the model belongs to the Connection;
-5. apply AgentPackage provider/model allow rules;
-6. convert the Connection credential to a runtime credential reference;
-7. persist `connectionId`, provider, adapter kind, model, catalog version, base URL hash, credential source/fingerprint, policy hash, and explanation in RunModelSurface;
-8. pass no raw key to runners, prompts, events, metadata, or evidence.
+1. 加载 Connection 并要求 `status=active`；
+2. 强制执行 User/Project Scope；
+3. 选择显式 `modelId` 或 Connection 默认模型；
+4. 确认模型属于 Connection；
+5. 应用 AgentPackage Provider/Model Allow Rule；
+6. 将 Connection Credential 转换为 Runtime Credential Reference；
+7. 在 RunModelSurface 中保存 `connectionId`、Provider、Adapter、Model、Catalog Version、Base URL Hash、Credential Source/Fingerprint、Policy Hash 和解析说明；
+8. 不向 Runner、Prompt、Event、Metadata 或 Evidence 传递原始密钥。
 
-No automatic model fallback is part of the minimum implementation. A later fallback feature must be explicit in ModelProfile and visible in RunModelSurface explanations.
+本轮不包含自动模型 Fallback。后续 Fallback 必须在 ModelProfile 中显式定义，并在 RunModelSurface Explanation 中可见。
 
-## 5. Frontend integration specification
+## 5. 前端接入规范
 
-This section is the handoff contract for Waggle Desktop and other browser/Electron clients. It describes both the current reference-client behavior and the next management UI that can be built on the delivered APIs.
+本节是 Waggle Desktop 及其他 Browser/Electron Client 的前端交付契约，既描述当前参考客户端行为，也描述下一轮可基于现有 API 实现的管理 UI。
 
-### 5.1 Product concepts shown to users
+### 5.1 面向用户的产品概念
 
-The UI should use three user-facing concepts:
+UI 应只向普通用户呈现三个概念：
 
-| Concept | Meaning | Executable? |
+| 概念 | 含义 | 是否可执行 |
 | --- | --- | --- |
-| Model | A named LLM capability such as `glm-5.1`; metadata alone does not imply access. | Only through a usable Connection or the Control Plane default. |
-| Provider | A vendor or protocol source shown for discovery and grouping. | No. A Catalog provider is not an authenticated account. |
-| Connection | A reusable endpoint plus credential binding and model allowlist. | Yes, when active and in scope. |
+| Model | 一个命名的 LLM 能力，例如 `glm-5.1`；仅有元数据不代表已有访问权。 | 只有通过可用 Connection 或 Control Plane Default 才能执行。 |
+| Provider | 用于发现和分组的厂商或协议来源。 | 否。Catalog Provider 不是已认证账号。 |
+| Connection | 可复用的端点、凭据绑定和模型 Allowlist。 | Active 且 Scope 匹配时可执行。 |
 
-Avoid showing runtime terms such as `providerKind`, `env_ref`, or `RunModelSurface` in ordinary selection flows. They belong in advanced settings, diagnostics, or Developer Mode.
+普通选择流程不应展示 `providerKind`、`env_ref`、`RunModelSurface` 等运行时术语。这些信息只属于高级设置、诊断或 Developer Mode。
 
-### 5.2 Frontend identity and view-model rules
+### 5.2 前端标识与 View Model
 
-Provider IDs are not unique UI row IDs because one provider can have multiple server and device Connections. The reference Desktop uses these stable identities:
+Provider ID 不能作为唯一 UI Row ID，因为一个 Provider 可以拥有多个服务端或设备 Connection。参考 Desktop 使用以下稳定 ID：
 
 ```text
 control-plane-default
@@ -192,15 +192,15 @@ catalog:<providerId>
 <deviceProviderId>
 ```
 
-`ComposerModelSelection.providerId` currently stores the UI row ID, not always the logical provider ID. Before creating a Run, the frontend resolves that row and emits the logical `providerId` or `connectionId` from the row's view model.
+当前 `ComposerModelSelection.providerId` 保存的是 UI Row ID，不一定是逻辑 Provider ID。创建 Run 前，前端必须解析该 Row，并从 View Model 生成逻辑 `providerId` 或 `connectionId`。
 
-Minimum view-model fields:
+最小 View Model：
 
 ```ts
 interface ModelProviderViewModel {
-  id: string;                  // stable UI row ID
-  providerId?: string;         // logical provider ID
-  connectionId?: string;       // only for server Connections
+  id: string;                  // 稳定 UI Row ID
+  providerId?: string;         // 逻辑 Provider ID
+  connectionId?: string;       // 仅服务端 Connection 使用
   name: string;
   runtimeKind?: ModelProviderKind;
   source: 'control-plane-default' | 'server-catalog' | 'server-connection' | 'device';
@@ -211,68 +211,68 @@ interface ModelProviderViewModel {
 }
 ```
 
-Raw credentials are not view-model fields. A device row may carry an opaque local credential reference or environment-variable name; it must never carry the key value after the save operation completes.
+原始凭据不能成为 View Model 字段。设备 Row 可以保存不透明的本机 Credential Reference 或环境变量名，但保存操作完成后不得继续保存 Key Value。
 
-### 5.3 Initial load and merge algorithm
+### 5.3 初始化加载与合并算法
 
-After the Control Plane connection and local Desktop configuration have initialized:
+Control Plane Connection 和 Desktop 本机配置初始化后：
 
-1. Load device providers from the Electron-owned Waggle config/auth bridge.
-2. If the Control Plane is live and connected, request Catalog and Connections in parallel.
-3. Build one Control Plane default row.
-4. Preserve device rows.
-5. Add every server Connection as a separate row. Active Connections are selectable; disabled Connections are visible but unavailable.
-6. Add every Catalog provider as a discovery row. Every Catalog model is disabled because Catalog metadata alone is not executable.
-7. If one or more active Connections use the same provider, retain the Catalog row but direct users to a configured Connection.
-8. Revalidate the current selection. If its row or model disappeared, keep the task text but block submission and show a model-selection recovery action.
+1. 从 Electron 管理的 Waggle Config/Auth Bridge 加载 Device Provider。
+2. 如果 Control Plane 为 Live 且已连接，并行请求 Catalog 和 Connections。
+3. 创建一个 Control Plane Default Row。
+4. 保留 Device Row。
+5. 每个 Server Connection 单独生成一行。Active 可选，Disabled 可见但不可用。
+6. 每个 Catalog Provider 生成 Discovery Row；其模型全部 Disabled，因为只有 Catalog 元数据不能执行。
+7. 如果相同 Provider 已有 Active Connection，仍保留 Catalog Row，但引导用户使用已配置 Connection。
+8. 重新校验当前选择。如果 Row 或 Model 消失，保留 Composer 文本，但阻止提交并提供模型恢复入口。
 
-The merge order used by the current reference client is:
+当前参考客户端的合并顺序：
 
 ```text
-Control Plane default -> device providers -> server Connections -> Catalog discovery rows
+Control Plane Default -> Device Provider -> Server Connection -> Catalog Discovery Row
 ```
 
-Do not deduplicate Connections by `providerId`. Two Connections for the same provider may represent different accounts, gateways, regions, scopes, or budgets.
+不得按 `providerId` 去重 Connection。同一 Provider 的两个 Connection 可能代表不同账号、Gateway、Region、Scope 或 Budget。
 
-### 5.4 Loading, empty, and compatibility states
+### 5.4 Loading、Empty 与兼容状态
 
-| Situation | Required frontend behavior |
+| 情况 | 前端行为 |
 | --- | --- |
-| Catalog and Connections loading | Keep the selector dimension stable; show a non-blocking loading state. |
-| New server supports both APIs | Merge all four sources and enable server Connection selection. |
-| Server returns `404` for model APIs | Treat it as an older compatible server: retain Control Plane default and device providers, and hide server discovery/management actions. |
-| Network request fails | Retain the last in-memory/device choices, mark server-derived data stale, and offer retry. Do not delete local provider configuration. |
-| Catalog is empty | Show no discovery rows; existing server/device Connections remain usable. |
-| Connection list is empty | Catalog rows remain visible but disabled with a Connect action. |
-| Selected Connection becomes disabled or disappears | Block the next submission and require another selection; do not silently fall back. |
+| Catalog/Connection Loading | 保持 Selector 尺寸稳定，显示非阻塞 Loading。 |
+| 新服务端同时支持两个 API | 合并四类来源并允许选择服务端 Connection。 |
+| Model API 返回 `404` | 视为旧版兼容服务端：保留 Control Plane Default 和 Device Provider，隐藏服务端发现/管理入口。 |
+| 网络请求失败 | 保留内存和设备选择，将服务端数据标记为 Stale，并提供 Retry；不得删除本机 Provider 配置。 |
+| Catalog 为空 | 不显示 Discovery Row，已有 Server/Device Connection 仍可用。 |
+| Connection 列表为空 | Catalog Row 保持可见但 Disabled，并显示 Connect Action。 |
+| 已选 Connection 被停用或删除 | 阻止下一次提交并要求重新选择，不得静默 Fallback。 |
 
-The current Desktop catches Catalog/Connection load failures and retains its older model flows. The next frontend iteration should expose retry/stale state instead of only writing a debug log.
+当前 Desktop 在 Catalog/Connection 加载失败时会保留旧模型流程。下一轮前端应提供 Retry/Stale UI，而不是只写 Debug Log。
 
-### 5.5 Model selector behavior
+### 5.5 Model Selector 行为
 
-The unified selector groups rows by source and exposes model capability hints where known. It must enforce:
+统一 Selector 应按来源分组，并在已知时展示模型能力。它必须保证：
 
-- Control Plane default is always represented by `control-plane-default/server-default` and sends no model override.
-- Server Connection models are selectable only when the Connection is active.
-- Device models are selectable only when their local credential state is usable, unless the provider is explicitly credentialless.
-- Catalog models are discovery-only and must render disabled with a Connect action.
-- Unknown capability fields mean unknown. Do not label a model as lacking tools, reasoning, or vision solely because the Catalog omitted a flag.
-- Search matches provider display name, model display name, and model ID.
-- A selected value is displayed as `<Connection or provider name> / <model display name>`; developer details may additionally show IDs.
+- Control Plane Default 固定表示为 `control-plane-default/server-default`，并且不发送 Model Override。
+- Server Connection 只有在 Active 时可选。
+- Device Model 只有在本机 Credential State 可用时可选，明确支持无凭据的 Provider 除外。
+- Catalog Model 仅用于发现，必须 Disabled 并提供 Connect Action。
+- 能力字段未知时不得推断模型不支持 Tool、Reasoning 或 Vision。
+- Search 同时匹配 Provider Display Name、Model Display Name 和 Model ID。
+- 选中项显示为 `<Connection 或 Provider 名称> / <Model Display Name>`；Developer Mode 可以附加 ID。
 
-### 5.6 Run request mapping
+### 5.6 Run Request 映射
 
-The frontend must derive the request from the selected row source, not from visual labels:
+前端必须根据所选 Row 的 `source` 生成请求，不能根据显示文本猜测：
 
-| Selected source | `modelRequest` sent to Waggle |
+| 选择来源 | 发送给 Waggle 的 `modelRequest` |
 | --- | --- |
-| Control Plane default | Omit `modelRequest`. |
+| Control Plane Default | 省略 `modelRequest`。 |
 | Server Connection | `{ connectionId, modelId, settings? }` |
-| Device provider with env ref | `{ providerId, providerKind, modelId, baseUrl?, credential: { type: "env_ref", envKey }, settings? }` |
-| Device provider with local key | Same provider fields plus `credential: { type: "inline_api_key", apiKey, persist: false }`; obtain the key just in time from Electron main. |
-| Catalog discovery row | Never submit; open the Connect flow. |
+| 使用 Env Ref 的 Device Provider | `{ providerId, providerKind, modelId, baseUrl?, credential: { type: "env_ref", envKey }, settings? }` |
+| 使用本机 Key 的 Device Provider | Provider 字段加 `credential: { type: "inline_api_key", apiKey, persist: false }`；Key 必须在发送前即时从 Electron Main 获取。 |
+| Catalog Discovery Row | 不得提交，应打开 Connect Flow。 |
 
-Server Connection example:
+Server Connection 示例：
 
 ```ts
 await client.projects.createRun(projectId, {
@@ -286,105 +286,105 @@ await client.projects.createRun(projectId, {
 });
 ```
 
-When `connectionId` is present, do not send `providerId`, `providerKind`, `baseUrl`, or `credential`. The backend intentionally rejects mixed authority with HTTP `409` and `run_model_policy_denied`.
+存在 `connectionId` 时，不得发送 `providerId`、`providerKind`、`baseUrl` 或 `credential`。后端会用 HTTP `409` 和 `run_model_policy_denied` 拒绝混合 Authority。
 
-### 5.7 Connect and manage flows
+### 5.7 Connect 与管理流程
 
-#### Device-local flow, implemented now
+#### Device Local Flow：当前已实现
 
-The current Desktop dialog creates a device provider with provider ID, display name, adapter kind, base URL, model ID/name, and either an environment reference or local key. The renderer sends the save request through the preload bridge. Electron main owns config and credential writes; the renderer clears the key input after completion.
+当前 Desktop Dialog 可以创建包含 Provider ID、Display Name、Adapter Kind、Base URL、Model ID/Name 以及 Env Ref 或 Local Key 的 Device Provider。Renderer 通过 Preload Bridge 发送保存请求，Electron Main 负责配置和凭据写入，Renderer 在完成后清空 Key Input。
 
-Device configuration is used as a per-Run compatibility/BYOK path. It does not create a server Model Connection.
+Device 配置作为 Per-Run Compatibility/BYOK 路径使用，不会创建服务端 Model Connection。
 
-#### Server Connection flow, next frontend iteration on delivered APIs
+#### Server Connection Flow：下一轮前端，后端 API 已交付
 
-The frontend may add a `Save on this server` mode with this sequence:
+前端可以增加 `Save on this server` 模式：
 
-1. User chooses a Catalog provider or Custom provider.
-2. User chooses one or more model IDs and a default model.
-3. User chooses system, project, or user scope.
-4. User selects an environment reference, external secret reference, or an allowed credentialless mode.
-5. Frontend calls `client.models.saveConnection(request)`.
-6. On success, reload Connections, select `connection:<returned id>`, and leave the Catalog row as discovery-only.
+1. 用户选择 Catalog Provider 或 Custom Provider。
+2. 用户选择一个或多个 Model ID 以及默认模型。
+3. 用户选择 System、Project 或 User Scope。
+4. 用户选择 Env Ref、External Secret Ref 或允许的 Credentialless 模式。
+5. 前端调用 `client.models.saveConnection(request)`。
+6. 成功后重新加载 Connections，选中 `connection:<returned id>`，Catalog Row 继续保持 Discovery-Only。
 
-The server API does not accept a raw key for persistent Connections. Therefore the frontend must not offer `Store API key on server` until a separate encrypted-key ingestion and rotation contract exists. Local-key mode remains device-only and run-ephemeral.
+服务端 API 不接受 Persistent Connection 的原始 Key。前端不得提供 `Store API key on server`，直到独立的加密 Key Ingestion/Rotation 契约完成。本机 Key 仍只能 Device-Local 且 Run-Ephemeral。
 
-Editing a Connection uses `saveConnection` with the same `id`; the current API is an upsert and preserves `createdAt`. Enable/disable uses `setConnectionStatus`. Delete is not available in this iteration.
+编辑 Connection 时使用相同 `id` 调用 `saveConnection`；当前 API 为 Upsert 并保留 `createdAt`。启停使用 `setConnectionStatus`。本轮不提供 Delete。
 
-### 5.8 Catalog and custom Connection forms
+### 5.8 Catalog 与 Custom Connection Form
 
-For `source: "catalog"`:
+当 `source: "catalog"` 时：
 
-- provider and model choices come from the returned Catalog;
-- send the current `catalog.version` for traceability;
-- the server uses its current Catalog model definitions and canonical provider kind;
-- a client-provided model definition is only a requested model-ID set, not authoritative metadata;
-- base URL defaults from the Catalog when available, but may be supplied for an approved gateway.
+- Provider 和 Model 必须来自返回的 Catalog；
+- 发送当前 `catalog.version` 用于追踪；
+- 服务端使用当前 Catalog 的 Model Definition 和规范化 Provider Kind；
+- Client 提供的 Model Definition 只表达所请求的 Model ID Set，不是权威元数据；
+- 有 Catalog Default Base URL 时可默认使用，也可以为已批准 Gateway 显式覆盖。
 
-For `source: "custom"`:
+当 `source: "custom"` 时：
 
-- require provider ID, display name, explicit adapter kind, at least one model ID, and credential mode;
-- require `baseURL` for OpenAI-compatible and Ollama kinds;
-- label HTTP as local-only and reject non-local plain HTTP before submission;
-- never place credentials in URL userinfo or query parameters.
+- 必须填写 Provider ID、Display Name、显式 Adapter Kind、至少一个 Model ID 和 Credential Mode；
+- OpenAI-Compatible 和 Ollama 必须提供 `baseURL`；
+- 明文 HTTP 只能用于本机 Endpoint；
+- URL Userinfo 或 Query Parameter 中不得包含凭据。
 
-### 5.9 Refresh and invalidation
+### 5.9 Refresh 与失效
 
-Reload Catalog and Connections after:
+以下情况必须重新加载 Catalog 和 Connections：
 
-- Control Plane URL/token reconnect succeeds;
-- Connection create/update succeeds;
-- Connection status changes;
-- the user invokes Retry/Refresh;
-- a Run fails because a Connection is missing or disabled.
+- Control Plane URL/Token 重连成功；
+- Connection 创建或更新成功；
+- Connection 状态改变；
+- 用户点击 Retry/Refresh；
+- Run 因 Connection 缺失或 Disabled 失败。
 
-Catalog `version` is the cache key. `generatedAt` is informational and must not invalidate an otherwise identical Catalog. Do not poll continuously in the minimum implementation; refresh on the lifecycle events above.
+Catalog `version` 是 Cache Key，`generatedAt` 仅供展示，不能使内容相同的 Catalog 失效。最小实现不需要持续 Polling，只在上述生命周期事件刷新。
 
-### 5.10 Error mapping
+### 5.10 错误映射
 
-Connection-management routes return a compact `{ error, ...details }` body. Frontends should map known codes to corrective actions and retain the server message/details for diagnostics:
+Connection 管理 API 返回紧凑的 `{ error, ...details }`。前端应将已知错误映射为恢复操作，并在诊断中保留服务端 Message/Details：
 
-| HTTP/code | User action |
+| HTTP/Error | 用户恢复操作 |
 | --- | --- |
-| `400 invalid_model_connection_request` | Keep form values and highlight missing/invalid fields. |
-| `400 model_catalog_provider_not_found` | Refresh Catalog and require provider reselection. |
-| `400 model_connection_requires_models` | Require at least one model. |
-| `400 model_connection_default_model_not_found` | Reset the default to one of the selected models. |
-| `400 model_connection_requires_base_url` | Focus the base URL field. |
-| `400 unsafe_model_base_url` | Explain accepted HTTPS or local HTTP endpoints. |
-| `400 model_connection_requires_credential_ref` | Require env/secret reference for this provider. |
-| `404 model_connection_not_found` | Refresh Connections and clear the stale selection. |
-| `409 run_model_policy_denied` | Inspect `details.reason`; recover selection or scope instead of retrying unchanged. |
+| `400 invalid_model_connection_request` | 保留 Form 值并标记缺失或无效字段。 |
+| `400 model_catalog_provider_not_found` | 刷新 Catalog 并要求重新选择 Provider。 |
+| `400 model_connection_requires_models` | 要求至少选择一个模型。 |
+| `400 model_connection_default_model_not_found` | 将默认模型重置为已选模型。 |
+| `400 model_connection_requires_base_url` | Focus Base URL 字段。 |
+| `400 unsafe_model_base_url` | 说明只接受 HTTPS 或本机 HTTP Endpoint。 |
+| `400 model_connection_requires_credential_ref` | 要求 Env/Secret Ref。 |
+| `404 model_connection_not_found` | 刷新 Connections 并清理 Stale Selection。 |
+| `409 run_model_policy_denied` | 检查 `details.reason`，修复 Selection 或 Scope，不得原样重试。 |
 
-Relevant `details.reason` values include `model_connection_not_found`, `model_connection_disabled`, `model_connection_scope_denied`, `model_not_available_on_connection`, and `model_connection_cannot_be_combined_with_inline_provider_fields`.
+常见 `details.reason` 包括 `model_connection_not_found`、`model_connection_disabled`、`model_connection_scope_denied`、`model_not_available_on_connection` 和 `model_connection_cannot_be_combined_with_inline_provider_fields`。
 
-Do not classify these deterministic validation/policy failures as transient network failures. Unknown `5xx`, connection loss, and timeouts may use the normal retry path.
+这些确定性的校验或 Policy Failure 不能归类为临时网络错误。未知 `5xx`、连接中断和 Timeout 可以走普通 Retry。
 
-### 5.11 Frontend security requirements
+### 5.11 前端安全要求
 
-- Renderer state, localStorage, logs, telemetry, crash reports, URL parameters, and query caches must not contain raw provider keys.
-- Read a device key from Electron main only while constructing the Run request; clear references after the request settles.
-- Never render `secretRef` as a credential value. At most show its source type and a non-sensitive label.
-- Do not trust frontend filtering as scope enforcement. The backend enforces scope during Run resolution.
-- The current list endpoint returns repository-visible Connections without tenant authorization filtering. Do not expose the service to untrusted multi-tenant clients until backend authorization/filtering is implemented.
-- Redact request bodies from diagnostics whenever `inline_api_key` is present.
+- Renderer State、localStorage、Log、Telemetry、Crash Report、URL Parameter 和 Query Cache 不得包含原始 Provider Key。
+- Device Key 只能在构建 Run Request 时从 Electron Main 读取，并在请求结束后清理引用。
+- 不得把 `secretRef` 当作 Credential Value 展示，最多显示其 Source Type 和非敏感 Label。
+- 前端过滤不能代替 Scope Enforcement，后端在 Run Resolution 时执行权威校验。
+- 当前 List API 返回 Repository 可见 Connection，尚未提供多租户授权过滤。在完成后端授权前，不得向不可信多租户 Client 暴露该服务。
+- Diagnostics 捕获到 `inline_api_key` 时必须对 Request Body 脱敏。
 
-### 5.12 Frontend delivery slices
+### 5.12 前端交付切片
 
-Recommended task order for the next Desktop iteration:
+下一轮 Desktop 推荐按以下顺序实施：
 
-1. Add explicit loading/stale/retry state around Catalog and Connections.
-2. Refresh server model state on reconnect and mutations.
-3. Add Catalog-to-Connection form for env/secret/credentialless modes.
-4. Add server Connection edit and enable/disable controls.
-5. Add deterministic error-code mapping and stale-selection recovery.
-6. Add component, store, request-mapping, and live Control Plane tests from Section 7.
+1. 为 Catalog/Connection 增加显式 Loading、Stale、Retry 状态。
+2. 在重连和 Mutation 后刷新服务端模型状态。
+3. 增加从 Catalog 创建 Connection 的 Env/Secret/Credentialless Form。
+4. 增加 Server Connection 编辑与 Enable/Disable。
+5. 增加确定性 Error Code 映射和 Stale Selection 恢复。
+6. 按第 7 节增加 Component、Store、Request Mapping 和 Live Control Plane Test。
 
-Server-side encrypted raw-key storage, OAuth, provider health probes, delete, fallback routing, and cost controls are separate later slices, not hidden requirements of this frontend handoff.
+Server-Side Encrypted Key Storage、OAuth、Provider Health Probe、Delete、Fallback Routing 和 Cost Control 是独立的后续切片，不是本轮前端交付的隐藏需求。
 
-## 6. SDK requirements
+## 6. SDK 需求
 
-The TypeScript SDK exposes:
+TypeScript SDK 提供：
 
 ```ts
 client.models.catalog()
@@ -394,105 +394,105 @@ client.models.saveConnection(request)
 client.models.setConnectionStatus(connectionId, status)
 ```
 
-SDK contracts include Catalog, Connection, credential-reference, adapter-kind, and `RunModelRequest.connectionId` types. The SDK remains HTTP-only and does not resolve provider credentials itself.
+SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind 和 `RunModelRequest.connectionId` 类型。SDK 只负责 HTTP，不自行解析 Provider Credential。
 
-## 7. Acceptance tests
+## 7. 验收测试
 
-### 7.1 Protocol and API
+### 7.1 Protocol 与 API
 
-- Catalog response has a deterministic `sha256:` version and installed registry source.
-- Catalog contains at least the models supported by the packaged runtime smoke configuration.
-- Catalog-backed Connection registration rejects unknown provider/model combinations.
-- Connection list/get survives the configured SQLite/PostgreSQL repository adapter.
-- Connection responses contain no `apiKey`, bearer token, or raw authorization value.
-- Disable prevents new Runs from using the Connection.
+- Catalog Response 拥有确定性的 `sha256:` Version 和已安装 Registry Source。
+- Catalog 至少包含 Packaged Runtime Smoke 配置支持的模型。
+- Catalog Connection Registration 拒绝不存在的 Provider/Model 组合。
+- Connection List/Get 在配置的 SQLite/PostgreSQL Repository Adapter 中持久化。
+- Connection Response 不包含 `apiKey`、Bearer Token 或原始 Authorization Value。
+- Disabled Connection 不能用于新 Run。
 
-### 7.2 Run resolution
+### 7.2 Run Resolution
 
-- A Run can resolve an active Connection and its default model.
-- An explicit model works only when present in the Connection.
-- User/project scope mismatch fails closed.
-- Connection plus inline provider fields fails closed.
-- AgentPackage model allow rules still apply.
-- RunModelSurface and evidence include Connection/catalog references and contain no raw key.
-- Existing direct provider requests and `inline_api_key persist:false` remain compatible.
+- Run 可以解析 Active Connection 及其默认模型。
+- 显式 Model 只有属于 Connection 时才能使用。
+- User/Project Scope 不匹配时 Fail Closed。
+- Connection 与 Inline Provider Field 混用时 Fail Closed。
+- AgentPackage Model Allow Rule 继续生效。
+- RunModelSurface 和 Evidence 包含 Connection/Catalog Reference，且不包含原始 Key。
+- 现有 Direct Provider Request 和 `inline_api_key persist:false` 保持兼容。
 
-### 7.3 Runtime adapters
+### 7.3 Runtime Adapter
 
-- Known registry providers resolve their native PI model definitions rather than the former ZAI-only lookup.
-- Custom OpenAI Responses, Chat Completions, and Anthropic Messages choose the requested adapter.
-- Ollama can run without an API key.
-- Unknown custom providers without a base URL fail with an actionable error.
+- 已知 Registry Provider 使用原生 PI Model Definition，而不是旧的 ZAI-Only Lookup。
+- Custom OpenAI Responses、Chat Completions 和 Anthropic Messages 使用请求指定的 Adapter。
+- Ollama 可以在没有 API Key 时运行。
+- 未提供 Base URL 的未知 Custom Provider 返回可操作错误。
 
-### 7.4 Desktop and SDK
+### 7.4 Desktop 与 SDK
 
-- SDK resource-route drift test covers all Model APIs.
-- Desktop loads Catalog and Connections only after a live Control Plane connection.
-- Catalog and Connections load in parallel and do not block loading device providers.
-- An older server without Model APIs retains Control Plane default and device-provider behavior.
-- Two active Connections for the same provider remain separate selectable rows.
-- Server Connection selection sends only `connectionId` and `modelId`.
-- Device-local selection sends `providerKind` and never puts a key in renderer persistence.
-- Missing/disabled Catalog entries cannot be selected for a Run.
-- A selected Connection that disappears or becomes disabled blocks submission without discarding composer text.
-- Catalog refresh preserves a valid selected Connection and invalidates only stale selections.
-- Known API error codes map to the corrective actions in Section 5.10.
-- Connection create/update/status success triggers a Connection reload.
-- Renderer diagnostics and captured requests redact `inline_api_key` values.
-- Existing Control Plane default and local Z.ai flows continue to work.
+- SDK Resource Route Drift Test 覆盖全部 Model API。
+- Desktop 只在连接 Live Control Plane 后加载 Catalog 和 Connections。
+- Catalog 和 Connections 并行加载，不阻塞 Device Provider。
+- 不支持 Model API 的旧服务端继续支持 Control Plane Default 与 Device Provider。
+- 同一 Provider 的两个 Active Connection 保持为独立可选 Row。
+- Server Connection Selection 只发送 `connectionId` 和 `modelId`。
+- Device Selection 发送 `providerKind`，且 Renderer Persistence 不保存 Key。
+- Missing/Disabled Catalog Entry 不能用于 Run。
+- Selected Connection 消失或 Disabled 时阻止提交，但不丢失 Composer 文本。
+- Catalog Refresh 保留有效 Selection，只使 Stale Selection 失效。
+- 已知 API Error 映射到第 5.10 节的恢复操作。
+- Connection Create/Update/Status 成功后触发 Reload。
+- Renderer Diagnostics 和 Request Capture 对 `inline_api_key` 脱敏。
+- 现有 Control Plane Default 与 Local Z.ai Flow 继续工作。
 
-Minimum automated frontend test layers:
+最小自动化测试层：
 
-| Layer | Required cases |
+| 层级 | 必需用例 |
 | --- | --- |
-| Pure mapper/store tests | Merge order, stable IDs, duplicate-provider Connections, disabled Catalog rows, stale selection. |
-| Request-builder tests | Default omission, server `connectionId` request, env-ref request, local ephemeral-key request, no mixed authority. |
-| Component tests | Loading, empty, disabled, search, retry, Connect action, enable/disable state. |
-| SDK/mock HTTP tests | Catalog/list/create/get/status routes and known error bodies. |
-| Packaged live smoke | Connect to rebuilt Docker Waggle, load Catalog, register env-ref Connection, select it, create a real Run, inspect RunModelSurface/evidence. |
+| Pure Mapper/Store Test | Merge Order、Stable ID、Duplicate Provider Connection、Disabled Catalog Row、Stale Selection。 |
+| Request Builder Test | Default Omission、Server `connectionId`、Env Ref、Local Ephemeral Key、No Mixed Authority。 |
+| Component Test | Loading、Empty、Disabled、Search、Retry、Connect Action、Enable/Disable。 |
+| SDK/Mock HTTP Test | Catalog/List/Create/Get/Status Route 及已知 Error Body。 |
+| Packaged Live Smoke | 连接由当前源码重建的 Docker Waggle，加载 Catalog，注册 Env Ref Connection，创建真实 Run，并检查 RunModelSurface/Evidence。 |
 
-## 8. Delivery status and iteration boundary
+## 8. 本轮交付与迭代边界
 
-### Minimum implementation in this iteration
+### 本轮最小实现
 
-- runtime-derived, versioned Catalog;
-- persistent Connection metadata and credential references;
-- Catalog/Connection HTTP and SDK APIs;
-- Connection-backed Run resolution and evidence fields;
-- explicit runtime adapter kind and all-provider PI registry lookup;
-- credentialless Ollama/ambient-provider handling;
-- Desktop merge of server Catalog, server Connections, and device Connections;
-- compatibility with current run-ephemeral BYOK.
+- Runtime 派生且带版本的 Catalog；
+- Persistent Connection Metadata 与 Credential Reference；
+- Catalog/Connection HTTP 和 SDK API；
+- Connection-Backed Run Resolution 与 Evidence Field；
+- 显式 Runtime Adapter Kind 和全 Provider PI Registry Lookup；
+- Credentialless Ollama/Ambient Provider；
+- Desktop 合并 Server Catalog、Server Connection 和 Device Connection；
+- 兼容当前 Run-Ephemeral BYOK。
 
-### Follow-up, not part of the minimum implementation
+### 后续迭代，不属于本轮最小实现
 
-- OAuth/device-code provider authentication;
-- server-managed encrypted key ingestion and rotation UI;
-- live `/models` discovery and capability probes;
-- DNS/redirect-aware egress enforcement and organization allowlists;
-- ModelProfile CRUD/default precedence and governed fallback routing;
-- usage, budget, rate-limit, and cost-aware routing;
-- automatic Catalog update PR workflow and deprecation overlays;
-- multi-tenant authorization middleware beyond current repository scope checks.
+- OAuth/Device Code Provider Authentication；
+- Server Managed Encrypted Key Ingestion 和 Rotation UI；
+- Live `/models` Discovery 和 Capability Probe；
+- DNS/Redirect-Aware Egress Enforcement 与 Organization Allowlist；
+- ModelProfile CRUD、Default Precedence 和 Governed Fallback Routing；
+- Usage、Budget、Rate Limit 与 Cost-Aware Routing；
+- 自动 Catalog Update PR Workflow 和 Deprecation Overlay；
+- 超出当前 Repository Scope Check 的 Multi-Tenant Authorization Middleware。
 
-These follow-ups must extend Catalog, Connection, Profile, and RunModelSurface rather than creating parallel provider configuration concepts.
+后续功能必须扩展 Catalog、Connection、Profile 和 RunModelSurface，不能建立平行的 Provider 配置概念。
 
-## 9. Implementation and ownership map
+## 9. 实现与归属映射
 
-| Concern | Source of truth |
+| 关注点 | Source of Truth |
 | --- | --- |
-| Public types | `packages/protocol/src/model.ts` |
-| Catalog generation | `packages/runtime-pi/src/pi-model-catalog.ts` |
-| Runtime provider/model binding | `packages/runtime-pi/src/pi-model-gateway.ts` |
-| HTTP routes and persistent request validation | `apps/control-plane/src/http/model-http-routes.ts` |
-| Per-Run request parsing and URL safety | `apps/control-plane/src/request-parsers.ts` |
-| Connection scope/model/credential resolution | `packages/core/src/models/run-model-resolver-service.ts` |
-| API integration tests | `test/controlPlaneApp.test.mjs` |
-| Runtime adapter tests | `test/piModelGateway.test.mjs` |
-| SDK public contracts and methods | `waggle-sdk/src/contracts/index.ts`, `waggle-sdk/src/client/index.ts` |
-| Desktop model view model and merge | `waggle-desktop/src/features/models/model-provider-catalog.ts`, `waggle-desktop/src/app/state/ui-store.ts` |
-| Desktop server load lifecycle | `waggle-desktop/src/shared/waggle/WaggleRuntimeProvider.tsx` |
-| Desktop Run request mapping | `waggle-desktop/src/features/runs/composer-run-request.ts`, `waggle-desktop/src/shared/waggle/runtime-store.ts` |
-| Desktop model configuration UI | `waggle-desktop/src/features/models/components/ModelProviderControls.tsx` |
+| Public Type | `packages/protocol/src/model.ts` |
+| Catalog Generation | `packages/runtime-pi/src/pi-model-catalog.ts` |
+| Runtime Provider/Model Binding | `packages/runtime-pi/src/pi-model-gateway.ts` |
+| HTTP Route 与 Persistent Request Validation | `apps/control-plane/src/http/model-http-routes.ts` |
+| Per-Run Request Parsing 与 URL Safety | `apps/control-plane/src/request-parsers.ts` |
+| Connection Scope/Model/Credential Resolution | `packages/core/src/models/run-model-resolver-service.ts` |
+| API Integration Test | `test/controlPlaneApp.test.mjs` |
+| Runtime Adapter Test | `test/piModelGateway.test.mjs` |
+| SDK Public Contract 与 Method | `waggle-sdk/src/contracts/index.ts`、`waggle-sdk/src/client/index.ts` |
+| Desktop Model View Model 与 Merge | `waggle-desktop/src/features/models/model-provider-catalog.ts`、`waggle-desktop/src/app/state/ui-store.ts` |
+| Desktop Server Load Lifecycle | `waggle-desktop/src/shared/waggle/WaggleRuntimeProvider.tsx` |
+| Desktop Run Request Mapping | `waggle-desktop/src/features/runs/composer-run-request.ts`、`waggle-desktop/src/shared/waggle/runtime-store.ts` |
+| Desktop Model Configuration UI | `waggle-desktop/src/features/models/components/ModelProviderControls.tsx` |
 
-Repository ownership remains separated: Waggle owns protocol execution and governance, the SDK owns typed HTTP access, and Desktop owns UI state and device credential handling. Contract changes must update all affected repositories and pass the cross-repository drift checks before release.
+Repository 归属保持分离：Waggle 负责协议执行和治理，SDK 负责类型化 HTTP Access，Desktop 负责 UI State 和 Device Credential Handling。Contract 变更必须同步所有受影响仓库，并在发布前通过跨仓 Drift Check。
