@@ -30,6 +30,7 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
       audit: true,
       modelCatalog: true,
       modelConnections: true,
+      taskAttentionFeed: true,
       desktopSidecar: false,
       workerPool: true,
       sandbox: false
@@ -215,6 +216,14 @@ function createOpenApiComponents(): JsonObject {
         required: ["runs"],
         properties: { runs: { type: "array", items: { $ref: schemaRef("AgentRunRecord") } } }
       },
+      AttentionCursorExpiredResponse: {
+        type: "object",
+        required: ["error", "earliestCursor"],
+        properties: {
+          error: { const: "attention_cursor_expired" },
+          earliestCursor: { type: "string" }
+        }
+      },
       ProtocolDocument: {
         type: "object",
         required: ["schemas", "jsonSchemas"],
@@ -281,6 +290,7 @@ function responsesForRoute(method: string, path: string): JsonObject {
     "403": { $ref: "#/components/responses/PermissionDenied" },
     "404": { $ref: "#/components/responses/NotFound" },
     "409": { $ref: "#/components/responses/Conflict" },
+    ...(path === "/waggle/v1/attention" ? { "410": jsonResponse("Attention cursor is older than retained source history", "AttentionCursorExpiredResponse") } : {}),
     default: jsonResponse("Unexpected error", "ErrorResponse")
   };
 }
@@ -298,6 +308,7 @@ function successResponseForRoute(method: string, path: string): JsonObject {
 
 function responseSchemaNameForRoute(method: string, path: string): string | undefined {
   if (path === "/waggle/v1/protocol") return "ProtocolDocument";
+  if (method === "GET" && path === "/waggle/v1/attention") return "TaskAttentionFeedResponse";
   if (method === "POST" && path === "/waggle/v1/providers/bundles") return "ProviderBundleRegistryRecord";
   if (method === "GET" && path === "/waggle/v1/providers/bundles") return "ProviderBundlesResponse";
   if (method === "GET" && path === "/waggle/v1/providers/bundles/:providerId") return "ProviderBundleRegistryRecord";
@@ -364,6 +375,11 @@ function routeParameters(method: string, path: string): readonly JsonObject[] {
       parameters.push({ name: "endLine", in: "query", required: false, schema: { type: "integer", minimum: 1 } });
       parameters.push({ name: "maxBytes", in: "query", required: false, schema: { type: "integer", minimum: 1 } });
     }
+  }
+  if (method === "GET" && path === "/waggle/v1/attention") {
+    parameters.push({ name: "afterCursor", in: "query", required: false, schema: { type: "string" } });
+    parameters.push({ name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } });
+    parameters.push({ name: "actorRef", in: "query", required: false, schema: { type: "string" }, description: "Optional narrowing hint; deployment authentication remains the authorization authority." });
   }
   return parameters;
 }

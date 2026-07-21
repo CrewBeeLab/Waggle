@@ -10,6 +10,7 @@ These documents are for developers, operators, and Desktop users who need to bui
 | --- | --- | --- |
 | [build-deploy-operate.md](./build-deploy-operate.md) | all users/operators | Single manual for Desktop Local, Advanced Local, and Server Single Node build/deploy/operations. |
 | [task-execution.md](./task-execution.md) | developers / operators / integrators | Run Waggle tasks through CLI or direct HTTP, watch events, handle confirmations, and inspect evidence. |
+| [task-attention-feed.zh-CN.md](./task-attention-feed.zh-CN.md) | Desktop / integration developers | 中文 Task Attention Feed cursor、分页、去重、权限和隐私合同。 |
 | [cicd.md](./cicd.md) | Waggle developers / release engineers | CI workflows, required checks, package artifacts, and release gates. |
 | [model-configuration.md](./model-configuration.md) | operators / developers | LLM provider/model/API key configuration. |
 

@@ -1,5 +1,7 @@
 # 通过 CLI 或 HTTP 执行 Waggle 任务
 
+需要在客户端关闭或断网后恢复跨 Project 的待关注任务时，使用 [Task Attention Feed 接入指南](./task-attention-feed.zh-CN.md)。Session summary 不能替代该增量合同。
+
 本文说明如何通过命令行或直接 HTTP 请求提交并执行 Waggle 任务。以下示例假设 Control Plane 已在 `http://127.0.0.1:8787` 运行。
 
 当你需要验证 Waggle 能否创建 AgentRun、驱动 runtime loop、通过 Tool Proxy 调用工具、stream 事件并查看 evidence 时，使用这篇文档。

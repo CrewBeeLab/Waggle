@@ -1,4 +1,5 @@
 export { createSdkSchemaDescriptor, type SdkSchemaDescriptor, type SdkSchemaRuntime } from "./schema-descriptor.js";
+export { taskAttentionFeedResponseJsonSchema, taskAttentionFeedResponseSchemaDescriptor, taskAttentionItemJsonSchema, taskAttentionItemSchemaDescriptor } from "./attention-schema.js";
 export { agentPackageManifestJsonSchema, agentPackageManifestSchemaDescriptor } from "./agent-package-schema.js";
 export { runPermissionBoundaryJsonSchema, runPermissionBoundarySchemaDescriptor } from "./run-permission-boundary-schema.js";
 export { memoryRecordJsonSchema, memoryRecordSchemaDescriptor } from "./memory-schema.js";
@@ -19,6 +20,7 @@ export { runnerWorkerPoolManifestJsonSchema, runnerWorkerPoolManifestSchemaDescr
 export { createProjectRequestZodSchema, createProjectRunRequestZodSchema, productIntegrationManifestZodSchema, releaseRequestZodSchema, runPermissionBoundaryZodSchema, runRequestZodSchema, zodRuntimeSchemaPlan } from "./zod-schema.js";
 
 import { agentPackageManifestJsonSchema, agentPackageManifestSchemaDescriptor } from "./agent-package-schema.js";
+import { taskAttentionFeedResponseJsonSchema, taskAttentionFeedResponseSchemaDescriptor, taskAttentionItemJsonSchema, taskAttentionItemSchemaDescriptor } from "./attention-schema.js";
 import { runPermissionBoundaryJsonSchema, runPermissionBoundarySchemaDescriptor } from "./run-permission-boundary-schema.js";
 import { memoryRecordJsonSchema, memoryRecordSchemaDescriptor } from "./memory-schema.js";
 import { permissionDecisionInputJsonSchema, permissionDecisionInputSchemaDescriptor, permissionDecisionOutputJsonSchema, permissionDecisionOutputSchemaDescriptor } from "./permission-schema.js";
@@ -37,6 +39,8 @@ import { toolDefinitionJsonSchema, toolDefinitionSchemaDescriptor } from "./tool
 import { runnerWorkerPoolManifestJsonSchema, runnerWorkerPoolManifestSchemaDescriptor } from "./worker-pool-schema.js";
 
 export const sdkSchemaDescriptors = [
+  taskAttentionItemSchemaDescriptor,
+  taskAttentionFeedResponseSchemaDescriptor,
   agentPackageManifestSchemaDescriptor,
   createProjectRequestSchemaDescriptor,
   publicProjectWorkspaceSummarySchemaDescriptor,
@@ -116,6 +120,8 @@ export const sdkSchemaDescriptors = [
 ] as const;
 
 export const sdkJsonSchemaContracts = [
+  taskAttentionItemJsonSchema,
+  taskAttentionFeedResponseJsonSchema,
   agentPackageManifestJsonSchema,
   createProjectRequestJsonSchema,
   publicProjectWorkspaceSummaryJsonSchema,

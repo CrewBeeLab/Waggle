@@ -1,5 +1,6 @@
 export type { ControlPlaneRoute, ControlPlaneRouteAudience, HttpMethod } from "./route-contract.js";
 import { devApiRoutes } from "./dev-routes.js";
+import { attentionApiRoutes } from "./attention-routes.js";
 import { healthApiRoutes } from "./health-routes.js";
 import { memoryApiRoutes } from "./memory-routes.js";
 import { modelApiRoutes } from "./model-routes.js";
@@ -16,6 +17,7 @@ import { traceApiRoutes } from "./trace-routes.js";
 import { workerApiRoutes } from "./worker-routes.js";
 
 export {
+  attentionApiRoutes,
   devApiRoutes,
   healthApiRoutes,
   memoryApiRoutes,
@@ -35,6 +37,7 @@ export {
 
 export const controlPlaneRoutes = [
   ...healthApiRoutes,
+  ...attentionApiRoutes,
   ...modelApiRoutes,
   ...sessionApiRoutes,
   ...projectApiRoutes,
