@@ -4,6 +4,29 @@ Waggle is TypeScript-first, schema-first, contract-first, policy-first, product-
 
 This document is the Waggle repository implementation alignment layer. It translates product and MVP intent into repository structure, implementation boundaries, naming rules, and verification gates without copying product marketing prose into implementation contracts.
 
+## Product iteration method
+
+Waggle should invest heavily in stable primitives, but structural rewrites must be earned by evidence rather than fashion or competitor versioning. A public object or subsystem may be redesigned when repeated real-use workarounds show that the current boundary is accidental, the replacement simplifies several surfaces, and compatibility, migration, rollback, and vertical-slice verification are defined.
+
+For every new public primitive or structural change, the design record must cover:
+
+1. user/job and invariant;
+2. viable alternative shapes and relevant prior art;
+3. lifecycle plus failure, cancellation, retry, and recovery semantics;
+4. permission, credential, data, and execution-node trust consequences;
+5. trace, audit, metrics, and evidence requirements;
+6. Protocol, SDK, Control Plane, and client compatibility/migration impact;
+7. latency, token, compute, storage, and operator cost;
+8. the smallest contract-tested end-to-end slice.
+
+AI-assisted exploration may broaden alternatives and challenge assumptions. Named human owners remain accountable for product, security, compatibility, and release decisions.
+
+Quality begins with an explicit decision to care about details. Design/review effort should scale with primitive reuse, security impact, migration cost, and failure blast radius; indiscriminate abstraction or over-design of local details is not the goal.
+
+Build shared primitives before multiplying client surfaces: durable lifecycle and recovery, resumable events/evidence, delegation-safe permission envelopes, concurrency/budgets, parent-child orchestration, multi-client synchronization, governed execution nodes, then richer modalities and artifacts. A client must consume these primitives rather than create its own backend semantics.
+
+Quality gates must measure accepted governed outcomes, trust, recovery, evidence completeness, useful concurrency, and cost per accepted outcome. Token consumption or synthetic model benchmarks may be diagnostic signals, but neither is a standalone product-success measure.
+
 ## Product/framework implementation baseline
 
 Waggle is implemented as a governed Agent Harness / Agent Control Plane, not as a product backend, chat backend, host automation clone, or generic model proxy. The repository must keep the formal product object model aligned to:
@@ -159,6 +182,15 @@ Waggle engineering changes must improve clarity without turning the repository i
 - Build artifacts that encode release or security contracts must be generated and then verified against source inventory and hashes.
 - Any refactor of contract generation must include regression coverage for both the valid path and at least one stale/tampered artifact path.
 - `npm run check` is the minimum closure gate for framework changes: diagnostics, tests, typecheck, build, and build verification must all pass.
+
+### Durable and distributed invariants
+
+- The initiating client does not own run lifetime; reconnect and multi-client observation use persisted sequence/idempotency contracts.
+- Concurrent runs do not share mutable context, credentials, workspace effects, or permission state implicitly.
+- A delegated child run can only preserve or narrow its parent's RunPermissionBoundary.
+- Scheduling to another machine requires authenticated RunnerWorker/execution-environment identity, declared capability, policy match, compatibility, and revocation handling; network access or SSH reachability is insufficient.
+- Development hot reload never removes production digest pinning, validation, evaluation, release evidence, or rollback.
+- Artifact, voice, or generated-UI inputs cannot bypass schema validation, product-owned confirmation, or Trace/Audit.
 
 ## Runtime validation stance
 
