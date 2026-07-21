@@ -23,6 +23,7 @@ import type { AuditRecord, RunQueueRecord, WaggleRepositories, WorkerHeartbeatRe
 import { AgentRunRepositoryService } from "../sessions/agent-run-repository-service.js";
 import { storageRecordToRunPermissionBoundary } from "../sessions/run-permission-boundary-repository-service.js";
 import { WaggleRuntimeToolExecutor, type ProductToolProviderClient } from "./runtime-tool-executor.js";
+import { classifyModelRuntimeFailure } from "./model-runtime-failure.js";
 
 export interface RunExecutionServiceOptions {
   readonly runtimeAdapter?: RuntimeAdapter;
@@ -634,7 +635,8 @@ export class LocalRunExecutionService {
     if (prompt.length > 0 && !messages.some((message) => message.metadata?.runId === run.id && message.metadata.source === "run_input")) {
       messages.push({ role: "user", content: prompt, metadata: { source: "run_input", runId: run.id, recordedAt: timestamp } });
     }
-    const assistantText = runtimeResult.finalText ?? (runtimeResult.error === undefined ? undefined : `Run failed: ${sanitizeFailureReason(runtimeResult.error)}`);
+    const publicFailureMessage = runtimeResult.failure?.message ?? runtimeResult.error;
+    const assistantText = runtimeResult.finalText ?? (publicFailureMessage === undefined ? undefined : `Run failed: ${sanitizeFailureReason(publicFailureMessage)}`);
     if (assistantText !== undefined) {
       messages.push({ role: "assistant", content: assistantText, metadata: { source: "run_result", runId: run.id, recordedAt: timestamp, status: run.status } });
     }
@@ -812,22 +814,33 @@ function createWorkerHeartbeat(input: { readonly workerId: string; readonly pool
 }
 
 function runtimeFailureResult(runId: string, error: unknown): RuntimeExecutionResult {
-  const message = error instanceof Error ? error.message : String(error);
-  return { runId, status: "failed", error: sanitizeFailureReason(message) };
+  const failure = classifyModelRuntimeFailure(error);
+  return { runId, status: "failed", failure, error: failure.message };
 }
 
 function createResultSummary(result: RuntimeExecutionResult): JsonObject {
   return {
     runtimeStatus: result.status,
     ...(result.finalText === undefined ? {} : { finalText: result.finalText }),
-    ...(result.error === undefined ? {} : { error: sanitizeFailureReason(result.error) }),
+    ...(result.failure === undefined ? {} : { failure: { ...result.failure } }),
+    ...((result.failure?.message ?? result.error) === undefined ? {} : { error: sanitizeFailureReason(result.failure?.message ?? result.error ?? "") }),
     ...(result.usage === undefined ? {} : { usage: { ...result.usage } })
   };
 }
 
 function createTerminalTracePayload(result: RuntimeExecutionResult, lease: WorkerLeaseRecord): JsonObject {
+  const failure = result.status === "failed" ? runtimeFailureFor(result) : undefined;
   return {
     ...createResultSummary(result),
+    ...(failure === undefined ? {} : {
+      code: failure.code,
+      category: failure.category,
+      reason: failure.reason,
+      message: failure.reason,
+      retryable: failure.retryable,
+      ...(failure.upstreamStatus === undefined ? {} : { upstreamStatus: failure.upstreamStatus }),
+      ...(failure.providerCode === undefined ? {} : { providerCode: failure.providerCode })
+    }),
     workerId: lease.workerId,
     leaseId: lease.id,
     leaseStatus: lease.status
@@ -846,10 +859,29 @@ function terminalTraceEventType(status: RunStatus): string {
 }
 
 function terminalFailureFor(status: RunStatus, runtimeResult: RuntimeExecutionResult): Pick<AgentRunRecord, "failure"> | Record<string, never> {
-  if (status === "failed") return { failure: { code: "runtime_failed", reason: sanitizeFailureReason(runtimeResult.error ?? "runtime_failed"), retryable: true } };
-  if (status === "cancelled") return { failure: { code: "run_cancelled", reason: sanitizeFailureReason(runtimeResult.error ?? "runtime_cancelled"), retryable: false } };
-  if (status === "expired") return { failure: { code: "run_expired", reason: sanitizeFailureReason(runtimeResult.error ?? "run_timeout_expired"), retryable: true } };
+  if (status === "failed") return { failure: runtimeFailureFor(runtimeResult) };
+  if (status === "cancelled") return { failure: { code: "run_cancelled", category: "cancelled", reason: sanitizeFailureReason(runtimeResult.error ?? "runtime_cancelled"), retryable: false } };
+  if (status === "expired") return { failure: { code: "run_expired", category: "expired", reason: sanitizeFailureReason(runtimeResult.error ?? "run_timeout_expired"), retryable: true } };
   return {};
+}
+
+function runtimeFailureFor(runtimeResult: RuntimeExecutionResult): NonNullable<AgentRunRecord["failure"]> {
+  if (runtimeResult.failure !== undefined) {
+    return {
+      code: runtimeResult.failure.code,
+      category: runtimeResult.failure.category,
+      reason: runtimeResult.failure.message,
+      retryable: runtimeResult.failure.retryable,
+      ...(runtimeResult.failure.upstreamStatus === undefined ? {} : { upstreamStatus: runtimeResult.failure.upstreamStatus }),
+      ...(runtimeResult.failure.providerCode === undefined ? {} : { providerCode: runtimeResult.failure.providerCode })
+    };
+  }
+  return {
+    code: "runtime_failed",
+    category: "runtime",
+    reason: sanitizeFailureReason(runtimeResult.error ?? "Runtime execution failed."),
+    retryable: false
+  };
 }
 
 function extractRunPrompt(run: AgentRunRecord): string {

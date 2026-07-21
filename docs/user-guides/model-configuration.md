@@ -45,9 +45,13 @@ Runs should normally reference the saved connection:
 
 Do not combine `connectionId` with `providerId`, `providerKind`, `baseUrl`, or `credential`; the Control Plane rejects ambiguous mixed requests.
 
+The development package idempotently seeds `mconn_desktop_glm52_0721` for the regional Coding Plan endpoint and `mconn_desktop_glm52_standard_0721` for the regional Standard endpoint. Coding Plan remains the built-in default; Standard is explicit-only, and Waggle never falls back between them. The Catalog may retain the upstream global metadata URL, which is not the Windows/Docker deployment default.
+
+Use `node scripts/model-endpoint-smoke.mjs <base-url>` to distinguish bounded HTTP/auth reachability from DNS, TLS, connection, or timeout failures without reading response bodies or printing credentials.
+
 ## Frontend and SDK integration
 
-The delivered SDK surface is available from `@crewbeelab/waggle-sdk` `0.8.14` or newer:
+The delivered model APIs are available from `@crewbeelab/waggle-sdk` `0.8.14`; typed runtime failures and timeline failure fields require `0.8.15` or newer:
 
 ```ts
 const [catalog, response] = await Promise.all([
@@ -96,7 +100,7 @@ Waggle Desktop and CLI Direct Mode can read a project `waggle.json` file with Op
       "name": "Z.ai",
       "kind": "openai-compatible",
       "options": {
-        "baseURL": "https://api.z.ai/api/coding/paas/v4",
+        "baseURL": "https://open.bigmodel.cn/api/coding/paas/v4",
         "apiKey": "{env:ZAI_API_KEY}"
       },
       "models": {
@@ -121,8 +125,8 @@ Project-shared config may declare provider/model/baseURL/env references. It must
 CLI helpers:
 
 ```bash
-waggle connect zai --env ZAI_API_KEY --base-url https://api.z.ai/api/coding/paas/v4
-waggle connect zai --api-key <provider-key> --base-url https://api.z.ai/api/coding/paas/v4
+waggle connect zai --env ZAI_API_KEY --base-url https://open.bigmodel.cn/api/coding/paas/v4
+waggle connect zai --api-key <provider-key> --base-url https://open.bigmodel.cn/api/coding/paas/v4
 waggle connect zai --api-key-file .local/zai_token
 cat .local/zai_token | waggle connect zai --api-key-stdin
 waggle models list
@@ -142,7 +146,7 @@ The Control Plane reads the default model from environment variables at startup.
 ```bash
 WAGGLE_MODEL_PROVIDER_ID=zai
 WAGGLE_MODEL_ID=glm-5.2
-WAGGLE_MODEL_BASE_URL=https://api.z.ai/api/coding/paas/v4
+WAGGLE_MODEL_BASE_URL=https://open.bigmodel.cn/api/coding/paas/v4
 WAGGLE_MODEL_CREDENTIAL_ENV=ZAI_API_KEY
 WAGGLE_MODEL_THINKING_LEVEL=medium
 ZAI_API_KEY=<real-provider-key>
@@ -153,10 +157,18 @@ Default values are defined in `apps/control-plane/src/config.ts`:
 ```text
 providerId: zai
 model: glm-5.2
-baseUrl: https://api.z.ai/api/coding/paas/v4
+baseUrl: https://open.bigmodel.cn/api/coding/paas/v4
 credentialRef: env/ZAI_API_KEY
 thinkingLevel: medium
 ```
+
+`WAGGLE_MODEL_CONNECTION_SEED_FILE` selects the Connection JSON loaded idempotently at startup. Development Compose defaults to `config/model-connections.development.json`, and reseeding preserves an existing disabled status.
+
+## Runtime failure fields
+
+Run detail, `run.failed` events, Trace/Evidence, and the SDK timeline expose the same stable fields: `code`, `category`, `message/reason`, `retryable`, and optional `upstreamStatus` and `providerCode`. Categories are `connection`, `authentication`, `rate_limit`, `quota`, `timeout`, `invalid_response`, and `adapter`.
+
+Clients must use `category` and the server-owned `retryable` value instead of parsing message text. Public surfaces never include raw provider bodies, headers, tokens, or credential-bearing URLs.
 
 ## Configuration fields
 
@@ -188,7 +200,7 @@ Run creation may override the model by passing a `model` object:
   "model": {
     "providerId": "zai",
     "model": "glm-5.2",
-    "baseUrl": "https://api.z.ai/api/coding/paas/v4",
+    "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
     "credentialRef": {
       "kind": "env",
       "ref": "ZAI_API_KEY"
@@ -256,7 +268,7 @@ The default executable resolver supports env-backed credentials. The Control Pla
 ```bash
 export WAGGLE_MODEL_PROVIDER_ID=zai
 export WAGGLE_MODEL_ID=glm-5.2
-export WAGGLE_MODEL_BASE_URL=https://api.z.ai/api/coding/paas/v4
+export WAGGLE_MODEL_BASE_URL=https://open.bigmodel.cn/api/coding/paas/v4
 export WAGGLE_MODEL_CREDENTIAL_ENV=ZAI_API_KEY
 export WAGGLE_MODEL_THINKING_LEVEL=medium
 export ZAI_API_KEY='<real-provider-key>'
@@ -267,7 +279,7 @@ export ZAI_API_KEY='<real-provider-key>'
 ```powershell
 $env:WAGGLE_MODEL_PROVIDER_ID = "zai"
 $env:WAGGLE_MODEL_ID = "glm-5.2"
-$env:WAGGLE_MODEL_BASE_URL = "https://api.z.ai/api/coding/paas/v4"
+$env:WAGGLE_MODEL_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"
 $env:WAGGLE_MODEL_CREDENTIAL_ENV = "ZAI_API_KEY"
 $env:WAGGLE_MODEL_THINKING_LEVEL = "medium"
 $env:ZAI_API_KEY = "<real-provider-key>"

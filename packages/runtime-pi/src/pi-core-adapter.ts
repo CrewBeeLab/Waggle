@@ -6,6 +6,7 @@ import type { Message, Model, TSchema } from "@earendil-works/pi-ai";
 import type { JsonObject, RunTraceEvent, RuntimeExecutionInput, RuntimeExecutionResult, RuntimeMessage, RuntimeRunInput, RuntimeToolCallResult, ToolDefinition } from "@crewbeelab/waggle-protocol";
 import { piEventBridgePlan, type PiEventBridgePlan } from "./pi-event-bridge.js";
 import { createPiMessageBridgePlan, type PiMessageBridgePlan } from "./pi-message-bridge.js";
+import { classifyPiModelRuntimeFailure } from "./pi-error-map.js";
 import { createPiModelBridgePlan, type PiModelBridgePlan } from "./pi-model-bridge.js";
 import { createEnvironmentPiModelGateway, type PiModelGateway, type PiModelGatewayResolvedModel } from "./pi-model-gateway.js";
 import { formatRuntimeToolResultForModel, piToolBridgePlan, type PiToolBridgePlan } from "./pi-tool-bridge.js";
@@ -194,8 +195,9 @@ export class PiCoreAdapter {
   }
 
   async execute(input: RuntimeExecutionInput): Promise<RuntimeExecutionResult> {
-    const modelBinding = await this.resolveModelBinding(input);
+    let modelBinding: PiCoreModelBinding | undefined;
     try {
+      modelBinding = await this.resolveModelBinding(input);
       const context: AgentContext = {
         systemPrompt: input.systemPrompt,
         messages: input.contextMessages.map((message) => toPiMessage(message, input)),
@@ -213,10 +215,11 @@ export class PiCoreAdapter {
       }, input.abortSignal);
       const terminalFailure = extractTerminalAssistantFailure(newMessages);
       if (terminalFailure !== undefined) {
+        const failure = classifyPiModelRuntimeFailure(terminalFailure.error);
         return {
           runId: input.runId,
           status: terminalFailure.status,
-          error: sanitizeRuntimeError(terminalFailure.error)
+          ...(terminalFailure.status === "failed" ? { failure, error: failure.message } : { error: sanitizeRuntimeError(terminalFailure.error) })
         };
       }
       const finalText = extractFinalAssistantText(newMessages) ?? `PI core loop completed run ${input.runId}.`;
@@ -235,13 +238,15 @@ export class PiCoreAdapter {
           error: sanitizeRuntimeError(error)
         };
       }
+      const failure = classifyPiModelRuntimeFailure(error);
       return {
         runId: input.runId,
         status: "failed",
-        error: sanitizeRuntimeError(error)
+        failure,
+        error: failure.message
       };
     } finally {
-      modelBinding.dispose();
+      modelBinding?.dispose();
     }
   }
 

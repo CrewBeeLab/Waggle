@@ -32,13 +32,13 @@ Use an environment variable reference:
 
 ```bash
 export ZAI_API_KEY="..."
-waggle connect zai --env ZAI_API_KEY --base-url https://api.z.ai/api/coding/paas/v4
+waggle connect zai --env ZAI_API_KEY --base-url https://open.bigmodel.cn/api/coding/paas/v4
 ```
 
 Or store a local auth fallback without committing the raw key:
 
 ```bash
-waggle connect zai --api-key-file ./zai-api-key.txt --base-url https://api.z.ai/api/coding/paas/v4
+waggle connect zai --api-key-file ./zai-api-key.txt --base-url https://open.bigmodel.cn/api/coding/paas/v4
 ```
 
 ### Create or open a project
@@ -205,7 +205,7 @@ curl -sS -X POST "http://127.0.0.1:8787/waggle/v1/projects/${PROJECT_ID}/runs" \
     "modelRequest": {
       "providerId": "zai",
       "modelId": "glm-5.2",
-      "baseUrl": "https://api.z.ai/api/coding/paas/v4",
+      "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
       "credential": {
         "type": "env_ref",
         "envKey": "ZAI_API_KEY"
@@ -231,7 +231,7 @@ $runBody = @{
   modelRequest = @{
     providerId = "zai"
     modelId = "glm-5.2"
-    baseUrl = "https://api.z.ai/api/coding/paas/v4"
+    baseUrl = "https://open.bigmodel.cn/api/coding/paas/v4"
     credential = @{
       type = "env_ref"
       envKey = "ZAI_API_KEY"
@@ -350,12 +350,17 @@ The summary includes file status, line counts, hashes, and `contentAvailability`
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | `401` from the model provider | Provider key is missing, expired, or not visible to the Control Plane process. | Reconfigure with `waggle connect`, set the env var inside the running container/process, or pass a run-scoped inline credential with `persist=false`. |
+| `run.failed` with `category=quota` | The provider account has no usable balance or package; `providerCode` may be `1113`. | Fix the account behind that Connection; do not silently switch Connections. |
+| `category=rate_limit/connection/timeout` with `retryable=true` | Throttling, temporary regional endpoint failure, or timeout. | Retry the same explicit Connection with backoff; use `model:endpoint-smoke` to separate HTTP/auth from connection failure. |
+| `category=invalid_response/adapter` | The provider response is incompatible or the RuntimeAdapter failed. | Inspect server diagnostics and provider kind/model configuration before retrying. |
 | `workspace_shell_requires_local_filesystem` | The workspace lacks a concrete local/managed filesystem root. | Use `desktop-default` or bind filesystem with `managed_workspace` / `process_local` and verify `/projects/:id/filesystem`. |
 | `shell_policy_default_deny` | The Project or filesystem binding has shell mode `deny`. | For Direct Mode, use `templateId: "desktop-default"` or bind filesystem with `shellMode: "ask"` or `allow`. |
 | `tool.call.denied` | RunPermissionBoundary or AgentPackage policy does not allow the tool. | Check `/run-permission-boundary`, `/permission-decisions`, and AgentPackage allowed tools. |
 | Run stays queued | No worker executed it, or only `--no-execute` was used. | Call `POST /waggle/v1/runs/:runId/execute`, run `waggle run watch`, or start a worker that calls `/workers/:workerId/execute-next`. |
 | Events are incomplete in the UI | Client missed SSE frames or opened after completion. | Replay `/events?afterSequence=<n>` or read `/trace` and `/evidence`. |
 | Run stopped emitting events | Provider stream, adapter, or worker stopped making progress. | Wait for the 120-second progress watchdog, then inspect Run detail and `/evidence`; the canonical result will be retryable `expired` or `failed`. |
+
+Use the consistent `code/category/retryable` fields from Run detail, Events, and Trace/Evidence for recovery. `message/reason` is canonical safe text and never contains the raw provider response body.
 
 ## Choosing CLI, HTTP, or SDK
 

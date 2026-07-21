@@ -125,7 +125,7 @@ test("waggle CLI connect reads API key from file and stores only auth reference 
     const config = JSON.parse(configText);
     assert.equal(config.model, undefined);
     assert.equal(config.provider.zai.name, "Z.ai Coding Plan");
-    assert.equal(config.provider.zai.options.baseURL, "https://api.z.ai/api/coding/paas/v4");
+    assert.equal(config.provider.zai.options.baseURL, "https://open.bigmodel.cn/api/coding/paas/v4");
     assert.equal(config.provider.zai.options.apiKey, "{waggle_auth:zai}");
     assert.equal(config.provider.zai.models["glm-5.2"].name, "GLM-5.2");
     assert.doesNotMatch(configText, /sk-zai-file-test/u);

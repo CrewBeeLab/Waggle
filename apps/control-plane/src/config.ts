@@ -26,6 +26,7 @@ export interface ControlPlaneConfig {
   readonly modelGateway: {
     readonly defaultModel: ModelSelection;
     readonly rawProviderKeysAvailableToRunner: false;
+    readonly connectionSeedFile?: string;
   };
   readonly callbackDelivery: {
     readonly hmacSecret?: string;
@@ -65,7 +66,7 @@ export const defaultControlPlaneConfig: ControlPlaneConfig = {
     defaultModel: {
       providerId: "zai",
       model: "glm-5.2",
-      baseUrl: "https://api.z.ai/api/coding/paas/v4",
+      baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
       credentialRef: { kind: "env", ref: "ZAI_API_KEY" },
       thinkingLevel: "medium"
     },
@@ -92,6 +93,7 @@ export interface ControlPlaneEnvironment {
   readonly WAGGLE_MODEL_BASE_URL?: string;
   readonly WAGGLE_MODEL_CREDENTIAL_ENV?: string;
   readonly WAGGLE_MODEL_THINKING_LEVEL?: string;
+  readonly WAGGLE_MODEL_CONNECTION_SEED_FILE?: string;
   readonly WAGGLE_CALLBACK_HMAC_SECRET?: string;
   readonly WAGGLE_DEVELOPER_API_TOKEN?: string;
   readonly WAGGLE_WORKSPACE_PARENT?: string;
@@ -162,7 +164,8 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
     },
     modelGateway: {
       defaultModel: parseDefaultModelSelection(env),
-      rawProviderKeysAvailableToRunner: false
+      rawProviderKeysAvailableToRunner: false,
+      ...(env.WAGGLE_MODEL_CONNECTION_SEED_FILE === undefined ? {} : { connectionSeedFile: env.WAGGLE_MODEL_CONNECTION_SEED_FILE })
     },
     callbackDelivery: env.WAGGLE_CALLBACK_HMAC_SECRET === undefined ? {} : { hmacSecret: env.WAGGLE_CALLBACK_HMAC_SECRET },
     developerApi: env.WAGGLE_DEVELOPER_API_TOKEN === undefined ? {} : { token: env.WAGGLE_DEVELOPER_API_TOKEN },

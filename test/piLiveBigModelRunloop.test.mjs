@@ -66,7 +66,7 @@ test("live BigModel GLM runloop streams system prompt and context", { skip: live
       source: "run_request",
       providerId: "zai",
       model: "glm-5.2",
-      baseUrl: "https://api.z.ai/api/coding/paas/v4",
+      baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
       credentialRef: { kind: "env", ref: "ZAI_API_KEY" },
       thinkingLevel: "medium",
       rawProviderKeysAvailableToRunner: false
@@ -206,7 +206,7 @@ function liveBigModelSelection(source, thinkingLevel = "medium") {
     source,
     providerId: "zai",
     model: "glm-5.2",
-    baseUrl: "https://api.z.ai/api/coding/paas/v4",
+    baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4",
     credentialRef: { kind: "env", ref: "ZAI_API_KEY" },
     thinkingLevel,
     rawProviderKeysAvailableToRunner: false

@@ -8,7 +8,7 @@ Waggle should not be a wrapper around PI: PI executes the agent loop, while Wagg
 
 ## Required production implementation
 
-The adapter now has a local executable `PiCoreAdapter.execute()` path through `@earendil-works/pi-agent-core` and a Model Gateway resolver that can bind PI to real provider models. The reviewed default is `providerId: "zai"`, `model: "glm-5.2"`, `baseUrl: "https://api.z.ai/api/coding/paas/v4"`, with credential resolution through a non-secret env credential ref such as `ZAI_API_KEY`.
+The adapter now has a local executable `PiCoreAdapter.execute()` path through `@earendil-works/pi-agent-core` and a Model Gateway resolver that can bind PI to real provider models. The reviewed Windows/Docker development default is `providerId: "zai"`, `model: "glm-5.2"`, `baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4"`, with credential resolution through a non-secret env credential ref such as `ZAI_API_KEY`. The runtime Catalog retains the upstream global metadata endpoint and must not be rewritten by this deployment override.
 
 1. `PiCoreAdapter` must keep invoking the real PI core agent loop for run execution. It must not regress to `createExecutionPlan()`-only or `executesPiCore: false` planning state.
 2. PI message, tool, model, and event streams must be translated into Waggle-owned records: `RunEvent`, `RunTraceEvent`, `ToolCall`, `PermissionDecision`, and audit records.

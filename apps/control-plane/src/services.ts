@@ -21,6 +21,7 @@ import {
 import { createEnvironmentPiModelGateway, createPiModelCatalog, PiCoreAdapter } from "@crewbeelab/waggle-runtime-pi";
 import type { ControlPlaneConfig } from "./config.js";
 import { seedControlPlaneContractFixtures } from "./contract-fixture-seeding.js";
+import { seedControlPlaneModelConnections } from "./model-connection-seeding.js";
 import { createControlPlaneStorageAdapter } from "./control-plane-storage-adapter.js";
 
 export interface ControlPlaneServices {
@@ -50,9 +51,11 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
   }
 
   const storage = createControlPlaneStorageAdapter(config);
+  const modelCatalog = createPiModelCatalog();
   await storage.connect();
   await storage.migrate();
   await seedControlPlaneContractFixtures(config, storage);
+  await seedControlPlaneModelConnections(config, storage, modelCatalog);
   const modelSecretStore = new InMemoryModelCredentialSecretStore();
   const workspaces = new WorkspaceManager({ repositories: storage.repositories, dataRoot: config.workspace.parent });
   const runExecutions = new LocalRunExecutionService(storage.repositories, {
@@ -74,7 +77,7 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
   staleRunSweep.unref?.();
 
   return {
-    modelCatalog: createPiModelCatalog(),
+    modelCatalog,
     storage,
     productIntegrations: new ProductIntegrationRegistryService(storage.repositories),
     projects: new ProjectService({ repositories: storage.repositories, defaultWorkspacePlacement: defaultWorkspacePlacementFor(config) }),

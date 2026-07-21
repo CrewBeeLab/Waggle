@@ -2,6 +2,7 @@ import type { RunStatus } from "@crewbeelab/waggle-protocol";
 
 export * from "./run-orchestrator.js";
 export * from "./local-run-execution-service.js";
+export * from "./model-runtime-failure.js";
 export * from "./runtime-adapter.js";
 export * from "./runtime-adapter-registry.js";
 export * from "./runtime-event-sink.js";

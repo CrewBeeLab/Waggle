@@ -32,13 +32,13 @@ Waggle CLI 是 HTTP-first 的：本地模式连接 localhost Control Plane sidec
 
 ```bash
 export ZAI_API_KEY="..."
-waggle connect zai --env ZAI_API_KEY --base-url https://api.z.ai/api/coding/paas/v4
+waggle connect zai --env ZAI_API_KEY --base-url https://open.bigmodel.cn/api/coding/paas/v4
 ```
 
 或把 key 保存到本机 auth fallback，不提交原始 key：
 
 ```bash
-waggle connect zai --api-key-file ./zai-api-key.txt --base-url https://api.z.ai/api/coding/paas/v4
+waggle connect zai --api-key-file ./zai-api-key.txt --base-url https://open.bigmodel.cn/api/coding/paas/v4
 ```
 
 ### 创建或打开 Project
@@ -205,7 +205,7 @@ curl -sS -X POST "http://127.0.0.1:8787/waggle/v1/projects/${PROJECT_ID}/runs" \
     "modelRequest": {
       "providerId": "zai",
       "modelId": "glm-5.2",
-      "baseUrl": "https://api.z.ai/api/coding/paas/v4",
+      "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
       "credential": {
         "type": "env_ref",
         "envKey": "ZAI_API_KEY"
@@ -231,7 +231,7 @@ $runBody = @{
   modelRequest = @{
     providerId = "zai"
     modelId = "glm-5.2"
-    baseUrl = "https://api.z.ai/api/coding/paas/v4"
+    baseUrl = "https://open.bigmodel.cn/api/coding/paas/v4"
     credential = @{
       type = "env_ref"
       envKey = "ZAI_API_KEY"
@@ -348,11 +348,16 @@ summary 包含文件状态、增删行数、hash 与 `contentAvailability`；文
 | 现象 | 常见原因 | 处理 |
 | --- | --- | --- |
 | 模型 provider 返回 `401` | provider key 缺失、过期，或 Control Plane 进程 / 容器内不可见。 | 重新 `waggle connect`，在运行中的进程 / 容器里设置环境变量，或传 run-scoped inline credential 且 `persist=false`。 |
+| `run.failed` 的 `category=quota` | Provider 账号余额或资源包不可用；`providerCode` 可能为 `1113`。 | 检查对应 Connection 的 Provider 账号，不要自动切换到另一个 Connection。 |
+| `category=rate_limit/connection/timeout` 且 `retryable=true` | Provider 限流、区域端点暂时不可达或请求超时。 | 按退避策略重试同一显式 Connection；先用 `model:endpoint-smoke` 区分 HTTP/auth 与连接失败。 |
+| `category=invalid_response/adapter` | Provider 响应不兼容，或 RuntimeAdapter 内部失败。 | 不要盲目重试；查看服务端诊断并确认 Provider kind/model 配置。 |
 | `workspace_shell_requires_local_filesystem` | workspace 没有具体 local / managed filesystem root。 | 使用 `desktop-default`，或绑定 `managed_workspace` / `process_local`，并检查 `/projects/:id/filesystem`。 |
 | `shell_policy_default_deny` | Project 或 filesystem binding 的 shell mode 是 `deny`。 | Direct Mode 使用 `templateId: "desktop-default"`，或绑定 `shellMode: "ask"` / `allow`。 |
 | `tool.call.denied` | RunPermissionBoundary 或 AgentPackage policy 未放行该工具。 | 查看 `/run-permission-boundary`、`/permission-decisions` 和 AgentPackage allowed tools。 |
 | Run 一直 queued | 没有 worker 执行，或只用了 `--no-execute` 创建 run。 | 调用 `POST /waggle/v1/runs/:runId/execute`，运行 `waggle run watch`，或启动调用 `/workers/:workerId/execute-next` 的 worker。 |
 | UI 事件不完整 | client 漏了 SSE frame，或完成后才打开页面。 | 回放 `/events?afterSequence=<n>`，或直接读取 `/trace` 与 `/evidence`。 |
+
+模型失败的恢复判断以 Run detail、Event、Trace/Evidence 中一致的 `code/category/retryable` 为准。`message/reason` 是规范化安全文本，不包含 Provider 原始响应正文。
 
 ## 选择 CLI、HTTP 还是 SDK
 

@@ -29,7 +29,7 @@ interface ProviderPreset {
 const providerPresets: Record<string, ProviderPreset> = {
   zai: {
     name: "Z.ai Coding Plan",
-    baseURL: "https://api.z.ai/api/coding/paas/v4",
+    baseURL: "https://open.bigmodel.cn/api/coding/paas/v4",
     models: { "glm-5.2": { name: "GLM-5.2" } }
   }
 };
@@ -147,7 +147,7 @@ export function projectModelConfigTemplate(): WaggleModelConfig {
         name: "Z.ai",
         kind: "openai-compatible",
         options: {
-          baseURL: "https://api.z.ai/api/coding/paas/v4",
+          baseURL: "https://open.bigmodel.cn/api/coding/paas/v4",
           apiKey: "{env:ZAI_API_KEY}"
         },
         models: { "glm-5.2": { name: "GLM-5.2" } }

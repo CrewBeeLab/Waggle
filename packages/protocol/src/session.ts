@@ -3,6 +3,7 @@ import type { ModelSelection } from "./model.js";
 import type { ExecutionEnvironmentType } from "./agent-package.js";
 import type { RunStatus } from "./run.js";
 import type { SessionPermissionState } from "./run-permission-boundary.js";
+import type { ModelRuntimeFailureCategory } from "./runtime.js";
 
 export interface PackageRef {
   readonly id: string;
@@ -141,8 +142,11 @@ export interface AgentRunRecord {
   readonly updatedAt?: string;
   readonly failure?: {
     readonly code: string;
+    readonly category: ModelRuntimeFailureCategory | "runtime" | "cancelled" | "expired";
     readonly reason: string;
     readonly retryable: boolean;
+    readonly upstreamStatus?: number;
+    readonly providerCode?: string;
   };
   readonly resultSummary?: JsonObject;
   readonly metadata?: JsonObject;

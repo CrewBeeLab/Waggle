@@ -1,4 +1,5 @@
 import type { JsonObject } from "./json.js";
+import type { ModelRuntimeFailureCategory } from "./runtime.js";
 import type { ArtifactRef, DiffRef, ToolCallPublicView, ToolPreview } from "./tool.js";
 
 export type RunEventSource = "control_plane" | "runtime" | "model" | "tool_proxy" | "workspace_guard" | "provider" | "user" | "system";
@@ -136,6 +137,16 @@ export interface ToolCallCompletedPayload extends JsonObject {
 export interface PublicErrorSummary extends JsonObject {
   readonly message: string;
   readonly code?: string | undefined;
+}
+
+export interface RunFailedPayload extends JsonObject {
+  readonly code: string;
+  readonly category: ModelRuntimeFailureCategory | "runtime";
+  readonly message: string;
+  readonly reason: string;
+  readonly retryable: boolean;
+  readonly upstreamStatus?: number | undefined;
+  readonly providerCode?: string | undefined;
 }
 
 export interface ToolCallFailedPayload extends JsonObject {

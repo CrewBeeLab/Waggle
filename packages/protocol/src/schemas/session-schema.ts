@@ -99,7 +99,19 @@ export const agentRunRecordJsonSchema = {
     startedAt: { type: "string" },
     completedAt: { type: "string" },
     updatedAt: { type: "string" },
-    failure: { type: "object" },
+    failure: {
+      type: "object",
+      required: ["code", "category", "reason", "retryable"],
+      properties: {
+        code: { type: "string" },
+        category: { enum: ["connection", "authentication", "rate_limit", "quota", "timeout", "invalid_response", "adapter", "runtime", "cancelled", "expired"] },
+        reason: { type: "string" },
+        retryable: { type: "boolean" },
+        upstreamStatus: { type: "integer", minimum: 100, maximum: 599 },
+        providerCode: { type: "string" }
+      },
+      additionalProperties: false
+    },
     resultSummary: { type: "object" },
     metadata: { type: "object" }
   },

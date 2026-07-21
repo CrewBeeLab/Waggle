@@ -8,6 +8,26 @@ import type { RunWorkspaceView } from "./workspace.js";
 
 export type RuntimeStatus = "completed" | "failed" | "cancelled";
 
+export type ModelRuntimeFailureCategory = "connection" | "authentication" | "rate_limit" | "quota" | "timeout" | "invalid_response" | "adapter";
+
+export type ModelRuntimeFailureCode =
+  | "model_provider_connection_failed"
+  | "model_provider_authentication_failed"
+  | "model_provider_rate_limited"
+  | "model_provider_quota_exhausted"
+  | "model_provider_timeout"
+  | "model_provider_invalid_response"
+  | "model_adapter_failed";
+
+export interface ModelRuntimeFailure {
+  readonly code: ModelRuntimeFailureCode;
+  readonly category: ModelRuntimeFailureCategory;
+  readonly message: string;
+  readonly retryable: boolean;
+  readonly upstreamStatus?: number;
+  readonly providerCode?: string;
+}
+
 export type RuntimeAdapterKind = "pi-core" | "pi-coding-sdk" | "openai-agents" | "opencode" | "openclaw" | "codex" | "claude-code" | "mock" | "custom";
 
 export interface RuntimeMessage {
@@ -110,6 +130,8 @@ export interface RuntimeRunResult {
   readonly runId: string;
   readonly status: RuntimeStatus;
   readonly finalText?: string;
+  readonly failure?: ModelRuntimeFailure;
+  /** @deprecated Use failure.message and the structured failure fields. */
   readonly error?: string;
   readonly usage?: RuntimeUsageSummary;
 }
@@ -157,6 +179,8 @@ export interface RuntimeTurnResult {
   readonly runId: string;
   readonly status: RuntimeStatus;
   readonly finalText?: string;
+  readonly failure?: ModelRuntimeFailure;
+  /** @deprecated Use failure.message and the structured failure fields. */
   readonly error?: string;
   readonly usage?: RuntimeUsageSummary;
 }

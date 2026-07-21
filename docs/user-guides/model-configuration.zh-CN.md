@@ -2,6 +2,49 @@
 
 本指南只覆盖 LLM provider / model 配置，不覆盖外部产品能力 provider。产品能力 provider 继续使用 ProviderBundle / ProviderInstallation / ProviderAvailability / RunProviderSurface。LLM provider 使用独立的 ModelProvider / ModelProfile / ModelCredential / RunModelSurface 路径。
 
+前后端契约、验收标准和迭代边界见 [Model Catalog 与 Model Connection 需求及前端接入方案](../development/model-catalog-connections-requirements.md)。
+
+## Catalog 与可复用 Connection
+
+Control Plane 提供只读 Catalog 和可持久化的 Connection API：
+
+```text
+GET  /waggle/v1/model-catalog
+GET  /waggle/v1/model-connections
+POST /waggle/v1/model-connections
+GET  /waggle/v1/model-connections/:connectionId
+PATCH /waggle/v1/model-connections/:connectionId
+```
+
+Catalog 只表达 Runtime Registry 元数据，不代表账号已认证。Connection 绑定端点、模型 allowlist 与 `env_ref`、外部 `secret_ref` 或明确支持的无凭据模式；普通配置不保存原始 API key。Run 通常只发送：
+
+```json
+{
+  "modelRequest": {
+    "connectionId": "mconn_desktop_glm52_0721",
+    "modelId": "glm-5.2"
+  }
+}
+```
+
+存在 `connectionId` 时不得同时发送 `providerId`、`providerKind`、`baseUrl` 或 `credential`。Development package 会幂等提供以下两个 Connection：
+
+| Connection | Endpoint | 用途 |
+| --- | --- | --- |
+| `mconn_desktop_glm52_0721` | `https://open.bigmodel.cn/api/coding/paas/v4` | Coding Plan，默认。 |
+| `mconn_desktop_glm52_standard_0721` | `https://open.bigmodel.cn/api/paas/v4` | Standard API，仅显式选择。 |
+
+二者不会自动 Fallback。Catalog 仍可能显示上游全局元数据端点 `https://api.z.ai/api/coding/paas/v4`；这是 Registry 元数据，不是本机部署默认值。
+
+检查端点是否可达但不暴露正文或凭据：
+
+```bash
+node scripts/model-endpoint-smoke.mjs https://open.bigmodel.cn/api/coding/paas/v4
+node scripts/model-endpoint-smoke.mjs https://open.bigmodel.cn/api/paas/v4
+```
+
+`401/403` 表示端点可达且需要认证，不应误报为连接失败。
+
 ## Desktop 配置文件
 
 Waggle Desktop 和 CLI Direct Mode 可以读取项目中的 `waggle.json` 文件，使用类似 OpenCode 的模型配置：
@@ -16,7 +59,7 @@ Waggle Desktop 和 CLI Direct Mode 可以读取项目中的 `waggle.json` 文件
       "name": "Z.ai",
       "kind": "openai-compatible",
       "options": {
-        "baseURL": "https://api.z.ai/api/coding/paas/v4",
+        "baseURL": "https://open.bigmodel.cn/api/coding/paas/v4",
         "apiKey": "{env:ZAI_API_KEY}"
       },
       "models": {
@@ -41,8 +84,8 @@ Waggle Desktop 和 CLI Direct Mode 可以读取项目中的 `waggle.json` 文件
 CLI helper：
 
 ```bash
-waggle connect zai --env ZAI_API_KEY --base-url https://api.z.ai/api/coding/paas/v4
-waggle connect zai --api-key <provider-key> --base-url https://api.z.ai/api/coding/paas/v4
+waggle connect zai --env ZAI_API_KEY --base-url https://open.bigmodel.cn/api/coding/paas/v4
+waggle connect zai --api-key <provider-key> --base-url https://open.bigmodel.cn/api/coding/paas/v4
 waggle connect zai --api-key-file .local/zai_token
 cat .local/zai_token | waggle connect zai --api-key-stdin
 waggle models list
@@ -62,7 +105,7 @@ Control Plane 在启动时从环境变量读取默认模型。
 ```bash
 WAGGLE_MODEL_PROVIDER_ID=zai
 WAGGLE_MODEL_ID=glm-5.2
-WAGGLE_MODEL_BASE_URL=https://api.z.ai/api/coding/paas/v4
+WAGGLE_MODEL_BASE_URL=https://open.bigmodel.cn/api/coding/paas/v4
 WAGGLE_MODEL_CREDENTIAL_ENV=ZAI_API_KEY
 WAGGLE_MODEL_THINKING_LEVEL=medium
 ZAI_API_KEY=<real-provider-key>
@@ -73,10 +116,18 @@ ZAI_API_KEY=<real-provider-key>
 ```text
 providerId: zai
 model: glm-5.2
-baseUrl: https://api.z.ai/api/coding/paas/v4
+baseUrl: https://open.bigmodel.cn/api/coding/paas/v4
 credentialRef: env/ZAI_API_KEY
 thinkingLevel: medium
 ```
+
+`WAGGLE_MODEL_CONNECTION_SEED_FILE` 可以指定启动时幂等加载的 Connection JSON。Development Compose 默认使用 `config/model-connections.development.json`；seed 只 upsert 稳定配置，重启时保留管理员已设置的 Disabled 状态。
+
+## 运行失败字段
+
+模型失败在 Run detail、`run.failed` Event、Trace/Evidence 和 `@crewbeelab/waggle-sdk` timeline 中使用相同字段：`code`、`category`、`message/reason`、`retryable`，以及可选的 `upstreamStatus`、`providerCode`。category 为 `connection`、`authentication`、`rate_limit`、`quota`、`timeout`、`invalid_response` 或 `adapter`。
+
+调用方应按 `category` 与服务端给出的 `retryable` 决定恢复动作，不要解析 message 文案。公开字段不会包含 Provider 原始响应正文、Header、Token 或带凭据 URL。
 
 ## 配置字段
 
@@ -108,7 +159,7 @@ thinkingLevel: medium
   "model": {
     "providerId": "zai",
     "model": "glm-5.2",
-    "baseUrl": "https://api.z.ai/api/coding/paas/v4",
+    "baseUrl": "https://open.bigmodel.cn/api/coding/paas/v4",
     "credentialRef": {
       "kind": "env",
       "ref": "ZAI_API_KEY"
@@ -176,7 +227,7 @@ product_integration
 ```bash
 export WAGGLE_MODEL_PROVIDER_ID=zai
 export WAGGLE_MODEL_ID=glm-5.2
-export WAGGLE_MODEL_BASE_URL=https://api.z.ai/api/coding/paas/v4
+export WAGGLE_MODEL_BASE_URL=https://open.bigmodel.cn/api/coding/paas/v4
 export WAGGLE_MODEL_CREDENTIAL_ENV=ZAI_API_KEY
 export WAGGLE_MODEL_THINKING_LEVEL=medium
 export ZAI_API_KEY='<real-provider-key>'
@@ -187,7 +238,7 @@ export ZAI_API_KEY='<real-provider-key>'
 ```powershell
 $env:WAGGLE_MODEL_PROVIDER_ID = "zai"
 $env:WAGGLE_MODEL_ID = "glm-5.2"
-$env:WAGGLE_MODEL_BASE_URL = "https://api.z.ai/api/coding/paas/v4"
+$env:WAGGLE_MODEL_BASE_URL = "https://open.bigmodel.cn/api/coding/paas/v4"
 $env:WAGGLE_MODEL_CREDENTIAL_ENV = "ZAI_API_KEY"
 $env:WAGGLE_MODEL_THINKING_LEVEL = "medium"
 $env:ZAI_API_KEY = "<real-provider-key>"

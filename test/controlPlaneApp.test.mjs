@@ -15,7 +15,7 @@ function readJson(path) {
 
 const samplePackageManifest = readJson("../examples/sample-agent-package/agent.package.json");
 const localFauxModel = { providerId: "local_faux", model: "local-deterministic-runtime" };
-const bigModelSelection = { providerId: "zai", model: "glm-5.2", baseUrl: "https://api.z.ai/api/coding/paas/v4", credentialRef: { kind: "env", ref: "ZAI_API_KEY" }, thinkingLevel: "medium" };
+const bigModelSelection = { providerId: "zai", model: "glm-5.2", baseUrl: "https://open.bigmodel.cn/api/coding/paas/v4", credentialRef: { kind: "env", ref: "ZAI_API_KEY" }, thinkingLevel: "medium" };
 
 function createPackageManifest(packageId, version) {
   return {
@@ -1926,7 +1926,7 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
   });
   assert.equal(config.modelGateway.defaultModel.providerId, "zai");
   assert.equal(config.modelGateway.defaultModel.model, "glm-5.2");
-  assert.equal(config.modelGateway.defaultModel.baseUrl, "https://api.z.ai/api/coding/paas/v4");
+  assert.equal(config.modelGateway.defaultModel.baseUrl, "https://open.bigmodel.cn/api/coding/paas/v4");
   assert.deepEqual(config.modelGateway.defaultModel.credentialRef, { kind: "env", ref: "ZAI_API_KEY" });
 
   const deliveredCallbackCalls = [];

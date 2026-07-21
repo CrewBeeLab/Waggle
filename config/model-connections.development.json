@@ -1,0 +1,28 @@
+{
+  "modelConnections": [
+    {
+      "id": "mconn_desktop_glm52_standard_0721",
+      "displayName": "GLM-5.2 Standard API",
+      "providerId": "zai",
+      "providerKind": "openai-chat-completions",
+      "scope": { "type": "system" },
+      "baseURL": "https://open.bigmodel.cn/api/paas/v4",
+      "models": { "glm-5.2": {} },
+      "defaultModelId": "glm-5.2",
+      "credential": { "type": "env_ref", "envKey": "ZAI_API_KEY" },
+      "source": "catalog"
+    },
+    {
+      "id": "mconn_desktop_glm52_0721",
+      "displayName": "GLM-5.2 Coding Plan",
+      "providerId": "zai",
+      "providerKind": "openai-chat-completions",
+      "scope": { "type": "system" },
+      "baseURL": "https://open.bigmodel.cn/api/coding/paas/v4",
+      "models": { "glm-5.2": {} },
+      "defaultModelId": "glm-5.2",
+      "credential": { "type": "env_ref", "envKey": "ZAI_API_KEY" },
+      "source": "catalog"
+    }
+  ]
+}

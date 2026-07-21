@@ -366,6 +366,7 @@ function sanitizeProductRunEventPayload(type: string, event: RunTraceEvent, tool
   if (event.type === "pi.message_update") return projectPiMessageDelta(event, messageState);
   if (event.type === "pi.message_end") return projectPiMessageCompleted(event, messageState);
   if (type.startsWith("message.")) return projectDirectMessageEvent(type, event, messageState);
+  if (type === "run.failed") return publicRunFailurePayload(payload);
   const sanitized = sanitizeJsonObject(payload);
   if (type.startsWith("tool.call.")) {
     const toolName = readString(payload, "toolName");
@@ -474,6 +475,7 @@ function workspaceOperationTracePayload(operation: WorkspaceFileOperation): Json
 
 function publicTracePayload(event: RunTraceEvent): JsonObject {
   const payload: Record<string, unknown> = { eventRef: event.id };
+  if (event.type === "run.failed") return { ...payload, ...publicRunFailurePayload(event.payload) } as JsonObject;
   if (event.type.startsWith("pi.message_")) {
     const assistantEvent = readJsonObject(event.payload, "assistantMessageEvent");
     const message = readJsonObject(event.payload, "message");
@@ -490,6 +492,35 @@ function publicTracePayload(event: RunTraceEvent): JsonObject {
     if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || value === null) payload[key] = value;
   }
   return payload as JsonObject;
+}
+
+function publicRunFailurePayload(payload: JsonObject): JsonObject {
+  const message = sanitizePublicFailureMessage(readString(payload, "message") ?? readString(payload, "reason") ?? "Run failed.");
+  const code = safeFailureIdentifier(readString(payload, "code")) ?? "runtime_failed";
+  const category = safeFailureIdentifier(readString(payload, "category")) ?? "runtime";
+  const providerCode = safeFailureIdentifier(readString(payload, "providerCode"));
+  const upstreamStatus = readNumber(payload, "upstreamStatus");
+  return {
+    code,
+    category,
+    message,
+    reason: message,
+    retryable: payload.retryable === true,
+    ...(upstreamStatus === undefined || upstreamStatus < 100 || upstreamStatus > 599 ? {} : { upstreamStatus }),
+    ...(providerCode === undefined ? {} : { providerCode })
+  };
+}
+
+function sanitizePublicFailureMessage(value: string): string {
+  return value
+    .replace(/authorization\s*[:=]\s*bearer\s+[^\s,;]+/giu, "Authorization: Bearer [redacted]")
+    .replace(/https?:\/\/[^\s]+/giu, "[provider-url-redacted]")
+    .replace(/(["']?(?:api[_-]?key|token|secret|password)["']?\s*[:=]\s*)["']?[^\s,"'}]+["']?/giu, "$1[redacted]")
+    .slice(0, 512);
+}
+
+function safeFailureIdentifier(value: string | undefined): string | undefined {
+  return value !== undefined && /^[A-Za-z0-9_.-]{1,64}$/u.test(value) ? value : undefined;
 }
 
 function pickJsonFields(value: JsonObject, fields: readonly string[]): JsonObject {

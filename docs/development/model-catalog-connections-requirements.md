@@ -19,11 +19,11 @@ Waggle 必须允许 Desktop、CLI、SDK 调用方和产品后端选择 LLM，同
 | 范围 | 已交付能力 |
 | --- | --- |
 | Waggle Control Plane | Catalog 与 Connection HTTP API、Connection 持久化仓储、基于 Connection 的 Run 解析、脱敏后的 RunModelSurface 证据。 |
-| `@crewbeelab/waggle-sdk` | 类型化 `client.models.*` API 和公开模型契约，已在 `0.8.14` 发布。 |
+| `@crewbeelab/waggle-sdk` | 类型化 `client.models.*` API、公开模型失败契约和 timeline 投影，本轮版本为 `0.8.15`。 |
 | Waggle Desktop | 读取并合并服务端 Catalog/Connection 与设备 Provider，展示不可直接执行的 Catalog 条目，选择服务端 Connection，并发送 `connectionId`。 |
 | Desktop 服务端 Connection 管理 UI | 本轮未交付。创建、更新、启停 API 已通过 SDK/HTTP 提供，供下一轮前端迭代使用。 |
 
-当前经审查的 Runtime Registry 基线为 `@earendil-works/pi-ai@0.80.10`。Control Plane 内置默认模型为 Z.ai `glm-5.2`，使用上游定义的 `openai-completions` adapter、`https://api.z.ai/api/coding/paas/v4` Coding endpoint 和 `{ kind: "env", ref: "ZAI_API_KEY" }` 凭据引用；原始 key 不进入普通配置或持久化记录。
+当前经审查的 Runtime Registry 基线为 `@earendil-works/pi-ai@0.80.10`。Catalog 保留上游定义的 Z.ai `glm-5.2` 和全局元数据端点 `https://api.z.ai/api/coding/paas/v4`；Windows/Docker development 部署的内置默认运行端点覆盖为区域 Coding Plan 地址 `https://open.bigmodel.cn/api/coding/paas/v4`。二者属于不同 Authority，不能用部署覆盖反写 Catalog。默认凭据引用为 `{ kind: "env", ref: "ZAI_API_KEY" }`，原始 key 不进入普通配置或持久化记录。
 
 本文对“当前已实现”和“下一轮前端迭代”的区分是规范性边界。前端不能因为 Catalog 中存在某个条目，就推断服务端已经支持密钥托管、OAuth、实时模型发现或自动 fallback。
 
@@ -168,6 +168,41 @@ Control Plane 必须拒绝：
 8. 不向 Runner、Prompt、Event、Metadata 或 Evidence 传递原始密钥。
 
 本轮不包含自动模型 Fallback。后续 Fallback 必须在 ModelProfile 中显式定义，并在 RunModelSurface Explanation 中可见。
+
+### 4.4 Development 默认 Connection
+
+Development package 通过 `WAGGLE_MODEL_CONNECTION_SEED_FILE` 加载并幂等 upsert 两个稳定 Connection：
+
+| Connection ID | 显示名 | Base URL | 默认行为 |
+| --- | --- | --- | --- |
+| `mconn_desktop_glm52_0721` | `GLM-5.2 Coding Plan` | `https://open.bigmodel.cn/api/coding/paas/v4` | 内置默认；省略 `modelRequest` 时使用。 |
+| `mconn_desktop_glm52_standard_0721` | `GLM-5.2 Standard API` | `https://open.bigmodel.cn/api/paas/v4` | 仅显式选择后使用。 |
+
+两者均使用 `providerId=zai`、`providerKind=openai-chat-completions`、`model/defaultModel=glm-5.2` 和 `env_ref:ZAI_API_KEY`，但保持独立 Connection ID、端点及授权语义。Standard 余额不足、429 或其他失败不得自动切换到 Coding Plan；重启时保留既有 Connection 的 Disabled 状态。
+
+端点连通性检查使用：
+
+```bash
+node scripts/model-endpoint-smoke.mjs https://open.bigmodel.cn/api/coding/paas/v4
+node scripts/model-endpoint-smoke.mjs https://open.bigmodel.cn/api/paas/v4
+```
+
+Smoke 只输出 Origin、可达性、HTTP 状态和稳定分类，不读取或打印响应正文、请求 Header 或凭据。`401/403` 表示端点可达但需要认证；DNS、TLS、连接和超时错误分别归入连接失败。
+
+### 4.5 模型运行失败契约
+
+模型调用失败后，Run detail、`run.failed` Product Event、Trace/Evidence 和 SDK timeline 必须表达同一组公开字段：
+
+| 字段 | 含义 |
+| --- | --- |
+| `code` | 稳定代码：`model_provider_connection_failed`、`model_provider_authentication_failed`、`model_provider_rate_limited`、`model_provider_quota_exhausted`、`model_provider_timeout`、`model_provider_invalid_response` 或 `model_adapter_failed`。 |
+| `category` | `connection`、`authentication`、`rate_limit`、`quota`、`timeout`、`invalid_response` 或 `adapter`。 |
+| `message` / `reason` | Waggle 生成的规范化安全文本；不得回传 Provider 原始正文。 |
+| `retryable` | 服务端权威重试判断；认证、Quota、无效响应和 Adapter 错误默认为 `false`。 |
+| `upstreamStatus` | 可选且只允许 `100..599` 的 Provider HTTP 状态。 |
+| `providerCode` | 可选、受字符集和长度限制的 Provider 业务代码，例如 `1113`。 |
+
+原始响应正文、Header、Token、带凭据 URL 和不受限异常文本不得进入公开 Run surface。调用方应使用 `category` 和 `retryable` 选择恢复操作，不能解析 `message` 文案。
 
 ## 5. 前端接入规范
 
@@ -364,6 +399,8 @@ Connection 管理 API 返回紧凑的 `{ error, ...details }`。前端应将已�
 
 这些确定性的校验或 Policy Failure 不能归类为临时网络错误。未知 `5xx`、连接中断和 Timeout 可以走普通 Retry。
 
+运行中的 Provider 失败使用第 4.5 节的结构化字段：认证失败引导更新凭据；Quota 引导检查账号；Rate Limit 或可重试连接/超时允许延迟重试；无效响应和 Adapter 失败应提示查看服务端诊断。前端不得显示或记录任何未列入公开字段的 Provider Error Body。
+
 ### 5.11 前端安全要求
 
 - Renderer State、localStorage、Log、Telemetry、Crash Report、URL Parameter 和 Query Cache 不得包含原始 Provider Key。
@@ -398,7 +435,7 @@ client.models.saveConnection(request)
 client.models.setConnectionStatus(connectionId, status)
 ```
 
-SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind 和 `RunModelRequest.connectionId` 类型。SDK 只负责 HTTP，不自行解析 Provider Credential。
+SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind、`RunModelRequest.connectionId`、`AgentRunFailure` 和 `RunFailedPayload` 类型。SDK 只负责 HTTP，不自行解析 Provider Credential。`ErrorSegment` 保留 `code`、`category`、`retryable`、`upstreamStatus` 和 `providerCode`；面对旧服务端事件时这些字段可缺省，并继续使用 `message/reason` 回退。
 
 ## 7. 验收测试
 
@@ -410,6 +447,7 @@ SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind �
 - Connection List/Get 在配置的 SQLite/PostgreSQL Repository Adapter 中持久化。
 - Connection Response 不包含 `apiKey`、Bearer Token 或原始 Authorization Value。
 - Disabled Connection 不能用于新 Run。
+- Development seed 在重启后保持两个固定 Connection ID，且保留已有 Disabled 状态。
 
 ### 7.2 Run Resolution
 
@@ -420,6 +458,7 @@ SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind �
 - AgentPackage Model Allow Rule 继续生效。
 - RunModelSurface 和 Evidence 包含 Connection/Catalog Reference，且不包含原始 Key。
 - 现有 Direct Provider Request 和 `inline_api_key persist:false` 保持兼容。
+- Standard 与 Coding Plan Connection 解析到各自端点，失败时不得相互 Fallback。
 
 ### 7.3 Runtime Adapter
 
@@ -427,6 +466,8 @@ SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind �
 - Custom OpenAI Responses、Chat Completions 和 Anthropic Messages 使用请求指定的 Adapter。
 - Ollama 可以在没有 API Key 时运行。
 - 未提供 Base URL 的未知 Custom Provider 返回可操作错误。
+- Provider 连接、认证、429、Quota、超时、无效响应和 Adapter 异常映射为稳定且脱敏的失败分类。
+- Run detail、Events、Trace/Evidence 和 SDK timeline 的公开失败字段一致。
 
 ### 7.4 Desktop 与 SDK
 
@@ -467,6 +508,9 @@ SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind �
 - Credentialless Ollama/Ambient Provider；
 - Desktop 合并 Server Catalog、Server Connection 和 Device Connection；
 - 兼容当前 Run-Ephemeral BYOK。
+- Development package 幂等种入 Standard/Coding Plan 两个区域 Connection；
+- 稳定、脱敏且服务端拥有 `retryable` 判定的模型失败契约；
+- 不读取正文或凭据的端点 reachability smoke。
 
 ### 后续迭代，不属于本轮最小实现
 
@@ -488,7 +532,9 @@ SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind �
 | Public Type | `packages/protocol/src/model.ts` |
 | Catalog Generation | `packages/runtime-pi/src/pi-model-catalog.ts` |
 | Runtime Provider/Model Binding | `packages/runtime-pi/src/pi-model-gateway.ts` |
+| Runtime Failure Classification | `packages/core/src/runtime/model-runtime-failure.ts` |
 | HTTP Route 与 Persistent Request Validation | `apps/control-plane/src/http/model-http-routes.ts` |
+| Development Connection Seed | `apps/control-plane/src/model-connection-seeding.ts`、`config/model-connections.development.json` |
 | Per-Run Request Parsing 与 URL Safety | `apps/control-plane/src/request-parsers.ts` |
 | Connection Scope/Model/Credential Resolution | `packages/core/src/models/run-model-resolver-service.ts` |
 | API Integration Test | `test/controlPlaneApp.test.mjs` |

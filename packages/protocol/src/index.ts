@@ -5,6 +5,7 @@ export type { GitWorkspaceMetadata, NetworkPolicy, RunWorkspaceView, ShellPolicy
 export { defaultWorkspacePolicy } from "./workspace.js";
 export type { CreateModelConnectionRequest, ModelCatalog, ModelCatalogProvider, ModelConnection, ModelConnectionCredential, ModelConnectionScope, ModelConnectionsResponse, ModelCredentialRecord, ModelCredentialRef, ModelCredentialRefKind, ModelCredentialSource, ModelDefinition, ModelPermissionRules, ModelProfile, ModelProfileScope, ModelProviderConfig, ModelProviderKind, ModelSelection, ModelSettings, ResolvedRuntimeModelSelection, RunModelRequest, RunModelSurface } from "./model.js";
 export type { CreateSessionRunRequest, RunRequest, RunStatus } from "./run.js";
+export type { ModelRuntimeFailure, ModelRuntimeFailureCategory, ModelRuntimeFailureCode } from "./runtime.js";
 export type {
   AgentPackageManifest,
   AgentPackageBundleManifest,
@@ -37,6 +38,7 @@ export type {
   MessagePartDeltaPayload,
   MessagePartStartedPayload,
   PublicErrorSummary,
+  RunFailedPayload,
   RunEvent,
   RunEventCorrelation,
   RunEventRedactionLevel,
