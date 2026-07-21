@@ -2,6 +2,25 @@
 
 本文面向从 `dist/packages/waggle-<version>-<channel>.tgz` 解压出来的安装包。
 
+> 当前安装包是构建时源码的快照。若从 `E:\1-CrewBeeLab\Waggle\waggle` 源码工作区启动本机 Waggle，默认方式不是直接复用这个目录，而是先在源码根目录运行 `corepack pnpm package:dev` 生成最新 development package，再从新包执行 `development + developer-lite + postgres` Compose 部署。包内运行 `docker compose ... --build` 只会重建当前包中的代码，不能获取更新后的源码。
+
+## Windows 源码工作区默认启动
+
+未指定其他模式的“启动本机 Waggle”固定表示 Docker Desktop + Docker Compose + PostgreSQL 完整服务，并且每次启动都刷新当前源码：
+
+```powershell
+cd E:\1-CrewBeeLab\Waggle\waggle
+corepack pnpm package:dev
+
+# 启动 Docker Desktop（如尚未启动），等待 docker info 成功。
+docker info
+
+cd dist\packages\waggle-0.7.0-development
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
+```
+
+部署后检查 Compose，以及 `/waggle/v1/health`、`/waggle/v1/doctor`、`/waggle/v1/compatibility`。只有明确要求“仅恢复已有容器”或“不重建”时，才使用 `docker compose up -d` 或 `restart.mjs --target compose --no-build`；这些命令不能证明运行的是最新源码。
+
 ## 包内主要内容
 
 - `Dockerfile`：Control Plane 容器镜像构建文件。

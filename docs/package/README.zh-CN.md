@@ -2,6 +2,8 @@
 
 本文面向使用 `waggle-<version>-<channel>.tgz` 安装包的部署与运维人员。源码构建、CI/CD、架构设计和 internal 文档不包含在安装包内；如需研发文档，请查看源码仓库的完整 `docs/` 目录。
 
+> 安装包是构建时源码的快照。若从 framework Windows 源码工作区启动 Waggle，必须先在源码根目录运行 `corepack pnpm package:dev`，再从新生成的 package 执行 `development + developer-lite + postgres` Compose 部署。仅在旧 package 内运行 Compose `--build` 仍然只会重建旧快照，不会带入当前仓库源码。
+
 Waggle Desktop、Honeydo 或其他外部产品通过 `@crewbeelab/waggle-sdk` 接入 Waggle；见 [Waggle 接入手册](./waggle-integration-manual.zh-CN.md)。
 
 ## 对外服务与端口

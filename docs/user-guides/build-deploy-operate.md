@@ -2,6 +2,32 @@
 
 This is the single user/operator manual for building, packaging, deploying, restarting, and operating Waggle across supported environments.
 
+## Workspace Windows default startup
+
+In the `E:\1-CrewBeeLab\Waggle` Windows development workspace, an unqualified request to “start local Waggle” always selects **Advanced Local development with Docker Desktop + Docker Compose + PostgreSQL**. Desktop Local/SQLite remains supported only when the caller explicitly requests that track.
+
+The default startup is a latest-source operation. Run all phases in order:
+
+```powershell
+cd E:\1-CrewBeeLab\Waggle\waggle
+corepack pnpm package:dev
+
+# Start Docker Desktop when needed and wait for this command to succeed.
+docker info
+
+cd E:\1-CrewBeeLab\Waggle\waggle\dist\packages\waggle-0.7.0-development
+node scripts/deploy.mjs --environment development --target compose --profile developer-lite --database postgres --apply
+
+docker compose -f docker-compose.yml ps
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/health
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/doctor
+Invoke-RestMethod http://127.0.0.1:8787/waggle/v1/compatibility
+```
+
+`package:dev` is what transfers current repository source into the runnable package. The Compose deploy then transfers that package into a rebuilt image and recreated containers. A healthy old container proves only that an older artifact can run. Likewise, `docker compose ... --build` inside an old package rebuilds that old package; it does not pick up newer repository source.
+
+Use `docker compose up -d`, automatic Docker Desktop recovery, or `restart.mjs --target compose --no-build` only when the caller explicitly requests no-build recovery. Do not silently fall back to Desktop Local/SQLite when Docker is unavailable.
+
 Waggle currently supports three tracks:
 
 | Track | Use when | Runtime | Database | Main command |
@@ -57,7 +83,7 @@ Commands in this manual belong to two different phases:
 | Build a package from source | Waggle source repository root | Install dependencies, compile TypeScript, run checks, and create `dist/packages/*.tgz` | `corepack pnpm package:release` |
 | Install/deploy from a built package | Unpacked `waggle-<version>-<channel>/` directory | Install runtime dependencies, start the local process, start Docker Compose services, inspect logs and health | `node scripts/deploy.mjs ... --apply` |
 
-If you already have `waggle-<version>-<channel>.tgz`, you usually do not run `corepack pnpm package:*` again. Unpack the package and run `install/start/deploy/restart` scripts from the unpacked directory.
+If you received a versioned `waggle-<version>-<channel>.tgz` as the intended immutable artifact, you do not run `corepack pnpm package:*` again. Unpack that exact package and run `install/start/deploy/restart` scripts from the unpacked directory. This artifact-install rule does not override the framework workspace development default: starting from a source checkout must build a new development package first.
 
 ## Compose project name and PostgreSQL persistence
 

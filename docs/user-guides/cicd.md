@@ -29,6 +29,13 @@ Use narrower commands only for inner-loop development.
 
 ## Development startup rule
 
+This is a startup invariant, not an optional freshness optimization. In the framework Windows workspace, an unqualified “start local Waggle” request is incomplete until both of these facts are true:
+
+1. `corepack pnpm package:dev` has rebuilt `dist/packages/waggle-<version>-development/` from the current checkout/worktree;
+2. `deploy.mjs --apply` has built the Compose image from that newly generated package and recreated the `crewbeelab-waggle` services.
+
+Container health proves availability, not source freshness. Docker Desktop automatic recovery, `docker compose up -d`, `restart.mjs --target compose --no-build`, and even `docker compose ... --build` executed inside an older package cannot prove that the running container contains current repository source.
+
 During development, every dev-postgres / Docker Compose startup must refresh the running container code from the latest source before verification:
 
 ```bash

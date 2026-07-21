@@ -2,6 +2,8 @@
 
 This guide is for operators using `waggle-<version>-<channel>.tgz`. Source build, CI/CD, architecture, and internal engineering documents are not included in the package. Use the source repository for full engineering documentation.
 
+> A package is a snapshot of source at package-build time. When starting Waggle from the framework Windows source workspace, first run `corepack pnpm package:dev` in the source root, then deploy `development + developer-lite + postgres` from the newly generated package. Running Compose `--build` inside an older package only rebuilds that older snapshot; it does not import current repository source.
+
 For Waggle Desktop, Honeydo, and other products that connect to Waggle through `@crewbeelab/waggle-sdk`, see [Waggle Integration Manual](./waggle-integration-manual.md).
 
 ## External services and ports
