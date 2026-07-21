@@ -42,7 +42,7 @@ services:
       WAGGLE_MODEL_CREDENTIAL_ENV: ${WAGGLE_MODEL_CREDENTIAL_ENV:-ZAI_API_KEY}
       WAGGLE_MODEL_THINKING_LEVEL: ${WAGGLE_MODEL_THINKING_LEVEL:-medium}
       WAGGLE_MODEL_CONNECTION_SEED_FILE: ${WAGGLE_MODEL_CONNECTION_SEED_FILE:-config/model-connections.development.json}
-      ZAI_API_KEY: ${ZAI_API_KEY:-replace-with-local-model-provider-key}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
     volumes:
       - waggle-workspaces:/waggle/workspaces
     ports:

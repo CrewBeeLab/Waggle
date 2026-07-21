@@ -376,6 +376,8 @@ test("Docker Compose server baseline uses PostgreSQL and health checks", () => {
   assert.ok(composeFile.includes("WAGGLE_STORAGE_DRIVER: postgres"));
   assert.ok(composeFile.includes("condition: service_healthy"));
   assert.ok(composeFile.includes("/waggle/v1/health"));
+  assert.ok(composeFile.includes("ZAI_API_KEY: ${ZAI_API_KEY:-}"));
+  assert.ok(!composeFile.includes("replace-with-local-model-provider-key"));
 });
 
 test("Compose helper scripts pin project name and allow explicit legacy overrides", () => {

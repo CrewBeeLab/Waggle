@@ -111,6 +111,8 @@ WAGGLE_MODEL_THINKING_LEVEL=medium
 ZAI_API_KEY=<real-provider-key>
 ```
 
+Development Compose 只转发主机环境或未跟踪本地 `.env` 中的 `ZAI_API_KEY`，没有配置时传入空值。仓库不提供非空占位 key，因为占位值会被上游当作无效凭据并返回 401，容易把“未配置”误判为“已配置但账户无权限”。启动前应通过安全的本机凭据来源注入真实 key；不要把真实 key 写入仓库、文档或受版本控制的 `.env`。
+
 默认值定义在 `apps/control-plane/src/config.ts`：
 
 ```text
