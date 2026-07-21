@@ -506,6 +506,10 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     assert.equal(limitedEventsResponse.statusCode, 200);
     assert.deepEqual(limitedEventsResponse.json().events.map((event) => event.sequence), [5, 6]);
 
+    const afterSequenceEventsResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/events?afterSequence=3&limit=2" });
+    assert.equal(afterSequenceEventsResponse.statusCode, 200);
+    assert.deepEqual(afterSequenceEventsResponse.json().events.map((event) => event.sequence), [5, 6]);
+
     const traceResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_test_http_1/trace" });
     assert.equal(traceResponse.statusCode, 200);
     assert.equal(traceResponse.json().events.length, 7);
@@ -2009,6 +2013,11 @@ test("Control Plane executes a queued AgentRun through the local runtime closure
     assert.match(streamResponse.body, /event: message\.delta/u);
     assert.match(streamResponse.body, /"type":"run\.succeeded"/u);
     assert.doesNotMatch(streamResponse.body, /"type":"run\.started"/u);
+
+    const afterSequenceStreamResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/run_runtime_http_1/events/stream?afterSequence=${startedEvent.sequence}` });
+    assert.equal(afterSequenceStreamResponse.statusCode, 200);
+    assert.match(afterSequenceStreamResponse.body, /"type":"run\.succeeded"/u);
+    assert.doesNotMatch(afterSequenceStreamResponse.body, /"type":"run\.started"/u);
 
     const legacyStreamResponse = await app.inject({ method: "GET", url: "/waggle/v1/runs/run_runtime_http_1/events/stream?eventName=legacy", headers: { "Last-Event-ID": String(startedEvent.sequence) } });
     assert.equal(legacyStreamResponse.statusCode, 200);

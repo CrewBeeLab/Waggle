@@ -5,6 +5,7 @@ import type { ControlPlaneServices } from "../services.js";
 
 export interface RunEventsQuery {
   readonly after?: string;
+  readonly afterSequence?: string;
   readonly fromSequence?: string;
   readonly limit?: string;
   readonly visibility?: string;
@@ -18,7 +19,7 @@ const ssePollIntervalMs = 250;
 const sseHeartbeatIntervalMs = 15_000;
 
 export async function streamRunEventsAsSse(input: { readonly services: ControlPlaneServices; readonly request: RunEventStreamRequest; readonly reply: FastifyReply; readonly runId: string }): Promise<FastifyReply> {
-  let after = Math.max(readAfterSequence(input.request.query.after), readAfterSequence(input.request.query.fromSequence), readAfterSequence(readLastEventId(input.request.headers["last-event-id"])));
+  let after = Math.max(readAfterSequence(input.request.query.after), readAfterSequence(input.request.query.afterSequence), readAfterSequence(input.request.query.fromSequence), readAfterSequence(readLastEventId(input.request.headers["last-event-id"])));
   let closed = false;
   input.request.raw.on("close", () => {
     closed = true;

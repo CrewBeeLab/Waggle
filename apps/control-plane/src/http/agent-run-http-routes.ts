@@ -112,7 +112,7 @@ export function registerAgentRunHttpRoutes({ app, config, services }: RegisterAg
     if (!await runExists(services, request.params.runId)) {
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
-    const fromSequence = Math.max(readSequenceQuery(request.query.after), readSequenceQuery(request.query.fromSequence));
+    const fromSequence = Math.max(readSequenceQuery(request.query.after), readSequenceQuery(request.query.afterSequence), readSequenceQuery(request.query.fromSequence));
     return { events: filterRunEvents(await services.runEvidence.listProductRunEvents(request.params.runId), request.query, fromSequence) };
   });
 
