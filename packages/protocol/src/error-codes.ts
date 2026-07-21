@@ -12,6 +12,8 @@ export const waggleErrorCodeRegistry = [
   { code: "invalid_attention_request", category: "request", retryable: false, description: "Task attention feed query failed validation." },
   { code: "attention_cursor_invalid", category: "request", retryable: false, description: "Task attention feed cursor is malformed or unsupported." },
   { code: "attention_cursor_expired", category: "protocol", retryable: false, description: "Task attention feed cursor is older than the retained source-event history." },
+  { code: "invalid_active_task_request", category: "request", retryable: false, description: "Active task snapshot query failed validation." },
+  { code: "active_task_cursor_invalid", category: "request", retryable: false, description: "Active task snapshot cursor is malformed or unsupported." },
   { code: "invalid_run_request", category: "request", retryable: false, description: "RunRequest failed validation or attempted to supply server-owned execution fields." },
   { code: "invalid_confirmation_request", category: "request", retryable: false, description: "ConfirmationResult failed validation." },
   { code: "invalid_tool_validation_request", category: "request", retryable: false, description: "ToolDefinition validation request failed validation." },

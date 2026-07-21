@@ -1,4 +1,5 @@
 export type { ControlPlaneRoute, ControlPlaneRouteAudience, HttpMethod } from "./route-contract.js";
+import { activeTaskApiRoutes } from "./active-task-routes.js";
 import { devApiRoutes } from "./dev-routes.js";
 import { attentionApiRoutes } from "./attention-routes.js";
 import { healthApiRoutes } from "./health-routes.js";
@@ -17,6 +18,7 @@ import { traceApiRoutes } from "./trace-routes.js";
 import { workerApiRoutes } from "./worker-routes.js";
 
 export {
+  activeTaskApiRoutes,
   attentionApiRoutes,
   devApiRoutes,
   healthApiRoutes,
@@ -37,6 +39,7 @@ export {
 
 export const controlPlaneRoutes = [
   ...healthApiRoutes,
+  ...activeTaskApiRoutes,
   ...attentionApiRoutes,
   ...modelApiRoutes,
   ...sessionApiRoutes,

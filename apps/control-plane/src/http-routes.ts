@@ -1,5 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { ControlPlaneConfig } from "./config.js";
+import { registerActiveTaskHttpRoutes } from "./http/active-task-http-routes.js";
 import { registerAgentPackageHttpRoutes } from "./http/agent-package-http-routes.js";
 import { registerAgentRunHttpRoutes } from "./http/agent-run-http-routes.js";
 import { registerAgentSessionHttpRoutes } from "./http/agent-session-http-routes.js";
@@ -30,6 +31,7 @@ export function registerControlPlaneHttpRoutes({ app, config, services }: Regist
   registerAgentPackageHttpRoutes({ app, services });
   registerToolHttpRoutes({ app, services });
   registerAgentSessionHttpRoutes({ app, services });
+  registerActiveTaskHttpRoutes({ app, services });
   registerAttentionHttpRoutes({ app, services });
   registerAgentRunHttpRoutes({ app, config, services });
   registerGovernanceHttpRoutes({ app, services });

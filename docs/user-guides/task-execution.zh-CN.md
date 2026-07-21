@@ -1,6 +1,6 @@
 # 通过 CLI 或 HTTP 执行 Waggle 任务
 
-需要在客户端关闭或断网后恢复跨 Project 的待关注任务时，使用 [Task Attention Feed 接入指南](./task-attention-feed.zh-CN.md)。Session summary 不能替代该增量合同。
+需要在客户端完整重启后恢复跨 Project 的运行中任务时，使用 [Active Task Snapshot 接入指南](./active-task-snapshot.zh-CN.md)；需要恢复关闭期间新增的待审批或终态任务时，使用 [Task Attention Feed 接入指南](./task-attention-feed.zh-CN.md)。Session summary 不能替代这两个全局合同。
 
 本文说明如何通过命令行或直接 HTTP 请求提交并执行 Waggle 任务。以下示例假设 Control Plane 已在 `http://127.0.0.1:8787` 运行。
 

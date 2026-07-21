@@ -30,6 +30,7 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
       audit: true,
       modelCatalog: true,
       modelConnections: true,
+      activeTaskSnapshot: true,
       taskAttentionFeed: true,
       desktopSidecar: false,
       workerPool: true,
@@ -308,6 +309,7 @@ function successResponseForRoute(method: string, path: string): JsonObject {
 
 function responseSchemaNameForRoute(method: string, path: string): string | undefined {
   if (path === "/waggle/v1/protocol") return "ProtocolDocument";
+  if (method === "GET" && path === "/waggle/v1/active-tasks") return "ActiveTaskSnapshotResponse";
   if (method === "GET" && path === "/waggle/v1/attention") return "TaskAttentionFeedResponse";
   if (method === "POST" && path === "/waggle/v1/providers/bundles") return "ProviderBundleRegistryRecord";
   if (method === "GET" && path === "/waggle/v1/providers/bundles") return "ProviderBundlesResponse";
@@ -378,6 +380,11 @@ function routeParameters(method: string, path: string): readonly JsonObject[] {
   }
   if (method === "GET" && path === "/waggle/v1/attention") {
     parameters.push({ name: "afterCursor", in: "query", required: false, schema: { type: "string" } });
+    parameters.push({ name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } });
+    parameters.push({ name: "actorRef", in: "query", required: false, schema: { type: "string" }, description: "Optional narrowing hint; deployment authentication remains the authorization authority." });
+  }
+  if (method === "GET" && path === "/waggle/v1/active-tasks") {
+    parameters.push({ name: "cursor", in: "query", required: false, schema: { type: "string" }, description: "Opaque continuation cursor bound to the first page snapshot." });
     parameters.push({ name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } });
     parameters.push({ name: "actorRef", in: "query", required: false, schema: { type: "string" }, description: "Optional narrowing hint; deployment authentication remains the authorization authority." });
   }

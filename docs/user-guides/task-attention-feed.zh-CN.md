@@ -2,6 +2,8 @@
 
 Task Attention Feed 是 Control Plane 提供的任务级、可续传、隐私有界增量视图。它用于让 Desktop 或其他客户端在关闭、断网或切换 Project 后重新发现需要关注的任务，不承担消息时间线、审批详情或服务端已读状态的职责。
 
+客户端重启后发现仍在 queued/starting/running 的 Run，应使用 [Active Task Snapshot](./active-task-snapshot.zh-CN.md)。Snapshot 表达当前 active 集合，Attention Feed 表达待关注增量和终态；二者不复制 RunEvent。
+
 ## 适用场景
 
 - 客户端关闭期间 Run 完成，重启后按 cursor 获取新增结果。

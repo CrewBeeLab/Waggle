@@ -14,6 +14,7 @@ Workspace-wide product and public-contract documents may also exist outside this
 | Start the standard Windows local Waggle from current source | [user-guides/cicd.md](./user-guides/cicd.md), then [user-guides/build-deploy-operate.md](./user-guides/build-deploy-operate.md#workspace-windows-default-startup) |
 | Build, deploy, restart, and operate Waggle in every supported environment | [user-guides/build-deploy-operate.md](./user-guides/build-deploy-operate.md) |
 | Submit and execute tasks from the CLI or direct HTTP calls | [user-guides/task-execution.md](./user-guides/task-execution.md) |
+| 冷启动后恢复跨 Project 的 active Run watcher | [user-guides/active-task-snapshot.zh-CN.md](./user-guides/active-task-snapshot.zh-CN.md) |
 | 接入可续传的跨 Project 任务关注队列 | [user-guides/task-attention-feed.zh-CN.md](./user-guides/task-attention-feed.zh-CN.md) |
 | Understand CI workflows, required checks, package artifacts, and release gates | [user-guides/cicd.md](./user-guides/cicd.md) |
 | Configure LLM provider/model/API key | [user-guides/model-configuration.md](./user-guides/model-configuration.md) |

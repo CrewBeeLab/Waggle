@@ -32,6 +32,7 @@ export type { ConfirmationRule, PermissionBoundaryDecision, ProviderPermissionRu
 export { runPermissionBoundaryInvariants } from "./run-permission-boundary.js";
 export type { MemoryRecord } from "./memory.js";
 export type { TaskAttentionFeedResponse, TaskAttentionFeedRetention, TaskAttentionItem, TaskAttentionKind, TaskAttentionStatus } from "./attention.js";
+export type { ActiveTaskItem, ActiveTaskSnapshotResponse, ActiveTaskStatus } from "./active-task.js";
 export type {
   ConfirmationRequiredPayload,
   DiffCreatedPayload,
