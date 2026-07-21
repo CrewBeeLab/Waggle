@@ -288,7 +288,7 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
       input: { title: "Summary", kind: "markdown", content: "# Summary" }
     }));
     assert.equal(artifactResult.status, "ok");
-    assert.match(artifactResult.output.artifactId, /^artifact_run_tool_executor_1_/);
+    assert.equal(artifactResult.output.artifactId, "artifact_tool_call_workspace_artifact_1");
     assert.match(artifactResult.output.contentHash, /^sha256:/);
 
     const evidence = new RunEvidenceRepositoryService(repositories);
@@ -424,7 +424,14 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
     const operations = await repositories.workspaceFileOperations.list();
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_read_1" && operation.operation === "read" && operation.decision === "allow"));
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_secret_1" && operation.decision === "deny" && operation.reason === "secret_path_denied"));
-    assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_artifact_1" && operation.operation === "artifact" && operation.decision === "allow"));
+    const artifactOperation = operations.find((operation) => operation.toolCallId === "tool_call_workspace_artifact_1" && operation.operation === "artifact" && operation.decision === "allow");
+    assert.ok(artifactOperation);
+    assert.equal(artifactOperation.artifactId, "artifact_tool_call_workspace_artifact_1");
+    assert.equal(artifactOperation.artifactDisplayName, "Summary");
+    assert.equal(artifactOperation.artifactKind, "document");
+    assert.equal(artifactOperation.artifactMediaType, "text/markdown");
+    assert.equal(artifactOperation.artifactSizeBytes, Buffer.byteLength("# Summary"));
+    assert.equal(artifactOperation.artifactRevision, 1);
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_patch_1" && operation.operation === "patch" && operation.decision === "allow" && typeof operation.diffRef === "string"));
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_denied_patch_1" && operation.operation === "patch" && operation.decision === "deny"));
     assert.ok(operations.some((operation) => operation.toolCallId === "tool_call_workspace_revert_1" && operation.operation === "revert" && operation.decision === "allow"));

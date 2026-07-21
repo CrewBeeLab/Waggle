@@ -14,6 +14,9 @@ export const waggleErrorCodeRegistry = [
   { code: "attention_cursor_expired", category: "protocol", retryable: false, description: "Task attention feed cursor is older than the retained source-event history." },
   { code: "invalid_active_task_request", category: "request", retryable: false, description: "Active task snapshot query failed validation." },
   { code: "active_task_cursor_invalid", category: "request", retryable: false, description: "Active task snapshot cursor is malformed or unsupported." },
+  { code: "invalid_artifact_request", category: "request", retryable: false, description: "Artifact list or content query failed validation." },
+  { code: "artifact_cursor_invalid", category: "request", retryable: false, description: "Artifact list cursor is malformed or does not belong to this Project and caller narrowing scope." },
+  { code: "artifact_range_not_satisfiable", category: "request", retryable: false, description: "Requested artifact byte offset is outside the immutable artifact content." },
   { code: "invalid_run_request", category: "request", retryable: false, description: "RunRequest failed validation or attempted to supply server-owned execution fields." },
   { code: "invalid_confirmation_request", category: "request", retryable: false, description: "ConfirmationResult failed validation." },
   { code: "invalid_tool_validation_request", category: "request", retryable: false, description: "ToolDefinition validation request failed validation." },
@@ -38,11 +41,14 @@ export const waggleErrorCodeRegistry = [
   { code: "tool_not_found", category: "not_found", retryable: false, description: "ToolDefinition was not found." },
   { code: "schema_not_found", category: "not_found", retryable: false, description: "Requested protocol JSON Schema was not found." },
   { code: "not_found", category: "not_found", retryable: false, description: "Requested governed Project file or directory was not found." },
+  { code: "artifact_not_found", category: "not_found", retryable: false, description: "Artifact evidence was not found in the requested Project." },
+  { code: "artifact_gone", category: "not_found", retryable: false, description: "Artifact content is no longer available or its Project has been archived." },
   { code: "provider_bundle_not_found", category: "not_found", retryable: false, description: "ProviderBundle registry record was not found." },
   { code: "provider_installation_not_found", category: "not_found", retryable: false, description: "ProviderInstallation record was not found." },
   { code: "provider_availability_not_found", category: "not_found", retryable: false, description: "ProviderAvailability record was not found." },
   { code: "run_provider_surface_not_found", category: "not_found", retryable: false, description: "RunProviderSurface was not found for the run." },
   { code: "idempotency_conflict", category: "conflict", retryable: true, description: "Idempotency key was reused with a different request body." },
+  { code: "artifact_content_changed", category: "conflict", retryable: false, description: "Artifact bytes no longer match the immutable content hash recorded at creation." },
   { code: "agent_package_version_mismatch", category: "conflict", retryable: false, description: "Requested package version does not match registered package metadata." },
   { code: "agent_package_mismatch", category: "conflict", retryable: false, description: "Requested AgentPackage does not match the session-bound AgentPackage." },
   { code: "agent_not_found", category: "conflict", retryable: false, description: "Requested root agent was not found in the resolved AgentPackage." },
@@ -58,6 +64,8 @@ export const waggleErrorCodeRegistry = [
   { code: "tool_output_schema_invalid", category: "runtime", retryable: false, description: "Tool provider output failed JSON Schema validation." },
   { code: "tool_provider_unavailable", category: "runtime", retryable: true, description: "Product Tool Provider could not be reached or timed out." },
   { code: "unavailable", category: "runtime", retryable: true, description: "Governed Project filesystem or requested preview is currently unavailable." },
+  { code: "artifact_content_too_large", category: "request", retryable: false, description: "Requested artifact content chunk exceeds the public API byte bound." },
+  { code: "artifact_preview_unsupported", category: "request", retryable: false, description: "Artifact media type is download-only and cannot use the safe-text preview contract." },
   { code: "protocol_drift_detected", category: "protocol", retryable: false, description: "Protocol, OpenAPI, server, SDK, or fixtures drifted from the shared contract." }
 ] as const satisfies readonly WaggleErrorCodeDefinition[];
 

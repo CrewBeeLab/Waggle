@@ -1,6 +1,7 @@
 import type { JsonObject } from "./json.js";
 import type { RunModelRequest } from "./model.js";
 import type { RunProviderRequest } from "./product-integration.js";
+import type { RunStatus } from "./run.js";
 
 export type ProjectStatus = "active" | "archived" | "deleted";
 
@@ -355,12 +356,55 @@ export interface ProjectRecord {
   readonly updatedAt: string;
 }
 
+export type ProjectArtifactKind = "document" | "data" | "image" | "archive" | "binary" | "unknown";
+export type ProjectArtifactStatus = "available" | "missing" | "unavailable";
+export type ProjectArtifactPreviewMode = "safe_text" | "download_only" | "unavailable";
+export type ProjectArtifactContentPurpose = "preview" | "download";
+
+export interface ProjectArtifactPreviewPolicy {
+  readonly mode: ProjectArtifactPreviewMode;
+  readonly maxBytes?: number;
+  readonly activeContent: "blocked";
+  readonly scripts: "blocked";
+  readonly externalResources: "blocked";
+}
+
+export interface ProjectArtifactProvenance {
+  readonly agentPackage?: {
+    readonly id: string;
+    readonly version: string;
+    readonly displayName?: string;
+    readonly agentId?: string;
+  };
+  readonly runSummary: {
+    readonly status: RunStatus;
+    readonly createdAt: string;
+    readonly completedAt?: string;
+  };
+  readonly runRef: { readonly runId: string };
+  readonly toolCallRef: { readonly runId: string; readonly toolCallId: string };
+  readonly evidenceRef: { readonly runId: string; readonly artifactId: string };
+  readonly diffRef?: { readonly runId: string; readonly diffId: string };
+}
+
 export interface ProjectArtifactView {
   readonly artifactId: string;
   readonly projectId: string;
   readonly runId: string;
   readonly toolCallId: string;
   readonly path: string;
+  readonly displayName: string;
+  readonly kind: ProjectArtifactKind;
+  readonly mediaType?: string;
+  readonly sizeBytes?: number;
+  readonly revision: number;
+  readonly status: ProjectArtifactStatus;
+  readonly preview: ProjectArtifactPreviewPolicy;
+  readonly download: {
+    readonly available: boolean;
+    readonly maxChunkBytes: number;
+  };
+  readonly provenance: ProjectArtifactProvenance;
   readonly packageRef?: {
     readonly id: string;
     readonly version: string;
@@ -372,6 +416,41 @@ export interface ProjectArtifactView {
 export interface ProjectArtifactsResponse {
   readonly projectId: string;
   readonly artifacts: readonly ProjectArtifactView[];
+  readonly truncated: boolean;
+  readonly nextCursor?: string;
+}
+
+export interface ProjectArtifactContentRange {
+  readonly offset: number;
+  readonly endOffset: number;
+  readonly length: number;
+  readonly totalBytes: number;
+  readonly truncated: boolean;
+  readonly nextOffset?: number;
+}
+
+export interface ProjectArtifactContentResponse {
+  readonly projectId: string;
+  readonly artifactId: string;
+  readonly displayName: string;
+  readonly kind: ProjectArtifactKind;
+  readonly mediaType: string;
+  readonly revision: number;
+  readonly purpose: ProjectArtifactContentPurpose;
+  readonly encoding: "base64";
+  readonly content: string;
+  readonly contentHash: string;
+  readonly range: ProjectArtifactContentRange;
+  readonly contentDisposition: {
+    readonly type: "inline" | "attachment";
+    readonly filename: string;
+  };
+  readonly security: {
+    readonly rendering: "text_only" | "download_only";
+    readonly activeContent: "blocked";
+    readonly scripts: "blocked";
+    readonly externalResources: "blocked";
+  };
 }
 
 export interface PublicProjectView {

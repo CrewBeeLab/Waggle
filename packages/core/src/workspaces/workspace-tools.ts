@@ -6,6 +6,7 @@ import type { AgentRunRecord, JsonObject, RunTraceEvent, RunWorkspaceView, Shell
 import { applyPatch, parsePatch, type StructuredPatch } from "diff";
 import type { WaggleRepositories } from "../storage/repositories.js";
 import { matchWorkspaceGlob, validateWorkspacePath } from "./path-guard.js";
+import { artifactMetadataForKind } from "./project-artifact-service.js";
 
 export interface WorkspaceToolRepositories extends Pick<WaggleRepositories, "workspaces" | "runWorkspaceViews" | "workspaceDiffSnapshots" | "workspaceFileOperations" | "traceEvents"> {}
 
@@ -147,8 +148,17 @@ export class WorkspaceToolService {
     const artifactPath = path.join(view.artifactDir, fileName);
     await writeFile(artifactPath, content, "utf8");
     const afterHash = hashString(content);
-    await this.recordOperation(input, scope.workspace, "artifact", fileName, "allow", "workspace_artifact_created", undefined, afterHash);
-    return { artifactId: `artifact_${input.run.id}_${fileName}`, title, kind, path: fileName, uri: `file://${artifactPath}`, contentHash: afterHash };
+    const artifactId = `artifact_${input.toolCallId}`;
+    const media = artifactMetadataForKind(kind);
+    await this.recordOperation(input, scope.workspace, "artifact", fileName, "allow", "workspace_artifact_created", undefined, afterHash, undefined, {
+      artifactId,
+      displayName: title,
+      kind: media.kind,
+      ...(media.mediaType === undefined ? {} : { mediaType: media.mediaType }),
+      sizeBytes: Buffer.byteLength(content, "utf8"),
+      revision: 1
+    });
+    return { artifactId, title, kind, path: fileName, uri: `file://${artifactPath}`, contentHash: afterHash };
   }
 
   private async executeShellTool(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope): Promise<JsonObject> {
@@ -513,7 +523,7 @@ export class WorkspaceToolService {
     return results;
   }
 
-  private async recordOperation(input: ExecuteWorkspaceToolInput, workspace: WorkspaceRecord, operation: WorkspaceFileOperation["operation"], targetPath: string | undefined, decision: WorkspaceFileOperation["decision"], reason: string, beforeHash?: string, afterHash?: string, diffRef?: string): Promise<void> {
+  private async recordOperation(input: ExecuteWorkspaceToolInput, workspace: WorkspaceRecord, operation: WorkspaceFileOperation["operation"], targetPath: string | undefined, decision: WorkspaceFileOperation["decision"], reason: string, beforeHash?: string, afterHash?: string, diffRef?: string, artifact?: { readonly artifactId: string; readonly displayName: string; readonly kind: NonNullable<WorkspaceFileOperation["artifactKind"]>; readonly mediaType?: string; readonly sizeBytes: number; readonly revision: number }): Promise<void> {
     await this.#repositories.workspaceFileOperations.create({
       id: `wfo_${randomUUID()}`,
       projectId: workspace.projectId,
@@ -527,6 +537,14 @@ export class WorkspaceToolService {
       ...(beforeHash === undefined ? {} : { beforeHash }),
       ...(afterHash === undefined ? {} : { afterHash }),
       ...(diffRef === undefined ? {} : { diffRef }),
+      ...(artifact === undefined ? {} : {
+        artifactId: artifact.artifactId,
+        artifactDisplayName: artifact.displayName,
+        artifactKind: artifact.kind,
+        ...(artifact.mediaType === undefined ? {} : { artifactMediaType: artifact.mediaType }),
+        artifactSizeBytes: artifact.sizeBytes,
+        artifactRevision: artifact.revision
+      }),
       createdAt: this.#now()
     });
   }
@@ -811,6 +829,10 @@ function extensionForKind(kind: string): string {
   if (kind === "json") return "json";
   if (kind === "text") return "txt";
   if (kind === "patch") return "patch";
+  if (kind === "csv") return "csv";
+  if (kind === "html" || kind === "htm") return "html";
+  if (kind === "svg") return "svg";
+  if (kind === "pdf") return "pdf";
   return "md";
 }
 

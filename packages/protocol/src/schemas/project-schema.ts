@@ -6,6 +6,7 @@ export const createProjectRequestSchemaDescriptor = createSdkSchemaDescriptor("C
 export const createProjectRunRequestSchemaDescriptor = createSdkSchemaDescriptor("CreateProjectRunRequest", "waggle.sdk.CreateProjectRunRequest");
 export const projectArtifactViewSchemaDescriptor = createSdkSchemaDescriptor("ProjectArtifactView", "waggle.sdk.ProjectArtifactView");
 export const projectArtifactsResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectArtifactsResponse", "waggle.sdk.ProjectArtifactsResponse");
+export const projectArtifactContentResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectArtifactContentResponse", "waggle.sdk.ProjectArtifactContentResponse");
 export const fileSystemBindingSchemaDescriptor = createSdkSchemaDescriptor("FileSystemBinding", "waggle.sdk.FileSystemBinding");
 export const projectTemplateSchemaDescriptor = createSdkSchemaDescriptor("ProjectTemplate", "waggle.sdk.ProjectTemplate");
 export const projectTemplatesResponseSchemaDescriptor = createSdkSchemaDescriptor("ProjectTemplatesResponse", "waggle.sdk.ProjectTemplatesResponse");
@@ -408,13 +409,67 @@ export const createProjectRunRequestJsonSchema = {
 export const projectArtifactViewJsonSchema = {
   $id: projectArtifactViewSchemaDescriptor.id,
   type: "object",
-  required: ["artifactId", "projectId", "runId", "toolCallId", "path", "createdAt"],
+  required: ["artifactId", "projectId", "runId", "toolCallId", "path", "displayName", "kind", "revision", "status", "preview", "download", "provenance", "createdAt"],
   properties: {
     artifactId: { type: "string" },
     projectId: { type: "string" },
     runId: { type: "string" },
     toolCallId: { type: "string" },
     path: { type: "string" },
+    displayName: { type: "string" },
+    kind: { enum: ["document", "data", "image", "archive", "binary", "unknown"] },
+    mediaType: { type: "string" },
+    sizeBytes: { type: "integer", minimum: 0 },
+    revision: { type: "integer", minimum: 1 },
+    status: { enum: ["available", "missing", "unavailable"] },
+    preview: {
+      type: "object",
+      required: ["mode", "activeContent", "scripts", "externalResources"],
+      properties: {
+        mode: { enum: ["safe_text", "download_only", "unavailable"] },
+        maxBytes: { type: "integer", minimum: 1 },
+        activeContent: { const: "blocked" },
+        scripts: { const: "blocked" },
+        externalResources: { const: "blocked" }
+      },
+      additionalProperties: false
+    },
+    download: {
+      type: "object",
+      required: ["available", "maxChunkBytes"],
+      properties: {
+        available: { type: "boolean" },
+        maxChunkBytes: { type: "integer", minimum: 1 }
+      },
+      additionalProperties: false
+    },
+    provenance: {
+      type: "object",
+      required: ["runSummary", "runRef", "toolCallRef", "evidenceRef"],
+      properties: {
+        agentPackage: {
+          type: "object",
+          required: ["id", "version"],
+          properties: { id: { type: "string" }, version: { type: "string" }, displayName: { type: "string" }, agentId: { type: "string" } },
+          additionalProperties: false
+        },
+        runSummary: {
+          type: "object",
+          required: ["status", "createdAt"],
+          properties: {
+            status: { enum: ["created", "project_resolved", "workspace_resolved", "session_resolved", "package_loaded", "permission_boundary_compiled", "workspace_view_created", "context_packed", "worker_scheduled", "running", "waiting_for_tool", "waiting_for_confirmation", "succeeded", "failed", "cancelled", "expired"] },
+            createdAt: { type: "string" },
+            completedAt: { type: "string" }
+          },
+          additionalProperties: false
+        },
+        runRef: { type: "object", required: ["runId"], properties: { runId: { type: "string" } }, additionalProperties: false },
+        toolCallRef: { type: "object", required: ["runId", "toolCallId"], properties: { runId: { type: "string" }, toolCallId: { type: "string" } }, additionalProperties: false },
+        evidenceRef: { type: "object", required: ["runId", "artifactId"], properties: { runId: { type: "string" }, artifactId: { type: "string" } }, additionalProperties: false },
+        diffRef: { type: "object", required: ["runId", "diffId"], properties: { runId: { type: "string" }, diffId: { type: "string" } }, additionalProperties: false }
+      },
+      additionalProperties: false
+    },
     packageRef: { type: "object", required: ["id", "version"], properties: { id: { type: "string" }, version: { type: "string" } }, additionalProperties: false },
     contentHash: { type: "string" },
     createdAt: { type: "string" }
@@ -425,10 +480,61 @@ export const projectArtifactViewJsonSchema = {
 export const projectArtifactsResponseJsonSchema = {
   $id: projectArtifactsResponseSchemaDescriptor.id,
   type: "object",
-  required: ["projectId", "artifacts"],
+  required: ["projectId", "artifacts", "truncated"],
   properties: {
     projectId: { type: "string" },
-    artifacts: { type: "array", items: { $ref: projectArtifactViewSchemaDescriptor.id } }
+    artifacts: { type: "array", items: { $ref: projectArtifactViewSchemaDescriptor.id } },
+    truncated: { type: "boolean" },
+    nextCursor: { type: "string" }
+  },
+  additionalProperties: false
+} satisfies JsonSchema;
+
+export const projectArtifactContentResponseJsonSchema = {
+  $id: projectArtifactContentResponseSchemaDescriptor.id,
+  type: "object",
+  required: ["projectId", "artifactId", "displayName", "kind", "mediaType", "revision", "purpose", "encoding", "content", "contentHash", "range", "contentDisposition", "security"],
+  properties: {
+    projectId: { type: "string" },
+    artifactId: { type: "string" },
+    displayName: { type: "string" },
+    kind: { enum: ["document", "data", "image", "archive", "binary", "unknown"] },
+    mediaType: { type: "string" },
+    revision: { type: "integer", minimum: 1 },
+    purpose: { enum: ["preview", "download"] },
+    encoding: { const: "base64" },
+    content: { type: "string", contentEncoding: "base64" },
+    contentHash: { type: "string" },
+    range: {
+      type: "object",
+      required: ["offset", "endOffset", "length", "totalBytes", "truncated"],
+      properties: {
+        offset: { type: "integer", minimum: 0 },
+        endOffset: { type: "integer", minimum: -1 },
+        length: { type: "integer", minimum: 0 },
+        totalBytes: { type: "integer", minimum: 0 },
+        truncated: { type: "boolean" },
+        nextOffset: { type: "integer", minimum: 0 }
+      },
+      additionalProperties: false
+    },
+    contentDisposition: {
+      type: "object",
+      required: ["type", "filename"],
+      properties: { type: { enum: ["inline", "attachment"] }, filename: { type: "string" } },
+      additionalProperties: false
+    },
+    security: {
+      type: "object",
+      required: ["rendering", "activeContent", "scripts", "externalResources"],
+      properties: {
+        rendering: { enum: ["text_only", "download_only"] },
+        activeContent: { const: "blocked" },
+        scripts: { const: "blocked" },
+        externalResources: { const: "blocked" }
+      },
+      additionalProperties: false
+    }
   },
   additionalProperties: false
 } satisfies JsonSchema;

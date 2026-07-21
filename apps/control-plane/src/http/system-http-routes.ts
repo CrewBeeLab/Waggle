@@ -32,6 +32,11 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
       modelConnections: true,
       activeTaskSnapshot: true,
       taskAttentionFeed: true,
+      artifactCenter: true,
+      artifactContent: true,
+      artifactDownload: true,
+      artifactRichPreview: false,
+      artifactExport: false,
       desktopSidecar: false,
       workerPool: true,
       sandbox: false
@@ -292,6 +297,12 @@ function responsesForRoute(method: string, path: string): JsonObject {
     "404": { $ref: "#/components/responses/NotFound" },
     "409": { $ref: "#/components/responses/Conflict" },
     ...(path === "/waggle/v1/attention" ? { "410": jsonResponse("Attention cursor is older than retained source history", "AttentionCursorExpiredResponse") } : {}),
+    ...(path.includes("/artifacts") ? { "410": jsonResponse("Artifact or Project lifecycle no longer permits access", "ErrorResponse") } : {}),
+    ...(path.endsWith("/artifacts/:artifactId/content") ? {
+      "413": jsonResponse("Requested artifact chunk exceeds the public byte bound", "ErrorResponse"),
+      "415": jsonResponse("Artifact is download-only and cannot use safe-text preview", "ErrorResponse"),
+      "416": jsonResponse("Artifact byte range is not satisfiable", "ErrorResponse")
+    } : {}),
     default: jsonResponse("Unexpected error", "ErrorResponse")
   };
 }
@@ -337,6 +348,8 @@ function responseSchemaNameForRoute(method: string, path: string): string | unde
   if (method === "GET" && path === "/waggle/v1/projects/:projectId/filesystem") return "ProjectFilesystemResponse";
   if (method === "GET" && path === "/waggle/v1/projects/:projectId/files") return "ProjectFilesResponse";
   if (method === "GET" && path === "/waggle/v1/projects/:projectId/files/content") return "ProjectFileContentResponse";
+  if (method === "GET" && path === "/waggle/v1/projects/:projectId/artifacts") return "ProjectArtifactsResponse";
+  if (method === "GET" && path === "/waggle/v1/projects/:projectId/artifacts/:artifactId/content") return "ProjectArtifactContentResponse";
   if ((method === "POST" && path === "/waggle/v1/projects/:projectId/filesystem/bind") || (method === "POST" && path === "/waggle/v1/projects/:projectId/filesystem/verify")) return "ProjectFilesystemVerificationResponse";
   if (method === "POST" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunRecord";
   if (method === "GET" && path === "/waggle/v1/sessions/:sessionId/runs") return "AgentRunListResponse";
@@ -377,6 +390,17 @@ function routeParameters(method: string, path: string): readonly JsonObject[] {
       parameters.push({ name: "endLine", in: "query", required: false, schema: { type: "integer", minimum: 1 } });
       parameters.push({ name: "maxBytes", in: "query", required: false, schema: { type: "integer", minimum: 1 } });
     }
+  }
+  if (method === "GET" && path === "/waggle/v1/projects/:projectId/artifacts") {
+    parameters.push({ name: "actorRef", in: "query", required: false, schema: { type: "string" }, description: "Optional narrowing hint; deployment authentication remains authoritative." });
+    parameters.push({ name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 500, default: 100 } });
+    parameters.push({ name: "cursor", in: "query", required: false, schema: { type: "string" }, description: "Opaque stable continuation cursor." });
+  }
+  if (method === "GET" && path === "/waggle/v1/projects/:projectId/artifacts/:artifactId/content") {
+    parameters.push({ name: "actorRef", in: "query", required: true, schema: { type: "string" } });
+    parameters.push({ name: "purpose", in: "query", required: false, schema: { enum: ["preview", "download"], default: "preview" } });
+    parameters.push({ name: "offset", in: "query", required: false, schema: { type: "integer", minimum: 0, default: 0 } });
+    parameters.push({ name: "maxBytes", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 4194304 } });
   }
   if (method === "GET" && path === "/waggle/v1/attention") {
     parameters.push({ name: "afterCursor", in: "query", required: false, schema: { type: "string" } });

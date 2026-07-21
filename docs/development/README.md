@@ -12,6 +12,7 @@ These documents are for Waggle maintainers and implementation contributors. They
 | [data-model.md](./data-model.md) | Core data model. |
 | [storage-profile-architecture.md](./storage-profile-architecture.md) | SQLite/PostgreSQL storage capability architecture. |
 | [model-catalog-connections-requirements.md](./model-catalog-connections-requirements.md) | Model Catalog, reusable Connection, frontend/backend integration, security, and acceptance requirements. |
+| [artifact-center-contract.zh-CN.md](./artifact-center-contract.zh-CN.md) | Artifact Center 公共合同、前端接入、安全预览、分块下载和生命周期语义。 |
 | [filesystem-design-v0.1.md](./filesystem-design-v0.1.md) | Filesystem binding, Desktop local, Docker managed workspace, and bind-mount design. |
 | [observability.md](./observability.md) | Observability model. |
 | [testing-strategy.md](./testing-strategy.md) | Testing strategy and verification surfaces. |

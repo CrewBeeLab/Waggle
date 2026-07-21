@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { realpath, stat } from "node:fs/promises";
 import { AgentSessionArchivedError, normalizeFilesystemDriver, ProviderResolutionError, RequiredCapabilityMissingError, RunModelPolicyError } from "@crewbeelab/waggle-core";
 import { builtinCapabilityDefinitions } from "@crewbeelab/waggle-protocol";
-import type { AgentDefinition, AgentPackageBinding, AgentPackageManifest, AgentRunRecord, AgentSessionRecord, CreateProjectCapabilityBindingRequest, CreateProjectRequest, CreateProjectRunRequest, FileSystemBinding, PatchProjectCapabilityBindingRequest, ProjectArtifactView, ProjectRecord, ProjectTemplatePreviewRequest, WorkspaceRecord, JsonObject } from "@crewbeelab/waggle-protocol";
+import type { AgentDefinition, AgentPackageBinding, AgentPackageManifest, AgentRunRecord, AgentSessionRecord, CreateProjectCapabilityBindingRequest, CreateProjectRequest, CreateProjectRunRequest, FileSystemBinding, PatchProjectCapabilityBindingRequest, ProjectRecord, ProjectTemplatePreviewRequest, WorkspaceRecord, JsonObject } from "@crewbeelab/waggle-protocol";
 import type { FastifyInstance, FastifyReply } from "fastify";
 import { parseCreateProjectBody, parseCreateProjectRunBody, parseCreateProjectSessionBody, parsePatchProjectBody } from "../request-parsers.js";
 import type { ControlPlaneServices } from "../services.js";
@@ -25,6 +25,23 @@ interface ProjectFilesQuery {
   readonly cursor?: string;
   readonly startLine?: string;
   readonly endLine?: string;
+  readonly maxBytes?: string;
+}
+
+interface ProjectArtifactsQuery {
+  readonly actorRef?: string;
+  readonly limit?: string;
+  readonly cursor?: string;
+}
+
+interface ProjectArtifactParams extends ProjectParams {
+  readonly artifactId: string;
+}
+
+interface ProjectArtifactContentQuery {
+  readonly actorRef?: string;
+  readonly purpose?: string;
+  readonly offset?: string;
   readonly maxBytes?: string;
 }
 
@@ -315,12 +332,41 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
     return reply.code(existing === undefined ? 201 : 200).send({ projectId: project.id, binding });
   });
 
-  app.get<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/artifacts", async (request, reply) => {
-    const project = await services.projects.get(request.params.projectId);
-    if (project === undefined) {
-      return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
-    }
-    return { projectId: project.id, artifacts: await listProjectArtifacts(services, project.id) };
+  app.get<{ Params: ProjectParams; Querystring: ProjectArtifactsQuery }>("/waggle/v1/projects/:projectId/artifacts", async (request, reply) => {
+    const limit = readQueryInteger(request.query.limit);
+    if (request.query.limit !== undefined && limit === undefined) return reply.code(400).send({ error: "invalid_artifact_request", reason: "limit_must_be_an_integer" });
+    const result = await services.projectArtifacts.list({
+      projectId: request.params.projectId,
+      ...(request.query.actorRef === undefined ? {} : { actorRef: request.query.actorRef }),
+      ...(limit === undefined ? {} : { limit }),
+      ...(request.query.cursor === undefined ? {} : { cursor: request.query.cursor })
+    });
+    return result.status === "ok" ? result.value : sendProjectArtifactError(result, reply);
+  });
+
+  app.get<{ Params: ProjectArtifactParams; Querystring: ProjectArtifactContentQuery }>("/waggle/v1/projects/:projectId/artifacts/:artifactId/content", async (request, reply) => {
+    const actorRef = readNonEmptyString(request.query.actorRef);
+    if (actorRef === undefined) return reply.code(400).send({ error: "invalid_artifact_request", reason: "actor_ref_required" });
+    const purpose = request.query.purpose ?? "preview";
+    if (purpose !== "preview" && purpose !== "download") return reply.code(400).send({ error: "invalid_artifact_request", reason: "purpose_must_be_preview_or_download" });
+    const offset = readQueryInteger(request.query.offset);
+    const maxBytes = readQueryInteger(request.query.maxBytes);
+    if (request.query.offset !== undefined && offset === undefined) return reply.code(400).send({ error: "invalid_artifact_request", reason: "offset_must_be_an_integer" });
+    if (request.query.maxBytes !== undefined && maxBytes === undefined) return reply.code(400).send({ error: "invalid_artifact_request", reason: "max_bytes_must_be_an_integer" });
+    const result = await services.projectArtifacts.read({
+      projectId: request.params.projectId,
+      artifactId: request.params.artifactId,
+      actorRef,
+      purpose,
+      ...(offset === undefined ? {} : { offset }),
+      ...(maxBytes === undefined ? {} : { maxBytes })
+    });
+    if (result.status === "error") return sendProjectArtifactError(result, reply);
+    return reply
+      .header("cache-control", "no-store")
+      .header("content-security-policy", "default-src 'none'; sandbox")
+      .header("x-content-type-options", "nosniff")
+      .send(result.value);
   });
 
   app.post<{ Params: ProjectParams }>("/waggle/v1/projects/:projectId/runs", async (request, reply) => {
@@ -475,30 +521,6 @@ async function publicProjectSessionViewWithLatestRun(services: ControlPlaneServi
   return publicProjectSessionView(session, publicProjectSessionLatestRunSummary(session, runs, traceEvents));
 }
 
-async function listProjectArtifacts(services: ControlPlaneServices, projectId: string): Promise<readonly ProjectArtifactView[]> {
-  const [operations, runs] = await Promise.all([
-    services.storage.repositories.workspaceFileOperations.list(),
-    services.storage.repositories.agentRuns.list()
-  ]);
-  const runsById = new Map(runs.map((run) => [run.id, run]));
-  return operations
-    .filter((operation) => operation.projectId === projectId && operation.operation === "artifact" && operation.decision === "allow" && operation.path !== undefined)
-    .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-    .map((operation) => {
-      const run = runsById.get(operation.runId);
-      return {
-        artifactId: `artifact_${operation.toolCallId}`,
-        projectId: operation.projectId,
-        runId: operation.runId,
-        toolCallId: operation.toolCallId,
-        path: operation.path ?? "artifact",
-        ...(run === undefined ? {} : { packageRef: run.packageRef }),
-        ...(operation.afterHash === undefined ? {} : { contentHash: operation.afterHash }),
-        createdAt: operation.createdAt
-      };
-    });
-}
-
 async function projectWorkspacesDebugResponse(services: ControlPlaneServices, projectId: string, reply: FastifyReply): Promise<unknown> {
   const project = await services.projects.get(projectId);
   if (project === undefined) {
@@ -648,6 +670,10 @@ function readQueryInteger(value: string | undefined): number | undefined {
 function sendProjectFileError(result: { readonly error: string; readonly reason?: string }, reply: FastifyReply): unknown {
   const statusCode = result.error === "not_found" ? 404 : result.error === "denied" || result.error === "secret_redacted" ? 403 : 409;
   return reply.code(statusCode).send({ error: result.error, ...(result.reason === undefined ? {} : { reason: result.reason }) });
+}
+
+function sendProjectArtifactError(result: { readonly statusCode: number; readonly error: string; readonly reason?: string }, reply: FastifyReply): unknown {
+  return reply.code(result.statusCode).send({ error: result.error, ...(result.reason === undefined ? {} : { reason: result.reason }) });
 }
 
 function readStringArray(value: unknown): readonly string[] | undefined {

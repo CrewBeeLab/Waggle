@@ -1,5 +1,6 @@
 export * from "./path-guard.js";
 export * from "./project-file-service.js";
+export * from "./project-artifact-service.js";
 export * from "./workspace-tools.js";
 export * from "./workspace-manager.js";
 

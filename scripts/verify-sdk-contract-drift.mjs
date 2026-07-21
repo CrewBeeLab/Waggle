@@ -13,7 +13,9 @@ const requiredSchemaTypeNames = [
   "RunEvent",
   "RunTraceEvent",
   "BusinessEffectProposal",
-  "ConfirmationResult"
+  "ConfirmationResult",
+  "ProjectArtifactsResponse",
+  "ProjectArtifactContentResponse"
 ];
 
 const requiredErrorCodes = [
@@ -25,7 +27,15 @@ const requiredErrorCodes = [
   "permission_denied",
   "tool_input_schema_invalid",
   "tool_output_schema_invalid",
-  "protocol_drift_detected"
+  "protocol_drift_detected",
+  "invalid_artifact_request",
+  "artifact_cursor_invalid",
+  "artifact_range_not_satisfiable",
+  "artifact_not_found",
+  "artifact_gone",
+  "artifact_content_changed",
+  "artifact_content_too_large",
+  "artifact_preview_unsupported"
 ];
 
 const scriptDir = fileURLToPath(new URL(".", import.meta.url));
@@ -87,6 +97,8 @@ if (openApi?.paths?.["/waggle/v1/runs/{runId}/events:stream"]?.get?.responses?.[
 if (openApi?.paths?.["/waggle/v1/projects:upsert"]?.post?.requestBody?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/CreateProjectRequest") failures.push("OpenAPI project upsert request body must reference CreateProjectRequest schema");
 if (openApi?.paths?.["/waggle/v1/sessions/{sessionId}/runs"]?.post?.requestBody?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/CreateSessionRunRequest") failures.push("OpenAPI session run request body must reference CreateSessionRunRequest schema");
 if (openApi?.paths?.["/waggle/v1/sessions/{sessionId}/runs"]?.get?.responses?.["200"]?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/AgentRunListResponse") failures.push("OpenAPI session run list response must reference AgentRunListResponse schema");
+if (openApi?.paths?.["/waggle/v1/projects/{projectId}/artifacts"]?.get?.responses?.["200"]?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/ProjectArtifactsResponse") failures.push("OpenAPI artifact list response must reference ProjectArtifactsResponse schema");
+if (openApi?.paths?.["/waggle/v1/projects/{projectId}/artifacts/{artifactId}/content"]?.get?.responses?.["200"]?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/ProjectArtifactContentResponse") failures.push("OpenAPI artifact content response must reference ProjectArtifactContentResponse schema");
 
 const compatibilityMatrixPath = process.env.WAGGLE_COMPATIBILITY_MATRIX;
 if (compatibilityMatrixPath) {

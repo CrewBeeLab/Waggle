@@ -7,6 +7,7 @@ import {
   InMemoryModelCredentialSecretStore,
   LocalRunExecutionService,
   ProjectFileService,
+  ProjectArtifactService,
   ProjectService,
   ProductIntegrationRegistryService,
   RunEvidenceRepositoryService,
@@ -31,6 +32,7 @@ export interface ControlPlaneServices {
   readonly projects: ProjectService;
   readonly workspaces: WorkspaceManager;
   readonly projectFiles: ProjectFileService;
+  readonly projectArtifacts: ProjectArtifactService;
   readonly agentPackages: AgentPackageRegistryService;
   readonly tools: ToolRegistryService;
   readonly sessions: AgentSessionRepositoryService;
@@ -83,6 +85,7 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
     projects: new ProjectService({ repositories: storage.repositories, defaultWorkspacePlacement: defaultWorkspacePlacementFor(config) }),
     workspaces,
     projectFiles: new ProjectFileService({ repositories: storage.repositories, workspaceManager: workspaces }),
+    projectArtifacts: new ProjectArtifactService({ repositories: storage.repositories }),
     agentPackages: new AgentPackageRegistryService(storage.repositories),
     tools: new ToolRegistryService(storage.repositories),
     sessions: new AgentSessionRepositoryService(storage.repositories),

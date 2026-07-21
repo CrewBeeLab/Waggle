@@ -135,6 +135,7 @@ Acceptance evidence:
 - denied tools create denied tool-call evidence and do not call providers;
 - schema-invalid provider output fails closed with `tool_output_schema_invalid`;
 - workspace artifact/patch/diff/revert operations persist workspace operation evidence.
+- Artifact Center tests cover stable pagination, provenance metadata, safe-text-only preview, download chunks, actor narrowing, hash drift, missing content, and Project archive fail-closed behavior.
 
 ### Runner / execution loop integration
 

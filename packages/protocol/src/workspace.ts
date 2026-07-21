@@ -144,6 +144,12 @@ export interface WorkspaceFileOperation {
   readonly beforeHash?: string;
   readonly afterHash?: string;
   readonly diffRef?: string;
+  readonly artifactId?: string;
+  readonly artifactDisplayName?: string;
+  readonly artifactKind?: "document" | "data" | "image" | "archive" | "binary" | "unknown";
+  readonly artifactMediaType?: string;
+  readonly artifactSizeBytes?: number;
+  readonly artifactRevision?: number;
   readonly createdAt: string;
 }
 

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -214,6 +214,14 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.equal(compatibility.protocolVersion, "waggle.v1alpha7");
     assert.match(compatibility.protocolSha, /^[a-f0-9]{64}$/);
 
+    const bootstrapResponse = await app.inject({ method: "GET", url: "/waggle/v1/client/bootstrap" });
+    assert.equal(bootstrapResponse.statusCode, 200);
+    assert.equal(bootstrapResponse.json().capabilities.artifactCenter, true);
+    assert.equal(bootstrapResponse.json().capabilities.artifactContent, true);
+    assert.equal(bootstrapResponse.json().capabilities.artifactDownload, true);
+    assert.equal(bootstrapResponse.json().capabilities.artifactRichPreview, false);
+    assert.equal(bootstrapResponse.json().capabilities.artifactExport, false);
+
     const protocolResponse = await app.inject({ method: "GET", url: "/waggle/v1/protocol" });
     assert.equal(protocolResponse.statusCode, 200);
     assert.ok(protocolResponse.json().schemas.some((schema) => schema.typeName === "BusinessEffectProposal"));
@@ -270,6 +278,7 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.ok(openApi.components.schemas.AgentRunRecord);
     assert.ok(openApi.components.schemas.ProjectArtifactsResponse);
     assert.ok(openApi.components.schemas.ProjectArtifactView);
+    assert.ok(openApi.components.schemas.ProjectArtifactContentResponse);
     assert.ok(openApi.components.schemas.ProjectSessionsResponse);
     assert.ok(openApi.components.schemas.PublicProjectSessionView);
     assert.ok(openApi.components.schemas.RunEvent);
@@ -287,6 +296,9 @@ test("Control Plane starts as Fastify app with SQLite local storage", async () =
     assert.equal(openApi.paths["/waggle/v1/contexts/validate"].post.requestBody.content["application/json"].schema.$ref, "#/components/schemas/ContextDefinitionsValidationRequest");
     assert.equal(openApi.paths["/waggle/v1/contexts/validate"].post.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/ContextDefinitionsValidationResponse");
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/artifacts"].get);
+    assert.equal(openApi.paths["/waggle/v1/projects/{projectId}/artifacts"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/ProjectArtifactsResponse");
+    assert.equal(openApi.paths["/waggle/v1/projects/{projectId}/artifacts/{artifactId}/content"].get.responses["200"].content["application/json"].schema.$ref, "#/components/schemas/ProjectArtifactContentResponse");
+    assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/artifacts/{artifactId}/content"].get.responses["415"]);
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/sessions"].post);
     assert.ok(openApi.paths["/waggle/v1/projects/{projectId}/sessions"].get);
     assert.ok(openApi.paths["/waggle/v1/sessions/{sessionId}/archive"].post);
@@ -1183,6 +1195,11 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(workspaceViewResponse.statusCode, 200);
     assert.equal(workspaceViewResponse.json().workspaceView.projectId, project.projectId);
     assert.equal(workspaceViewResponse.json().workspaceView.workspaceId, internalWorkspace.id);
+    const artifactContent = "# Summary\n\nGoverned artifact.\n";
+    const artifactHash = `sha256:${createHash("sha256").update(artifactContent).digest("hex")}`;
+    const artifactDirectory = join(workspaceViewResponse.json().workspaceView.artifactDir, "artifacts");
+    mkdirSync(artifactDirectory, { recursive: true });
+    writeFileSync(join(artifactDirectory, "summary.md"), artifactContent, "utf8");
 
     const devWorkspaceViewResponse = await app.inject({ method: "GET", url: `/waggle/v1/dev/runs/${run.runId}/workspace-view` });
     assert.equal(devWorkspaceViewResponse.statusCode, 200);
@@ -1223,7 +1240,13 @@ test("Control Plane creates Project-first run with internal workspace view", asy
       path: "artifacts/summary.md",
       decision: "allow",
       reason: "test_workspace_artifact_evidence",
-      afterHash: "sha256:test-summary-artifact",
+      afterHash: artifactHash,
+      artifactId: "artifact_tool_call_test_artifact",
+      artifactDisplayName: "Summary report",
+      artifactKind: "document",
+      artifactMediaType: "text/markdown",
+      artifactSizeBytes: Buffer.byteLength(artifactContent),
+      artifactRevision: 1,
       createdAt: new Date().toISOString()
     });
 
@@ -1254,7 +1277,7 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(evidenceResponse.json().workspaceOperations.length, 3);
     assert.equal(evidenceResponse.json().artifacts.length, 1);
     assert.equal(evidenceResponse.json().artifacts[0].path, "artifacts/summary.md");
-    assert.equal(evidenceResponse.json().artifacts[0].contentHash, "sha256:test-summary-artifact");
+    assert.equal(evidenceResponse.json().artifacts[0].contentHash, artifactHash);
     assert.deepEqual(evidenceResponse.json().diff.changedFiles, ["README.md"]);
 
     const projectArtifactsResponse = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts` });
@@ -1262,8 +1285,94 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(projectArtifactsResponse.json().projectId, project.projectId);
     assert.equal(projectArtifactsResponse.json().artifacts.length, 1);
     assert.equal(projectArtifactsResponse.json().artifacts[0].path, "artifacts/summary.md");
+    assert.equal(projectArtifactsResponse.json().artifacts[0].displayName, "Summary report");
+    assert.equal(projectArtifactsResponse.json().artifacts[0].kind, "document");
+    assert.equal(projectArtifactsResponse.json().artifacts[0].mediaType, "text/markdown");
+    assert.equal(projectArtifactsResponse.json().artifacts[0].status, "available");
+    assert.equal(projectArtifactsResponse.json().artifacts[0].preview.mode, "safe_text");
+    assert.equal(projectArtifactsResponse.json().artifacts[0].download.available, true);
+    assert.equal(projectArtifactsResponse.json().artifacts[0].revision, 1);
+    assert.equal(projectArtifactsResponse.json().artifacts[0].provenance.runSummary.status, "worker_scheduled");
+    assert.equal(projectArtifactsResponse.json().artifacts[0].provenance.evidenceRef.artifactId, "artifact_tool_call_test_artifact");
     assert.equal(projectArtifactsResponse.json().artifacts[0].packageRef.id, "sample.assistant");
+    assert.equal(projectArtifactsResponse.json().truncated, false);
     assert.equal("workspaceId" in projectArtifactsResponse.json().artifacts[0], false);
+
+    const missingArtifactActor = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts/artifact_tool_call_test_artifact/content` });
+    assert.equal(missingArtifactActor.statusCode, 400);
+    assert.equal(missingArtifactActor.json().error, "invalid_artifact_request");
+    const wrongArtifactActor = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts/artifact_tool_call_test_artifact/content?actorRef=user%3Aother` });
+    assert.equal(wrongArtifactActor.statusCode, 403);
+    assert.equal(wrongArtifactActor.json().error, "denied");
+    const artifactPreview = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts/artifact_tool_call_test_artifact/content?actorRef=user%3Ayong&purpose=preview&maxBytes=10` });
+    assert.equal(artifactPreview.statusCode, 200);
+    assert.equal(Buffer.from(artifactPreview.json().content, "base64").toString("utf8"), artifactContent.slice(0, 10));
+    assert.equal(artifactPreview.json().range.offset, 0);
+    assert.equal(artifactPreview.json().range.length, 10);
+    assert.equal(artifactPreview.json().range.truncated, true);
+    assert.equal(artifactPreview.json().range.nextOffset, 10);
+    assert.equal(artifactPreview.json().contentDisposition.type, "inline");
+    assert.equal(artifactPreview.json().security.rendering, "text_only");
+    assert.equal(artifactPreview.headers["x-content-type-options"], "nosniff");
+    assert.match(artifactPreview.headers["content-security-policy"], /default-src 'none'/u);
+    const artifactDownload = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts/artifact_tool_call_test_artifact/content?actorRef=user%3Ayong&purpose=download&offset=10&maxBytes=8` });
+    assert.equal(artifactDownload.statusCode, 200);
+    assert.equal(artifactDownload.json().range.offset, 10);
+    assert.equal(artifactDownload.json().contentDisposition.type, "attachment");
+    assert.equal(artifactDownload.json().security.rendering, "download_only");
+    const oversizedArtifactChunk = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts/artifact_tool_call_test_artifact/content?actorRef=user%3Ayong&purpose=download&maxBytes=4194305` });
+    assert.equal(oversizedArtifactChunk.statusCode, 413);
+    assert.equal(oversizedArtifactChunk.json().error, "artifact_content_too_large");
+
+    const activeContent = "<html><script>globalThis.pwned=true</script><img src=https://example.test/x></html>";
+    const activeContentHash = `sha256:${createHash("sha256").update(activeContent).digest("hex")}`;
+    writeFileSync(join(workspaceViewResponse.json().workspaceView.artifactDir, "active.html"), activeContent, "utf8");
+    await services.storage.repositories.workspaceFileOperations.create({
+      id: `wfo_${run.runId}_test_active_artifact`,
+      projectId: project.projectId,
+      workspaceId: internalWorkspace.id,
+      runId: run.runId,
+      toolCallId: "tool_call_test_active_artifact",
+      operation: "artifact",
+      path: "active.html",
+      decision: "allow",
+      reason: "test_active_artifact_policy",
+      afterHash: activeContentHash,
+      artifactId: "artifact_tool_call_test_active_artifact",
+      artifactDisplayName: "Active report",
+      artifactKind: "document",
+      artifactMediaType: "text/html",
+      artifactSizeBytes: Buffer.byteLength(activeContent),
+      artifactRevision: 1,
+      createdAt: "2099-01-01T00:00:00.000Z"
+    });
+    const firstArtifactPage = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts?actorRef=user%3Ayong&limit=1` });
+    assert.equal(firstArtifactPage.statusCode, 200);
+    assert.equal(firstArtifactPage.json().artifacts[0].artifactId, "artifact_tool_call_test_active_artifact");
+    assert.equal(firstArtifactPage.json().artifacts[0].preview.mode, "download_only");
+    assert.equal(firstArtifactPage.json().truncated, true);
+    const secondArtifactPage = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts?actorRef=user%3Ayong&limit=1&cursor=${encodeURIComponent(firstArtifactPage.json().nextCursor)}` });
+    assert.equal(secondArtifactPage.statusCode, 200);
+    assert.equal(secondArtifactPage.json().artifacts[0].artifactId, "artifact_tool_call_test_artifact");
+    assert.equal(secondArtifactPage.json().truncated, false);
+    const mismatchedArtifactCursor = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts?actorRef=user%3Aother&limit=1&cursor=${encodeURIComponent(firstArtifactPage.json().nextCursor)}` });
+    assert.equal(mismatchedArtifactCursor.statusCode, 403);
+    const activePreview = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts/artifact_tool_call_test_active_artifact/content?actorRef=user%3Ayong&purpose=preview` });
+    assert.equal(activePreview.statusCode, 415);
+    assert.equal(activePreview.json().error, "artifact_preview_unsupported");
+    assert.equal(JSON.stringify(activePreview.json()).includes("pwned"), false);
+    const activeDownload = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts/artifact_tool_call_test_active_artifact/content?actorRef=user%3Ayong&purpose=download` });
+    assert.equal(activeDownload.statusCode, 200);
+    assert.equal(activeDownload.json().contentDisposition.type, "attachment");
+    assert.equal(activeDownload.json().security.activeContent, "blocked");
+    const missingArtifact = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts/artifact_missing/content?actorRef=user%3Ayong&purpose=download` });
+    assert.equal(missingArtifact.statusCode, 404);
+    assert.equal(missingArtifact.json().error, "artifact_not_found");
+
+    writeFileSync(join(artifactDirectory, "summary.md"), "changed after creation", "utf8");
+    const changedArtifact = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts/artifact_tool_call_test_artifact/content?actorRef=user%3Ayong&purpose=download` });
+    assert.equal(changedArtifact.statusCode, 409);
+    assert.equal(changedArtifact.json().error, "artifact_content_changed");
 
     const repeatedRunResponse = await app.inject({
       method: "POST",
@@ -1379,6 +1488,12 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     const archiveProjectResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/archive` });
     assert.equal(archiveProjectResponse.statusCode, 200);
     assert.equal(archiveProjectResponse.json().project.status, "archived");
+    const archivedArtifacts = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts` });
+    assert.equal(archivedArtifacts.statusCode, 410);
+    assert.equal(archivedArtifacts.json().error, "artifact_gone");
+    const archivedArtifactContent = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts/artifact_tool_call_test_active_artifact/content?actorRef=user%3Ayong&purpose=download` });
+    assert.equal(archivedArtifactContent.statusCode, 410);
+    assert.equal(archivedArtifactContent.json().error, "artifact_gone");
   } finally {
     await app.close();
     rmSync(tempDir, { recursive: true, force: true });

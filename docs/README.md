@@ -16,6 +16,7 @@ Workspace-wide product and public-contract documents may also exist outside this
 | Submit and execute tasks from the CLI or direct HTTP calls | [user-guides/task-execution.md](./user-guides/task-execution.md) |
 | 冷启动后恢复跨 Project 的 active Run watcher | [user-guides/active-task-snapshot.zh-CN.md](./user-guides/active-task-snapshot.zh-CN.md) |
 | 接入可续传的跨 Project 任务关注队列 | [user-guides/task-attention-feed.zh-CN.md](./user-guides/task-attention-feed.zh-CN.md) |
+| 接入 Artifact Center 列表、安全预览与分块下载 | [development/artifact-center-contract.zh-CN.md](./development/artifact-center-contract.zh-CN.md) |
 | Understand CI workflows, required checks, package artifacts, and release gates | [user-guides/cicd.md](./user-guides/cicd.md) |
 | Configure LLM provider/model/API key | [user-guides/model-configuration.md](./user-guides/model-configuration.md) |
 | Implement or test model Catalog/Connection integration | [development/model-catalog-connections-requirements.md](./development/model-catalog-connections-requirements.md) |
