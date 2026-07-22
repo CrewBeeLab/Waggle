@@ -49,7 +49,7 @@ import type { RunTraceEventRepository } from "./run-trace-event-repository.js";
 import type { AgentRunStateRepository } from "./agent-run-state-repository.js";
 
 export type { AppendRunTraceEventInput, RunTraceEventQuery, RunTraceEventRepository } from "./run-trace-event-repository.js";
-export type { AgentRunStateRepository, AgentRunTerminalTransitionResult } from "./agent-run-state-repository.js";
+export type { AgentRunStateRepository, AgentRunStateTransitionResult } from "./agent-run-state-repository.js";
 
 export type * from "./repository-records.js";
 export {

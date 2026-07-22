@@ -46,6 +46,18 @@ GET /waggle/v1/active-tasks?cursor=<opaque>&limit=50&actorRef=<optional>
 
 `reconnecting` 是客户端传输状态，不是服务端 Run 生命周期真相，因此不进入此合同。终态 Run 不在 snapshot 中；它们由 Attention Feed 和现有 Run/Event API 表达。
 
+### queued 的有界生命周期
+
+`worker_scheduled` 表示创建事务与 queue handoff 已完成，但不证明 Control Plane 已收到 execute intent。它不能无限保留：创建时编译的 `RunPermissionBoundary.expiresAt` 是 execute-intent deadline，默认由 Project `maxRunDurationSeconds=900` 得到。15 秒周期 reaper 会把超过 deadline、仍为 `worker_scheduled + queue.queued` 的 Run 原子收敛为：
+
+- Run=`expired`，failure=`run_expired / expired / retryable=true`，安全 reason 为 `run_execute_intent_expired:<ttl>ms`；
+- queue=`expired`，唯一 `run.expired` Event/Audit/Callback；
+- Session summary、Attention Feed 与下一次 Active Task Snapshot 使用同一终态事实。
+
+reaper 不删除 Run、输入、Evidence 或历史记录。late execute 返回 `run_not_schedulable`，不得复活旧 Run；调用方确认业务仍需执行后，应使用新的创建幂等键显式创建新 Run。同一 key 的创建重试仍只返回原 Run，包括它已经 expired 的情况。
+
+execute、cancel 与 reaper 使用存储层条件迁移竞争。只有一个动作能取得状态 authority；失败方不得覆盖 queue、产生第二个 terminal Event 或重放副作用。Control Plane 重启后会立即执行一次 reaper，因此升级前遗留、且 Boundary 已过期的 `worker_scheduled` Run 会保留原记录并迁移为 canonical expired，而不是按 Desktop 观察年龄直接删除。
+
 ## 稳定分页语义
 
 首次请求由服务器确定 `snapshotAt`。续页 cursor 绑定该时间，并按不可变的 `createdAt + runId` 顺序推进：

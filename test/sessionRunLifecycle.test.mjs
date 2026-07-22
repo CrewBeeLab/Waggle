@@ -817,6 +817,52 @@ test("AgentRun cancellation and failure paths are terminal and sanitize evidence
   assert.equal(expired.failure.reason, "timeout with password=[redacted]");
 });
 
+test("accepted Runs expire without execute intent and terminal races never revive scheduling", async () => {
+  let timestamp = "2026-05-30T00:00:00.000Z";
+  const now = () => timestamp;
+  const services = await createLifecycleServices(now);
+  const queued = await createRuntimeTestRun(services, "execute_intent_expiry", "accepted but not executed");
+  const executions = new LocalRunExecutionService(services.repositories, { now });
+
+  timestamp = "2026-05-30T00:14:59.000Z";
+  assert.deepEqual(await executions.reapExpiredRuns(), []);
+  assert.equal((await services.repositories.agentRuns.get(queued.runId)).status, "worker_scheduled");
+
+  timestamp = "2026-05-30T00:15:01.000Z";
+  const expired = await executions.reapExpiredRuns();
+  assert.equal(expired.find((run) => run.id === queued.runId)?.failure.reason, "run_execute_intent_expired:900000ms");
+  assert.equal((await services.repositories.runQueue.get(`run_queue_${queued.runId}`)).status, "expired");
+  assert.equal((await services.sessions.listRuns(queued.sessionId)).at(-1).status, "expired");
+  assert.equal((await services.runEvidence.listProductRunEvents(queued.runId)).filter((event) => event.type === "run.expired").length, 1);
+  await assert.rejects(() => executions.executeRun({ runId: queued.runId }), /not schedulable/);
+
+  timestamp = "2026-05-30T01:00:00.000Z";
+  const cancelRace = await createRuntimeTestRun(services, "execute_intent_cancel_race", "cancel race");
+  timestamp = "2026-05-30T01:15:01.000Z";
+  await Promise.allSettled([
+    executions.reapExpiredRuns(),
+    services.runs.cancel(cancelRace.runId, "cancelled_by_user")
+  ]);
+  const cancelRaceRecord = await services.repositories.agentRuns.get(cancelRace.runId);
+  assert.ok(["cancelled", "expired"].includes(cancelRaceRecord.status));
+  const cancelRaceEvents = (await services.runEvidence.listProductRunEvents(cancelRace.runId)).filter((event) => ["run.cancelled", "run.expired"].includes(event.type));
+  assert.equal(cancelRaceEvents.length, 1);
+  assert.equal((await services.repositories.runQueue.get(`run_queue_${cancelRace.runId}`)).status, cancelRaceRecord.status);
+
+  timestamp = "2026-05-30T02:00:00.000Z";
+  const executeRace = await createRuntimeTestRun(services, "execute_intent_execute_race", "execute race");
+  timestamp = "2026-05-30T02:15:01.000Z";
+  await Promise.allSettled([
+    executions.reapExpiredRuns(),
+    executions.executeRun({ runId: executeRace.runId, workerId: "worker_execute_intent_race", poolId: "pool_execute_intent_race" })
+  ]);
+  const executeRaceRecord = await services.repositories.agentRuns.get(executeRace.runId);
+  assert.ok(["expired", "succeeded"].includes(executeRaceRecord.status));
+  const executeRaceEvents = (await services.runEvidence.listProductRunEvents(executeRace.runId)).filter((event) => ["run.expired", "run.succeeded"].includes(event.type));
+  assert.equal(executeRaceEvents.length, 1);
+  assert.equal((await services.repositories.runQueue.get(`run_queue_${executeRace.runId}`)).status, executeRaceRecord.status);
+});
+
 test("CallbackDeliveryService delivers pending callbacks and records retry evidence", async () => {
   const { repositories, sessions, runs } = await createLifecycleServices(() => "2026-05-30T00:20:00.000Z");
   await sessions.create({

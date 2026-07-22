@@ -153,7 +153,9 @@ export class LocalRunExecutionService {
     } catch (error) {
       if (runningRun === undefined) {
         await this.releaseLease(claim.lease, "revoked");
-        await this.updateQueue({ ...claim.queue, status: "failed", updatedAt: this.now() });
+        const currentRun = await this.repositories.agentRuns.get(claim.run.id);
+        const queueStatus = currentRun !== undefined && isTerminalStatus(currentRun.status) ? terminalQueueStatus(currentRun.status) : "failed";
+        await this.updateQueue({ ...claim.queue, status: queueStatus, updatedAt: this.now() });
         throw error;
       }
       const runtimeResult = runtimeFailureResult(runningRun.id, error);
@@ -180,13 +182,26 @@ export class LocalRunExecutionService {
 
   async reapExpiredRuns(): Promise<readonly AgentRunRecord[]> {
     const timestamp = this.now();
+    const acceptedRuns = (await this.repositories.agentRuns.list()).filter((run) =>
+      run.status === "worker_scheduled"
+      && !this.activeExecutions.has(run.id)
+    );
+    const runs = new AgentRunRepositoryService(this.repositories, this.now);
+    const expiredRuns: AgentRunRecord[] = [];
+    for (const run of acceptedRuns) {
+      const queue = await this.queueForRun(run.id);
+      if (queue?.status !== "queued") continue;
+      const deadline = await this.acceptedRunDeadline(run);
+      if (deadline > timestamp) continue;
+      const expired = await runs.expireIfScheduled(run.id, `run_execute_intent_expired:${Math.max(0, Date.parse(deadline) - Date.parse(run.createdAt))}ms`);
+      if (expired !== undefined) expiredRuns.push(expired);
+    }
     const expiredLeases = (await this.repositories.workerLeases.list()).filter((lease) =>
       lease.status === "active"
       && lease.runId !== undefined
       && lease.expiresAt <= timestamp
       && !this.activeExecutions.has(lease.runId)
     );
-    const expiredRuns: AgentRunRecord[] = [];
     for (const lease of expiredLeases) {
       const run = lease.runId === undefined ? undefined : await this.repositories.agentRuns.get(lease.runId);
       const queue = lease.runId === undefined ? undefined : await this.queueForRun(lease.runId);
@@ -264,7 +279,10 @@ export class LocalRunExecutionService {
         }
       }
     };
-    await this.repositories.agentRuns.upsert(running);
+    const transition = await this.repositories.agentRuns.transitionToRunning(running);
+    if (!transition.transitioned) {
+      throw new RunExecutionError("run_not_schedulable", `AgentRun lost scheduling authority from status ${transition.record?.status ?? "missing"}: ${run.id}`, run.id);
+    }
     await this.updateQueue({ ...queue, status: "running", updatedAt: timestamp });
     await this.appendTraceEvent(run.id, "run.started", "runtime", timestamp, { workerId: lease.workerId, leaseId: lease.id, runtimeAdapter: this.runtimeAdapter.id });
     await this.appendTraceEvent(run.id, "run.progress", "runtime", timestamp, { phase: "preparing", lastProgressAt: timestamp });
@@ -525,6 +543,12 @@ export class LocalRunExecutionService {
     const project = run.projectId === undefined ? undefined : await this.repositories.projects.get(run.projectId);
     const seconds = project?.policy.maxRunDurationSeconds;
     return typeof seconds === "number" && seconds > 0 ? seconds * 1000 : this.defaultRunTimeoutMs;
+  }
+
+  private async acceptedRunDeadline(run: AgentRunRecord): Promise<string> {
+    const boundary = run.runPermissionBoundaryId === undefined ? undefined : await this.repositories.runPermissionBoundaries.get(run.runPermissionBoundaryId);
+    if (boundary?.expiresAt !== undefined) return boundary.expiresAt;
+    return new Date(Date.parse(run.createdAt) + await this.resolveRunTimeoutMs(run)).toISOString();
   }
 
   private async createContextMessages(run: AgentRunRecord): Promise<readonly RuntimeMessage[]> {

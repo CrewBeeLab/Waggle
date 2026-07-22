@@ -7,7 +7,7 @@ import { postgresServerStorageCapabilities } from "../../profile.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
 import type { WaggleRepository, WaggleRepositories } from "../../repositories.js";
 import type { AppendRunTraceEventInput, RunTraceEventQuery, RunTraceEventRepository } from "../../run-trace-event-repository.js";
-import type { AgentRunStateRepository, AgentRunTerminalTransitionResult } from "../../agent-run-state-repository.js";
+import type { AgentRunStateRepository, AgentRunStateTransitionResult } from "../../agent-run-state-repository.js";
 import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../../repository-set.js";
 import { waggleInitialMigration } from "../../migration.js";
 
@@ -131,15 +131,29 @@ class PostgresJsonRepository<TEntity> implements WaggleRepository<TEntity> {
 }
 
 class PostgresAgentRunStateRepository extends PostgresJsonRepository<AgentRunRecord> implements AgentRunStateRepository {
-  async transitionToTerminal(input: AgentRunRecord): Promise<AgentRunTerminalTransitionResult> {
+  transitionToRunning(input: AgentRunRecord): Promise<AgentRunStateTransitionResult> {
+    if (input.status !== "running") throw new Error(`AgentRun running transition requires running status: ${input.status}`);
+    return this.transition(input, ["worker_scheduled"]);
+  }
+
+  transitionToTerminal(input: AgentRunRecord, fromStatuses?: readonly AgentRunRecord["status"][]): Promise<AgentRunStateTransitionResult> {
     if (!isTerminalRunStatus(input.status)) throw new Error(`AgentRun terminal transition requires a terminal status: ${input.status}`);
+    return this.transition(input, fromStatuses);
+  }
+
+  private async transition(input: AgentRunRecord, fromStatuses?: readonly AgentRunRecord["status"][]): Promise<AgentRunStateTransitionResult> {
+    const values: unknown[] = [this.id, input.id, JSON.stringify(input)];
+    const statusPredicate = fromStatuses === undefined
+      ? "payload_json->>'status' NOT IN ('succeeded', 'failed', 'cancelled', 'expired')"
+      : `payload_json->>'status' = ANY($4::text[])`;
+    if (fromStatuses !== undefined) values.push(fromStatuses);
     const result = await this.queryable().query(
       `UPDATE waggle_repository_records
        SET payload_json = $3::jsonb, updated_at = now()
        WHERE repository_id = $1 AND record_id = $2
-         AND payload_json->>'status' NOT IN ('succeeded', 'failed', 'cancelled', 'expired')
+         AND ${statusPredicate}
        RETURNING payload_json`,
-      [this.id, input.id, JSON.stringify(input)]
+      values
     ) as QueryResult<{ payload_json: AgentRunRecord }>;
     if (result.rows[0] !== undefined) return { record: result.rows[0].payload_json, transitioned: true };
     return { record: await this.get(input.id), transitioned: false };

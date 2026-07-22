@@ -204,18 +204,22 @@ export class AgentRunRepositoryService {
   }
 
   async cancel(runId: string, reason = "cancelled_by_request"): Promise<AgentRunRecord> {
-    return this.transitionToTerminalStatus(runId, "cancelled", { code: "run_cancelled", category: "cancelled", reason: sanitizeFailureReason(reason), retryable: false }, "run.cancelled");
+    return (await this.transitionToTerminalStatus(runId, "cancelled", { code: "run_cancelled", category: "cancelled", reason: sanitizeFailureReason(reason), retryable: false }, "run.cancelled"))!;
   }
 
   async expire(runId: string, reason = "run_timeout_expired"): Promise<AgentRunRecord> {
-    return this.transitionToTerminalStatus(runId, "expired", { code: "run_expired", category: "expired", reason: sanitizeFailureReason(reason), retryable: true }, "run.expired");
+    return (await this.transitionToTerminalStatus(runId, "expired", { code: "run_expired", category: "expired", reason: sanitizeFailureReason(reason), retryable: true }, "run.expired"))!;
+  }
+
+  async expireIfScheduled(runId: string, reason = "run_execute_intent_expired"): Promise<AgentRunRecord | undefined> {
+    return this.transitionToTerminalStatus(runId, "expired", { code: "run_expired", category: "expired", reason: sanitizeFailureReason(reason), retryable: true }, "run.expired", ["worker_scheduled"], true);
   }
 
   async fail(runId: string, reason = "run_failed", retryable = false): Promise<AgentRunRecord> {
-    return this.transitionToTerminalStatus(runId, "failed", { code: "run_failed", category: "runtime", reason: sanitizeFailureReason(reason), retryable }, "run.failed");
+    return (await this.transitionToTerminalStatus(runId, "failed", { code: "run_failed", category: "runtime", reason: sanitizeFailureReason(reason), retryable }, "run.failed"))!;
   }
 
-  private async transitionToTerminalStatus(runId: string, status: Extract<RunStatus, "cancelled" | "expired" | "failed">, failure: NonNullable<AgentRunRecord["failure"]>, eventType: string): Promise<AgentRunRecord> {
+  private async transitionToTerminalStatus(runId: string, status: Extract<RunStatus, "cancelled" | "expired" | "failed">, failure: NonNullable<AgentRunRecord["failure"]>, eventType: string, fromStatuses?: readonly RunStatus[], tolerateLostRace = false): Promise<AgentRunRecord | undefined> {
     const record = await this.get(runId);
     if (record === undefined) {
       throw new AgentRunNotFoundError(runId);
@@ -225,9 +229,12 @@ export class AgentRunRepositoryService {
     }
     const timestamp = this.now();
     const desired: AgentRunRecord = { ...record, status, failure, completedAt: timestamp, updatedAt: timestamp };
-    const transition = await this.repositories.agentRuns.transitionToTerminal(desired);
+    const transition = await this.repositories.agentRuns.transitionToTerminal(desired, fromStatuses);
     if (transition.record === undefined) throw new AgentRunNotFoundError(runId);
-    if (!transition.transitioned) throw new AgentRunAlreadyTerminalError(runId, transition.record.status);
+    if (!transition.transitioned) {
+      if (tolerateLostRace) return undefined;
+      throw new AgentRunAlreadyTerminalError(runId, transition.record.status);
+    }
     const updated = transition.record;
     await this.repositories.traceEvents.append({ runId, type: eventType, actor: "system", timestamp, payload: { code: failure.code, category: failure.category, reason: failure.reason, message: failure.reason, retryable: failure.retryable, ...(failure.upstreamStatus === undefined ? {} : { upstreamStatus: failure.upstreamStatus }), ...(failure.providerCode === undefined ? {} : { providerCode: failure.providerCode }) }, redactionLevel: "partial" });
     await this.repositories.auditRecords.create({

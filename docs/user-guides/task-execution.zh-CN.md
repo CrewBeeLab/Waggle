@@ -263,6 +263,8 @@ Run 创建与执行是两个明确阶段：
 
 创建请求必须使用稳定 `idempotencyKey`。如果客户端在收到创建响应前发生网络超时，应使用**完全相同的请求和同一个 key**重试创建，再对返回的同一个 Run 调用 `/execute`；不要生成新 key，也不要仅凭 UI 超时猜测创建失败。同一 key 配合不同请求会返回 `409 idempotency_conflict`。Control Plane 会合并同一进程内并发的相同创建，并在 creation evidence 完成后才把 Run 发布给 worker，避免执行与创建应答争用未完成状态。
 
+已接受但一直没有 execute intent 的 Run 受创建时 `RunPermissionBoundary.expiresAt` 约束，默认 900 秒。deadline 后 reaper 会将仍处于 `worker_scheduled + queue.queued` 的 Run 唯一收敛为 `run.expired`，reason=`run_execute_intent_expired:<ttl>ms`，并同步 queue、Session、Attention 与 Evidence。客户端不能在 deadline 后 execute 或复活该 Run；确认仍需执行时，应显式创建新 Run。服务端只做终态迁移，不删除历史数据。
+
 ### 执行 Run
 
 ```bash

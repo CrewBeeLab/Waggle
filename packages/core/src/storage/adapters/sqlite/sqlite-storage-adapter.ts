@@ -8,7 +8,7 @@ import type { SqliteStorageConfig } from "../../config.js";
 import { sqliteLocalStorageCapabilities } from "../../profile.js";
 import type { WaggleRepository, WaggleRepositories } from "../../repositories.js";
 import type { AppendRunTraceEventInput, RunTraceEventQuery, RunTraceEventRepository } from "../../run-trace-event-repository.js";
-import type { AgentRunStateRepository, AgentRunTerminalTransitionResult } from "../../agent-run-state-repository.js";
+import type { AgentRunStateRepository, AgentRunStateTransitionResult } from "../../agent-run-state-repository.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
 import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../../repository-set.js";
 import { LocalWriteQueue } from "../local-write-queue.js";
@@ -110,11 +110,20 @@ class SqliteJsonRepository<TEntity> implements WaggleRepository<TEntity> {
 }
 
 class SqliteAgentRunStateRepository extends SqliteJsonRepository<AgentRunRecord> implements AgentRunStateRepository {
-  async transitionToTerminal(input: AgentRunRecord): Promise<AgentRunTerminalTransitionResult> {
+  transitionToRunning(input: AgentRunRecord): Promise<AgentRunStateTransitionResult> {
+    if (input.status !== "running") throw new Error(`AgentRun running transition requires running status: ${input.status}`);
+    return this.transition(input, ["worker_scheduled"]);
+  }
+
+  transitionToTerminal(input: AgentRunRecord, fromStatuses?: readonly AgentRunRecord["status"][]): Promise<AgentRunStateTransitionResult> {
     if (!isTerminalRunStatus(input.status)) throw new Error(`AgentRun terminal transition requires a terminal status: ${input.status}`);
+    return this.transition(input, fromStatuses);
+  }
+
+  private async transition(input: AgentRunRecord, fromStatuses?: readonly AgentRunRecord["status"][]): Promise<AgentRunStateTransitionResult> {
     const transition = () => {
       const current = this.read(input.id);
-      if (current === undefined || isTerminalRunStatus(current.status)) return { record: current, transitioned: false };
+      if (current === undefined || isTerminalRunStatus(current.status) || (fromStatuses !== undefined && !fromStatuses.includes(current.status))) return { record: current, transitioned: false };
       const now = new Date().toISOString();
       this.database().prepare(`
         UPDATE waggle_repository_records
@@ -124,7 +133,7 @@ class SqliteAgentRunStateRepository extends SqliteJsonRepository<AgentRunRecord>
       return { record: input, transitioned: true };
     };
     if (this.inTransaction()) return transition();
-    return this.writeQueue.enqueue(`${this.id}.transitionToTerminal`, async () => {
+    return this.writeQueue.enqueue(`${this.id}.transition`, async () => {
       const database = this.database();
       database.exec("BEGIN IMMEDIATE");
       try {

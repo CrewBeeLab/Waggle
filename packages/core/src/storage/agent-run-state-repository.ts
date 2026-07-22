@@ -3,13 +3,14 @@ import type { WaggleRepository } from "./repositories.js";
 
 const terminalStatuses = new Set<RunStatus>(["succeeded", "failed", "cancelled", "expired"]);
 
-export interface AgentRunTerminalTransitionResult {
+export interface AgentRunStateTransitionResult {
   readonly record: AgentRunRecord | undefined;
   readonly transitioned: boolean;
 }
 
 export interface AgentRunStateRepository extends WaggleRepository<AgentRunRecord> {
-  transitionToTerminal(input: AgentRunRecord): Promise<AgentRunTerminalTransitionResult>;
+  transitionToRunning(input: AgentRunRecord): Promise<AgentRunStateTransitionResult>;
+  transitionToTerminal(input: AgentRunRecord, fromStatuses?: readonly RunStatus[]): Promise<AgentRunStateTransitionResult>;
 }
 
 export class SequentialAgentRunStateRepository implements AgentRunStateRepository {
@@ -36,12 +37,21 @@ export class SequentialAgentRunStateRepository implements AgentRunStateRepositor
     return this.repository.list();
   }
 
-  async transitionToTerminal(input: AgentRunRecord): Promise<AgentRunTerminalTransitionResult> {
+  transitionToRunning(input: AgentRunRecord): Promise<AgentRunStateTransitionResult> {
+    if (input.status !== "running") throw new Error(`AgentRun running transition requires running status: ${input.status}`);
+    return this.transition(input, ["worker_scheduled"]);
+  }
+
+  transitionToTerminal(input: AgentRunRecord, fromStatuses?: readonly RunStatus[]): Promise<AgentRunStateTransitionResult> {
     if (!terminalStatuses.has(input.status)) throw new Error(`AgentRun terminal transition requires a terminal status: ${input.status}`);
+    return this.transition(input, fromStatuses);
+  }
+
+  private async transition(input: AgentRunRecord, fromStatuses?: readonly RunStatus[]): Promise<AgentRunStateTransitionResult> {
     const previous = this.#tails.get(input.id) ?? Promise.resolve();
     const operation = previous.then(async () => {
       const current = await this.repository.get(input.id);
-      if (current === undefined || terminalStatuses.has(current.status)) return { record: current, transitioned: false };
+      if (current === undefined || terminalStatuses.has(current.status) || (fromStatuses !== undefined && !fromStatuses.includes(current.status))) return { record: current, transitioned: false };
       await this.repository.upsert(input);
       return { record: input, transitioned: true };
     });
