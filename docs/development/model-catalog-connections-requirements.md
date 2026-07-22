@@ -204,6 +204,8 @@ Smoke 只输出 Origin、可达性、HTTP 状态和稳定分类，不读取或�
 
 原始响应正文、Header、Token、带凭据 URL 和不受限异常文本不得进入公开 Run surface。调用方应使用 `category` 和 `retryable` 选择恢复操作，不能解析 `message` 文案。
 
+环境凭据引用不存在、为空或只含空白时，Model Gateway 必须在发送请求前 fail closed，并归一为 `category=authentication`、`code=model_provider_authentication_failed`、`retryable=false`；不能误报为 adapter failure，也不能把环境变量名当作已配置凭据。Coding Plan 与 Standard 继续保持独立 Connection：验证某个凭据时应分别记录端点 preset 与稳定状态，任何一端失败都不能触发静默 fallback。
+
 ## 5. 前端接入规范
 
 本节是 Waggle Desktop 及其他 Browser/Electron Client 的前端交付契约，既描述当前参考客户端行为，也描述下一轮可基于现有 API 实现的管理 UI。

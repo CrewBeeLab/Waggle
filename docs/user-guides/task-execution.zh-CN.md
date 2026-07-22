@@ -256,6 +256,13 @@ $runId = $run.runId
 - `modelRequest.credential.type = "env_ref"` 表示 Control Plane 进程或容器内必须存在该环境变量。
 - 本地交互 client 如使用 `credential.type = "inline_api_key"`，必须设置 `persist=false`；Control Plane 会转换为 run-scoped secret reference，并在公开 evidence 中脱敏。
 
+Run 创建与执行是两个明确阶段：
+
+1. 创建接口完成 Session/package/provider/model/policy 解析，持久化 Run、Boundary、创建 Evidence 与用户输入，最后发布 queue record；成功响应为 `201`，状态是 `worker_scheduled`。此阶段不调用模型，也不会等待模型输出。
+2. `POST /waggle/v1/runs/{runId}/execute` 才声明执行意图并驱动该已排队 Run。调用方也可以让独立 RunnerWorker 领取队列，但不能同时在客户端实现第二套 agent loop。
+
+创建请求必须使用稳定 `idempotencyKey`。如果客户端在收到创建响应前发生网络超时，应使用**完全相同的请求和同一个 key**重试创建，再对返回的同一个 Run 调用 `/execute`；不要生成新 key，也不要仅凭 UI 超时猜测创建失败。同一 key 配合不同请求会返回 `409 idempotency_conflict`。Control Plane 会合并同一进程内并发的相同创建，并在 creation evidence 完成后才把 Run 发布给 worker，避免执行与创建应答争用未完成状态。
+
 ### 执行 Run
 
 ```bash

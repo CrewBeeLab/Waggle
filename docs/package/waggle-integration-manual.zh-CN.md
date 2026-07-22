@@ -243,6 +243,7 @@ const run = await client.runs.create({
 - Project policy 若限制 `allowedAgentPackages`，需先绑定或放行该 package。
 - Waggle 会基于 Agent Package policy、Agent policy overlay、Provider availability、Project policy 编译 `RunProviderSurface` 与 `RunPermissionBoundary`；产品不应自行编译或绕过该边界。
 - Session-bound run 创建也接受 `agentId` 与可选 `agentPackageId`。`/runs/:id/execute` 是 Control Plane 拥有的执行触发点：它驱动 PI/OpenCode-style agent loop 直到 terminal，所有工具调用都经过 Waggle Tool Proxy / permission boundary，并输出 sanitized 产品 SSE 事件（`message.delta`、`message.completed`、`tool.call.started`、`tool.call.completed`、`tool.call.failed`、`permission.decision.recorded`、`confirmation.requested`）。Desktop / 产品 UI 只负责发送、stream、审批和展示，不实现本地工具循环。
+- `runs.create` / `runs.createForSession` 只在 Run、Boundary、创建 Evidence、用户输入和 queue record 已持久化后返回 `worker_scheduled`，不执行模型推理；`runs.execute(runId)` 是独立第二阶段。创建响应超时时，调用方必须用相同请求和相同 `idempotencyKey` 重试创建，以返回的同一 `runId` 继续执行，不能换 key 重复创建。相同 key 的不同请求返回 `409 idempotency_conflict`。
 
 ## 5. Waggle Desktop 接入流程
 
@@ -291,6 +292,7 @@ for await (const state of waggle.watchRun(run.runId)) {
 Desktop 侧实现建议：
 
 - 将用户消息 ID 映射为稳定 `idempotencyKey`。
+- 把创建与执行作为两个状态处理：创建超时只重试同一幂等请求；拿到 `worker_scheduled` 后才调用 `runs.execute` 或等待受控 Worker 领取，不能因为 15 秒 UI 窗口结束就生成新的 Run。
 - 保存 Project 与本地用户 / 工作区映射。
 - 将 `pendingConfirmations` 渲染为用户可理解的确认卡。
 - 遇到 Waggle 管理的工具 ask 时，让原 Run 执行在后台等待，Run 状态为 `waiting_for_confirmation`。监听 `confirmation.required` / `confirmation.requested`，并通过 `runs.decideConfirmation` 提交决定；不要创建替代 Run 或重复工具调用。

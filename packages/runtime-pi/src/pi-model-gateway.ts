@@ -105,7 +105,9 @@ export class EnvironmentPiModelGateway implements PiModelGateway {
 }
 
 function normalizeResolvedApiKey(value: string | undefined): string | undefined {
-  return typeof value === "string" && value.length > 0 ? value : undefined;
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim();
+  return normalized.length > 0 ? normalized : undefined;
 }
 
 export function createEnvironmentPiModelGateway(options: EnvironmentPiModelGatewayOptions = {}): PiModelGateway {

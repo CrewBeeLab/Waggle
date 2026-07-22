@@ -15,6 +15,7 @@ test("PI model failure classifier exposes stable bounded recovery metadata", () 
     [Object.assign(new Error("Connection error. https://provider.example/v1?token=RAW_TOKEN"), { cause: { code: "ECONNRESET" } }), "model_provider_connection_failed", "connection", true, undefined],
     [Object.assign(new Error("401: raw provider body apiKey=RAW_KEY"), { status: 401 }), "model_provider_authentication_failed", "authentication", false, 401],
     [Object.assign(new Error("Forbidden Authorization: Bearer RAW_BEARER"), { statusCode: 403 }), "model_provider_authentication_failed", "authentication", false, 403],
+    [new Error("model credential ref unresolved for provider=zai credentialKind=env"), "model_provider_authentication_failed", "authentication", false, undefined],
     [Object.assign(new Error("Too many requests"), { status: 429 }), "model_provider_rate_limited", "rate_limit", true, 429],
     [Object.assign(new Error('{"code":"1113","message":"余额不足或无可用资源包"}'), { status: 429, code: "1113" }), "model_provider_quota_exhausted", "quota", false, 429],
     [Object.assign(new Error("request timed out"), { cause: { code: "ETIMEDOUT" } }), "model_provider_timeout", "timeout", true, undefined],

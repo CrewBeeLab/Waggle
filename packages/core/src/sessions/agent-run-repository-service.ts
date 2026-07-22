@@ -32,9 +32,27 @@ export interface CreateAgentRunInput {
 }
 
 export class AgentRunRepositoryService {
+  private readonly inFlightIdempotentCreates = new Map<string, { readonly requestHash: string; readonly promise: Promise<AgentRunRecord> }>();
+
   constructor(private readonly repositories: Pick<WaggleRepositories, "projects" | "projectCapabilityBindings" | "productIntegrations" | "providerAvailability" | "providerInstallations" | "sessionProviderProfiles" | "runProviderSurfaces" | "runModelSurfaces" | "modelConnections" | "modelCredentials" | "toolDefinitions" | "agentSessions" | "agentRuns" | "agentPackages" | "runPermissionBoundaries" | "traceEvents" | "auditRecords" | "idempotencyKeys" | "runQueue" | "outboxEvents" | "callbackDeliveries">, private readonly now: () => string = () => new Date().toISOString(), private readonly options: { readonly defaultModel?: ModelSelection; readonly modelSecretStore?: ModelCredentialSecretStore } = {}) {}
 
   async create(input: CreateAgentRunInput): Promise<AgentRunRecord> {
+    if (input.idempotencyKey === undefined) return this.createOnce(input);
+    const lockKey = createRunIdempotencyRecordId(input.sessionId, input.idempotencyKey);
+    const requestHash = stableHash(createIdempotencyComparableRequest(input));
+    const inFlight = this.inFlightIdempotentCreates.get(lockKey);
+    if (inFlight !== undefined) {
+      if (inFlight.requestHash !== requestHash) throw new IdempotencyConflictError("create_run", input.idempotencyKey);
+      return inFlight.promise;
+    }
+    const promise = this.createOnce(input).finally(() => {
+      if (this.inFlightIdempotentCreates.get(lockKey)?.promise === promise) this.inFlightIdempotentCreates.delete(lockKey);
+    });
+    this.inFlightIdempotentCreates.set(lockKey, { requestHash, promise });
+    return promise;
+  }
+
+  private async createOnce(input: CreateAgentRunInput): Promise<AgentRunRecord> {
     const idempotency = await this.resolveIdempotentCreate(input);
     if (idempotency !== undefined) {
       return idempotency;
@@ -169,10 +187,14 @@ export class AgentRunRepositoryService {
 
     await this.repositories.runPermissionBoundaries.create(toRunPermissionBoundaryStorageRecord({ boundary, manifest }));
     await this.repositories.agentRuns.create(record);
+    await Promise.all([
+      this.persistRunCreationEvidence({ record, manifest, policyHash: boundary.policyHash, timestamp }),
+      this.persistIdempotencyCompletion(input, record, timestamp),
+      this.persistAcceptedUserMessage(session, record, timestamp)
+    ]);
+    // Publishing the queue record is the durable handoff to execution. Keep it last so a worker
+    // cannot claim the Run while its creation evidence or accepted user message is still incomplete.
     await this.repositories.runQueue.create(createRunQueueRecord({ record, manifest, timestamp }));
-    await this.persistRunCreationEvidence({ record, manifest, policyHash: boundary.policyHash, timestamp });
-    await this.persistIdempotencyCompletion(input, record, timestamp);
-    await this.persistAcceptedUserMessage(session, record, timestamp);
     return record;
   }
 
@@ -316,10 +338,10 @@ export class AgentRunRepositoryService {
 
   private async persistRunCreationEvidence({ record, manifest, policyHash, timestamp }: PersistRunCreationEvidenceInput): Promise<void> {
     const events = createRunCreationTraceEvents({ record, manifest, policyHash, timestamp });
-    for (const event of events) {
-      await this.repositories.traceEvents.create(event);
-    }
-    await this.repositories.auditRecords.create(createRunCreationAuditRecord({ record, manifest, policyHash, timestamp }));
+    await Promise.all([
+      ...events.map((event) => this.repositories.traceEvents.create(event)),
+      this.repositories.auditRecords.create(createRunCreationAuditRecord({ record, manifest, policyHash, timestamp }))
+    ]);
   }
 }
 

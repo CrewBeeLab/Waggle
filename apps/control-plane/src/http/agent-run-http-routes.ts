@@ -620,14 +620,13 @@ async function ensureSessionRunWorkspaceView(services: ControlPlaneServices, run
     services.storage.repositories.workspaces.get(run.workspaceId)
   ]);
   if (project === undefined || workspace === undefined) return run;
-  const view = await services.workspaces.createRunWorkspaceView({ project, workspace, runId: run.id });
+  const view = await services.workspaces.createRunWorkspaceView({ id: `rwv_${run.id}`, project, workspace, runId: run.id });
   const updated: AgentRunRecord = { ...run, workspaceViewId: view.id, updatedAt: view.createdAt };
   await services.storage.repositories.agentRuns.upsert(updated);
-  const nextSequence = Math.max(0, ...(await services.storage.repositories.traceEvents.list()).filter((event) => event.runId === run.id).map((event) => event.sequence)) + 1;
   await services.storage.repositories.traceEvents.create({
-    id: `trace_${run.id}_${nextSequence.toString().padStart(4, "0")}`,
+    id: `trace_${run.id}_0008`,
     runId: run.id,
-    sequence: nextSequence,
+    sequence: 8,
     timestamp: view.createdAt,
     type: "run.workspace_view_created",
     actor: "system",

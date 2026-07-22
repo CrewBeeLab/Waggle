@@ -43,14 +43,14 @@ class PostgresJsonRepository<TEntity> implements WaggleRepository<TEntity> {
 
   async upsert(input: TEntity) {
     const recordId = this.keyOf(input);
-    const existing = await this.queryable().query("SELECT payload_json FROM waggle_repository_records WHERE repository_id = $1 AND record_id = $2", [this.id, recordId]) as QueryResult;
-    await this.queryable().query(
+    const result = await this.queryable().query(
       `INSERT INTO waggle_repository_records (repository_id, record_id, payload_json, created_at, updated_at)
        VALUES ($1, $2, $3::jsonb, now(), now())
-       ON CONFLICT(repository_id, record_id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at`,
+       ON CONFLICT(repository_id, record_id) DO UPDATE SET payload_json = excluded.payload_json, updated_at = excluded.updated_at
+       RETURNING (xmax = 0) AS inserted`,
       [this.id, recordId, JSON.stringify(input)]
-    );
-    return { id: recordId, status: existing.rowCount === 0 ? "created" : "updated" } as const;
+    ) as QueryResult<{ inserted: boolean }>;
+    return { id: recordId, status: result.rows[0]?.inserted === true ? "created" : "updated" } as const;
   }
 
   async get(id: string): Promise<TEntity | undefined> {

@@ -777,6 +777,50 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
   }
 });
 
+test("Control Plane coalesces concurrent idempotent Session Run creation without executing it", async () => {
+  const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-idempotent-run-"));
+  const config = loadControlPlaneConfigFromEnv({
+    WAGGLE_PROFILE: "desktop-local",
+    WAGGLE_STORAGE_DRIVER: "sqlite",
+    WAGGLE_SQLITE_FILE: join(tempDir, "control-plane.local.db")
+  });
+  const services = await createControlPlaneServices(config);
+  const { app } = await createControlPlaneApp({ config, services });
+  try {
+    const session = await app.inject({
+      method: "POST",
+      url: "/waggle/v1/sessions",
+      payload: {
+        id: "session_concurrent_idempotent_run",
+        productId: "sample.product",
+        productSessionId: "product_session_concurrent_idempotent_run",
+        workspaceId: "workspace_concurrent_idempotent_run",
+        actorUserId: "user_concurrent_idempotent_run",
+        packageRef: { id: "sample.assistant", version: "0.7.0" }
+      }
+    });
+    assert.equal(session.statusCode, 201);
+    const payload = {
+      input: { type: "message", message: "Create one run across a concurrent retry" },
+      runOptions: { idempotencyKey: "idem_run_concurrent_http_1" }
+    };
+    const [createdA, createdB] = await Promise.all([
+      app.inject({ method: "POST", url: "/waggle/v1/sessions/session_concurrent_idempotent_run/runs", payload }),
+      app.inject({ method: "POST", url: "/waggle/v1/sessions/session_concurrent_idempotent_run/runs", payload })
+    ]);
+    assert.equal(createdA.statusCode, 201);
+    assert.equal(createdB.statusCode, 201);
+    assert.equal(createdA.json().id, createdB.json().id);
+    assert.equal(createdA.json().status, "worker_scheduled");
+    const events = (await app.inject({ method: "GET", url: `/waggle/v1/runs/${createdA.json().id}/events` })).json().events;
+    assert.equal(events.filter((event) => event.type === "run.created").length, 1);
+    assert.equal(events.filter((event) => event.type === "run.started").length, 0);
+  } finally {
+    await app.close();
+    rmSync(tempDir, { recursive: true, force: true });
+  }
+});
+
 test("Control Plane stores run model inline API keys as redacted run-scoped secrets", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-control-plane-model-"));
   const config = loadControlPlaneConfigFromEnv({

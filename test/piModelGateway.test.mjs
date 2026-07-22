@@ -31,18 +31,20 @@ test("EnvironmentPiModelGateway resolves BigModel GLM through credential ref", a
 });
 
 test("EnvironmentPiModelGateway fails closed when credential ref is unresolved", async () => {
-  const gateway = new EnvironmentPiModelGateway({ env: {} });
-  await assert.rejects(
-    () => gateway.resolve({
-      gateway: "waggle_model_gateway",
-      source: "run_request",
-      providerId: "zai",
-      model: "glm-5.1",
-      credentialRef: { kind: "env", ref: "ZAI_API_KEY" },
-      rawProviderKeysAvailableToRunner: false
-    }),
-    /credential ref unresolved/
-  );
+  for (const env of [{}, { ZAI_API_KEY: "   " }]) {
+    const gateway = new EnvironmentPiModelGateway({ env });
+    await assert.rejects(
+      () => gateway.resolve({
+        gateway: "waggle_model_gateway",
+        source: "run_request",
+        providerId: "zai",
+        model: "glm-5.1",
+        credentialRef: { kind: "env", ref: "ZAI_API_KEY" },
+        rawProviderKeysAvailableToRunner: false
+      }),
+      /credential ref unresolved/
+    );
+  }
 });
 
 test("EnvironmentPiModelGateway honors explicit custom adapters and credentialless Ollama", async () => {

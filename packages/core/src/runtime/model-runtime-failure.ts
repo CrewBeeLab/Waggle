@@ -2,7 +2,7 @@ import type { ModelRuntimeFailure } from "@crewbeelab/waggle-protocol";
 
 const timeoutPattern = /\b(?:aborterror|connect_timeout|etimedout|timeout|timed out|und_err_headers_timeout|und_err_connect_timeout)\b/i;
 const connectionPattern = /\b(?:connection error|connection reset|econnreset|econnrefused|enotfound|eai_again|fetch failed|network error|socket hang up|tls handshake|und_err_socket|provider reset)\b/i;
-const authenticationPattern = /\b(?:unauthori[sz]ed|forbidden|authentication failed|invalid api key|token expired|incorrect token)\b/i;
+const authenticationPattern = /\b(?:unauthori[sz]ed|forbidden|authentication failed|invalid api key|token expired|incorrect token|credential ref unresolved|api key (?:is )?required|missing api key)\b/i;
 const rateLimitPattern = /\b(?:rate.?limit|too many requests|requests? too frequent)\b/i;
 const quotaPattern = /(?:余额不足|无可用资源包|资源包不足|insufficient (?:quota|balance|credit)|quota exhausted|billing)/i;
 const invalidResponsePattern = /\b(?:invalid|malformed|unexpected) (?:json|response|schema|payload)|schema validation|protocol error|parse error\b/i;
