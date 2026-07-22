@@ -1,0 +1,10 @@
+{
+  "name": "waggle-tool-live-fixture",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "test:focused": "node --test test/retry-policy.test.mjs test/retry-after.test.mjs test/batch-planner.test.mjs"
+  }
+}

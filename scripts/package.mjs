@@ -79,7 +79,8 @@ for (const [from, to] of [
   ["docs/package/waggle-integration-manual.md", "docs/waggle-integration-manual.md"],
   ["docs/package/waggle-integration-manual.zh-CN.md", "docs/waggle-integration-manual.zh-CN.md"],
   ["docs/user-guides/model-configuration.md", "docs/model-configuration.md"],
-  ["docs/user-guides/model-configuration.zh-CN.md", "docs/model-configuration.zh-CN.md"]
+  ["docs/user-guides/model-configuration.zh-CN.md", "docs/model-configuration.zh-CN.md"],
+  ["docs/development/tool-live-acceptance.zh-CN.md", "docs/tool-live-acceptance.zh-CN.md"]
 ]) copyRequired(from, join(bundleDir, to));
 copyIfExists("dist/waggle.manifest.json", join(bundleDir, "dist", "waggle.manifest.json"));
 for (const workspace of ["apps/control-plane", "apps/runner", "apps/cli", "apps/dev-console", "packages/protocol", "packages/core", "packages/runtime-pi"]) {
@@ -94,7 +95,7 @@ writeFileSync(join(bundleDir, "release-manifest.json"), JSON.stringify({
   createdAt: new Date().toISOString(),
   manual: "docs/README.zh-CN.md",
   quickstart: "PACKAGE-QUICKSTART.zh-CN.md",
-  packageDocs: ["README.md", "README.zh-CN.md", "docs/README.md", "docs/README.zh-CN.md", "docs/waggle-integration-manual.md", "docs/waggle-integration-manual.zh-CN.md", "docs/model-configuration.md", "docs/model-configuration.zh-CN.md"],
+  packageDocs: ["README.md", "README.zh-CN.md", "docs/README.md", "docs/README.zh-CN.md", "docs/waggle-integration-manual.md", "docs/waggle-integration-manual.zh-CN.md", "docs/model-configuration.md", "docs/model-configuration.zh-CN.md", "docs/tool-live-acceptance.zh-CN.md"],
   composeProjectName: "crewbeelab-waggle",
   scripts: {
     install: "node scripts/install.mjs --production",

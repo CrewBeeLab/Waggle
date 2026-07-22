@@ -430,6 +430,62 @@ test("storage runtime config validates profile driver and secret-safe environmen
   assert.equal(invalidServer.valid, true);
 });
 
+test("RunTraceEvent repository serializes concurrent append sequences per Run", async () => {
+  const repositories = createInMemoryMvpRepositories();
+  const runId = "run_trace_sequence_concurrency_1";
+  const appended = await Promise.all(Array.from({ length: 64 }, (_, index) => repositories.traceEvents.append({
+    runId,
+    type: index % 2 === 0 ? "message.delta" : "workspace.operation.recorded",
+    timestamp: new Date(Date.parse("2026-07-22T00:00:00.000Z") + index).toISOString(),
+    actor: index % 2 === 0 ? "runtime" : "tool",
+    payload: { index },
+    redactionLevel: "partial"
+  })));
+
+  const persisted = (await repositories.traceEvents.list()).filter((event) => event.runId === runId).sort((left, right) => left.sequence - right.sequence);
+  assert.deepEqual(persisted.map((event) => event.sequence), Array.from({ length: 64 }, (_, index) => index + 1));
+  assert.equal(new Set(persisted.map((event) => event.id)).size, 64);
+  assert.equal(new Set(appended.map((event) => event.sequence)).size, 64);
+
+  await repositories.traceEvents.create({
+    id: "trace_other_run_terminal",
+    runId: "run_trace_sequence_other",
+    type: "run.succeeded",
+    sequence: 1,
+    timestamp: "2026-07-22T00:01:00.000Z",
+    actor: "runtime",
+    payload: {},
+    redactionLevel: "partial"
+  });
+  assert.equal((await repositories.traceEvents.query({ runIds: [runId] })).length, 64);
+  assert.deepEqual((await repositories.traceEvents.query({ types: ["run.succeeded"] })).map((event) => event.id), ["trace_other_run_terminal"]);
+  assert.deepEqual(await repositories.traceEvents.query({ runIds: [] }), []);
+});
+
+test("AgentRun repository allows exactly one concurrent terminal transition", async () => {
+  const repositories = createInMemoryMvpRepositories();
+  const run = {
+    id: "run_terminal_cas_memory_1",
+    sessionId: "session_terminal_cas_memory_1",
+    productId: "sample-product",
+    workspaceId: "workspace_terminal_cas_memory_1",
+    actorUserId: "user_terminal_cas_memory_1",
+    packageRef: { id: "sample.assistant", version: "0.7.0" },
+    status: "running",
+    createdAt: "2026-07-22T00:00:00.000Z",
+    startedAt: "2026-07-22T00:00:01.000Z",
+    updatedAt: "2026-07-22T00:00:01.000Z"
+  };
+  await repositories.agentRuns.create(run);
+  const candidates = [
+    { ...run, status: "cancelled", failure: { code: "run_cancelled", category: "cancelled", reason: "test cancel", retryable: false }, completedAt: "2026-07-22T00:00:02.000Z", updatedAt: "2026-07-22T00:00:02.000Z" },
+    { ...run, status: "expired", failure: { code: "run_expired", category: "expired", reason: "test timeout", retryable: true }, completedAt: "2026-07-22T00:00:03.000Z", updatedAt: "2026-07-22T00:00:03.000Z" }
+  ];
+  const transitions = await Promise.all(candidates.map((candidate) => repositories.agentRuns.transitionToTerminal(candidate)));
+  assert.equal(transitions.filter((transition) => transition.transitioned).length, 1);
+  assert.equal(new Set(transitions.map((transition) => transition.record?.status)).size, 1);
+});
+
 test("SQLite storage adapter uses real node:sqlite driver and persists repository records", async () => {
   const tempDir = mkdtempSync(join(tmpdir(), "waggle-sqlite-"));
   const dbPath = join(tempDir, "waggle.local.db");
@@ -456,10 +512,70 @@ test("SQLite storage adapter uses real node:sqlite driver and persists repositor
       return (await adapter.repositories.agentPackages.get("sample.assistant"))?.packageId;
     }), "sample.assistant");
 
+    const traceRunId = "run_sqlite_trace_sequence_1";
+    await adapter.repositories.traceEvents.create({
+      id: "trace_sqlite_seed",
+      runId: traceRunId,
+      sequence: 7,
+      type: "run.created",
+      timestamp: "2026-07-22T00:00:00.000Z",
+      actor: "control_plane",
+      payload: {},
+      redactionLevel: "partial"
+    });
+    const appended = await Promise.all(Array.from({ length: 64 }, (_, index) => adapter.repositories.traceEvents.append({
+      runId: traceRunId,
+      type: "message.delta",
+      timestamp: new Date(Date.parse("2026-07-22T00:00:01.000Z") + index).toISOString(),
+      actor: "runtime",
+      payload: { index },
+      redactionLevel: "partial"
+    })));
+    assert.deepEqual(appended.map((event) => event.sequence).sort((left, right) => left - right), Array.from({ length: 64 }, (_, index) => index + 8));
+    assert.equal(new Set(appended.map((event) => event.id)).size, 64);
+    const replayInput = {
+      id: "trace_sqlite_idempotent",
+      runId: traceRunId,
+      type: "message.completed",
+      timestamp: "2026-07-22T00:01:00.000Z",
+      actor: "runtime",
+      payload: {},
+      redactionLevel: "partial"
+    };
+    const firstReplay = await adapter.repositories.traceEvents.append(replayInput);
+    const secondReplay = await adapter.repositories.traceEvents.append(replayInput);
+    assert.deepEqual(secondReplay, firstReplay);
+    await adapter.repositories.traceEvents.create({ ...replayInput, id: "trace_sqlite_other_run", runId: "run_sqlite_other", sequence: 1 });
+    const queried = await adapter.repositories.traceEvents.query({ runIds: [traceRunId], types: ["message.completed"] });
+    assert.deepEqual(queried.map((event) => event.id), ["trace_sqlite_idempotent"]);
+    assert.deepEqual(await adapter.repositories.traceEvents.query({ types: [] }), []);
+
+    const terminalRun = {
+      id: "run_terminal_cas_sqlite_1",
+      sessionId: "session_terminal_cas_sqlite_1",
+      productId: "sample-product",
+      workspaceId: "workspace_terminal_cas_sqlite_1",
+      actorUserId: "user_terminal_cas_sqlite_1",
+      packageRef: { id: "sample.assistant", version: "0.7.0" },
+      status: "running",
+      createdAt: "2026-07-22T00:00:00.000Z",
+      startedAt: "2026-07-22T00:00:01.000Z",
+      updatedAt: "2026-07-22T00:00:01.000Z"
+    };
+    await adapter.repositories.agentRuns.create(terminalRun);
+    const terminalTransitions = await Promise.all([
+      adapter.repositories.agentRuns.transitionToTerminal({ ...terminalRun, status: "cancelled", failure: { code: "run_cancelled", category: "cancelled", reason: "test cancel", retryable: false }, completedAt: "2026-07-22T00:00:02.000Z", updatedAt: "2026-07-22T00:00:02.000Z" }),
+      adapter.repositories.agentRuns.transitionToTerminal({ ...terminalRun, status: "expired", failure: { code: "run_expired", category: "expired", reason: "test timeout", retryable: true }, completedAt: "2026-07-22T00:00:03.000Z", updatedAt: "2026-07-22T00:00:03.000Z" })
+    ]);
+    assert.equal(terminalTransitions.filter((transition) => transition.transitioned).length, 1);
+    assert.equal(new Set(terminalTransitions.map((transition) => transition.record?.status)).size, 1);
+
     await adapter.close();
     await adapter.connect();
     await adapter.migrate();
     assert.equal((await adapter.repositories.productIntegrations.get(productIntegration.productId))?.productId, productIntegration.productId);
+    assert.equal((await adapter.repositories.traceEvents.get("trace_sqlite_idempotent"))?.sequence, firstReplay.sequence);
+    assert.equal((await adapter.repositories.agentRuns.get("run_terminal_cas_sqlite_1"))?.status, terminalTransitions[0].record.status);
   } finally {
     await adapter.close();
     rmSync(tempDir, { recursive: true, force: true });

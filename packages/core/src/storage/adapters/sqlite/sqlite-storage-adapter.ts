@@ -3,10 +3,12 @@ import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
-import type { StorageHealth, StorageMigrationInput, StorageMigrationResult, WaggleProfile } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, RunTraceEvent, StorageHealth, StorageMigrationInput, StorageMigrationResult, WaggleProfile } from "@crewbeelab/waggle-protocol";
 import type { SqliteStorageConfig } from "../../config.js";
 import { sqliteLocalStorageCapabilities } from "../../profile.js";
 import type { WaggleRepository, WaggleRepositories } from "../../repositories.js";
+import type { AppendRunTraceEventInput, RunTraceEventQuery, RunTraceEventRepository } from "../../run-trace-event-repository.js";
+import type { AgentRunStateRepository, AgentRunTerminalTransitionResult } from "../../agent-run-state-repository.js";
 import type { StorageAdapter, StorageTransaction, TransactionOptions } from "../../adapter.js";
 import { createRepositorySetWithFactory, type RepositoryKeyOf } from "../../repository-set.js";
 import { LocalWriteQueue } from "../local-write-queue.js";
@@ -21,6 +23,18 @@ CREATE TABLE IF NOT EXISTS waggle_repository_records (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (repository_id, record_id)
 );
+`;
+
+const sqliteTraceSequenceLookupIndexSql = `
+CREATE INDEX IF NOT EXISTS idx_waggle_repository_trace_run_sequence
+ON waggle_repository_records (json_extract(payload_json, '$.runId'), CAST(json_extract(payload_json, '$.sequence') AS INTEGER))
+WHERE repository_id = 'trace_events';
+`;
+
+const sqliteTraceTypeTimestampLookupIndexSql = `
+CREATE INDEX IF NOT EXISTS idx_waggle_repository_trace_type_timestamp
+ON waggle_repository_records (json_extract(payload_json, '$.type'), json_extract(payload_json, '$.timestamp'), record_id)
+WHERE repository_id = 'trace_events';
 `;
 
 const sqliteMigrationHistorySql = `
@@ -48,7 +62,7 @@ function readColumnNumber(row: unknown, columnName: string): number | undefined 
 }
 
 class SqliteJsonRepository<TEntity> implements WaggleRepository<TEntity> {
-  constructor(readonly id: string, readonly keyOf: RepositoryKeyOf<TEntity>, private readonly database: () => DatabaseSync, private readonly writeQueue: LocalWriteQueue, private readonly inTransaction: () => boolean) {}
+  constructor(readonly id: string, readonly keyOf: RepositoryKeyOf<TEntity>, protected readonly database: () => DatabaseSync, protected readonly writeQueue: LocalWriteQueue, protected readonly inTransaction: () => boolean) {}
 
   async create(input: TEntity) {
     return this.upsert(input);
@@ -95,6 +109,111 @@ class SqliteJsonRepository<TEntity> implements WaggleRepository<TEntity> {
   }
 }
 
+class SqliteAgentRunStateRepository extends SqliteJsonRepository<AgentRunRecord> implements AgentRunStateRepository {
+  async transitionToTerminal(input: AgentRunRecord): Promise<AgentRunTerminalTransitionResult> {
+    if (!isTerminalRunStatus(input.status)) throw new Error(`AgentRun terminal transition requires a terminal status: ${input.status}`);
+    const transition = () => {
+      const current = this.read(input.id);
+      if (current === undefined || isTerminalRunStatus(current.status)) return { record: current, transitioned: false };
+      const now = new Date().toISOString();
+      this.database().prepare(`
+        UPDATE waggle_repository_records
+        SET payload_json = ?, updated_at = ?
+        WHERE repository_id = ? AND record_id = ?
+      `).run(JSON.stringify(input), now, this.id, input.id);
+      return { record: input, transitioned: true };
+    };
+    if (this.inTransaction()) return transition();
+    return this.writeQueue.enqueue(`${this.id}.transitionToTerminal`, async () => {
+      const database = this.database();
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        const result = transition();
+        database.exec("COMMIT");
+        return result;
+      } catch (error) {
+        database.exec("ROLLBACK");
+        throw error;
+      }
+    });
+  }
+
+  private read(id: string): AgentRunRecord | undefined {
+    const row = this.database().prepare("SELECT payload_json FROM waggle_repository_records WHERE repository_id = ? AND record_id = ?").get(this.id, id);
+    const payload = readColumnText(row, "payload_json");
+    return payload === undefined ? undefined : JSON.parse(payload) as AgentRunRecord;
+  }
+}
+
+class SqliteRunTraceEventRepository extends SqliteJsonRepository<RunTraceEvent> implements RunTraceEventRepository {
+  async append(input: AppendRunTraceEventInput): Promise<RunTraceEvent> {
+    const append = () => {
+      if (input.id !== undefined) {
+        const existing = this.read(input.id);
+        if (existing !== undefined) return existing;
+      }
+      const row = this.database().prepare(`
+        SELECT COALESCE(MAX(CAST(json_extract(payload_json, '$.sequence') AS INTEGER)), 0) AS sequence
+        FROM waggle_repository_records
+        WHERE repository_id = ? AND json_extract(payload_json, '$.runId') = ?
+      `).get(this.id, input.runId);
+      const sequence = (readColumnNumber(row, "sequence") ?? 0) + 1;
+      const event: RunTraceEvent = { ...input, id: input.id ?? traceEventId(input.runId, sequence), sequence };
+      const now = new Date().toISOString();
+      this.database().prepare(`
+        INSERT INTO waggle_repository_records (repository_id, record_id, payload_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(repository_id, record_id) DO NOTHING
+      `).run(this.id, event.id, JSON.stringify(event), now, now);
+      return this.read(event.id) ?? event;
+    };
+    if (this.inTransaction()) return append();
+    return this.writeQueue.enqueue(`${this.id}.append`, async () => {
+      const database = this.database();
+      database.exec("BEGIN IMMEDIATE");
+      try {
+        const event = append();
+        database.exec("COMMIT");
+        return event;
+      } catch (error) {
+        database.exec("ROLLBACK");
+        throw error;
+      }
+    });
+  }
+
+  async query(input: RunTraceEventQuery): Promise<readonly RunTraceEvent[]> {
+    if (input.runIds?.length === 0 || input.types?.length === 0) return [];
+    const values: string[] = [this.id];
+    const predicates = ["repository_id = ?"];
+    if (input.runIds !== undefined) {
+      predicates.push(`json_extract(payload_json, '$.runId') IN (${input.runIds.map(() => "?").join(", ")})`);
+      values.push(...input.runIds);
+    }
+    if (input.types !== undefined) {
+      predicates.push(`json_extract(payload_json, '$.type') IN (${input.types.map(() => "?").join(", ")})`);
+      values.push(...input.types);
+    }
+    const rows = this.database().prepare(`
+      SELECT payload_json FROM waggle_repository_records
+      WHERE ${predicates.join(" AND ")}
+      ORDER BY json_extract(payload_json, '$.runId') ASC,
+        CAST(json_extract(payload_json, '$.sequence') AS INTEGER) ASC,
+        record_id ASC
+    `).all(...values);
+    return rows.flatMap((row) => {
+      const payload = readColumnText(row, "payload_json");
+      return payload === undefined ? [] : [JSON.parse(payload) as RunTraceEvent];
+    });
+  }
+
+  private read(id: string): RunTraceEvent | undefined {
+    const row = this.database().prepare("SELECT payload_json FROM waggle_repository_records WHERE repository_id = ? AND record_id = ?").get(this.id, id);
+    const payload = readColumnText(row, "payload_json");
+    return payload === undefined ? undefined : JSON.parse(payload) as RunTraceEvent;
+  }
+}
+
 export class SqliteStorageAdapter implements StorageAdapter {
   readonly id = "sqlite-storage-adapter";
   readonly driver = "sqlite";
@@ -108,7 +227,9 @@ export class SqliteStorageAdapter implements StorageAdapter {
   constructor(readonly config: SqliteStorageConfig, readonly options: CreateSqliteStorageAdapterOptions = {}) {
     this.profile = options.profile ?? "desktop-local";
     this.repositories = createRepositorySetWithFactory({
-      create: <TEntity>(id: string, keyOf: RepositoryKeyOf<TEntity>) => new SqliteJsonRepository<TEntity>(id, keyOf, () => this.requireDatabase(), this.writeQueue, () => this.#transactionDepth > 0)
+      create: <TEntity>(id: string, keyOf: RepositoryKeyOf<TEntity>) => new SqliteJsonRepository<TEntity>(id, keyOf, () => this.requireDatabase(), this.writeQueue, () => this.#transactionDepth > 0),
+      createAgentRuns: (id, keyOf) => new SqliteAgentRunStateRepository(id, keyOf, () => this.requireDatabase(), this.writeQueue, () => this.#transactionDepth > 0),
+      createRunTraceEvents: (id, keyOf) => new SqliteRunTraceEventRepository(id, keyOf, () => this.requireDatabase(), this.writeQueue, () => this.#transactionDepth > 0)
     });
   }
 
@@ -146,6 +267,8 @@ export class SqliteStorageAdapter implements StorageAdapter {
     const database = this.requireDatabase();
     database.exec(sqliteMigrationHistorySql);
     database.exec(sqliteRepositoryRecordsSql);
+    database.exec(sqliteTraceSequenceLookupIndexSql);
+    database.exec(sqliteTraceTypeTimestampLookupIndexSql);
     const migrationId = input.targetVersion ?? waggleInitialMigration.id;
     const existing = database.prepare("SELECT id FROM schema_migration_history WHERE id = ?").get(migrationId);
     if (input.dryRun === true) {
@@ -203,6 +326,14 @@ function ensureSqliteParentDirectory(file: string): void {
     return;
   }
   mkdirSync(dirname(file), { recursive: true });
+}
+
+function traceEventId(runId: string, sequence: number): string {
+  return `trace_${runId}_${sequence.toString().padStart(4, "0")}`;
+}
+
+function isTerminalRunStatus(status: AgentRunRecord["status"]): boolean {
+  return status === "succeeded" || status === "failed" || status === "cancelled" || status === "expired";
 }
 
 export interface CreateSqliteStorageAdapterOptions {

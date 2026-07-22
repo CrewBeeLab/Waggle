@@ -12,6 +12,7 @@ test("task attention feed resumes across closed clients, projects, pagination, a
   try {
     await seedProjectRun(harness.services, { projectId: "project_a", sessionId: "session_a", runId: "run_a", actorRef: "user:a", status: "succeeded", timestamp: "2026-07-22T01:00:00.000Z" });
     await seedProjectRun(harness.services, { projectId: "project_b", sessionId: "session_b", runId: "run_b", actorRef: "user:b", status: "failed", timestamp: "2026-07-22T02:00:00.000Z" });
+    harness.services.storage.repositories.traceEvents.list = async () => { throw new Error("attention_must_not_full_scan_trace_history"); };
 
     const protocol = await harness.app.inject({ method: "GET", url: "/waggle/v1/protocol" });
     assert.ok(protocol.json().schemas.some((schema) => schema.typeName === "TaskAttentionFeedResponse"));

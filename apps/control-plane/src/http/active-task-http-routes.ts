@@ -53,12 +53,13 @@ export async function createActiveTaskSnapshot(
   input: { readonly cursor?: ActiveTaskCursor; readonly actorRef?: string; readonly limit: number }
 ): Promise<ActiveTaskSnapshotResponse> {
   const snapshotAt = input.cursor?.snapshotAt ?? new Date().toISOString();
-  const [runs, sessions, projects, events] = await Promise.all([
+  const [runs, sessions, projects] = await Promise.all([
     services.storage.repositories.agentRuns.list(),
     services.storage.repositories.agentSessions.list(),
-    services.storage.repositories.projects.list(),
-    services.storage.repositories.traceEvents.list()
+    services.storage.repositories.projects.list()
   ]);
+  const activeRunIds = runs.filter((run) => activeTaskStatus(run.status) !== undefined).map((run) => run.id);
+  const events = await services.storage.repositories.traceEvents.query({ runIds: activeRunIds });
   const sessionsById = new Map(sessions.map((session) => [session.id, session]));
   const projectsById = new Map(projects.map((project) => [project.id, project]));
   const latestSequenceByRunId = latestEventSequences(events);

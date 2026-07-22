@@ -562,7 +562,7 @@ test("Control Plane creates and reads AgentSession and AgentRun records", async 
     });
     assert.equal(confirmationResponse.statusCode, 201);
     assert.equal(confirmationResponse.json().confirmation.proposalId, "proposal_http_1");
-    assert.equal(confirmationResponse.json().traceRef, "trace_run_test_http_1_8");
+    assert.equal(confirmationResponse.json().traceRef, "trace_run_test_http_1_0008");
 
     const legacyConfirmationResponse = await app.inject({
       method: "POST",
@@ -1535,6 +1535,11 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     const archiveProjectResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/archive` });
     assert.equal(archiveProjectResponse.statusCode, 200);
     assert.equal(archiveProjectResponse.json().project.status, "archived");
+    const archivedProjectWorkspace = await app.inject({ method: "GET", url: `/waggle/v1/dev/projects/${project.projectId}/workspace` });
+    assert.ok(archivedProjectWorkspace.json().workspaces.length > 0);
+    assert.ok(archivedProjectWorkspace.json().workspaces.every((workspace) => workspace.status === "archived"));
+    const archivedProjectFilesystem = await app.inject({ method: "GET", url: `/waggle/v1/dev/projects/${project.projectId}/filesystem` });
+    assert.ok(archivedProjectFilesystem.json().filesystemBindings.every((binding) => binding.status === "disabled"));
     const archivedArtifacts = await app.inject({ method: "GET", url: `/waggle/v1/projects/${project.projectId}/artifacts` });
     assert.equal(archivedArtifacts.statusCode, 410);
     assert.equal(archivedArtifacts.json().error, "artifact_gone");

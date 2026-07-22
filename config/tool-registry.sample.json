@@ -124,10 +124,10 @@
     },
     {
       "name": "workspace.patch",
-      "description": "Apply a guarded standard unified diff (preferred) or legacy Waggle patch inside the run workspace and record staged diff evidence.",
+      "description": "Apply a guarded structured patch inside the run workspace and record staged diff evidence. Prefer *** Begin Patch with *** Update File: path, *** Add File: path, or *** Delete File: path sections; standard unified diff is accepted when hunk counts are exact.",
       "namespace": "workspace",
       "inputSchema": { "type": "object", "required": ["patchText"], "properties": { "patchText": { "type": "string" }, "reason": { "type": "string" } } },
-      "outputSchema": { "type": "object", "properties": { "applied": { "type": "boolean" }, "changedFiles": { "type": "array" }, "diffRef": { "type": "string" }, "backupRef": { "type": "string" }, "staged": { "type": "boolean" }, "denied": { "type": "boolean" }, "reason": { "type": "string" } } },
+      "outputSchema": { "type": "object", "properties": { "applied": { "type": "boolean" }, "changedFiles": { "type": "array" }, "diffRef": { "type": "string" }, "backupRef": { "type": "string" }, "staged": { "type": "boolean" }, "denied": { "type": "boolean" }, "reason": { "type": "string" }, "error": { "type": "string" }, "formatHint": { "type": "string" } } },
       "implementationType": "waggle_builtin",
       "endpoint": "workspace.patch",
       "requiredScope": "workspace:patch",

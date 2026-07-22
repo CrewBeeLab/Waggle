@@ -100,6 +100,8 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     if (run === undefined) {
       return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "run_not_found", details: { runId: input.runId } });
     }
+    const inputPreview = isJsonRecord(input.input) ? input.input : {};
+    const startedTrace = await this.appendTraceEvent(input.runId, "tool.call.started", "tool", timestamp, { toolCallId, toolName: input.toolName, input: redactJsonObject(inputPreview) }, `trace_tool_started_${toolCallId}`);
 
     const scopeMismatches = findRuntimeToolCallScopeMismatches(input, run);
     if (scopeMismatches.length > 0) {
@@ -198,7 +200,6 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
       };
     }
 
-    const startedTrace = await this.appendTraceEvent(input.runId, "tool.call.started", "tool", timestamp, { toolCallId, toolName: input.toolName, input: redactJsonObject(inputObject) });
     let providerResult: ProductToolProviderCallResult;
     try {
       const workspaceTools = new WorkspaceToolService({ repositories: this.repositories, now: this.now });
@@ -365,9 +366,8 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
   private async waitForRecordedConfirmation(runId: string, confirmationId: string, signal?: AbortSignal): Promise<{ readonly decision: "confirmed" | "rejected"; readonly confirmedBy: string }> {
     while (true) {
       if (signal?.aborted === true) throw signal.reason ?? new Error("tool_confirmation_wait_aborted");
-      const events = await this.repositories.traceEvents.list();
+      const events = await this.repositories.traceEvents.query({ runIds: [runId], types: ["confirmation.recorded"] });
       const recorded = events
-        .filter((event) => event.runId === runId && event.type === "confirmation.recorded")
         .filter((event) => readStringProperty(event.payload, "proposalId") === confirmationId || readStringProperty(event.payload, "confirmationId") === confirmationId)
         .sort((left, right) => right.sequence - left.sequence)[0];
       const decision = recorded === undefined ? undefined : readStringProperty(recorded.payload, "decision");
@@ -582,25 +582,16 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     return record;
   }
 
-  private async appendTraceEvent(runId: string, type: string, actor: RunTraceEvent["actor"], timestamp: string, payload: JsonObject): Promise<RunTraceEvent> {
-    const sequence = await this.nextTraceSequence(runId);
-    const event: RunTraceEvent = {
-      id: `trace_${runId}_${sequence.toString().padStart(4, "0")}`,
+  private async appendTraceEvent(runId: string, type: string, actor: RunTraceEvent["actor"], timestamp: string, payload: JsonObject, id?: string): Promise<RunTraceEvent> {
+    return this.repositories.traceEvents.append({
+      ...(id === undefined ? {} : { id }),
       runId,
       type,
-      sequence,
       timestamp,
       actor,
       payload,
       redactionLevel: "partial"
-    };
-    await this.repositories.traceEvents.create(event);
-    return event;
-  }
-
-  private async nextTraceSequence(runId: string): Promise<number> {
-    const events = await this.repositories.traceEvents.list();
-    return events.filter((event) => event.runId === runId).reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
+    });
   }
 }
 

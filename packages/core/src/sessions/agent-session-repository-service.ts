@@ -135,7 +135,7 @@ export class AgentSessionRepositoryService {
       return undefined;
     }
     const runs = await this.listRuns(sessionId);
-    const traceEvents = await this.repositories.traceEvents.list();
+    const traceEvents = await this.repositories.traceEvents.query({ runIds: runs.map((run) => run.id) });
     const activeRunPermissionBoundaryIds = runs.flatMap((run) => run.runPermissionBoundaryId === undefined || isTerminalStatus(run.status) ? [] : [run.runPermissionBoundaryId]);
     return resolveSessionWorld({
       session,

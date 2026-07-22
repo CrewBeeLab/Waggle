@@ -57,15 +57,12 @@ export class RunEvidenceRepositoryService {
     const current = previous.then(async () => {
       const [events, operations] = await Promise.all([this.listTraceEvents(runId), this.listWorkspaceFileOperations(runId)]);
       const existingIds = new Set(events.map((event) => event.id));
-      let sequence = events.reduce((max, event) => Math.max(max, event.sequence), 0);
       for (const operation of operations) {
         const id = `workspace_operation_${operation.id}`;
         if (existingIds.has(id)) continue;
-        sequence += 1;
-        await this.repositories.traceEvents.create({
+        await this.repositories.traceEvents.append({
           id,
           runId,
-          sequence,
           timestamp: operation.createdAt,
           type: "workspace.operation.recorded",
           actor: "tool",
@@ -84,8 +81,7 @@ export class RunEvidenceRepositoryService {
   }
 
   async listTraceEvents(runId: string): Promise<readonly RunTraceEvent[]> {
-    const events = await this.repositories.traceEvents.list();
-    return events.filter((event) => event.runId === runId).sort((left, right) => left.sequence - right.sequence);
+    return this.repositories.traceEvents.query({ runIds: [runId] });
   }
 
   async listPublicTraceEvents(runId: string): Promise<readonly RunTraceEvent[]> {
@@ -205,19 +201,16 @@ export class RunEvidenceRepositoryService {
   }
 
   async recordConfirmation(runId: string, confirmation: ConfirmationResult, createdAt = new Date().toISOString()): Promise<{ readonly runId: string; readonly confirmation: ConfirmationResult; readonly auditRef: string; readonly traceRef: string }> {
-    const sequence = await this.nextTraceSequence(runId);
-    const traceRef = `trace_${runId}_${sequence}`;
-    const auditRef = `audit_${runId}_confirmation_${sequence}`;
-    await this.repositories.traceEvents.create({
-      id: traceRef,
+    const trace = await this.repositories.traceEvents.append({
       runId,
-      sequence,
       timestamp: createdAt,
       type: "confirmation.recorded",
       actor: "product",
       payload: confirmationPayload(confirmation),
       redactionLevel: "partial"
     });
+    const traceRef = trace.id;
+    const auditRef = `audit_${runId}_confirmation_${trace.sequence}`;
     await this.repositories.auditRecords.create({
       id: auditRef,
       runId,
@@ -248,10 +241,6 @@ export class RunEvidenceRepositoryService {
     return record === undefined ? undefined : storageRecordToRunPermissionBoundary(record);
   }
 
-  private async nextTraceSequence(runId: string): Promise<number> {
-    const events = await this.listTraceEvents(runId);
-    return events.reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
-  }
 }
 
 const directProductRunEventTypes = new Set([

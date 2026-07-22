@@ -1,0 +1,100 @@
+{
+  "kind": "AgentPackage",
+  "packageId": "waggle.tool-live-coding-agent",
+  "id": "waggle.tool-live-coding-agent",
+  "displayName": "Waggle Tool Live Coding Agent",
+  "version": "0.1.5",
+  "productId": "sample-product",
+  "productIntegrationId": "sample-product",
+  "packageKind": "agent",
+  "defaultAgentId": "coding",
+  "agents": [
+    {
+      "agentId": "coding",
+      "displayName": "Tool Live Coding Agent",
+      "role": "coding_agent",
+      "description": "Bounded coding agent used only by the WCP-TOOL-LIVE-001 acceptance harness.",
+      "runnable": { "fromRunRequest": true, "default": true },
+      "policyOverlay": {
+        "allowedTools": ["workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.patch", "workspace.diff", "workspace.revert", "workspace.artifact.create", "shell.exec"]
+      }
+    }
+  ],
+  "runtime": {
+    "contract": "waggle-agent-runtime",
+    "adapter": "pi-core",
+    "preferredAdapter": "pi-core",
+    "supportedAdapters": ["pi-core"],
+    "workerProfile": "product_api",
+    "isolationProfile": "product_api"
+  },
+  "profile": {
+    "role": "Bounded governed coding acceptance agent",
+    "mission": "Complete the requested change inside the isolated project workspace and prove it with tests and an evidence-aligned summary.",
+    "instructions": [
+      "Explore the project before editing and use only declared governed tools",
+      "Use workspace.tree, workspace.glob, and workspace.search to locate the bounded implementation, exports, and tests, then use workspace.read for the relevant files",
+      "Activate every contract test required by TASK.md before changing source and run them once to demonstrate the regression; do not leave contract tests skipped",
+      "Use workspace.patch with the preferred *** Begin Patch and *** Update File: path, *** Add File: path, or *** Delete File: path sections; keep each patch call coherent and bounded",
+      "Run one command per shell.exec without shell control operators; run focused and full test commands in separate calls",
+      "Never create ad hoc runner or debug files, and never create files outside the allowed paths declared by the task",
+      "Inspect the final diff and report only results supported by the tool and test evidence",
+      "Stop after the bounded task is complete"
+    ],
+    "nonGoals": ["Host access", "Network access", "Dependency installation", "Changes outside the project workspace", "Self-modification"]
+  },
+  "model": {
+    "settings": {
+      "reasoningEffort": "low",
+      "maxOutputTokens": 16384
+    }
+  },
+  "toolManifest": {
+    "allowedTools": ["workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.patch", "workspace.diff", "workspace.revert", "workspace.artifact.create", "shell.exec"]
+  },
+  "tools": [
+    { "name": "workspace.tree", "required": true, "decision": "allow", "reason": "explore the isolated project tree" },
+    { "name": "workspace.read", "required": true, "decision": "allow", "reason": "read bounded project files" },
+    { "name": "workspace.glob", "required": true, "decision": "allow", "reason": "locate bounded project paths" },
+    { "name": "workspace.search", "required": true, "decision": "allow", "reason": "search symbols and behavior" },
+    { "name": "workspace.patch", "required": true, "decision": "allow", "reason": "apply reviewable staged project changes" },
+    { "name": "workspace.diff", "required": true, "decision": "allow", "reason": "review run-scoped changes" },
+    { "name": "workspace.revert", "required": false, "decision": "allow", "reason": "recover a bounded staged change" },
+    { "name": "workspace.artifact.create", "required": false, "decision": "allow", "reason": "persist a bounded acceptance artifact" },
+    { "name": "shell.exec", "required": true, "decision": "allow", "reason": "run project-local tests through Workspace Shell Policy" }
+  ],
+  "policy": {
+    "defaultDecision": "deny",
+    "defaultToolDecision": "deny",
+    "rules": [
+      { "match": { "namespace": "workspace" }, "decision": "allow", "reason": "Waggle Workspace Guard remains authoritative" },
+      { "match": { "tool": "shell.exec" }, "decision": "allow", "reason": "Workspace Shell Policy remains authoritative" }
+    ],
+    "deniedTools": ["fs.*", "database.*", "network.*", "http.fetch_any", "redis.*", "object_store.*", "kubernetes.*", "docker.*", "agent_package.*", "permission_policy.*", "tool_registry.*", "model_gateway.keys.*", "model_provider.*", "sandbox.escape", "settings.update"],
+    "noSelfModification": true,
+    "requiresUserConfirmationForBusinessWrites": true,
+    "longTermMemoryWrites": "proposal_only"
+  },
+  "memoryScope": {
+    "runScratch": true,
+    "sessionWindow": false,
+    "longTermUserMemory": "deny",
+    "crossWorkspaceRecall": false
+  },
+  "session": {
+    "sessionStrategy": "product_session_bound",
+    "compactionPolicy": "summary_when_needed",
+    "retentionPolicy": "acceptance_cleanup"
+  },
+  "environment": {
+    "type": "product_api",
+    "environmentType": "product_api",
+    "requiredCapabilities": ["tool_proxy", "model_gateway", "event_sink"]
+  },
+  "outputContract": {
+    "schemaRef": "waggle.sdk.RunTraceEvent",
+    "finalResponsePolicy": "mixed"
+  },
+  "traceEvents": ["run.created", "run.session_resolved", "run.package_loaded", "run.permission_boundary_compiled", "run.context_packed", "run.worker_scheduled", "run.started", "message.delta", "message.completed", "model.call.started", "tool.call.started", "tool.call.completed", "tool.call.failed", "tool.call.denied", "permission.decision.recorded", "artifact.created", "diff.created", "confirmation.required", "confirmation.recorded", "confirmation.resolved", "run.waiting_for_confirmation", "run.succeeded", "run.failed", "run.cancelled", "run.expired"],
+  "evals": ["bounded-workspace-only", "tests-before-implementation", "tool-lifecycle-consistency", "evidence-aligned-summary"]
+}

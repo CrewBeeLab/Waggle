@@ -413,17 +413,19 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
       return reply.code(404).send({ error: "project_not_found", projectId: request.params.projectId });
     }
     const includeArchived = new URL(request.url, "http://waggle.local").searchParams.get("includeArchived") === "true";
-    const [sessionRecords, runs, traceEvents] = await Promise.all([
+    const [sessionRecords, runs] = await Promise.all([
       services.storage.repositories.agentSessions.list(),
-      services.storage.repositories.agentRuns.list(),
-      services.storage.repositories.traceEvents.list()
+      services.storage.repositories.agentRuns.list()
     ]);
     const sessions = sessionRecords
       .filter((session) => session.projectId === project.id)
       .filter((session) => includeArchived || !isArchivedSessionStatus(session.status))
-      .sort((left, right) => left.createdAt.localeCompare(right.createdAt))
-      .map((session) => publicProjectSessionView(session, publicProjectSessionLatestRunSummary(session, runs, traceEvents)));
-    return { projectId: project.id, sessions };
+      .sort((left, right) => left.createdAt.localeCompare(right.createdAt));
+    const sessionIds = new Set(sessions.map((session) => session.id));
+    const projectRuns = runs.filter((run) => sessionIds.has(run.sessionId));
+    const traceEvents = await services.storage.repositories.traceEvents.query({ runIds: projectRuns.map((run) => run.id) });
+    const views = sessions.map((session) => publicProjectSessionView(session, publicProjectSessionLatestRunSummary(session, projectRuns, traceEvents)));
+    return { projectId: project.id, sessions: views };
   });
 
   app.get<{ Params: ProjectParams & { readonly sessionId: string } }>("/waggle/v1/projects/:projectId/sessions/:sessionId", async (request, reply) => {
@@ -514,10 +516,8 @@ export function registerProjectHttpRoutes({ app, services }: RegisterProjectHttp
 }
 
 async function publicProjectSessionViewWithLatestRun(services: ControlPlaneServices, session: AgentSessionRecord) {
-  const [runs, traceEvents] = await Promise.all([
-    services.storage.repositories.agentRuns.list(),
-    services.storage.repositories.traceEvents.list()
-  ]);
+  const runs = (await services.storage.repositories.agentRuns.list()).filter((run) => run.sessionId === session.id);
+  const traceEvents = await services.storage.repositories.traceEvents.query({ runIds: runs.map((run) => run.id) });
   return publicProjectSessionView(session, publicProjectSessionLatestRunSummary(session, runs, traceEvents));
 }
 

@@ -48,14 +48,24 @@ import type {
   WaggleRepositories,
   WaggleRepository
 } from "./repositories.js";
+import { SequentialRunTraceEventRepository, type RunTraceEventRepository } from "./run-trace-event-repository.js";
+import { SequentialAgentRunStateRepository, type AgentRunStateRepository } from "./agent-run-state-repository.js";
 
 export type RepositoryKeyOf<TEntity> = (entity: TEntity) => string;
 
 export interface RepositorySetFactory {
   create<TEntity>(id: string, keyOf: RepositoryKeyOf<TEntity>): WaggleRepository<TEntity>;
+  createAgentRuns?(id: string, keyOf: RepositoryKeyOf<AgentRunRecord>): AgentRunStateRepository;
+  createRunTraceEvents?(id: string, keyOf: RepositoryKeyOf<RunTraceEvent>): RunTraceEventRepository;
 }
 
 export function createRepositorySetWithFactory(factory: RepositorySetFactory): WaggleRepositories {
+  const traceEventKey = (event: RunTraceEvent) => event.id;
+  const traceEvents = factory.createRunTraceEvents?.("trace_events", traceEventKey)
+    ?? new SequentialRunTraceEventRepository(factory.create<RunTraceEvent>("trace_events", traceEventKey));
+  const agentRunKey = (run: AgentRunRecord) => run.id;
+  const agentRuns = factory.createAgentRuns?.("agent_runs", agentRunKey)
+    ?? new SequentialAgentRunStateRepository(factory.create<AgentRunRecord>("agent_runs", agentRunKey));
   return {
     productIntegrations: factory.create<ProductIntegrationRegistryRecord>("product_integrations", (integration) => integration.productId),
     modelProviderConfigs: factory.create<ModelProviderConfig>("model_provider_configs", (provider) => provider.id),
@@ -76,7 +86,7 @@ export function createRepositorySetWithFactory(factory: RepositorySetFactory): W
     agentPackageVersions: factory.create<AgentPackageVersion>("agent_package_versions", (version) => version.id),
     toolDefinitions: factory.create<ToolDefinition>("tool_definitions", (tool) => tool.name),
     agentSessions: factory.create<AgentSessionRecord>("agent_sessions", (session) => session.id),
-    agentRuns: factory.create<AgentRunRecord>("agent_runs", (run) => run.id),
+    agentRuns,
     runModelSurfaces: factory.create<RunModelSurface>("run_model_surfaces", (surface) => surface.id),
     runProviderSurfaces: factory.create<RunProviderSurface>("run_provider_surfaces", (surface) => surface.id),
     runPermissionBoundaries: factory.create<RunPermissionBoundaryStorageRecord>("run_permission_boundaries", (boundary) => boundary.boundaryId),
@@ -84,7 +94,7 @@ export function createRepositorySetWithFactory(factory: RepositorySetFactory): W
     providerInvocationRecords: factory.create<ProviderInvocationRecord>("provider_invocation_records", (record) => record.id),
     contextFetchRecords: factory.create<ContextFetchRecord>("context_fetch_records", (record) => record.id),
     permissionDecisions: factory.create<PermissionDecisionRecord>("permission_decisions", (decision) => decision.id),
-    traceEvents: factory.create<RunTraceEvent>("trace_events", (event) => event.id),
+    traceEvents,
     auditRecords: factory.create<AuditRecord>("audit_records", (record) => record.id),
     modelProfiles: factory.create<ModelProfile>("model_profiles", (profile) => profile.id),
     modelCredentials: factory.create<ModelCredentialRecord>("model_credentials", (record) => record.id),

@@ -328,6 +328,7 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
     }));
     assert.equal(invalidPatchResult.status, "error");
     assert.equal(invalidPatchResult.reason, "invalid_unified_diff");
+    assert.match(invalidPatchResult.output.formatHint, /\*\*\* Begin Patch/);
     const invalidPatchCall = await repositories.toolCalls.get("tool_call_workspace_invalid_patch_1");
     assert.equal(invalidPatchCall.status, "failed");
     const invalidPatchEvents = (await repositories.traceEvents.list()).filter((event) => event.payload.toolCallId === "tool_call_workspace_invalid_patch_1");
@@ -339,7 +340,7 @@ test("RuntimeToolExecutor executes governed Workspace tools through Workspace Gu
       runPermissionBoundary,
       toolName: "workspace.patch",
       toolCallId: "tool_call_workspace_rejected_patch_1",
-      input: { patchText: "*** Begin Patch\n*** Update File: notes.md\n@@\n-hello governed workspace\n+this must not be written\n*** End Patch" }
+      input: { patchText: "*** Begin Patch\n*** Update File notes.md\n@@\n-hello governed workspace\n+this must not be written\n*** End Patch" }
     }));
     const rejectedPatchConfirmation = await waitForTrace(repositories, (event) => event.type === "confirmation.required" && event.payload.toolCallId === "tool_call_workspace_rejected_patch_1");
     await evidence.recordConfirmation(run.id, { proposalId: rejectedPatchConfirmation.payload.confirmationId, decision: "rejected", confirmedBy: "user:workspace-review" });
@@ -558,6 +559,12 @@ test("RuntimeToolExecutor publishes governed shell process failures canonically"
     assert.equal(stderrSuccess.output.exitCode, 0);
     assert.match(stderrSuccess.output.stderr, /warning-only/u);
 
+    const largeOutput = await executeShell("tool_call_shell_large_output_1", { command: "node -e \"process.stdout.write('x'.repeat(100000))\"" });
+    assert.equal(largeOutput.status, "ok");
+    assert.equal(largeOutput.output.exitCode, 0);
+    assert.equal(largeOutput.output.truncated, true);
+    assert.ok(largeOutput.output.stdout.length < 100000);
+
     const timedOut = await executeShell("tool_call_shell_timeout_1", { command: "node -e \"setTimeout(function(){},10000)\"", timeoutMs: 10 });
     assert.equal(timedOut.status, "error");
     assert.equal(timedOut.reason, "shell_command_timed_out");
@@ -575,6 +582,7 @@ test("RuntimeToolExecutor publishes governed shell process failures canonically"
       assert.equal(events.filter((event) => event.type === "tool.call.completed" && event.payload.toolCallId === toolCallId).length, 0);
     }
     assert.equal((await repositories.toolCalls.get("tool_call_shell_stderr_success_1")).status, "executed");
+    assert.equal((await repositories.toolCalls.get("tool_call_shell_large_output_1")).status, "executed");
 
     const publicCalls = await evidence.listPublicToolCalls(run.id);
     const missingPublic = publicCalls.find((toolCall) => toolCall.id === "tool_call_shell_missing_1");
@@ -584,6 +592,11 @@ test("RuntimeToolExecutor publishes governed shell process failures canonically"
     assert.equal(missingPublic.publicView.outputPreview.exitCode, undefined);
     const publicEvents = await evidence.listProductRunEvents(run.id);
     assert.equal(publicEvents.find((event) => event.type === "tool.call.failed" && event.payload.toolCallId === "tool_call_shell_missing_1").payload.publicView.status, "failed");
+    const largePublic = publicCalls.find((toolCall) => toolCall.id === "tool_call_shell_large_output_1");
+    assert.equal(largePublic.publicView.status, "succeeded");
+    assert.equal(largePublic.publicView.outputPreview.truncated, true);
+    assert.ok(Buffer.byteLength(largePublic.publicView.outputPreview.stdoutPreview, "utf8") <= 4096);
+    assert.ok(JSON.stringify(largePublic.publicView.outputPreview).length < 5000);
   } finally {
     rmSync(managedWorkspaceParent, { recursive: true, force: true });
   }
@@ -910,6 +923,11 @@ test("HttpProductToolProviderClient retries retry-safe provider failures with ba
   assert.deepEqual(result.output.matches, [{ id: "after_retry" }]);
   assert.equal(calls.length, 2);
   assert.deepEqual(delays, [5]);
+  const events = await repositories.traceEvents.list();
+  assert.equal(events.filter((event) => event.type === "tool.call.started" && event.payload.toolCallId === "tool_call_retry_provider_1").length, 1);
+  assert.equal(events.filter((event) => event.type === "tool.call.completed" && event.payload.toolCallId === "tool_call_retry_provider_1").length, 1);
+  assert.equal(events.filter((event) => event.type === "tool.call.failed" && event.payload.toolCallId === "tool_call_retry_provider_1").length, 0);
+  assert.equal((await repositories.workspaceFileOperations.list()).length, 0);
 });
 
 test("HttpProductToolProviderClient rejects absolute provider endpoints", async () => {
@@ -1200,6 +1218,11 @@ test("RuntimeToolExecutor denies protected or schema-invalid tool calls fail clo
   assert.equal(invalid.status, "deny");
   assert.equal(invalid.reason, "tool_input_schema_invalid");
   assert.deepEqual((await repositories.permissionDecisions.get("permission_decision_tool_call_invalid_schema_1")).details.schemaErrors, ["input.query is required"]);
+  const lifecycleEvents = await repositories.traceEvents.list();
+  for (const toolCallId of ["tool_call_denied_1", "tool_call_invalid_schema_1"]) {
+    assert.equal(lifecycleEvents.filter((event) => event.type === "tool.call.started" && event.payload.toolCallId === toolCallId).length, 1);
+    assert.equal(lifecycleEvents.filter((event) => event.type === "tool.call.denied" && event.payload.toolCallId === toolCallId).length, 1);
+  }
 });
 
 test("RuntimeToolExecutor returns ask without provider execution when boundary requires confirmation", async () => {
@@ -1296,4 +1319,9 @@ test("RuntimeToolExecutor enforces tool-call idempotency for proposal tools", as
   assert.equal((await repositories.toolCalls.get("tool_call_idem_2")).status, "executed");
   assert.equal((await repositories.permissionDecisions.get("permission_decision_tool_call_idem_2")).reason, "tool_idempotency_replay");
   assert.equal((await repositories.idempotencyKeys.get("tool_call:run_tool_executor_1:idem_tool_1")).resultRef, "tool_call_idem_1");
+  const lifecycleEvents = await repositories.traceEvents.list();
+  for (const [toolCallId, terminalType] of [["tool_call_idem_1", "tool.call.completed"], ["tool_call_idem_2", "tool.call.completed"], ["tool_call_idem_3", "tool.call.denied"]]) {
+    assert.equal(lifecycleEvents.filter((event) => event.type === "tool.call.started" && event.payload.toolCallId === toolCallId).length, 1);
+    assert.equal(lifecycleEvents.filter((event) => event.type === terminalType && event.payload.toolCallId === toolCallId).length, 1);
+  }
 });

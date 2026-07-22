@@ -285,8 +285,14 @@ export class WorkspaceToolService {
     }
 
     const parsed = parseWorkspacePatch(patchText);
-    if (parsed.error !== undefined) return { error: parsed.error };
-    if (parsed.sections.length === 0) return { error: "empty_patch" };
+    if (parsed.error !== undefined) return {
+      error: parsed.error,
+      formatHint: "Prefer *** Begin Patch with *** Update File: path, *** Add File: path, or *** Delete File: path sections; unified diff is also accepted when hunk counts are exact."
+    };
+    if (parsed.sections.length === 0) return {
+      error: "empty_patch",
+      formatHint: "A structured patch needs at least one *** Update File: path, *** Add File: path, or *** Delete File: path section."
+    };
 
     const backupRecords: PatchBackupRecord[] = [];
     const files: WorkspaceDiffFileSnapshot[] = [];
@@ -377,19 +383,15 @@ export class WorkspaceToolService {
   private async appendDiffCreatedTrace(snapshot: WorkspaceDiffSnapshot): Promise<void> {
     const id = `trace_${snapshot.runId}_diff_${snapshot.toolCallId}`;
     if (await this.#repositories.traceEvents.get(id) !== undefined) return;
-    const events = await this.#repositories.traceEvents.list();
-    const sequence = events.filter((event) => event.runId === snapshot.runId).reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
-    const event: RunTraceEvent = {
+    await this.#repositories.traceEvents.append({
       id,
       runId: snapshot.runId,
-      sequence,
       timestamp: snapshot.createdAt,
       type: "diff.created",
       actor: "tool",
       payload: diffSnapshotSummary(snapshot),
       redactionLevel: "partial"
-    };
-    await this.#repositories.traceEvents.create(event);
+    });
   }
 
   private async recordDiffOperation(input: ExecuteWorkspaceToolInput, workspace: WorkspaceRecord, snapshot: WorkspaceDiffSnapshot, decision: WorkspaceFileOperation["decision"], reason: string): Promise<void> {
@@ -721,9 +723,9 @@ function parseWorkspacePatch(patchText: string): ParseWorkspacePatchResult {
   };
   for (const line of lines) {
     if (line === "*** Begin Patch" || line === "*** End Patch") continue;
-    const addMatch = /^\*\*\* Add File: (.+)$/.exec(line);
-    const updateMatch = /^\*\*\* Update File: (.+)$/.exec(line);
-    const deleteMatch = /^\*\*\* Delete File: (.+)$/.exec(line);
+    const addMatch = /^\*\*\* Add File(?::)?\s+(.+)$/.exec(line);
+    const updateMatch = /^\*\*\* Update File(?::)?\s+(.+)$/.exec(line);
+    const deleteMatch = /^\*\*\* Delete File(?::)?\s+(.+)$/.exec(line);
     if (addMatch !== null || updateMatch !== null || deleteMatch !== null) {
       flush();
       const match = addMatch ?? updateMatch ?? deleteMatch;

@@ -32,6 +32,8 @@ export interface RunPermissionBoundaryCompileRequest {
 
 export type CompileRunPermissionBoundaryInput = RunPermissionBoundaryCompileRequest;
 
+export const defaultRunPermissionBoundaryTtlSeconds = 900;
+
 export function compileRunPermissionBoundary({
   runId,
   sessionId,
@@ -53,7 +55,7 @@ export function compileRunPermissionBoundary({
   agentGraphHash = JSON.stringify(manifest.agents).length.toString(16),
   auditRequired = true,
   policyHash = "policy_hash_pending",
-  ttlSeconds = 900,
+  ttlSeconds = defaultRunPermissionBoundaryTtlSeconds,
   compiledAt = new Date(),
   issuer,
   audience,

@@ -64,7 +64,7 @@ export async function createTaskAttentionFeed(
   if (input.afterCursor !== undefined && after === undefined) return { status: "invalid_cursor" };
 
   const [events, runs, sessions, projects] = await Promise.all([
-    services.storage.repositories.traceEvents.list(),
+    services.storage.repositories.traceEvents.query({ types: [...attentionEventTypes, ...resolvedConfirmationEventTypes] }),
     services.storage.repositories.agentRuns.list(),
     services.storage.repositories.agentSessions.list(),
     services.storage.repositories.projects.list()

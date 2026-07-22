@@ -3,7 +3,7 @@ import type { AgentDefinition, AgentPackageManifest, AgentRunRecord, AgentSessio
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import type { ModelCredentialSecretStore } from "../models/model-credential-store.js";
 import { RunModelResolverService } from "../models/run-model-resolver-service.js";
-import { compileRunPermissionBoundary } from "../permissions/run-permission-boundary.js";
+import { compileRunPermissionBoundary, defaultRunPermissionBoundaryTtlSeconds } from "../permissions/run-permission-boundary.js";
 import { ProviderResolverService } from "../product-integration/provider-resolver-service.js";
 import type { AuditRecord, IdempotencyKeyRecord, RunPermissionBoundaryStorageRecord, RunQueueRecord, WaggleRepositories } from "../storage/repositories.js";
 import { AgentPackageNotFoundError, AgentPackageVersionMismatchError, AgentResolutionError, AgentRunAlreadyTerminalError, AgentRunNotFoundError, AgentSessionArchivedError, AgentSessionNotFoundError, IdempotencyConflictError, ProductIntegrationDisabledError } from "./agent-run-errors.js";
@@ -129,6 +129,7 @@ export class AgentRunRepositoryService {
       agentRules: agentRulesForManifest(manifest),
       agentGraphHash: stableHash(manifest.agents),
       policyHash: stableHash({ packagePolicy: manifest.policy, packageModel: manifest.model ?? {}, modelRules: modelResolution.modelRules, capabilityBindingRefs: capabilityBindings.map((binding) => ({ id: binding.id, providerId: binding.providerId, capabilities: binding.capabilities })) }),
+      ttlSeconds: validRunDurationSeconds(project?.policy.maxRunDurationSeconds) ?? defaultRunPermissionBoundaryTtlSeconds,
       compiledAt: timestamp
     });
     const record: AgentRunRecord = {
@@ -223,9 +224,12 @@ export class AgentRunRepositoryService {
       throw new AgentRunAlreadyTerminalError(runId, record.status);
     }
     const timestamp = this.now();
-    const updated: AgentRunRecord = { ...record, status, failure, completedAt: timestamp, updatedAt: timestamp };
-    await this.repositories.agentRuns.upsert(updated);
-    await this.repositories.traceEvents.create(createRunTraceEvent(runId, await this.nextTraceSequence(runId), eventType, "system", timestamp, { code: failure.code, category: failure.category, reason: failure.reason, message: failure.reason, retryable: failure.retryable, ...(failure.upstreamStatus === undefined ? {} : { upstreamStatus: failure.upstreamStatus }), ...(failure.providerCode === undefined ? {} : { providerCode: failure.providerCode }) }));
+    const desired: AgentRunRecord = { ...record, status, failure, completedAt: timestamp, updatedAt: timestamp };
+    const transition = await this.repositories.agentRuns.transitionToTerminal(desired);
+    if (transition.record === undefined) throw new AgentRunNotFoundError(runId);
+    if (!transition.transitioned) throw new AgentRunAlreadyTerminalError(runId, transition.record.status);
+    const updated = transition.record;
+    await this.repositories.traceEvents.append({ runId, type: eventType, actor: "system", timestamp, payload: { code: failure.code, category: failure.category, reason: failure.reason, message: failure.reason, retryable: failure.retryable, ...(failure.upstreamStatus === undefined ? {} : { upstreamStatus: failure.upstreamStatus }), ...(failure.providerCode === undefined ? {} : { providerCode: failure.providerCode }) }, redactionLevel: "partial" });
     await this.repositories.auditRecords.create({
       id: `audit_${runId}_${status}`,
       runId,
@@ -304,11 +308,6 @@ export class AgentRunRepositoryService {
     });
   }
 
-  private async nextTraceSequence(runId: string): Promise<number> {
-    const events = await this.repositories.traceEvents.list();
-    return events.filter((event) => event.runId === runId).reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
-  }
-
   private async updateRunQueueStatus(record: AgentRunRecord, status: "cancelled" | "expired" | "failed", timestamp: string): Promise<void> {
     const queueRecords = await this.repositories.runQueue.list();
     const queueRecord = queueRecords.find((candidate) => candidate.runId === record.id);
@@ -343,6 +342,10 @@ export class AgentRunRepositoryService {
       this.repositories.auditRecords.create(createRunCreationAuditRecord({ record, manifest, policyHash, timestamp }))
     ]);
   }
+}
+
+function validRunDurationSeconds(value: number | undefined): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
 function readRunInputMessage(value: unknown): string | undefined {

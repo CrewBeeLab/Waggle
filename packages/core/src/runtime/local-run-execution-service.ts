@@ -355,7 +355,7 @@ export class LocalRunExecutionService {
     }
 
     const status = terminalOverride ?? (runtimeResult.status === "completed" ? "succeeded" : runtimeResult.status);
-    const completedRun: AgentRunRecord = {
+    const desiredRun: AgentRunRecord = {
       ...run,
       status,
       completedAt: timestamp,
@@ -363,7 +363,15 @@ export class LocalRunExecutionService {
       ...terminalFailureFor(status, runtimeResult),
       resultSummary: createResultSummary(runtimeResult)
     };
-    await this.repositories.agentRuns.upsert(completedRun);
+    const transition = await this.repositories.agentRuns.transitionToTerminal(desiredRun);
+    if (transition.record === undefined) throw new Error(`AgentRun not found during terminal transition: ${run.id}`);
+    if (!transition.transitioned) {
+      const completedQueue = await this.updateQueue({ ...queue, status: terminalQueueStatus(transition.record.status), updatedAt: timestamp });
+      const releasedLease = await this.releaseLease(lease, leaseCompletionStatus);
+      await this.completeWorkerHeartbeat(releasedLease);
+      return { run: transition.record, runtimeResult, queue: completedQueue, lease: releasedLease };
+    }
+    const completedRun = transition.record;
     const queueStatus = terminalQueueStatus(status);
     const completedQueue = await this.updateQueue({ ...queue, status: queueStatus, updatedAt: timestamp });
     const releasedLease = await this.releaseLease(lease, leaseCompletionStatus);
@@ -687,19 +695,14 @@ export class LocalRunExecutionService {
   }
 
   private async appendTraceEvent(runId: string, type: string, actor: RunTraceEvent["actor"], timestamp: string, payload: JsonObject): Promise<RunTraceEvent> {
-    const sequence = await nextTraceSequence(this.repositories, runId);
-    const event: RunTraceEvent = {
-      id: traceEventId(runId, sequence),
+    return this.repositories.traceEvents.append({
       runId,
       type,
-      sequence,
       timestamp,
       actor,
       payload,
       redactionLevel: "partial"
-    };
-    await this.repositories.traceEvents.create(event);
-    return event;
+    });
   }
 
   private async persistAudit(record: AuditRecord): Promise<void> {
@@ -761,12 +764,9 @@ class RepositoryRuntimeEventSink implements RuntimeEventSink {
   async emit(event: RunTraceEvent): Promise<void> {
     const run = await this.repositories.agentRuns.get(this.runId);
     if (run !== undefined && isTerminalStatus(run.status)) return;
-    const sequence = await nextTraceSequence(this.repositories, this.runId);
-    await this.repositories.traceEvents.create({
-      id: traceEventId(this.runId, sequence),
+    await this.repositories.traceEvents.append({
       runId: this.runId,
       type: event.type,
-      sequence,
       timestamp: this.now(),
       actor: event.actor,
       payload: event.payload,
@@ -792,15 +792,6 @@ function completeRunInput(input: CompleteRunInputBuilder): CompleteRunInput {
     ...(input.terminalOverride === undefined ? {} : { terminalOverride: input.terminalOverride }),
     ...(input.leaseCompletionStatus === undefined ? {} : { leaseCompletionStatus: input.leaseCompletionStatus })
   };
-}
-
-async function nextTraceSequence(repositories: Pick<WaggleRepositories, "traceEvents">, runId: string): Promise<number> {
-  const events = await repositories.traceEvents.list();
-  return events.filter((event) => event.runId === runId).reduce((max, event) => Math.max(max, event.sequence), 0) + 1;
-}
-
-function traceEventId(runId: string, sequence: number): string {
-  return `trace_${runId}_${sequence.toString().padStart(4, "0")}`;
 }
 
 function createWorkerHeartbeat(input: { readonly workerId: string; readonly poolId: string; readonly runId: string; readonly timestamp: string }): WorkerHeartbeatRecord {

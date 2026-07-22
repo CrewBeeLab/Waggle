@@ -23,7 +23,15 @@ test("active task snapshot publishes a stable privacy-bounded cross-project cont
     assert.ok(openApi.components.schemas.ActiveTaskItem);
     assert.ok(openApi.components.schemas.ActiveTaskSnapshotResponse);
 
+    const originalTraceList = harness.services.storage.repositories.traceEvents.list.bind(harness.services.storage.repositories.traceEvents);
+    let fullTraceScans = 0;
+    harness.services.storage.repositories.traceEvents.list = async () => {
+      fullTraceScans += 1;
+      return originalTraceList();
+    };
+
     const beforeCounts = await repositoryCounts(harness.services);
+    fullTraceScans = 0;
     const first = await getSnapshot(harness.app, "?limit=1&actorRef=user%3Aa");
     assert.equal(first.statusCode, 200);
     assert.equal(first.body.items.length, 1);
@@ -38,6 +46,7 @@ test("active task snapshot publishes a stable privacy-bounded cross-project cont
     });
     assert.equal(first.body.hasMore, true);
     assert.ok(first.body.nextCursor);
+    assert.equal(fullTraceScans, 0);
     assertPrivacyBounded(first.body.items[0]);
     assert.deepEqual(await repositoryCounts(harness.services), beforeCounts);
 

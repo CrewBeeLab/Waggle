@@ -17,6 +17,7 @@ Integration tests use mock products and real Control Plane paths: a mock Product
 | Package build | You need a deployable local artifact. | `npm run package:dev` or `npm run package:release` |
 | Packaged Docker integration | Desktop, SDK, HTTP/SSE, storage, deployment, or package content changed. | Start `dist/packages/waggle-0.7.0-development` with Docker Compose and verify public endpoints plus a real run. |
 | Live model run smoke | Runtime adapter, model gateway, SSE/event loop, tool loop, or Desktop-visible behavior changed. | Create a project/session/run, execute it, inspect `/events` and `/evidence`. |
+| Complex tool live acceptance | Tool lifecycle, trace storage, terminal convergence, confirmation resume, SSE recovery, or coding-agent reliability changed. | Run `corepack pnpm tool-live:acceptance`; see [tool-live-acceptance.zh-CN.md](./tool-live-acceptance.zh-CN.md). |
 | Benchmark smoke | You need repeatable Waggle-loop benchmark evidence. | Root `benchmarks/scripts/waggle-native-smoke.mjs` while Waggle is running. |
 
 `npm run check` expands to diagnostics, tests, typecheck, and build verification. It is the normal completion gate for `waggle/` source changes.
@@ -286,3 +287,5 @@ A benchmark result is valid for Waggle only if the task is submitted to Waggle a
 | Desktop integration dependency | Packaged Docker Waggle running, SDK/Desktop checks, live session/run/events/evidence validation. |
 
 Do not declare completion from `health` alone when the change affects run execution, SSE, tools, permissions, or Desktop-visible behavior. Validate a real run and inspect product-visible events/evidence.
+
+For high-frequency tool-loop changes, a single smoke Run is not sufficient. Use `WCP-TOOL-LIVE-001`: five independent standard Runs plus one 30+ ToolCall long chain, controlled failure matrix, exact lifecycle reconciliation, and zero-resource cleanup. PostgreSQL trace reads must remain query-bounded; a healthy endpoint does not prove high-history event paths are safe.

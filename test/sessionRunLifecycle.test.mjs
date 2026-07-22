@@ -55,13 +55,13 @@ async function createRuntimeTestRun(services, suffix, message = suffix) {
   return { sessionId, runId };
 }
 
-async function seedProjectWithCapabilities(repositories, projectId, now = () => "2026-05-30T00:00:00.000Z") {
+async function seedProjectWithCapabilities(repositories, projectId, now = () => "2026-05-30T00:00:00.000Z", policy = defaultProjectPolicy) {
   const timestamp = now();
   await repositories.projects.upsert({
     id: projectId,
     displayName: projectId,
     status: "active",
-    policy: defaultProjectPolicy,
+    policy,
     createdAt: timestamp,
     updatedAt: timestamp
   });
@@ -109,6 +109,7 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
   assert.deepEqual(boundary.allowedTools, manifest.toolManifest.allowedTools);
   assert.ok(boundary.deniedTools.includes("shell.*"));
   assert.ok(boundary.deniedTools.includes("model_provider.*"));
+  assert.equal(boundary.expiresAt, "2026-05-30T00:15:00.000Z");
   assert.equal((await repositories.runQueue.get("run_queue_run_lifecycle_unit_1")).status, "queued");
   assert.equal((await repositories.idempotencyKeys.get("create_run:session_lifecycle_unit_1:idem_lifecycle_unit_1")).resultRef, "run_lifecycle_unit_1");
   const acceptedMessages = await sessions.messages("session_lifecycle_unit_1");
@@ -201,6 +202,25 @@ test("AgentRun lifecycle persists scheduling-ready state, queue, idempotency, an
     () => runs.create({ sessionId: "session_lifecycle_unit_1", inputRef: "different", idempotencyKey: "idem_lifecycle_unit_1" }),
     { name: "IdempotencyConflictError" }
   );
+});
+
+test("RunPermissionBoundary expiry aligns with the Project Run deadline", async () => {
+  const now = () => "2026-05-30T00:00:00.000Z";
+  const services = await createLifecycleServices(now);
+  await seedProjectWithCapabilities(services.repositories, "project_long_run_boundary", now, { ...defaultProjectPolicy, maxRunDurationSeconds: 2700 });
+  await services.sessions.create({
+    id: "session_long_run_boundary",
+    projectId: "project_long_run_boundary",
+    productId: "sample-product",
+    productSessionId: "product_session_long_run_boundary",
+    workspaceId: "workspace_long_run_boundary",
+    actorUserId: "user_long_run_boundary",
+    packageRef: { id: "sample.assistant", version: "0.7.0" }
+  });
+
+  const run = await services.runs.create({ id: "run_long_run_boundary", sessionId: "session_long_run_boundary", input: { type: "message", message: "long governed run" } });
+  const boundary = await services.repositories.runPermissionBoundaries.get(run.runPermissionBoundaryId);
+  assert.equal(boundary.expiresAt, "2026-05-30T00:45:00.000Z");
 });
 
 test("Direct Mode shell projections retain bounded command and output previews without secrets", async () => {
@@ -386,8 +406,8 @@ test("LocalRunExecutionService executes queued run through Tool Proxy to termina
     "run.worker_scheduled",
     "run.started",
     "message.delta",
-    "permission.decision.recorded",
     "tool.call.started",
+    "permission.decision.recorded",
     "tool.call.completed",
     "message.completed",
     "run.succeeded"
@@ -551,6 +571,7 @@ test("LocalRunExecutionService propagates cancellation and timeout to running ad
   assert.equal(cancelResult.run.status, "cancelled");
   assert.equal(cancelSignalAborted, true);
   assert.equal((await repositories.runQueue.get("run_queue_run_runtime_cancel_unit_1")).status, "cancelled");
+  assert.equal((await repositories.traceEvents.list()).filter((event) => event.runId === "run_runtime_cancel_unit_1" && event.type === "run.cancelled").length, 1);
 
   await sessions.create({
     id: "session_runtime_timeout_unit_1",
@@ -573,7 +594,7 @@ test("LocalRunExecutionService propagates cancellation and timeout to running ad
   assert.equal(timeoutResult.run.status, "expired");
   assert.equal(timeoutResult.run.failure.code, "run_expired");
   assert.equal((await repositories.runQueue.get("run_queue_run_runtime_timeout_unit_1")).status, "expired");
-  assert.ok((await repositories.traceEvents.list()).some((event) => event.runId === "run_runtime_timeout_unit_1" && event.type === "run.expired"));
+  assert.equal((await repositories.traceEvents.list()).filter((event) => event.runId === "run_runtime_timeout_unit_1" && event.type === "run.expired").length, 1);
 });
 
 test("LocalRunExecutionService watchdog terminalizes stalled, reset, denied, and lost-worker runs", async () => {

@@ -108,7 +108,22 @@ export class ProjectService {
   }
 
   async archive(projectId: string): Promise<ProjectRecord | undefined> {
-    return this.patch(projectId, { status: "archived" });
+    const project = await this.patch(projectId, { status: "archived" });
+    if (project === undefined) return undefined;
+    const timestamp = project.updatedAt;
+    const [workspaces, filesystemBindings] = await Promise.all([
+      this.#repositories.workspaces.list(),
+      this.#repositories.filesystemBindings.list()
+    ]);
+    await Promise.all([
+      ...workspaces
+        .filter((workspace) => workspace.projectId === projectId && (workspace.status === "active" || workspace.status === "locked"))
+        .map((workspace) => this.#repositories.workspaces.upsert({ ...workspace, status: "archived", updatedAt: timestamp })),
+      ...filesystemBindings
+        .filter((binding) => binding.projectId === projectId && binding.status === "active")
+        .map((binding) => this.#repositories.filesystemBindings.upsert({ ...binding, status: "disabled", updatedAt: timestamp }))
+    ]);
+    return project;
   }
 
   async save(project: ProjectRecord): Promise<ProjectRecord> {

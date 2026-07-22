@@ -45,6 +45,11 @@ import type {
   WorkerHeartbeatRecord,
   WorkerLeaseRecord
 } from "./repository-records.js";
+import type { RunTraceEventRepository } from "./run-trace-event-repository.js";
+import type { AgentRunStateRepository } from "./agent-run-state-repository.js";
+
+export type { AppendRunTraceEventInput, RunTraceEventQuery, RunTraceEventRepository } from "./run-trace-event-repository.js";
+export type { AgentRunStateRepository, AgentRunTerminalTransitionResult } from "./agent-run-state-repository.js";
 
 export type * from "./repository-records.js";
 export {
@@ -95,7 +100,7 @@ export interface ProjectWorkspaceRepositories {
 
 export interface RuntimeStateRepositories {
   readonly agentSessions: WaggleRepository<AgentSessionRecord>;
-  readonly agentRuns: WaggleRepository<AgentRunRecord>;
+  readonly agentRuns: AgentRunStateRepository;
   readonly runModelSurfaces: WaggleRepository<RunModelSurface>;
   readonly runProviderSurfaces: WaggleRepository<RunProviderSurface>;
   readonly runPermissionBoundaries: WaggleRepository<RunPermissionBoundaryStorageRecord>;
@@ -103,7 +108,7 @@ export interface RuntimeStateRepositories {
   readonly providerInvocationRecords: WaggleRepository<ProviderInvocationRecord>;
   readonly contextFetchRecords: WaggleRepository<ContextFetchRecord>;
   readonly permissionDecisions: WaggleRepository<PermissionDecisionRecord>;
-  readonly traceEvents: WaggleRepository<RunTraceEvent>;
+  readonly traceEvents: RunTraceEventRepository;
   readonly auditRecords: WaggleRepository<AuditRecord>;
 }
 

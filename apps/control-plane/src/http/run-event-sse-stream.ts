@@ -17,10 +17,12 @@ export type RunEventStreamRequest = FastifyRequest<{ Querystring: RunEventsQuery
 
 const ssePollIntervalMs = 250;
 const sseHeartbeatIntervalMs = 15_000;
+const sseTerminalDrainTimeoutMs = 5_000;
 
 export async function streamRunEventsAsSse(input: { readonly services: ControlPlaneServices; readonly request: RunEventStreamRequest; readonly reply: FastifyReply; readonly runId: string }): Promise<FastifyReply> {
   let after = Math.max(readAfterSequence(input.request.query.after), readAfterSequence(input.request.query.afterSequence), readAfterSequence(input.request.query.fromSequence), readAfterSequence(readLastEventId(input.request.headers["last-event-id"])));
   let closed = false;
+  let terminalDrainDeadline: number | undefined;
   input.request.raw.on("close", () => {
     closed = true;
   });
@@ -42,8 +44,13 @@ export async function streamRunEventsAsSse(input: { readonly services: ControlPl
     if (terminal) break;
     const run = await input.services.runs.get(input.runId);
     if (run === undefined || isTerminalRunStatus(readStringField(run, "status"))) {
-      await writeHeartbeat(input.reply, input.runId, after);
-      break;
+      terminalDrainDeadline ??= Date.now() + sseTerminalDrainTimeoutMs;
+      if (Date.now() >= terminalDrainDeadline) {
+        await writeHeartbeat(input.reply, input.runId, after);
+        break;
+      }
+    } else {
+      terminalDrainDeadline = undefined;
     }
     if (Date.now() >= nextHeartbeatAt) {
       await writeHeartbeat(input.reply, input.runId, after);
