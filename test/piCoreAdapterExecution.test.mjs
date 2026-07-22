@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { PiCoreAdapter, formatRuntimeToolResultForModel, toPiCoreToolResult } from "../packages/runtime-pi/dist/index.js";
+import { PiCoreAdapter, extractTerminalAssistantFailure, formatRuntimeToolResultForModel, resolvePiModelExecutionSettings, toPiCoreToolResult } from "../packages/runtime-pi/dist/index.js";
 
 test("PI tool results expose the governed structured output to the model", () => {
   const result = {
@@ -16,6 +16,32 @@ test("PI tool results expose the governed structured output to the model", () =>
   assert.equal(modelPayload.output.stdout, "RANDOM_STDOUT_MARKER_7f92\n");
   assert.equal(modelPayload.output.exitCode, 0);
   assert.deepEqual(JSON.parse(toPiCoreToolResult(result).content[0].text).output, result.output);
+});
+
+test("PI execution consumes governed model settings and fails closed on truncated output", () => {
+  const settings = resolvePiModelExecutionSettings({
+    gateway: "waggle_model_gateway",
+    source: "run_model_surface",
+    providerId: "zai",
+    model: "glm-5.2",
+    thinkingLevel: "medium",
+    settings: { temperature: 0.2, maxOutputTokens: 4096, reasoningEffort: "low" },
+    rawProviderKeysAvailableToRunner: false
+  }, 131_072);
+  assert.deepEqual(settings, { temperature: 0.2, maxTokens: 4096, reasoning: "low" });
+  assert.deepEqual(resolvePiModelExecutionSettings({
+    gateway: "waggle_model_gateway",
+    source: "run_model_surface",
+    providerId: "zai",
+    model: "glm-5.2",
+    thinkingLevel: "medium",
+    settings: { maxOutputTokens: 200_000, reasoningEffort: "none" },
+    rawProviderKeysAvailableToRunner: false
+  }, 131_072), { maxTokens: 131_072 });
+  assert.deepEqual(extractTerminalAssistantFailure([{ role: "assistant", content: [], stopReason: "length" }]), {
+    status: "failed",
+    error: "model_output_limit_reached"
+  });
 });
 
 test("PiCoreAdapter executes the real PI core loop through Waggle tool boundary", async () => {

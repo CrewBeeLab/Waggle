@@ -127,7 +127,7 @@ thinkingLevel: medium
 
 ## 运行失败字段
 
-模型失败在 Run detail、`run.failed` Event、Trace/Evidence 和 `@crewbeelab/waggle-sdk` timeline 中使用相同字段：`code`、`category`、`message/reason`、`retryable`，以及可选的 `upstreamStatus`、`providerCode`。category 为 `connection`、`authentication`、`rate_limit`、`quota`、`timeout`、`invalid_response` 或 `adapter`。
+模型失败在 Run detail、`run.failed` Event、Trace/Evidence 和 `@crewbeelab/waggle-sdk` timeline 中使用相同字段：`code`、`category`、`message/reason`、`retryable`，以及可选的 `upstreamStatus`、`providerCode`。category 为 `connection`、`authentication`、`rate_limit`、`quota`、`timeout`、`output_limit`、`invalid_response` 或 `adapter`。
 
 调用方应按 `category` 与服务端给出的 `retryable` 决定恢复动作，不要解析 message 文案。公开字段不会包含 Provider 原始响应正文、Header、Token 或带凭据 URL。
 
@@ -211,6 +211,23 @@ Runtime -> uses ModelGateway only
 ```
 
 `persist` 必须为 `false`。原始 key 不存入普通 Waggle 数据库。
+
+## 单次 Run 的推理与输出预算
+
+`modelRequest.settings` 会进入持久化的 `RunModelSurface`，并在执行时传入 PI runtime。设置按以下优先级合并，后者覆盖前者：
+
+```text
+AgentPackage model.settings < modelRequest.settings
+```
+
+- `reasoningEffort` 控制本次 PI 调用的推理强度，并覆盖部署环境中的旧版 `WAGGLE_MODEL_THINKING_LEVEL`。`none` 表示不向 Provider 发送 reasoning 参数。
+- `maxOutputTokens` 映射为 PI 的输出 token 上限，并且不会超过 Registry 中该模型声明的最大值。
+- `temperature` 在是有限数字时传入 PI；`verbosity` 保留在公开契约和 RunModelSurface 中，当前 PI adapter 不对它做额外转换。
+- 内置 `waggle.default-assistant` 默认使用 `reasoningEffort=medium` 和 `maxOutputTokens=4096`。例如 Desktop 只发送 `reasoningEffort=low` 时，会使用 Low 推理并继承 4096 的输出上限。
+
+如果 Provider 因输出上限返回 `stopReason=length`，Run 会以 `code=model_output_limit_reached`、`category=output_limit`、`retryable=false` 失败；Waggle 不会把被截断的回答标记为成功。调用方应缩小任务范围，或在确认模型能力和成本后显式提高 `maxOutputTokens`，不能盲目重试相同请求。
+
+本地开发验收中，新的默认助手 Session、Low reasoning、普通短任务应以 300 秒内完成为目标。该目标用于识别延迟回归，不是 Provider SLA：只要事件 sequence 和时间戳仍持续推进，就不属于 120 秒无进展超时；服务端仍由 Project `maxRunDurationSeconds` 约束，默认硬上限为 900 秒。客户端应继续观察同一个 Run，不能因超过前端目标时间而重复创建 Run。
 
 ## 凭据引用支持
 

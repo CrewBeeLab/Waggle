@@ -36,6 +36,8 @@ Waggle's model selection and credential path now has the first executable slice:
 2. `AgentRun` creation accepts validated per-run model selection for product integrations that need product-specific model routing, such as Honeydo or another external product.
 3. The Model Gateway resolves credentials from non-secret refs. The current executable resolver supports env refs; secret-store and product-integration refs are explicit next hardening steps. Raw provider API keys must never be exposed to AgentPackage code, model context, trace payloads, or the public SDK, and run-create parsing rejects raw key fields.
 4. The PI model bridge binds the resolved model config into PI SDK calls while preserving Waggle trace/audit and redaction boundaries.
+5. Persisted `RunModelSurface.settings` are executable input, not audit-only metadata. AgentPackage settings are merged first and per-run settings override them; `temperature`, bounded `maxOutputTokens`, and `reasoningEffort` are forwarded to PI. A Run reasoning setting overrides the legacy deployment thinking level.
+6. PI `stopReason=length` is terminal failure `model_output_limit_reached` / `output_limit` with `retryable=false`; a truncated answer must never be projected as a successful assistant result. The built-in default assistant supplies medium reasoning and a 4096-token output budget unless the Run overrides those settings.
 
 ## Live BigModel runloop validation
 

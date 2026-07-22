@@ -212,5 +212,6 @@ export interface ResolvedRuntimeModelSelection extends ModelSelection {
   readonly source: "waggle_default" | "run_request" | "run_model_surface" | "agent_package_default";
   readonly runModelSurfaceId?: string;
   readonly smallModel?: string;
+  readonly settings?: ModelSettings;
   readonly rawProviderKeysAvailableToRunner: false;
 }

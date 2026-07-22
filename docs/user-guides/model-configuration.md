@@ -166,7 +166,7 @@ thinkingLevel: medium
 
 ## Runtime failure fields
 
-Run detail, `run.failed` events, Trace/Evidence, and the SDK timeline expose the same stable fields: `code`, `category`, `message/reason`, `retryable`, and optional `upstreamStatus` and `providerCode`. Categories are `connection`, `authentication`, `rate_limit`, `quota`, `timeout`, `invalid_response`, and `adapter`.
+Run detail, `run.failed` events, Trace/Evidence, and the SDK timeline expose the same stable fields: `code`, `category`, `message/reason`, `retryable`, and optional `upstreamStatus` and `providerCode`. Categories are `connection`, `authentication`, `rate_limit`, `quota`, `timeout`, `output_limit`, `invalid_response`, and `adapter`.
 
 Clients must use `category` and the server-owned `retryable` value instead of parsing message text. Public surfaces never include raw provider bodies, headers, tokens, or credential-bearing URLs.
 
@@ -250,6 +250,12 @@ Runtime -> uses ModelGateway only
 ```
 
 `persist` must be `false`. The raw key is not stored in the ordinary Waggle database.
+
+## Per-run reasoning and output budgets
+
+`modelRequest.settings` is persisted in `RunModelSurface` and passed to the PI runtime. Settings merge as `AgentPackage model.settings < modelRequest.settings`. `reasoningEffort` overrides the legacy deployment thinking level, `maxOutputTokens` is clamped to the Registry model limit, and finite `temperature` values are forwarded. The built-in `waggle.default-assistant` defaults to medium reasoning and 4096 output tokens.
+
+If the provider stops with `stopReason=length`, the Run fails with `code=model_output_limit_reached`, `category=output_limit`, and `retryable=false`; truncated output is never reported as success. Narrow the task or explicitly raise the output budget after checking model limits and cost.
 
 ## Credential reference support
 

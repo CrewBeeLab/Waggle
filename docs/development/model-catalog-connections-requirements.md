@@ -195,14 +195,16 @@ Smoke 只输出 Origin、可达性、HTTP 状态和稳定分类，不读取或�
 
 | 字段 | 含义 |
 | --- | --- |
-| `code` | 稳定代码：`model_provider_connection_failed`、`model_provider_authentication_failed`、`model_provider_rate_limited`、`model_provider_quota_exhausted`、`model_provider_timeout`、`model_provider_invalid_response` 或 `model_adapter_failed`。 |
-| `category` | `connection`、`authentication`、`rate_limit`、`quota`、`timeout`、`invalid_response` 或 `adapter`。 |
+| `code` | 稳定代码：`model_provider_connection_failed`、`model_provider_authentication_failed`、`model_provider_rate_limited`、`model_provider_quota_exhausted`、`model_provider_timeout`、`model_output_limit_reached`、`model_provider_invalid_response` 或 `model_adapter_failed`。 |
+| `category` | `connection`、`authentication`、`rate_limit`、`quota`、`timeout`、`output_limit`、`invalid_response` 或 `adapter`。 |
 | `message` / `reason` | Waggle 生成的规范化安全文本；不得回传 Provider 原始正文。 |
 | `retryable` | 服务端权威重试判断；认证、Quota、无效响应和 Adapter 错误默认为 `false`。 |
 | `upstreamStatus` | 可选且只允许 `100..599` 的 Provider HTTP 状态。 |
 | `providerCode` | 可选、受字符集和长度限制的 Provider 业务代码，例如 `1113`。 |
 
 原始响应正文、Header、Token、带凭据 URL 和不受限异常文本不得进入公开 Run surface。调用方应使用 `category` 和 `retryable` 选择恢复操作，不能解析 `message` 文案。
+
+`RunModelSurface.settings` 不是只读审计元数据。Runtime 必须按 `AgentPackage model.settings < modelRequest.settings` 合并，并把 `temperature`、`maxOutputTokens` 和 `reasoningEffort` 传入 PI；Run 的 reasoning 设置覆盖部署级旧版 thinking level，输出上限不得超过 Registry 模型上限。Provider 以 `stopReason=length` 结束时必须产生 `model_output_limit_reached/output_limit/retryable=false`，不得把截断回答投影为 succeeded。内置默认助手使用 medium reasoning 和 4096 输出 token；调用方可只覆盖 reasoning 并继承该输出预算。
 
 环境凭据引用不存在、为空或只含空白时，Model Gateway 必须在发送请求前 fail closed，并归一为 `category=authentication`、`code=model_provider_authentication_failed`、`retryable=false`；不能误报为 adapter failure，也不能把环境变量名当作已配置凭据。Coding Plan 与 Standard 继续保持独立 Connection：验证某个凭据时应分别记录端点 preset 与稳定状态，任何一端失败都不能触发静默 fallback。
 
@@ -461,6 +463,7 @@ SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind�
 - RunModelSurface 和 Evidence 包含 Connection/Catalog Reference，且不包含原始 Key。
 - 现有 Direct Provider Request 和 `inline_api_key persist:false` 保持兼容。
 - Standard 与 Coding Plan Connection 解析到各自端点，失败时不得相互 Fallback。
+- AgentPackage 与 Run settings 按确定优先级合并，持久化后的 reasoning、temperature 和输出预算实际传入 RuntimeAdapter。
 
 ### 7.3 Runtime Adapter
 
@@ -470,6 +473,8 @@ SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind�
 - 未提供 Base URL 的未知 Custom Provider 返回可操作错误。
 - Provider 连接、认证、429、Quota、超时、无效响应和 Adapter 异常映射为稳定且脱敏的失败分类。
 - Run detail、Events、Trace/Evidence 和 SDK timeline 的公开失败字段一致。
+- PI `stopReason=length` 归一为 `model_output_limit_reached/output_limit`，截断文本不能成为 succeeded 结果。
+- 默认助手新 Session、Low reasoning 的普通短任务以 300 秒内完成为开发验收目标；120 秒无进展和 Project 默认 900 秒硬期限仍由服务端独立执行。
 
 ### 7.4 Desktop 与 SDK
 

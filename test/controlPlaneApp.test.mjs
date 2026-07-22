@@ -1148,6 +1148,9 @@ test("Control Plane creates Project-first run with internal workspace view", asy
     assert.equal(builtInDefaultRunResponse.json().resolvedAgentPackageSource, "waggle_builtin_default");
     assert.equal(builtInDefaultRunResponse.json().resolvedAgentId, "default");
     assert.equal(builtInDefaultRunResponse.json().resolvedAgentSource, "package_default");
+    const builtInDefaultModelSurfaceResponse = await app.inject({ method: "GET", url: `/waggle/v1/runs/${builtInDefaultRunResponse.json().runId}/run-model-surface` });
+    assert.equal(builtInDefaultModelSurfaceResponse.statusCode, 200);
+    assert.deepEqual(builtInDefaultModelSurfaceResponse.json().runModelSurface.settings, { reasoningEffort: "medium", maxOutputTokens: 4096 });
 
     const bindProjectPackageResponse = await app.inject({ method: "POST", url: `/waggle/v1/projects/${project.projectId}/agent-packages`, payload: { packageId: "sample.assistant", versionRange: "^0.7.0", defaultFor: ["chat"], defaultAgentId: "default" } });
     assert.equal(bindProjectPackageResponse.statusCode, 201);

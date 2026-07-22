@@ -286,6 +286,7 @@ export class LocalRunExecutionService {
     }
     const runPermissionBoundary = storageRecordToRunPermissionBoundary(boundaryRecord);
     const allowedTools = await this.resolveAllowedTools(runPermissionBoundary);
+    const runModelSurface = run.runModelSurfaceId === undefined ? undefined : await this.repositories.runModelSurfaces.get(run.runModelSurfaceId);
     const workspaceView = run.workspaceViewId === undefined ? undefined : await this.repositories.runWorkspaceViews.get(run.workspaceViewId);
     const sandbox = workspaceView === undefined ? {
       runRoot: `/waggle/runs/${run.id}`,
@@ -326,6 +327,7 @@ export class LocalRunExecutionService {
           gateway: "waggle_model_gateway",
           source: run.runModelSurfaceId === undefined ? (run.model === undefined ? "waggle_default" : "run_request") : "run_model_surface",
           ...(run.runModelSurfaceId === undefined ? {} : { runModelSurfaceId: run.runModelSurfaceId }),
+          ...(runModelSurface === undefined ? {} : { settings: runModelSurface.settings }),
           rawProviderKeysAvailableToRunner: false
         },
       eventSink: new RepositoryRuntimeEventSink(this.repositories, run.id, this.now, () => abortScope.recordProgress()),

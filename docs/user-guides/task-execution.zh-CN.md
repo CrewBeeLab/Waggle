@@ -359,6 +359,7 @@ summary 包含文件状态、增删行数、hash 与 `contentAvailability`；文
 | 模型 provider 返回 `401` | provider key 缺失、过期，或 Control Plane 进程 / 容器内不可见。 | 重新 `waggle connect`，在运行中的进程 / 容器里设置环境变量，或传 run-scoped inline credential 且 `persist=false`。 |
 | `run.failed` 的 `category=quota` | Provider 账号余额或资源包不可用；`providerCode` 可能为 `1113`。 | 检查对应 Connection 的 Provider 账号，不要自动切换到另一个 Connection。 |
 | `category=rate_limit/connection/timeout` 且 `retryable=true` | Provider 限流、区域端点暂时不可达或请求超时。 | 按退避策略重试同一显式 Connection；先用 `model:endpoint-smoke` 区分 HTTP/auth 与连接失败。 |
+| `category=output_limit`、`code=model_output_limit_reached` | Provider 在完整回答前达到本次 Run 的输出 token 上限。 | 缩小任务范围，或在确认模型能力和成本后显式提高 `modelRequest.settings.maxOutputTokens`；不要把截断回答当作成功，也不要盲目重试相同请求。 |
 | `category=invalid_response/adapter` | Provider 响应不兼容，或 RuntimeAdapter 内部失败。 | 不要盲目重试；查看服务端诊断并确认 Provider kind/model 配置。 |
 | `workspace_shell_requires_local_filesystem` | workspace 没有具体 local / managed filesystem root。 | 使用 `desktop-default`，或绑定 `managed_workspace` / `process_local`，并检查 `/projects/:id/filesystem`。 |
 | `shell_policy_default_deny` | Project 或 filesystem binding 的 shell mode 是 `deny`。 | Direct Mode 使用 `templateId: "desktop-default"`，或绑定 `shellMode: "ask"` / `allow`。 |
@@ -367,6 +368,8 @@ summary 包含文件状态、增删行数、hash 与 `contentAvailability`；文
 | UI 事件不完整 | client 漏了 SSE frame，或完成后才打开页面。 | 回放 `/events?afterSequence=<n>`，或直接读取 `/trace` 与 `/evidence`。 |
 
 模型失败的恢复判断以 Run detail、Event、Trace/Evidence 中一致的 `code/category/retryable` 为准。`message/reason` 是规范化安全文本，不包含 Provider 原始响应正文。
+
+默认助手的普通短任务使用 Low reasoning 时，本地开发验收目标为 300 秒内完成；这是回归目标，不是 Provider SLA。运行期间只要事件持续推进，客户端应继续观察同一个 Run。120 秒无进展 watchdog 与 Project 默认 900 秒硬上限由服务端负责，前端超时不能成为重复创建 Run 的依据。
 
 ## 选择 CLI、HTTP 还是 SDK
 

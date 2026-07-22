@@ -34,6 +34,12 @@
     "instructions": ["Answer with safe, general assistance", "Use only declared low-risk tools", "Do not perform product business writes"],
     "nonGoals": ["Product business writes", "Host system access", "Arbitrary network access", "Self-modification"]
   },
+  "model": {
+    "settings": {
+      "reasoningEffort": "medium",
+      "maxOutputTokens": 4096
+    }
+  },
   "toolManifest": {
     "allowedTools": ["waggle.memory.recall", "waggle.event.emit", "workspace.tree", "workspace.read", "workspace.glob", "workspace.search", "workspace.artifact.create", "shell.exec"]
   },

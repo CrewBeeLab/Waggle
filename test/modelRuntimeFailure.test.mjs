@@ -20,6 +20,7 @@ test("PI model failure classifier exposes stable bounded recovery metadata", () 
     [Object.assign(new Error('{"code":"1113","message":"余额不足或无可用资源包"}'), { status: 429, code: "1113" }), "model_provider_quota_exhausted", "quota", false, 429],
     [Object.assign(new Error("request timed out"), { cause: { code: "ETIMEDOUT" } }), "model_provider_timeout", "timeout", true, undefined],
     [new Error("response schema validation failed: secret=RAW_SCHEMA_SECRET"), "model_provider_invalid_response", "invalid_response", false, undefined],
+    [new Error("model_output_limit_reached"), "model_output_limit_reached", "output_limit", false, undefined],
     [new Error("adapter invariant failed: password=RAW_PASSWORD"), "model_adapter_failed", "adapter", false, undefined]
   ];
 

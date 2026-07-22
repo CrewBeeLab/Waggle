@@ -473,6 +473,46 @@ test("LocalRunExecutionService packs OpenCode-like session and project history i
   assert.match(contextText, /selectedText/);
 });
 
+test("LocalRunExecutionService carries persisted RunModelSurface settings into the runtime", async () => {
+  const services = await createLifecycleServices();
+  const { runId, sessionId } = await createRuntimeTestRun(services, "runtime_model_settings", "use a bounded low-reasoning model call");
+  const surfaceId = `rms_${runId}`;
+  await services.repositories.runModelSurfaces.upsert({
+    id: surfaceId,
+    runId,
+    sessionId,
+    agentPackageId: "sample.assistant",
+    actorRef: "user_runtime_model_settings",
+    providerId: "zai",
+    modelId: "glm-5.2",
+    credentialSource: "none",
+    settings: { temperature: 0.1, maxOutputTokens: 2048, reasoningEffort: "low" },
+    resolvedFrom: ["run_model_request"],
+    policyHash: "sha256:model-settings",
+    resolvedAt: "2026-05-30T00:00:00.000Z",
+    explain: []
+  });
+  const storedRun = await services.repositories.agentRuns.get(runId);
+  await services.repositories.agentRuns.upsert({
+    ...storedRun,
+    runModelSurfaceId: surfaceId,
+    model: { providerId: "zai", model: "glm-5.2", thinkingLevel: "medium" }
+  });
+  let capturedModel;
+  const result = await new LocalRunExecutionService(services.repositories, {
+    runtimeAdapter: {
+      id: "model-settings-runtime",
+      kind: "mock",
+      execute: async (input) => {
+        capturedModel = input.model;
+        return { runId: input.runId, status: "completed", finalText: "settings captured" };
+      }
+    }
+  }).executeRun({ runId, workerId: "worker_runtime_model_settings", poolId: "pool_runtime_model_settings" });
+  assert.equal(result.run.status, "succeeded");
+  assert.deepEqual(capturedModel.settings, { temperature: 0.1, maxOutputTokens: 2048, reasoningEffort: "low" });
+});
+
 test("LocalRunExecutionService propagates cancellation and timeout to running adapters", async () => {
   let tick = 0;
   const now = () => `2026-05-30T00:15:${String(tick++).padStart(2, "0")}.000Z`;

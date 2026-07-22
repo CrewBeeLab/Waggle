@@ -104,7 +104,7 @@ export const agentRunRecordJsonSchema = {
       required: ["code", "category", "reason", "retryable"],
       properties: {
         code: { type: "string" },
-        category: { enum: ["connection", "authentication", "rate_limit", "quota", "timeout", "invalid_response", "adapter", "runtime", "cancelled", "expired"] },
+        category: { enum: ["connection", "authentication", "rate_limit", "quota", "timeout", "output_limit", "invalid_response", "adapter", "runtime", "cancelled", "expired"] },
         reason: { type: "string" },
         retryable: { type: "boolean" },
         upstreamStatus: { type: "integer", minimum: 100, maximum: 599 },

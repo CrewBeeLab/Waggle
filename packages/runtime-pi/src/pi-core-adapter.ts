@@ -292,7 +292,7 @@ function createLocalModelRegistration(input: RuntimeExecutionInput): PiCoreModel
 function createPiAgentLoopConfig(input: RuntimeExecutionInput, modelBinding: PiCoreModelBinding): AgentLoopConfig {
   return {
     model: modelBinding.model,
-    ...(input.model.thinkingLevel === undefined || input.model.thinkingLevel === "off" ? {} : { reasoning: input.model.thinkingLevel }),
+    ...resolvePiModelExecutionSettings(input.model, modelBinding.model.maxTokens),
     sessionId: input.sessionId,
     toolExecution: "sequential",
     convertToLlm: (messages) => messages.flatMap((message) => isLlmMessage(message) ? [message] : []),
@@ -304,6 +304,20 @@ function createPiAgentLoopConfig(input: RuntimeExecutionInput, modelBinding: PiC
       return { isError: status === "deny" || status === "error" };
     },
     shouldStopAfterTurn: ({ message }) => !message.content.some((content) => content.type === "toolCall")
+  };
+}
+
+export function resolvePiModelExecutionSettings(model: RuntimeExecutionInput["model"], modelMaxTokens: number): Pick<AgentLoopConfig, "temperature" | "maxTokens" | "reasoning"> {
+  const temperature = model.settings?.temperature;
+  const requestedMaxTokens = model.settings?.maxOutputTokens;
+  const reasoningEffort = model.settings?.reasoningEffort;
+  const reasoning = reasoningEffort === "none" ? undefined : reasoningEffort ?? (model.thinkingLevel === "off" ? undefined : model.thinkingLevel);
+  return {
+    ...(typeof temperature === "number" && Number.isFinite(temperature) ? { temperature } : {}),
+    ...(typeof requestedMaxTokens === "number" && Number.isFinite(requestedMaxTokens) && requestedMaxTokens > 0
+      ? { maxTokens: Math.min(Math.floor(requestedMaxTokens), modelMaxTokens) }
+      : {}),
+    ...(reasoning === undefined ? {} : { reasoning })
   };
 }
 
@@ -437,12 +451,14 @@ function extractFinalAssistantText(messages: readonly AgentMessage[]): string | 
   return finalAssistant.content.flatMap((content) => content.type === "text" ? [content.text] : []).join("").trim() || undefined;
 }
 
-function extractTerminalAssistantFailure(messages: readonly AgentMessage[]): { readonly status: "failed" | "cancelled"; readonly error: string } | undefined {
+export function extractTerminalAssistantFailure(messages: readonly AgentMessage[]): { readonly status: "failed" | "cancelled"; readonly error: string } | undefined {
   const assistantMessages = messages.filter((message) => typeof message === "object" && message !== null && "role" in message && message.role === "assistant");
   const finalAssistant = assistantMessages.at(-1);
-  if (finalAssistant === undefined || !("stopReason" in finalAssistant) || (finalAssistant.stopReason !== "error" && finalAssistant.stopReason !== "aborted")) {
+  if (finalAssistant === undefined || !("stopReason" in finalAssistant)) {
     return undefined;
   }
+  if (finalAssistant.stopReason === "length") return { status: "failed", error: "model_output_limit_reached" };
+  if (finalAssistant.stopReason !== "error" && finalAssistant.stopReason !== "aborted") return undefined;
   const error = "errorMessage" in finalAssistant && typeof finalAssistant.errorMessage === "string" && finalAssistant.errorMessage.length > 0 ? finalAssistant.errorMessage : `provider_stream_${finalAssistant.stopReason}`;
   return { status: finalAssistant.stopReason === "aborted" ? "cancelled" : "failed", error };
 }

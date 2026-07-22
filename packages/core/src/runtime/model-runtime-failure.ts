@@ -5,6 +5,7 @@ const connectionPattern = /\b(?:connection error|connection reset|econnreset|eco
 const authenticationPattern = /\b(?:unauthori[sz]ed|forbidden|authentication failed|invalid api key|token expired|incorrect token|credential ref unresolved|api key (?:is )?required|missing api key)\b/i;
 const rateLimitPattern = /\b(?:rate.?limit|too many requests|requests? too frequent)\b/i;
 const quotaPattern = /(?:余额不足|无可用资源包|资源包不足|insufficient (?:quota|balance|credit)|quota exhausted|billing)/i;
+const outputLimitPattern = /\bmodel_output_limit_reached\b/i;
 const invalidResponsePattern = /\b(?:invalid|malformed|unexpected) (?:json|response|schema|payload)|schema validation|protocol error|parse error\b/i;
 const transportCodes = new Set(["ECONNRESET", "ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ETIMEDOUT", "ABORT_ERR", "UND_ERR_SOCKET"]);
 
@@ -28,6 +29,9 @@ export function classifyModelRuntimeFailure(error: unknown): ModelRuntimeFailure
   }
   if (upstreamStatus === 408 || upstreamStatus === 504 || timeoutPattern.test(message)) {
     return { code: "model_provider_timeout", category: "timeout", message: "Model provider request timed out. Retry the Run.", retryable: true, ...metadata };
+  }
+  if (outputLimitPattern.test(message)) {
+    return { code: "model_output_limit_reached", category: "output_limit", message: "Model output limit reached before a complete answer. Increase the Run output budget or narrow the task.", retryable: false, ...metadata };
   }
   if (connectionPattern.test(message) || upstreamStatus === 500 || upstreamStatus === 502 || upstreamStatus === 503) {
     return { code: "model_provider_connection_failed", category: "connection", message: "Model provider connection failed. Retry when the endpoint is reachable.", retryable: true, ...metadata };
