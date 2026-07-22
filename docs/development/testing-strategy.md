@@ -18,6 +18,7 @@ Integration tests use mock products and real Control Plane paths: a mock Product
 | Packaged Docker integration | Desktop, SDK, HTTP/SSE, storage, deployment, or package content changed. | Start `dist/packages/waggle-0.7.0-development` with Docker Compose and verify public endpoints plus a real run. |
 | Live model run smoke | Runtime adapter, model gateway, SSE/event loop, tool loop, or Desktop-visible behavior changed. | Create a project/session/run, execute it, inspect `/events` and `/evidence`. |
 | Complex tool live acceptance | Tool lifecycle, trace storage, terminal convergence, confirmation resume, SSE recovery, or coding-agent reliability changed. | Run `corepack pnpm tool-live:acceptance`; see [tool-live-acceptance.zh-CN.md](./tool-live-acceptance.zh-CN.md). |
+| Deployment resilience acceptance | Attention retention、Events/Attention/Active Task 反复长故障恢复或 accepted Run authority 需要部署态证据。 | 在隔离 development Compose 上运行 `corepack pnpm resilience:acceptance`；见 [resilience-acceptance.zh-CN.md](./resilience-acceptance.zh-CN.md)。 |
 | Benchmark smoke | You need repeatable Waggle-loop benchmark evidence. | Root `benchmarks/scripts/waggle-native-smoke.mjs` while Waggle is running. |
 
 `npm run check` expands to diagnostics, tests, typecheck, and build verification. It is the normal completion gate for `waggle/` source changes.
@@ -45,6 +46,8 @@ node --test --test-name-pattern "Control Plane creates Project-first run with in
 ```
 
 Prefer focused commands while developing, but finish with `npm run check` unless the change is documentation-only and the relevant diagnostics are explicitly recorded.
+
+WCP-RESILIENCE-002 不对共享 Control Plane 注入故障。必须从当前源码重建 development package，使用独立 Compose project、独立 PostgreSQL volume 和默认关闭的 deterministic acceptance runtime；正式 1/2/3/5 分钟窗口、快速接线模式、脱敏报告及清理命令见 [部署态 Retention 与长故障安全验收](./resilience-acceptance.zh-CN.md)。
 
 ## Test file map
 

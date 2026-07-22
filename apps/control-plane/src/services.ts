@@ -5,6 +5,7 @@ import {
   AgentSessionRepositoryService,
   CallbackDeliveryService,
   InMemoryModelCredentialSecretStore,
+  LocalMockRuntimeAdapter,
   LocalRunExecutionService,
   ProjectFileService,
   ProjectArtifactService,
@@ -60,17 +61,20 @@ export async function createControlPlaneServices(config: ControlPlaneConfig): Pr
   await seedControlPlaneModelConnections(config, storage, modelCatalog);
   const modelSecretStore = new InMemoryModelCredentialSecretStore();
   const workspaces = new WorkspaceManager({ repositories: storage.repositories, dataRoot: config.workspace.parent });
+  const runtimeAdapter = config.runtime.acceptanceAdapter === "local-mock"
+    ? new LocalMockRuntimeAdapter()
+    : new PiCoreAdapter({
+        toolExecutor: "RuntimeToolExecutor",
+        eventSink: "RuntimeEventSink",
+        contextPackager: "Waggle Context Packager",
+        modelGateway: "Waggle Model Gateway",
+        modelGatewayClient: createEnvironmentPiModelGateway({
+          secretStoreCredentialResolver: ({ credentialRef }) => modelSecretStore.resolve(credentialRef.ref)
+        })
+      });
   const runExecutions = new LocalRunExecutionService(storage.repositories, {
     defaultModel: config.modelGateway.defaultModel,
-    runtimeAdapter: new PiCoreAdapter({
-      toolExecutor: "RuntimeToolExecutor",
-      eventSink: "RuntimeEventSink",
-      contextPackager: "Waggle Context Packager",
-      modelGateway: "Waggle Model Gateway",
-      modelGatewayClient: createEnvironmentPiModelGateway({
-        secretStoreCredentialResolver: ({ credentialRef }) => modelSecretStore.resolve(credentialRef.ref)
-      })
-    })
+    runtimeAdapter
   });
   await runExecutions.reapExpiredRuns();
   const staleRunSweep = globalThis.setInterval(() => {

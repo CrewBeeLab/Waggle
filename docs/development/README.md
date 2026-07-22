@@ -17,6 +17,7 @@ These documents are for Waggle maintainers and implementation contributors. They
 | [observability.md](./observability.md) | Observability model. |
 | [testing-strategy.md](./testing-strategy.md) | Testing strategy and verification surfaces. |
 | [tool-live-acceptance.zh-CN.md](./tool-live-acceptance.zh-CN.md) | 复杂编程任务、高频工具调用、故障恢复和 5+1 live 验收。 |
+| [resilience-acceptance.zh-CN.md](./resilience-acceptance.zh-CN.md) | 部署态 Attention retention、反复长故障恢复与 accepted Run authority 验收。 |
 
 ## Protocol, permissions, runtime, and integrations
 

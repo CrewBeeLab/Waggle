@@ -19,6 +19,7 @@
     "test": "npm run build:ts && node --test",
     "test:e2e:complex-tool": "npm run build:ts && node --test --test-name-pattern \"Control Plane creates a project, auto-creates a session, executes a multi-step tool task, and verifies the result\" test/controlPlaneApp.test.mjs",
     "tool-live:acceptance": "node scripts/tool-live-acceptance.mjs",
+    "resilience:acceptance": "node scripts/resilience-acceptance.mjs",
     "test:contract": "npm run build:ts && node --test test/framework.test.mjs test/mvpStorage.test.mjs test/permissionGuard.test.mjs",
     "build:ts": "tsc -b",
     "build:contracts": "node scripts/build.mjs",

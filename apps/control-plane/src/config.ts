@@ -20,6 +20,7 @@ export interface ControlPlaneConfig {
   };
   readonly runtime: {
     readonly defaultAdapter: "pi";
+    readonly acceptanceAdapter?: "local-mock";
     readonly sandboxRunnerImage: "sandbox_runner_image";
     readonly runnerApp: "apps/runner";
   };
@@ -93,6 +94,8 @@ export interface ControlPlaneEnvironment {
   readonly WAGGLE_MODEL_BASE_URL?: string;
   readonly WAGGLE_MODEL_CREDENTIAL_ENV?: string;
   readonly WAGGLE_MODEL_THINKING_LEVEL?: string;
+  readonly WAGGLE_DEPLOYMENT_ENV?: string;
+  readonly WAGGLE_ACCEPTANCE_RUNTIME_ADAPTER?: string;
   readonly WAGGLE_MODEL_CONNECTION_SEED_FILE?: string;
   readonly WAGGLE_CALLBACK_HMAC_SECRET?: string;
   readonly WAGGLE_DEVELOPER_API_TOKEN?: string;
@@ -121,6 +124,7 @@ function parsePort(value: string | undefined): number {
 export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = process.env): ControlPlaneConfig {
   const profile = parseProfile(env[storageEnvironmentVariables.profile]);
   const driver = parseStorageDriver(env[storageEnvironmentVariables.driver], profile);
+  const acceptanceAdapter = parseAcceptanceRuntimeAdapter(env.WAGGLE_ACCEPTANCE_RUNTIME_ADAPTER, env.WAGGLE_DEPLOYMENT_ENV, profile);
   const defaultSqliteConfig = defaultDesktopLocalStorageConfig.sqlite;
   if (defaultSqliteConfig === undefined) {
     throw new Error("desktop-local default SQLite config is missing");
@@ -167,6 +171,10 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
       rawProviderKeysAvailableToRunner: false,
       ...(env.WAGGLE_MODEL_CONNECTION_SEED_FILE === undefined ? {} : { connectionSeedFile: env.WAGGLE_MODEL_CONNECTION_SEED_FILE })
     },
+    runtime: {
+      ...defaultControlPlaneConfig.runtime,
+      ...(acceptanceAdapter === undefined ? {} : { acceptanceAdapter })
+    },
     callbackDelivery: env.WAGGLE_CALLBACK_HMAC_SECRET === undefined ? {} : { hmacSecret: env.WAGGLE_CALLBACK_HMAC_SECRET },
     developerApi: env.WAGGLE_DEVELOPER_API_TOKEN === undefined ? {} : { token: env.WAGGLE_DEVELOPER_API_TOKEN },
     workspace: {
@@ -174,6 +182,15 @@ export function loadControlPlaneConfigFromEnv(env: ControlPlaneEnvironment = pro
     },
     storage
   };
+}
+
+function parseAcceptanceRuntimeAdapter(value: string | undefined, deploymentEnvironment: string | undefined, profile: WaggleProfile): "local-mock" | undefined {
+  if (value === undefined || value.trim().length === 0) return undefined;
+  if (value !== "local-mock") throw new Error(`Unsupported acceptance runtime adapter: ${value}`);
+  if (deploymentEnvironment !== "development" || (profile !== "developer-lite" && profile !== "desktop-local")) {
+    throw new Error("The local-mock acceptance runtime is restricted to explicit development developer-lite/desktop-local deployments");
+  }
+  return value;
 }
 
 function defaultWorkspaceParentFor(profile: WaggleProfile): string {
