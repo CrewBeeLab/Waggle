@@ -1,6 +1,7 @@
 export { createSdkSchemaDescriptor, type SdkSchemaDescriptor, type SdkSchemaRuntime } from "./schema-descriptor.js";
 export { activeTaskItemJsonSchema, activeTaskItemSchemaDescriptor, activeTaskSnapshotResponseJsonSchema, activeTaskSnapshotResponseSchemaDescriptor } from "./active-task-schema.js";
 export { taskAttentionFeedResponseJsonSchema, taskAttentionFeedResponseSchemaDescriptor, taskAttentionItemJsonSchema, taskAttentionItemSchemaDescriptor } from "./attention-schema.js";
+export { governedRunEvidenceResponseJsonSchema, governedRunEvidenceResponseSchemaDescriptor } from "./governed-evidence-schema.js";
 export { agentPackageManifestJsonSchema, agentPackageManifestSchemaDescriptor } from "./agent-package-schema.js";
 export { runPermissionBoundaryJsonSchema, runPermissionBoundarySchemaDescriptor } from "./run-permission-boundary-schema.js";
 export { memoryRecordJsonSchema, memoryRecordSchemaDescriptor } from "./memory-schema.js";
@@ -23,6 +24,7 @@ export { createProjectRequestZodSchema, createProjectRunRequestZodSchema, produc
 import { agentPackageManifestJsonSchema, agentPackageManifestSchemaDescriptor } from "./agent-package-schema.js";
 import { activeTaskItemJsonSchema, activeTaskItemSchemaDescriptor, activeTaskSnapshotResponseJsonSchema, activeTaskSnapshotResponseSchemaDescriptor } from "./active-task-schema.js";
 import { taskAttentionFeedResponseJsonSchema, taskAttentionFeedResponseSchemaDescriptor, taskAttentionItemJsonSchema, taskAttentionItemSchemaDescriptor } from "./attention-schema.js";
+import { governedRunEvidenceResponseJsonSchema, governedRunEvidenceResponseSchemaDescriptor } from "./governed-evidence-schema.js";
 import { runPermissionBoundaryJsonSchema, runPermissionBoundarySchemaDescriptor } from "./run-permission-boundary-schema.js";
 import { memoryRecordJsonSchema, memoryRecordSchemaDescriptor } from "./memory-schema.js";
 import { permissionDecisionInputJsonSchema, permissionDecisionInputSchemaDescriptor, permissionDecisionOutputJsonSchema, permissionDecisionOutputSchemaDescriptor } from "./permission-schema.js";
@@ -45,6 +47,7 @@ export const sdkSchemaDescriptors = [
   activeTaskSnapshotResponseSchemaDescriptor,
   taskAttentionItemSchemaDescriptor,
   taskAttentionFeedResponseSchemaDescriptor,
+  governedRunEvidenceResponseSchemaDescriptor,
   agentPackageManifestSchemaDescriptor,
   createProjectRequestSchemaDescriptor,
   publicProjectWorkspaceSummarySchemaDescriptor,
@@ -131,6 +134,7 @@ export const sdkJsonSchemaContracts = [
   activeTaskSnapshotResponseJsonSchema,
   taskAttentionItemJsonSchema,
   taskAttentionFeedResponseJsonSchema,
+  governedRunEvidenceResponseJsonSchema,
   agentPackageManifestJsonSchema,
   createProjectRequestJsonSchema,
   publicProjectWorkspaceSummaryJsonSchema,

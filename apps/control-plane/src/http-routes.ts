@@ -5,6 +5,7 @@ import { registerAgentPackageHttpRoutes } from "./http/agent-package-http-routes
 import { registerAgentRunHttpRoutes } from "./http/agent-run-http-routes.js";
 import { registerAgentSessionHttpRoutes } from "./http/agent-session-http-routes.js";
 import { registerAttentionHttpRoutes } from "./http/attention-http-routes.js";
+import { registerGovernedEvidenceHttpRoutes } from "./http/governed-evidence-http-routes.js";
 import { registerDevConsoleHttpRoutes } from "./http/dev-console-http-routes.js";
 import { registerExplainHttpRoutes } from "./http/explain-http-routes.js";
 import { registerGovernanceHttpRoutes } from "./http/governance-http-routes.js";
@@ -33,6 +34,7 @@ export function registerControlPlaneHttpRoutes({ app, config, services }: Regist
   registerAgentSessionHttpRoutes({ app, services });
   registerActiveTaskHttpRoutes({ app, services });
   registerAttentionHttpRoutes({ app, services });
+  registerGovernedEvidenceHttpRoutes({ app, services });
   registerAgentRunHttpRoutes({ app, config, services });
   registerGovernanceHttpRoutes({ app, services });
   registerWorkerHttpRoutes({ app, config, services });

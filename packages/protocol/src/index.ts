@@ -152,6 +152,7 @@ export type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEn
 export type { RunnerSchedulingInput, RunnerWorkerPoolManifest, RunnerWorkerRecord } from "./worker.js";
 export type { WaggleErrorCode, WaggleErrorCodeCategory, WaggleErrorCodeDefinition } from "./error-codes.js";
 export { waggleErrorCodeRegistry } from "./error-codes.js";
+export type { GovernedEvidenceDetail, GovernedEvidenceDetailStatus, GovernedEvidenceOutcome, GovernedEvidenceResourceScope, GovernedEvidenceStage, GovernedEvidenceSummary, GovernedEvidenceValidationStatus, GovernedRunEvidenceResponse } from "./governed-evidence.js";
 export type {
   RuntimeAdapter,
   RuntimeAdapterContract,

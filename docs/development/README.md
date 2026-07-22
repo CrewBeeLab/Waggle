@@ -13,6 +13,7 @@ These documents are for Waggle maintainers and implementation contributors. They
 | [storage-profile-architecture.md](./storage-profile-architecture.md) | SQLite/PostgreSQL storage capability architecture. |
 | [model-catalog-connections-requirements.md](./model-catalog-connections-requirements.md) | Model Catalog, reusable Connection, frontend/backend integration, security, and acceptance requirements. |
 | [artifact-center-contract.zh-CN.md](./artifact-center-contract.zh-CN.md) | Artifact Center 公共合同、前端接入、安全预览、分块下载和生命周期语义。 |
+| [governed-evidence-contract.zh-CN.md](./governed-evidence-contract.zh-CN.md) | 普通用户 Governed Run Evidence 类型、分页、脱敏、生命周期与前端接入。 |
 | [filesystem-design-v0.1.md](./filesystem-design-v0.1.md) | Filesystem binding, Desktop local, Docker managed workspace, and bind-mount design. |
 | [observability.md](./observability.md) | Observability model. |
 | [testing-strategy.md](./testing-strategy.md) | Testing strategy and verification surfaces. |

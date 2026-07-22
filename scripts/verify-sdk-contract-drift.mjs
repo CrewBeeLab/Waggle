@@ -15,7 +15,8 @@ const requiredSchemaTypeNames = [
   "BusinessEffectProposal",
   "ConfirmationResult",
   "ProjectArtifactsResponse",
-  "ProjectArtifactContentResponse"
+  "ProjectArtifactContentResponse",
+  "GovernedRunEvidenceResponse"
 ];
 
 const requiredErrorCodes = [
@@ -35,7 +36,10 @@ const requiredErrorCodes = [
   "artifact_gone",
   "artifact_content_changed",
   "artifact_content_too_large",
-  "artifact_preview_unsupported"
+  "artifact_preview_unsupported",
+  "invalid_governed_evidence_request",
+  "governed_evidence_cursor_invalid",
+  "governed_evidence_gone"
 ];
 
 const scriptDir = fileURLToPath(new URL(".", import.meta.url));
@@ -99,6 +103,7 @@ if (openApi?.paths?.["/waggle/v1/sessions/{sessionId}/runs"]?.post?.requestBody?
 if (openApi?.paths?.["/waggle/v1/sessions/{sessionId}/runs"]?.get?.responses?.["200"]?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/AgentRunListResponse") failures.push("OpenAPI session run list response must reference AgentRunListResponse schema");
 if (openApi?.paths?.["/waggle/v1/projects/{projectId}/artifacts"]?.get?.responses?.["200"]?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/ProjectArtifactsResponse") failures.push("OpenAPI artifact list response must reference ProjectArtifactsResponse schema");
 if (openApi?.paths?.["/waggle/v1/projects/{projectId}/artifacts/{artifactId}/content"]?.get?.responses?.["200"]?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/ProjectArtifactContentResponse") failures.push("OpenAPI artifact content response must reference ProjectArtifactContentResponse schema");
+if (openApi?.paths?.["/waggle/v1/runs/{runId}/governed-evidence"]?.get?.responses?.["200"]?.content?.["application/json"]?.schema?.$ref !== "#/components/schemas/GovernedRunEvidenceResponse") failures.push("OpenAPI governed evidence response must reference GovernedRunEvidenceResponse schema");
 
 const compatibilityMatrixPath = process.env.WAGGLE_COMPATIBILITY_MATRIX;
 if (compatibilityMatrixPath) {

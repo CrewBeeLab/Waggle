@@ -33,6 +33,7 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
       modelConnections: true,
       activeTaskSnapshot: true,
       taskAttentionFeed: true,
+      governedRunEvidence: { version: "v1", maximumPageSize: 50 },
       artifactCenter: true,
       artifactContent: true,
       artifactDownload: true,
@@ -300,6 +301,7 @@ function responsesForRoute(method: string, path: string): JsonObject {
     "404": { $ref: "#/components/responses/NotFound" },
     "409": { $ref: "#/components/responses/Conflict" },
     ...(path === "/waggle/v1/attention" ? { "410": jsonResponse("Attention cursor is older than retained source history", "AttentionCursorExpiredResponse") } : {}),
+    ...(path === "/waggle/v1/runs/:runId/governed-evidence" ? { "410": jsonResponse("Governed Evidence is no longer available for this Project or Session", "ErrorResponse") } : {}),
     ...(path.includes("/artifacts") ? { "410": jsonResponse("Artifact or Project lifecycle no longer permits access", "ErrorResponse") } : {}),
     ...(path.endsWith("/artifacts/:artifactId/content") ? {
       "413": jsonResponse("Requested artifact chunk exceeds the public byte bound", "ErrorResponse"),
@@ -360,6 +362,7 @@ function responseSchemaNameForRoute(method: string, path: string): string | unde
   if (method === "GET" && path === "/waggle/v1/runs/:runId") return "AgentRunRecord";
   if (path === "/waggle/v1/runs/:runId/events") return "RunEventsResponse";
   if (path === "/waggle/v1/runs/:runId/trace") return "RunTraceResponse";
+  if (method === "GET" && path === "/waggle/v1/runs/:runId/governed-evidence") return "GovernedRunEvidenceResponse";
   if (path === "/waggle/v1/runs/:runId/run-permission-boundary") return "RunPermissionBoundary";
   if (path === "/waggle/v1/runs/:runId/provider-surface") return "RunProviderSurfaceResponse";
   if (path === "/waggle/v1/runs/:runId/provider-surface/explain") return "RunProviderSurfaceExplainResponse";
@@ -413,6 +416,11 @@ function routeParameters(method: string, path: string): readonly JsonObject[] {
   if (method === "GET" && path === "/waggle/v1/active-tasks") {
     parameters.push({ name: "cursor", in: "query", required: false, schema: { type: "string" }, description: "Opaque continuation cursor bound to the first page snapshot." });
     parameters.push({ name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 100, default: 50 } });
+    parameters.push({ name: "actorRef", in: "query", required: false, schema: { type: "string" }, description: "Optional narrowing hint; deployment authentication remains the authorization authority." });
+  }
+  if (method === "GET" && path === "/waggle/v1/runs/:runId/governed-evidence") {
+    parameters.push({ name: "cursor", in: "query", required: false, schema: { type: "string" }, description: "Opaque continuation cursor bound to this Run and caller narrowing scope." });
+    parameters.push({ name: "limit", in: "query", required: false, schema: { type: "integer", minimum: 1, maximum: 50, default: 20 } });
     parameters.push({ name: "actorRef", in: "query", required: false, schema: { type: "string" }, description: "Optional narrowing hint; deployment authentication remains the authorization authority." });
   }
   return parameters;

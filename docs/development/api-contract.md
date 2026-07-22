@@ -118,7 +118,7 @@ Clients should render Session list status, activity, latest Run navigation, and 
 
 ## Public event and Evidence projection
 
-`/runs/:runId/events`, typed/legacy SSE, `/trace`, `/audit`, `/tool-calls`, and `/evidence` are product-facing projections. They must not return runtime persistence records or provider-native payloads.
+`/runs/:runId/events` and typed/legacy SSE are product-facing timeline projections. `/runs/:runId/governed-evidence` is the typed, bounded ordinary-user Evidence projection. `/trace`, `/audit`, `/tool-calls`, and `/evidence` remain Developer Mode projections and must not be used to synthesize ordinary Evidence UI. No projection may return runtime persistence records or provider-native payloads.
 
 Runtime PI text and thinking updates project to:
 
