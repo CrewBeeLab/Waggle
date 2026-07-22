@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { buildReviewFixture, buildReviewRelationship } from "./tool-live-review-fixture.mjs";
 
 const execFileAsync = promisify(execFile);
 const scriptRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +22,7 @@ const outputDir = path.resolve(options.outputDir ?? path.join(repositoryRoot, ".
 const packageManifest = JSON.parse(await readFile(options.packagePath ?? defaultPackagePath, "utf8"));
 const fixtureDir = path.resolve(options.fixtureDir ?? defaultFixtureDir);
 const cases = [];
+const reviewRelationships = [];
 const preflight = {};
 let resourceMetrics;
 let stopResourceMonitor;
@@ -50,7 +52,9 @@ try {
   fatalError = safeError(error);
 } finally {
   resourceMetrics = stopResourceMonitor === undefined ? undefined : await stopResourceMonitor();
-  const report = await buildReport({ cases, fatalError, preflight, resourceMetrics });
+  const reviewFixture = buildReviewFixture({ batchId, keepProjects: options.keepProjects, relationships: reviewRelationships });
+  await writeFile(path.join(outputDir, "desktop-review-fixture.json"), `${JSON.stringify(reviewFixture, null, 2)}\n`, "utf8");
+  const report = await buildReport({ cases, fatalError, preflight, resourceMetrics, reviewFixture });
   await writeFile(path.join(outputDir, "report.json"), `${JSON.stringify(report, null, 2)}\n`, "utf8");
   await writeFile(path.join(outputDir, "report.md"), renderMarkdown(report), "utf8");
   process.stdout.write(`WCP-TOOL-LIVE-001 report: ${path.join(outputDir, "report.json")}\n`);
@@ -142,7 +146,32 @@ async function executeCase(input) {
       await writeFile(path.join(outputDir, `${input.caseName}-failure.json`), `${JSON.stringify(sanitizeEvidence(bestEffort), null, 2)}\n`, "utf8");
     }
   } finally {
-    const cleanup = options.keepProjects ? { skipped: true } : await cleanupCase(raw);
+    const cleanup = options.keepProjects ? { skipped: true, reason: "retained_for_desktop_review" } : await cleanupCase(raw);
+    const reviewRelationship = buildReviewRelationship({
+      caseName: input.caseName,
+      raw,
+      packageManifest,
+      keepProjects: options.keepProjects,
+      cleanup
+    });
+    if (reviewRelationship !== undefined) reviewRelationships.push(reviewRelationship);
+    const relationshipCaptured = reviewRelationship !== undefined;
+    checks.push(check("desktop_review_relationship", relationshipCaptured, relationshipCaptured ? "Project -> Session -> Run -> AgentPackage version captured" : "complete review coordinates were not available"));
+    const cleanupPassed = options.keepProjects || (
+      cleanup.projectArchived === true
+      && cleanup.activeRuns === 0
+      && cleanup.activeSessions === 0
+      && cleanup.activeWorkspaces === 0
+      && cleanup.errors.length === 0
+    );
+    checks.push(check(
+      "resource_cleanup",
+      cleanupPassed,
+      options.keepProjects
+        ? "deferred explicitly for Desktop review"
+        : `projectArchived=${cleanup.projectArchived}; active=${cleanup.activeRuns}/${cleanup.activeSessions}/${cleanup.activeWorkspaces}; errors=${cleanup.errors.length}`
+    ));
+    accepted = accepted && relationshipCaptured && cleanupPassed;
     const result = {
       caseName: input.caseName,
       kind: input.kind,
@@ -455,15 +484,30 @@ async function buildReport(input) {
   const recoveredFailedTools = sum(input.cases, (item) => Math.round(item.metrics.failedTools * item.metrics.failedToolRecoveryRate));
   const telemetry = summarizeApiTelemetry(apiTelemetry);
   const resourceGate = evaluateResourceGate(input.resourceMetrics, telemetry);
+  const reviewRelationships = input.reviewFixture.relationships.map((item) => ({
+    caseName: item.caseName,
+    projectRef: redactId(item.projectId),
+    sessionRef: redactId(item.sessionId),
+    runRef: redactId(item.runId),
+    agentPackage: item.agentPackage,
+    retention: item.retention
+  }));
   return {
     kind: "WCP-TOOL-LIVE-001",
     batchId,
     generatedAt: new Date().toISOString(),
     accepted: input.fatalError === undefined && input.preflight.faultMatrix?.passed === true && resourceGate.passed && input.cases.length === options.repetitions + (options.skipLong ? 0 : 1) && input.cases.every((item) => item.accepted),
-    configuration: { baseUrl: options.baseUrl, repetitions: options.repetitions, longChain: !options.skipLong, maxRunMs: options.maxRunMs, packageId: packageManifest.packageId, packageVersion: packageManifest.version },
+    configuration: { baseUrl: options.baseUrl, repetitions: options.repetitions, longChain: !options.skipLong, maxRunMs: options.maxRunMs, keepProjects: options.keepProjects, packageId: packageManifest.packageId, packageVersion: packageManifest.version },
     deployment: { health: health?.status, doctor: doctor?.status, compatibility: compatibility?.status, storage: health?.storage?.driver ?? health?.storage?.status },
     preflight: input.preflight,
     resources: { ...input.resourceMetrics, api: telemetry, gate: resourceGate },
+    desktopReview: {
+      artifact: "desktop-review-fixture.json",
+      retention: input.reviewFixture.retention,
+      relationshipCount: reviewRelationships.length,
+      cleanup: input.reviewFixture.cleanup,
+      relationships: reviewRelationships
+    },
     aggregate: {
       cases: input.cases.length,
       successes: input.cases.filter((item) => item.accepted).length,
@@ -475,9 +519,9 @@ async function buildReport(input) {
       duplicateSideEffects: sum(input.cases, (item) => item.metrics.duplicateSideEffects),
       eventGaps: sum(input.cases, (item) => item.metrics.eventGapCount),
       traceGaps: sum(input.cases, (item) => item.metrics.traceGapCount),
-      leftoverActiveRuns: sum(input.cases, (item) => item.cleanup.activeRuns ?? 0),
-      leftoverActiveSessions: sum(input.cases, (item) => item.cleanup.activeSessions ?? 0),
-      leftoverActiveWorkspaces: sum(input.cases, (item) => item.cleanup.activeWorkspaces ?? 0)
+      leftoverActiveRuns: options.keepProjects ? null : sum(input.cases, (item) => item.cleanup.activeRuns ?? 0),
+      leftoverActiveSessions: options.keepProjects ? null : sum(input.cases, (item) => item.cleanup.activeSessions ?? 0),
+      leftoverActiveWorkspaces: options.keepProjects ? null : sum(input.cases, (item) => item.cleanup.activeWorkspaces ?? 0)
     },
     cases: input.cases,
     ...(input.fatalError === undefined ? {} : { fatalError: input.fatalError })
@@ -486,7 +530,11 @@ async function buildReport(input) {
 
 function renderMarkdown(report) {
   const rows = report.cases.map((item) => `| ${item.caseName} | ${item.accepted ? "PASS" : "FAIL"} | ${item.metrics.toolCalls} | ${item.metrics.distinctTools} | ${item.metrics.confirmationCount} | ${item.metrics.durationMs} | ${item.metrics.eventGapCount}/${item.metrics.traceGapCount} |`).join("\n");
-  return `# WCP-TOOL-LIVE-001\n\n- Batch: \`${report.batchId}\`\n- Accepted: **${report.accepted ? "yes" : "no"}**\n- Success rate: ${report.aggregate.successRate}\n- Duration P50/P95: ${report.aggregate.p50DurationMs} / ${report.aggregate.p95DurationMs} ms\n- Tool calls: ${report.aggregate.totalToolCalls}\n- Duplicate side effects: ${report.aggregate.duplicateSideEffects}\n- Leftover active Run/Session/Workspace: ${report.aggregate.leftoverActiveRuns}/${report.aggregate.leftoverActiveSessions}/${report.aggregate.leftoverActiveWorkspaces}\n\n| Case | Result | Tool calls | Tool kinds | Confirmations | Duration ms | Event/trace gaps |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |\n${rows}\n`;
+  const leftovers = report.configuration.keepProjects
+    ? "retained for Desktop review"
+    : `${report.aggregate.leftoverActiveRuns}/${report.aggregate.leftoverActiveSessions}/${report.aggregate.leftoverActiveWorkspaces}`;
+  const relationships = report.desktopReview.relationships.map((item) => `| ${item.caseName} | ${item.projectRef} | ${item.sessionRef} | ${item.runRef} | ${item.agentPackage.id}@${item.agentPackage.version} |`).join("\n");
+  return `# WCP-TOOL-LIVE-001\n\n- Batch: \`${report.batchId}\`\n- Accepted: **${report.accepted ? "yes" : "no"}**\n- Success rate: ${report.aggregate.successRate}\n- Duration P50/P95: ${report.aggregate.p50DurationMs} / ${report.aggregate.p95DurationMs} ms\n- Tool calls: ${report.aggregate.totalToolCalls}\n- Duplicate side effects: ${report.aggregate.duplicateSideEffects}\n- Leftover active Run/Session/Workspace: ${leftovers}\n- Desktop review fixture: \`${report.desktopReview.artifact}\` (${report.desktopReview.retention})\n- Cleanup order: ${report.desktopReview.cleanup.order.join(" -> ")}\n\n| Case | Result | Tool calls | Tool kinds | Confirmations | Duration ms | Event/trace gaps |\n| --- | --- | ---: | ---: | ---: | ---: | ---: |\n${rows}\n\n## Desktop review relationship index\n\n| Case | Project ref | Session ref | Run ref | AgentPackage |\n| --- | --- | --- | --- | --- |\n${relationships}\n`;
 }
 
 async function api(route, input = {}) {

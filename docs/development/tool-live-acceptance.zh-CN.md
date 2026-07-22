@@ -38,7 +38,24 @@ corepack pnpm tool-live:acceptance -- --batch-id <batch-id> --output .waggle/too
 corepack pnpm tool-live:acceptance -- --repetitions 1 --skip-long --batch-id <preflight-id>
 ```
 
-输出包括脱敏的逐样本 JSON、总 `report.json` 和 `report.md`。`.waggle/tool-live/` 是本地验收证据目录，不应提交原始运行数据。
+输出包括脱敏的逐样本 JSON、总 `report.json`、`report.md` 和本地 `desktop-review-fixture.json`。总报告只展示哈希后的 Project、Session 和 Run 引用；review fixture 只包含完成复核所需的 opaque 资源 ID、case 名称和 AgentPackage ID/version，不包含 raw credential、用户任务内容或 private trace。`.waggle/tool-live/` 是本地验收证据目录，不应提交原始运行数据或 review fixture。
+
+默认模式先捕获 `Project -> Session -> Run -> AgentPackage version` 关系，再依次归档 Project 下的 Session、归档 Project（连同 managed workspace 生命周期），最后验证 active Run、Session、Workspace 均为 0。这样即使资源已清理，交付报告仍能审计本次关系与清理结果。
+
+需要 Desktop 从 Session-first 产品路径复核真实样本时，显式延迟清理：
+
+```powershell
+corepack pnpm tool-live:acceptance -- --repetitions 1 --skip-long --keep-projects --batch-id <review-id>
+```
+
+此时 `desktop-review-fixture.json` 保留可查询的 Project、Session、Run 和 AgentPackage version 坐标，`report.json` / `report.md` 只保留哈希引用，并明确显示 `retained_for_desktop_review`，不会把未清理资源误报为 0。Desktop 复核完成后必须按以下顺序清理：
+
+1. 通过 `GET /waggle/v1/projects/:projectId/sessions` 枚举专用验收 Project 的全部 Session，并逐一调用 `POST /waggle/v1/projects/:projectId/sessions/:sessionId/archive`；
+2. 调用 `POST /waggle/v1/projects/:projectId/archive` 归档 Project；
+3. 复查 Session Runs 和 development workspace surface，确认 active Run、Session、Workspace 均为 0；
+4. 在交付记录中注明 Desktop 已完成复核、清理时间和零遗留结果。
+
+不要对用户 Project 使用该流程，也不要把 fixture 内容复制到公开 issue、日志或产品 UI。`--keep-projects` 只用于短期、专用验收 Project；复核无人接手时使用默认即时清理模式。
 
 ## 通过条件
 
