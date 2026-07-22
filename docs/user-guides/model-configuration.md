@@ -257,6 +257,8 @@ Runtime -> uses ModelGateway only
 
 If the provider stops with `stopReason=length`, the Run fails with `code=model_output_limit_reached`, `category=output_limit`, and `retryable=false`; truncated output is never reported as success. Narrow the task or explicitly raise the output budget after checking model limits and cost.
 
+For local acceptance, a new default-assistant Session with Low reasoning uses 300 seconds as the latency target and 600 seconds as the normal-task observation budget. The server separately enforces the 120-second no-progress watchdog and the Project hard deadline, which defaults to 900 seconds.
+
 ## Credential reference support
 
 The public model contract supports credential reference kinds:

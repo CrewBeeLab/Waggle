@@ -227,7 +227,7 @@ AgentPackage model.settings < modelRequest.settings
 
 如果 Provider 因输出上限返回 `stopReason=length`，Run 会以 `code=model_output_limit_reached`、`category=output_limit`、`retryable=false` 失败；Waggle 不会把被截断的回答标记为成功。调用方应缩小任务范围，或在确认模型能力和成本后显式提高 `maxOutputTokens`，不能盲目重试相同请求。
 
-本地开发验收中，新的默认助手 Session、Low reasoning、普通短任务应以 300 秒内完成为目标。该目标用于识别延迟回归，不是 Provider SLA：只要事件 sequence 和时间戳仍持续推进，就不属于 120 秒无进展超时；服务端仍由 Project `maxRunDurationSeconds` 约束，默认硬上限为 900 秒。客户端应继续观察同一个 Run，不能因超过前端目标时间而重复创建 Run。
+本地开发验收中，新的默认助手 Session、Low reasoning、普通短任务以 300 秒内完成为延迟目标，以 600 秒为普通任务验收观察上限。300 秒用于识别延迟回归，不是 Provider SLA；超过后应记录 warning，但只要事件 sequence 和时间戳仍持续推进，就不属于 120 秒无进展超时，并应继续观察同一个 Run 到 600 秒。服务端仍由 Project `maxRunDurationSeconds` 约束，默认硬上限为 900 秒。客户端不能因超过前端目标或观察上限而重复创建 Run。
 
 ## 凭据引用支持
 

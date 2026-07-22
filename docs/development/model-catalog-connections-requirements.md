@@ -474,7 +474,7 @@ SDK Contract 包含 Catalog、Connection、Credential Reference、Adapter Kind�
 - Provider 连接、认证、429、Quota、超时、无效响应和 Adapter 异常映射为稳定且脱敏的失败分类。
 - Run detail、Events、Trace/Evidence 和 SDK timeline 的公开失败字段一致。
 - PI `stopReason=length` 归一为 `model_output_limit_reached/output_limit`，截断文本不能成为 succeeded 结果。
-- 默认助手新 Session、Low reasoning 的普通短任务以 300 秒内完成为开发验收目标；120 秒无进展和 Project 默认 900 秒硬期限仍由服务端独立执行。
+- 默认助手新 Session、Low reasoning 的普通短任务以 300 秒内完成为延迟目标、600 秒为普通任务验收观察上限；120 秒无进展和 Project 默认 900 秒硬期限仍由服务端独立执行。超过 300 秒应报告 latency regression，但事件持续推进时不能重建 Run。
 
 ### 7.4 Desktop 与 SDK
 

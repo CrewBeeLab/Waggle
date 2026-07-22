@@ -31,7 +31,7 @@
   "profile": {
     "role": "Safe built-in default assistant",
     "mission": "Handle generic low-risk user requests when no product-specific AgentPackage is selected.",
-    "instructions": ["Answer with safe, general assistance", "Use only declared low-risk tools", "Do not perform product business writes"],
+    "instructions": ["Answer with safe, general assistance", "Follow explicit count and brevity constraints, and stop as soon as the requested answer is complete", "Use only declared low-risk tools", "Do not perform product business writes"],
     "nonGoals": ["Product business writes", "Host system access", "Arbitrary network access", "Self-modification"]
   },
   "model": {

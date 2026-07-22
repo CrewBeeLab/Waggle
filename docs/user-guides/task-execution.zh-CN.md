@@ -369,7 +369,7 @@ summary 包含文件状态、增删行数、hash 与 `contentAvailability`；文
 
 模型失败的恢复判断以 Run detail、Event、Trace/Evidence 中一致的 `code/category/retryable` 为准。`message/reason` 是规范化安全文本，不包含 Provider 原始响应正文。
 
-默认助手的普通短任务使用 Low reasoning 时，本地开发验收目标为 300 秒内完成；这是回归目标，不是 Provider SLA。运行期间只要事件持续推进，客户端应继续观察同一个 Run。120 秒无进展 watchdog 与 Project 默认 900 秒硬上限由服务端负责，前端超时不能成为重复创建 Run 的依据。
+默认助手的普通短任务使用 Low reasoning 时，本地开发延迟目标为 300 秒，普通任务验收观察上限为 600 秒；前者用于报告回归，二者都不是 Provider SLA。运行期间只要事件持续推进，客户端应继续观察同一个 Run。120 秒无进展 watchdog 与 Project 默认 900 秒硬上限由服务端负责，前端超时不能成为重复创建 Run 的依据。
 
 ## 选择 CLI、HTTP 还是 SDK
 
