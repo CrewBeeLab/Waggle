@@ -113,7 +113,7 @@ export function registerAgentRunHttpRoutes({ app, config, services }: RegisterAg
       return reply.code(404).send({ error: "run_not_found", runId: request.params.runId });
     }
     const fromSequence = Math.max(readSequenceQuery(request.query.after), readSequenceQuery(request.query.afterSequence), readSequenceQuery(request.query.fromSequence));
-    return { events: filterRunEvents(await services.runEvidence.listProductRunEvents(request.params.runId), request.query, fromSequence) };
+    return { events: filterRunEvents(await services.runEvidence.listProductRunEvents(request.params.runId, fromSequence, { fresh: true }), request.query, fromSequence) };
   });
 
   app.get<{ Params: RunParams; Querystring: RunEventsQuery }>("/waggle/v1/runs/:runId/events/stream", async (request, reply) => {

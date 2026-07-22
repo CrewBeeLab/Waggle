@@ -236,8 +236,20 @@ async function readRequestBody(request) {
 }
 
 function listen(server) {
-  return new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return new Promise((resolve) => {
+    const listenOnSafePort = () => server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (typeof address === "object" && address !== null && fetchBlockedPorts.has(address.port)) {
+        server.close(listenOnSafePort);
+        return;
+      }
+      resolve();
+    });
+    listenOnSafePort();
+  });
 }
+
+const fetchBlockedPorts = new Set([6000, 6665, 6666, 6667, 6668, 6669]);
 
 function close(server) {
   return new Promise((resolve) => server.close(resolve));

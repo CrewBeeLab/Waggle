@@ -22,6 +22,7 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
     capabilities: {
       eventStream: "sse",
       pollingEvents: true,
+      runProgress: { version: "v1", minimumIntervalMs: 15_000, fields: ["phase", "lastProgressAt"] },
       confirmation: true,
       projects: true,
       projectFirstRuns: true,
@@ -62,7 +63,8 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
     streaming: {
       preferred: "sse",
       fallback: "polling",
-      resumeBySequence: true
+      resumeBySequence: true,
+      runProgress: { version: "v1", minimumIntervalMs: 15_000, fields: ["phase", "lastProgressAt"] }
     },
     warnings: [
       "Desktop sidecar lifecycle is not implemented in P0; clients connect to an existing Control Plane HTTP endpoint."
@@ -92,7 +94,8 @@ export function registerSystemHttpRoutes({ app, config, services }: RegisterSyst
     streaming: {
       preferred: "sse",
       fallback: "polling",
-      resumeBySequence: true
+      resumeBySequence: true,
+      runProgress: { version: "v1", minimumIntervalMs: 15_000, fields: ["phase", "lastProgressAt"] }
     },
     checks: [
       { code: "WAGGLE_CONTROL_PLANE_READY", level: "ok", message: "Control Plane HTTP/SSE surface is available." },

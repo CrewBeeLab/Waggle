@@ -1,4 +1,4 @@
-import type { JsonSchema } from "./json.js";
+import type { JsonObject, JsonSchema } from "./json.js";
 import type { ConfirmationOwner } from "./product-integration.js";
 
 export type RiskLevel = "low" | "medium" | "high" | "critical" | "system";
@@ -8,6 +8,19 @@ export type ToolImplementationType = "product_provider" | "product_api" | "waggl
 export type ToolEffect = "read" | "propose" | "draft" | "event" | "write" | "destructive" | "execute" | "external" | "system";
 
 export type ToolExecutionMode = "sequential" | "parallel";
+
+export type ToolFailureCategory = "schema_input" | "patch_parse" | "path_guard" | "policy" | "workspace_view" | "provider" | "internal";
+
+export type ToolFailureRecoveryAction = "revise_input" | "request_permission" | "inspect_workspace" | "retry" | "contact_operator" | "stop";
+
+export interface ToolFailure extends JsonObject {
+  readonly category: ToolFailureCategory;
+  readonly code: string;
+  readonly reason: string;
+  readonly recoveryAction: ToolFailureRecoveryAction;
+  readonly retryable: boolean;
+  readonly inputFingerprint?: string | undefined;
+}
 
 export interface FileRef {
   readonly path: string;
@@ -76,6 +89,7 @@ export interface ToolCallPublicView {
   readonly artifactRef?: ArtifactRef | undefined;
   readonly confirmationRef?: ConfirmationRef | undefined;
   readonly actions?: readonly ToolPublicAction[] | undefined;
+  readonly failure?: ToolFailure | undefined;
   readonly developerRefs?: {
     readonly rawInputRef?: string | undefined;
     readonly rawOutputRef?: string | undefined;

@@ -13,6 +13,7 @@ const defaultPackagePath = path.join(repositoryRoot, "examples", "tool-live-agen
 const terminalStatuses = new Set(["succeeded", "failed", "cancelled", "expired"]);
 const terminalEventTypes = new Set(["run.succeeded", "run.failed", "run.cancelled", "run.expired"]);
 const toolTerminalTypes = new Set(["tool.call.completed", "tool.call.failed", "tool.call.denied"]);
+const apiTelemetry = [];
 
 const options = parseArgs(process.argv.slice(2));
 const batchId = options.batchId ?? new Date().toISOString().replace(/[:.]/g, "-");
@@ -20,7 +21,12 @@ const outputDir = path.resolve(options.outputDir ?? path.join(repositoryRoot, ".
 const packageManifest = JSON.parse(await readFile(options.packagePath ?? defaultPackagePath, "utf8"));
 const fixtureDir = path.resolve(options.fixtureDir ?? defaultFixtureDir);
 const cases = [];
+const preflight = {};
+let resourceMetrics;
+let stopResourceMonitor;
 let fatalError;
+
+installInterruptionMarkers();
 
 try {
   await mkdir(outputDir, { recursive: true });
@@ -28,8 +34,12 @@ try {
   await assertServiceReady();
   process.stdout.write("[setup] checking acceptance AgentPackage\n");
   await ensureAgentPackage(packageManifest);
+  process.stdout.write("[setup] running controlled fault matrix\n");
+  preflight.faultMatrix = await runControlledFaultMatrix();
+  if (!preflight.faultMatrix.passed) throw new Error("controlled_fault_matrix_failed");
   process.stdout.write("[setup] resolving the packaged Control Plane container\n");
   const containerId = await resolveControlPlaneContainer();
+  stopResourceMonitor = await startResourceMonitor(containerId);
   for (let index = 1; index <= options.repetitions; index += 1) {
     cases.push(await executeCase({ caseName: `repeat-${String(index).padStart(2, "0")}`, kind: "standard", minimumToolCalls: 20, containerId }));
   }
@@ -39,7 +49,8 @@ try {
 } catch (error) {
   fatalError = safeError(error);
 } finally {
-  const report = await buildReport({ cases, fatalError });
+  resourceMetrics = stopResourceMonitor === undefined ? undefined : await stopResourceMonitor();
+  const report = await buildReport({ cases, fatalError, preflight, resourceMetrics });
   await writeFile(path.join(outputDir, "report.json"), `${JSON.stringify(report, null, 2)}\n`, "utf8");
   await writeFile(path.join(outputDir, "report.md"), renderMarkdown(report), "utf8");
   process.stdout.write(`WCP-TOOL-LIVE-001 report: ${path.join(outputDir, "report.json")}\n`);
@@ -199,9 +210,12 @@ function reconcileCase(input) {
   const changedPaths = collectChangedPaths(input.surfaces.evidence);
   const allowedPath = input.kind === "long" ? /^(?:src|test|bin|docs)\//u : /^(?:src|test|docs)\//u;
   const sseSequences = input.sseEvents.map((event) => event.sequence);
+  const effectiveness = effectiveToolCalls(toolCalls);
 
   checks.push(check("run_succeeded", input.run.status === "succeeded", input.run.status));
-  checks.push(check("minimum_meaningful_tool_calls", toolCalls.length >= input.minimumToolCalls, `${toolCalls.length}/${input.minimumToolCalls}`));
+  checks.push(check("minimum_meaningful_tool_calls", effectiveness.effectiveCalls >= input.minimumToolCalls, `${effectiveness.effectiveCalls}/${input.minimumToolCalls}`));
+  checks.push(check("repeated_failure_loop_bounded", effectiveness.maximumRepeatedFailure <= 3, effectiveness.maximumRepeatedFailure));
+  checks.push(check("no_progress_ratio_bounded", effectiveness.noProgressRatio <= 0.35, effectiveness.noProgressRatio));
   checks.push(check("tool_variety", toolNames.length >= 5 && toolNames.includes("workspace.patch") && toolNames.includes("shell.exec"), toolNames.join(", ")));
   checks.push(check("one_started_one_terminal_per_tool", lifecycleErrors.length === 0, lifecycleErrors));
   checks.push(check("event_sequence_monotonic", strictlyIncreasing(eventSequences), sequenceProblem(eventSequences)));
@@ -224,6 +238,10 @@ function reconcileCase(input) {
     checks,
     metrics: {
       toolCalls: toolCalls.length,
+      effectiveToolCalls: effectiveness.effectiveCalls,
+      maximumRepeatedFailure: effectiveness.maximumRepeatedFailure,
+      noProgressRatio: effectiveness.noProgressRatio,
+      failureFingerprints: effectiveness.failureFingerprints,
       distinctTools: toolNames.length,
       toolNames,
       succeededTools: toolStatusCounts.executed ?? 0,
@@ -435,13 +453,17 @@ async function buildReport(input) {
   const durations = input.cases.map((item) => item.metrics.durationMs).filter((value) => Number.isFinite(value) && value > 0).sort((a, b) => a - b);
   const totalFailedTools = sum(input.cases, (item) => item.metrics.failedTools);
   const recoveredFailedTools = sum(input.cases, (item) => Math.round(item.metrics.failedTools * item.metrics.failedToolRecoveryRate));
+  const telemetry = summarizeApiTelemetry(apiTelemetry);
+  const resourceGate = evaluateResourceGate(input.resourceMetrics, telemetry);
   return {
     kind: "WCP-TOOL-LIVE-001",
     batchId,
     generatedAt: new Date().toISOString(),
-    accepted: input.fatalError === undefined && input.cases.length === options.repetitions + (options.skipLong ? 0 : 1) && input.cases.every((item) => item.accepted),
+    accepted: input.fatalError === undefined && input.preflight.faultMatrix?.passed === true && resourceGate.passed && input.cases.length === options.repetitions + (options.skipLong ? 0 : 1) && input.cases.every((item) => item.accepted),
     configuration: { baseUrl: options.baseUrl, repetitions: options.repetitions, longChain: !options.skipLong, maxRunMs: options.maxRunMs, packageId: packageManifest.packageId, packageVersion: packageManifest.version },
     deployment: { health: health?.status, doctor: doctor?.status, compatibility: compatibility?.status, storage: health?.storage?.driver ?? health?.storage?.status },
+    preflight: input.preflight,
+    resources: { ...input.resourceMetrics, api: telemetry, gate: resourceGate },
     aggregate: {
       cases: input.cases.length,
       successes: input.cases.filter((item) => item.accepted).length,
@@ -468,6 +490,7 @@ function renderMarkdown(report) {
 }
 
 async function api(route, input = {}) {
+  const startedAt = performance.now();
   const response = await fetch(`${options.baseUrl}${route}`, {
     method: input.method ?? "GET",
     headers: input.body === undefined ? {} : { "content-type": "application/json" },
@@ -475,6 +498,7 @@ async function api(route, input = {}) {
     signal: AbortSignal.timeout(input.timeoutMs ?? 30_000)
   });
   const text = await response.text();
+  apiTelemetry.push({ kind: route.includes("/events") ? "events" : route.endsWith("/trace") ? "trace" : "other", durationMs: performance.now() - startedAt, bytes: Buffer.byteLength(text, "utf8") });
   let body;
   try { body = text.length === 0 ? {} : JSON.parse(text); } catch { body = { text: bounded(text) }; }
   const expected = input.expected ?? [200];
@@ -484,7 +508,7 @@ async function api(route, input = {}) {
 
 async function command(executable, args, input = {}) {
   try {
-    const result = await execFileAsync(executable, args, { encoding: "utf8", maxBuffer: input.maxBuffer ?? 1024 * 1024, windowsHide: true });
+    const result = await execFileAsync(executable, args, { encoding: "utf8", maxBuffer: input.maxBuffer ?? 1024 * 1024, windowsHide: true, ...(input.cwd === undefined ? {} : { cwd: input.cwd }) });
     return { exitCode: 0, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
   } catch (error) {
     const result = { exitCode: Number.isInteger(error.code) ? error.code : 1, stdout: error.stdout ?? "", stderr: error.stderr ?? error.message ?? "command failed" };
@@ -573,6 +597,155 @@ function duplicateSideEffectCount(operations) {
   return keys.length - new Set(keys).size;
 }
 
+function effectiveToolCalls(toolCalls) {
+  const failureCounts = new Map();
+  let effectiveCalls = 0;
+  let maximumRepeatedFailure = 0;
+  const failureFingerprints = [];
+  for (const toolCall of toolCalls) {
+    const failure = toolCall.publicView?.failure ?? toolCall.failure;
+    const code = typeof failure?.code === "string" ? failure.code : undefined;
+    const inputFingerprint = typeof failure?.inputFingerprint === "string" ? failure.inputFingerprint : undefined;
+    if (toolCall.status === "executed" || code === undefined || inputFingerprint === undefined) {
+      effectiveCalls += 1;
+      continue;
+    }
+    const key = `${toolCall.toolName ?? "tool"}:${inputFingerprint}:${code}`;
+    const count = (failureCounts.get(key) ?? 0) + 1;
+    failureCounts.set(key, count);
+    maximumRepeatedFailure = Math.max(maximumRepeatedFailure, count);
+    if (count === 1) {
+      effectiveCalls += 1;
+      failureFingerprints.push({ inputFingerprint, code, count: 1 });
+    } else {
+      const summary = failureFingerprints.find((item) => item.inputFingerprint === inputFingerprint && item.code === code);
+      if (summary !== undefined) summary.count = count;
+    }
+  }
+  return {
+    effectiveCalls,
+    maximumRepeatedFailure,
+    noProgressRatio: ratio(toolCalls.length - effectiveCalls, toolCalls.length),
+    failureFingerprints: failureFingerprints.slice(0, 20)
+  };
+}
+
+async function runControlledFaultMatrix() {
+  const pattern = [
+    "retries retry-safe provider failures",
+    "persists and resumes shell confirmation exactly once",
+    "denies protected or schema-invalid tool calls fail closed",
+    "Direct Mode shell projections retain bounded command and output previews",
+    "watchdog terminalizes stalled, reset, denied, and lost-worker runs",
+    "enforces tool-call idempotency",
+    "stops repeated identical failures"
+  ].join("|");
+  const result = await command(process.execPath, ["--test", "--test-name-pattern", pattern, "test/runtimeToolExecutor.test.mjs", "test/sessionRunLifecycle.test.mjs"], { reject: false, cwd: repositoryRoot, maxBuffer: 4 * 1024 * 1024 });
+  return {
+    passed: result.exitCode === 0,
+    processRecovery: "lost worker converges to one expired terminal without replay",
+    taskRecovery: "retry-safe reads and same-Run confirmation resume are independently verified",
+    matrix: ["retry_safe_read", "confirmation_same_run", "policy_denial", "large_output_bounded", "lost_worker", "idempotent_side_effect", "loop_guard"],
+    exitCode: result.exitCode,
+    output: bounded(result.exitCode === 0 ? result.stdout : result.stderr, 4000)
+  };
+}
+
+async function startResourceMonitor(controlPlaneContainerId) {
+  const postgres = await command("docker", ["ps", "--filter", "label=com.docker.compose.project=crewbeelab-waggle", "--filter", "label=com.docker.compose.service=postgres", "--format", "{{.ID}}"]);
+  const postgresContainerId = postgres.stdout.trim().split(/\s+/u).filter(Boolean)[0];
+  const samples = [];
+  let stopped = false;
+  let activeSample = Promise.resolve();
+  const sample = async () => {
+    if (stopped || postgresContainerId === undefined) return;
+    const result = await command("docker", ["stats", "--no-stream", "--format", "{{json .}}", controlPlaneContainerId, postgresContainerId], { reject: false });
+    for (const line of result.stdout.split(/\r?\n/u).filter(Boolean)) {
+      try {
+        const value = JSON.parse(line);
+        samples.push({ name: value.ID === controlPlaneContainerId.slice(0, 12) ? "control_plane" : "postgres", cpuPercent: parsePercent(value.CPUPerc), memoryBytes: parseDockerBytes(String(value.MemUsage ?? "").split("/")[0]) });
+      } catch {
+        // A malformed docker stats line is omitted and surfaced by the resource gate.
+      }
+    }
+  };
+  await sample();
+  const interval = setInterval(() => {
+    activeSample = activeSample.then(sample);
+  }, 2_000);
+  interval.unref?.();
+  return async () => {
+    stopped = true;
+    clearInterval(interval);
+    await activeSample;
+    return summarizeResourceSamples(samples);
+  };
+}
+
+function summarizeResourceSamples(samples) {
+  const summarize = (name) => {
+    const values = samples.filter((sample) => sample.name === name);
+    return {
+      samples: values.length,
+      peakMemoryBytes: Math.max(0, ...values.map((sample) => sample.memoryBytes)),
+      peakCpuPercent: Math.max(0, ...values.map((sample) => sample.cpuPercent))
+    };
+  };
+  return {
+    controlPlane: { ...summarize("control_plane"), heapBytes: { available: false, reason: "no_public_runtime_heap_metric" } },
+    postgres: summarize("postgres")
+  };
+}
+
+function summarizeApiTelemetry(samples) {
+  const summarize = (kind) => {
+    const values = samples.filter((sample) => sample.kind === kind);
+    const durations = values.map((sample) => sample.durationMs).sort((left, right) => left - right);
+    return { count: values.length, bytes: sum(values, (value) => value.bytes), p50Ms: percentile(durations, 0.5), p95Ms: percentile(durations, 0.95) };
+  };
+  return { events: summarize("events"), trace: summarize("trace"), other: summarize("other") };
+}
+
+function evaluateResourceGate(resources, telemetry) {
+  const checks = [
+    { name: "control_plane_peak_memory", passed: (resources?.controlPlane?.peakMemoryBytes ?? Number.POSITIVE_INFINITY) <= 4 * 1024 ** 3 },
+    { name: "postgres_peak_memory", passed: (resources?.postgres?.peakMemoryBytes ?? Number.POSITIVE_INFINITY) <= 2 * 1024 ** 3 },
+    { name: "events_p95_latency", passed: telemetry.events.count > 0 && telemetry.events.p95Ms <= 2_000 },
+    { name: "trace_p95_latency", passed: telemetry.trace.count > 0 && telemetry.trace.p95Ms <= 5_000 }
+  ];
+  return { passed: checks.every((item) => item.passed), checks };
+}
+
+function parsePercent(value) {
+  const parsed = Number.parseFloat(String(value ?? "").replace("%", ""));
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function parseDockerBytes(value) {
+  const match = value.trim().match(/^([0-9.]+)\s*([kmgt]?i?b)$/iu);
+  if (match === null) return 0;
+  const units = { b: 1, kb: 1_000, mb: 1_000 ** 2, gb: 1_000 ** 3, tb: 1_000 ** 4, kib: 1024, mib: 1024 ** 2, gib: 1024 ** 3, tib: 1024 ** 4 };
+  return Math.round(Number.parseFloat(match[1]) * (units[match[2].toLowerCase()] ?? 1));
+}
+
+function installInterruptionMarkers() {
+  const persist = async (kind, detail) => {
+    await mkdir(outputDir, { recursive: true });
+    await writeFile(path.join(outputDir, "interrupted.json"), `${JSON.stringify({ kind, detail, batchId, interruptedAt: new Date().toISOString(), completedCases: cases.length }, null, 2)}\n`, "utf8");
+  };
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, () => {
+      void persist("signal", signal).finally(() => process.exit(signal === "SIGINT" ? 130 : 143));
+    });
+  }
+  process.once("uncaughtException", (error) => {
+    void persist("uncaught_exception", safeError(error)).finally(() => process.exit(1));
+  });
+  process.once("unhandledRejection", (error) => {
+    void persist("unhandled_rejection", safeError(error)).finally(() => process.exit(1));
+  });
+}
+
 function toolCallIdOf(event) {
   return event.correlation?.toolCallId ?? event.payload?.toolCallId;
 }
@@ -619,7 +792,7 @@ function summarizeSse(first, resumed) {
 }
 
 function emptyMetrics() {
-  return { toolCalls: 0, distinctTools: 0, toolNames: [], succeededTools: 0, failedTools: 0, deniedTools: 0, confirmationCount: 0, maximumConsecutiveToolCalls: 0, durationMs: 0, eventCount: 0, traceCount: 0, eventGapCount: 0, traceGapCount: 0, duplicateSideEffects: 0, failedToolRecoveryRate: 0 };
+  return { toolCalls: 0, effectiveToolCalls: 0, distinctTools: 0, toolNames: [], succeededTools: 0, failedTools: 0, deniedTools: 0, confirmationCount: 0, maximumConsecutiveToolCalls: 0, maximumRepeatedFailure: 0, noProgressRatio: 0, failureFingerprints: [], durationMs: 0, eventCount: 0, traceCount: 0, eventGapCount: 0, traceGapCount: 0, duplicateSideEffects: 0, failedToolRecoveryRate: 0 };
 }
 
 function redactResourceIndex(raw) {

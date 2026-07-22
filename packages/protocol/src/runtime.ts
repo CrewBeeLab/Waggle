@@ -3,7 +3,7 @@ import type { ResolvedRuntimeModelSelection } from "./model.js";
 import type { RunPermissionBoundary } from "./run-permission-boundary.js";
 import type { AgentRunRecord, AgentSessionRecord, AgentSessionWorld, ExecutionEnvironmentRef } from "./session.js";
 import type { RunTraceEvent } from "./trace.js";
-import type { ToolDefinition } from "./tool.js";
+import type { ToolDefinition, ToolFailure } from "./tool.js";
 import type { RunWorkspaceView } from "./workspace.js";
 
 export type RuntimeStatus = "completed" | "failed" | "cancelled";
@@ -94,6 +94,7 @@ export interface RuntimeToolCallResult {
   readonly llmSummary: string;
   readonly redactedDetails: JsonObject;
   readonly terminateTurn?: boolean;
+  readonly failure?: ToolFailure;
 }
 
 /** Semantic aliases kept for adapter-facing APIs that describe execution rather than raw tool-call transport. */

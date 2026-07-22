@@ -267,6 +267,7 @@ export class LocalRunExecutionService {
     await this.repositories.agentRuns.upsert(running);
     await this.updateQueue({ ...queue, status: "running", updatedAt: timestamp });
     await this.appendTraceEvent(run.id, "run.started", "runtime", timestamp, { workerId: lease.workerId, leaseId: lease.id, runtimeAdapter: this.runtimeAdapter.id });
+    await this.appendTraceEvent(run.id, "run.progress", "runtime", timestamp, { phase: "preparing", lastProgressAt: timestamp });
     await this.persistAudit({ id: `audit_${run.id}_run_started`, runId: run.id, actor: "runner_worker", action: "run.started", subject: { runId: run.id, workerId: lease.workerId }, details: { runtimeAdapter: this.runtimeAdapter.id }, createdAt: timestamp });
     return running;
   }
@@ -376,6 +377,7 @@ export class LocalRunExecutionService {
     const completedQueue = await this.updateQueue({ ...queue, status: queueStatus, updatedAt: timestamp });
     const releasedLease = await this.releaseLease(lease, leaseCompletionStatus);
     await this.completeWorkerHeartbeat(releasedLease);
+    await this.appendTraceEvent(run.id, "run.progress", "runtime", timestamp, { phase: "finalizing", lastProgressAt: timestamp });
     await this.appendTraceEvent(run.id, terminalTraceEventType(status), "runtime", timestamp, createTerminalTracePayload(runtimeResult, releasedLease));
     await this.persistAudit({ id: `audit_${run.id}_run_${status}`, runId: run.id, actor: "runner_worker", action: `run.${status}`, subject: { runId: run.id, workerId: lease.workerId }, details: createResultSummary(runtimeResult), createdAt: timestamp });
     await this.persistSessionHistory({ run: completedRun, runtimeResult, timestamp });
@@ -657,6 +659,8 @@ export class LocalRunExecutionService {
         ...(readJsonObject(session.metadata, "sessionSummary") ?? {}),
         lastRunId: run.id,
         lastRunStatus: run.status,
+        lastProgressPhase: "finalizing",
+        lastProgressAt: timestamp,
         updatedAt: timestamp,
         messageCount: Math.min(messages.length, 80)
       }
@@ -754,6 +758,9 @@ export class LocalMockRuntimeAdapter implements RuntimeAdapter {
 }
 
 class RepositoryRuntimeEventSink implements RuntimeEventSink {
+  private lastPublicProgressAt = 0;
+  private lastPublicProgressPhase: PublicRunProgressPhase | undefined;
+
   constructor(
     private readonly repositories: WaggleRepositories,
     private readonly runId: string,
@@ -773,7 +780,37 @@ class RepositoryRuntimeEventSink implements RuntimeEventSink {
       redactionLevel: event.redactionLevel
     });
     this.onProgress();
+    await this.emitPublicProgress(event);
   }
+
+  private async emitPublicProgress(event: RunTraceEvent): Promise<void> {
+    if (event.type === "run.progress") return;
+    const phase = publicProgressPhase(event.type);
+    const timestamp = this.now();
+    const observedAt = Date.parse(timestamp);
+    const phaseChanged = phase !== this.lastPublicProgressPhase;
+    if (!phaseChanged && Number.isFinite(observedAt) && observedAt - this.lastPublicProgressAt < publicProgressIntervalMs) return;
+    await this.repositories.traceEvents.append({
+      runId: this.runId,
+      type: "run.progress",
+      timestamp,
+      actor: "runtime",
+      payload: { phase, lastProgressAt: timestamp },
+      redactionLevel: "full"
+    });
+    this.lastPublicProgressPhase = phase;
+    this.lastPublicProgressAt = Number.isFinite(observedAt) ? observedAt : Date.now();
+  }
+}
+
+type PublicRunProgressPhase = "model" | "tool" | "waiting_for_confirmation";
+
+const publicProgressIntervalMs = 15_000;
+
+function publicProgressPhase(eventType: string): PublicRunProgressPhase {
+  if (eventType.includes("confirmation")) return "waiting_for_confirmation";
+  if (eventType.startsWith("tool.")) return "tool";
+  return "model";
 }
 
 function compareQueueRecords(left: RunQueueRecord, right: RunQueueRecord): number {

@@ -33,6 +33,7 @@ export type ProviderCapabilityDecision = "allow" | "deny" | "ask" | "product_con
 
 export type CallbackEventType =
   | "run.lifecycle"
+  | "run.progress"
   | "message.delta"
   | "message.completed"
   | "tool.call.public_view"

@@ -22,6 +22,7 @@ Workspace-wide product and public-contract documents may also exist outside this
 | Implement or test model Catalog/Connection integration | [development/model-catalog-connections-requirements.md](./development/model-catalog-connections-requirements.md) |
 | Choose the right unit, contract, integration, packaged Docker, or live run test | [development/testing-strategy.md](./development/testing-strategy.md) |
 | 验收复杂编程任务、高频 ToolCall、确认恢复和 SSE 续传 | [development/tool-live-acceptance.zh-CN.md](./development/tool-live-acceptance.zh-CN.md) |
+| 接入长任务安全进度、增量 SSE 与 Tool failure taxonomy | [development/run-progress-tool-failure-contract.zh-CN.md](./development/run-progress-tool-failure-contract.zh-CN.md) |
 | Understand implementation architecture | [development/architecture.md](./development/architecture.md) |
 | Understand storage capability levels | [development/storage-profile-architecture.md](./development/storage-profile-architecture.md) |
 

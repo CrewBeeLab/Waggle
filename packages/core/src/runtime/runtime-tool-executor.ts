@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { AgentRunRecord, JsonObject, ProviderInstallation, ResolvedToolCapability, RuntimeToolCallInput, RuntimeToolCallResult, RuntimeToolExecutor, RunProviderSurface, RunTraceEvent, ToolDefinition } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, JsonObject, ProviderInstallation, ResolvedToolCapability, RuntimeToolCallInput, RuntimeToolCallResult, RuntimeToolExecutor, RunProviderSurface, RunTraceEvent, ToolDefinition, ToolFailure } from "@crewbeelab/waggle-protocol";
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import { evaluateToolCall } from "../permissions/permission-guard.js";
 import { isJsonRecord } from "../json/json-contract.js";
@@ -101,7 +101,12 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
       return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "run_not_found", details: { runId: input.runId } });
     }
     const inputPreview = isJsonRecord(input.input) ? input.input : {};
-    const startedTrace = await this.appendTraceEvent(input.runId, "tool.call.started", "tool", timestamp, { toolCallId, toolName: input.toolName, input: redactJsonObject(inputPreview) }, `trace_tool_started_${toolCallId}`);
+    const inputFingerprint = stableHash({ toolName: input.toolName, input: redactJsonObject(inputPreview) });
+    const startedTrace = await this.appendTraceEvent(input.runId, "tool.call.started", "tool", timestamp, { toolCallId, toolName: input.toolName, input: redactJsonObject(inputPreview), inputFingerprint }, `trace_tool_started_${toolCallId}`);
+    const repeatedFailure = await this.findRepeatedToolFailure(input.runId, input.toolName, inputFingerprint);
+    if (repeatedFailure !== undefined) {
+      return this.persistRejectedToolCall({ input, toolCallId, timestamp, reason: "tool_loop_guard_triggered", details: { inputFingerprint, repeatedFailureCode: repeatedFailure.code, repeatCount: repeatedFailure.count } });
+    }
 
     const scopeMismatches = findRuntimeToolCallScopeMismatches(input, run);
     if (scopeMismatches.length > 0) {
@@ -269,16 +274,18 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
     } catch (error) {
       const normalized = normalizeProductToolProviderError(error);
       await this.persistToolCall({ input, toolCallId, timestamp, status: "failed", inputObject });
-      const trace = await this.appendTraceEvent(input.runId, "tool.call.failed", "tool", timestamp, { toolCallId, toolName: input.toolName, reason: normalized.reason, ...(normalized.statusCode === undefined ? {} : { statusCode: normalized.statusCode }) });
+      const failure = classifyToolFailure(normalized.reason, inputFingerprint);
+      const trace = await this.appendTraceEvent(input.runId, "tool.call.failed", "tool", timestamp, { toolCallId, toolName: input.toolName, reason: normalized.reason, failure, inputFingerprint, ...(normalized.statusCode === undefined ? {} : { statusCode: normalized.statusCode }) });
       const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.failed", details: { reason: normalized.reason, ...(normalized.statusCode === undefined ? {} : { statusCode: normalized.statusCode }) } });
-      return { status: "error", reason: normalized.reason, auditRef: audit.id, traceRef: trace.id, llmSummary: "Product Tool Provider call failed before returning validated output.", redactedDetails: { toolName: input.toolName, reason: normalized.reason } };
+      return { status: "error", reason: normalized.reason, failure, auditRef: audit.id, traceRef: trace.id, llmSummary: "Product Tool Provider call failed before returning validated output.", redactedDetails: { toolName: input.toolName, reason: normalized.reason } };
     }
     const outputSchemaErrors = validateJsonSchema(providerResult.output, toolDefinition.outputSchema, "output");
     if (outputSchemaErrors.length > 0) {
       await this.persistToolCall({ input, toolCallId, timestamp, status: "failed", inputObject, output: providerResult.output });
-      const trace = await this.appendTraceEvent(input.runId, "tool.call.failed", "tool", timestamp, { toolCallId, toolName: input.toolName, schemaErrors: outputSchemaErrors });
+      const failure = classifyToolFailure("tool_output_schema_invalid", inputFingerprint);
+      const trace = await this.appendTraceEvent(input.runId, "tool.call.failed", "tool", timestamp, { toolCallId, toolName: input.toolName, schemaErrors: outputSchemaErrors, failure, inputFingerprint });
       const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.failed", details: { reason: "tool_output_schema_invalid", schemaErrors: outputSchemaErrors } });
-      return { status: "error", reason: "tool_output_schema_invalid", auditRef: audit.id, traceRef: trace.id, llmSummary: "Tool output failed schema validation.", redactedDetails: { toolName: input.toolName, schemaErrors: outputSchemaErrors } };
+      return { status: "error", reason: "tool_output_schema_invalid", failure, auditRef: audit.id, traceRef: trace.id, llmSummary: "Tool output failed schema validation.", redactedDetails: { toolName: input.toolName, schemaErrors: outputSchemaErrors } };
     }
 
     await this.persistToolCall({ input, toolCallId, timestamp, status: "executed", inputObject, output: providerResult.output });
@@ -459,26 +466,46 @@ export class WaggleRuntimeToolExecutor implements RuntimeToolExecutor {
 
   private async persistRejectedToolCall({ input, toolCallId, timestamp, reason, details }: PersistRejectedToolCallInput): Promise<RuntimeToolCallResult> {
     const inputObject = isJsonRecord(input.input) ? input.input : {};
+    const inputFingerprint = stableHash({ toolName: input.toolName, input: redactJsonObject(inputObject) });
+    const failure = classifyToolFailure(reason, inputFingerprint);
     await this.persistToolCall({ input, toolCallId, timestamp, status: "denied", inputObject });
     await this.persistPermissionDecision({ input, toolCallId, timestamp, decision: "deny", reason, details });
-    const trace = await this.appendTraceEvent(input.runId, "tool.call.denied", "permission_guard", timestamp, { toolCallId, toolName: input.toolName, reason, details: redactJsonObject(detailsToJsonObject(details)) });
+    const trace = await this.appendTraceEvent(input.runId, "tool.call.denied", "permission_guard", timestamp, { toolCallId, toolName: input.toolName, reason, failure, inputFingerprint, details: redactJsonObject(detailsToJsonObject(details)) });
     const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.denied", details: { reason, ...detailsToJsonObject(details) } });
-    return { status: "deny", reason, auditRef: audit.id, traceRef: trace.id, llmSummary: `Tool ${input.toolName} was denied by Waggle Tool Proxy.`, redactedDetails: { toolName: input.toolName, reason } };
+    return { status: "deny", reason, failure, auditRef: audit.id, traceRef: trace.id, llmSummary: `Tool ${input.toolName} was denied by Waggle Tool Proxy.`, redactedDetails: { toolName: input.toolName, reason } };
   }
 
   private async persistFailedToolCall({ input, toolCallId, timestamp, inputObject, reason, output }: { readonly input: RuntimeToolCallInput; readonly toolCallId: string; readonly timestamp: string; readonly inputObject: JsonObject; readonly reason: string; readonly output: JsonObject }): Promise<RuntimeToolCallResult> {
+    const inputFingerprint = stableHash({ toolName: input.toolName, input: redactJsonObject(inputObject) });
+    const failure = classifyToolFailure(reason, inputFingerprint);
     await this.persistToolCall({ input, toolCallId, timestamp, status: "failed", inputObject, output });
-    const trace = await this.appendTraceEvent(input.runId, "tool.call.failed", "tool", timestamp, { toolCallId, toolName: input.toolName, reason, output: redactJsonObject(output) });
+    const trace = await this.appendTraceEvent(input.runId, "tool.call.failed", "tool", timestamp, { toolCallId, toolName: input.toolName, reason, failure, inputFingerprint, output: redactJsonObject(output) });
     const audit = await this.persistAudit({ input, toolCallId, timestamp, action: "tool_call.failed", details: { reason, output: redactJsonObject(output) } });
     return {
       status: "error",
       reason,
+      failure,
       output: redactJsonObject(output),
       auditRef: audit.id,
       traceRef: trace.id,
       llmSummary: `Tool ${input.toolName} failed during workspace execution.`,
       redactedDetails: { toolName: input.toolName, reason }
     };
+  }
+
+  private async findRepeatedToolFailure(runId: string, toolName: string, inputFingerprint: string): Promise<{ readonly code: string; readonly count: number } | undefined> {
+    const failures = await this.repositories.traceEvents.query({ runIds: [runId], types: ["tool.call.failed", "tool.call.denied"] });
+    const counts = new Map<string, number>();
+    for (const event of failures) {
+      if (readStringProperty(event.payload, "toolName") !== toolName || readStringProperty(event.payload, "inputFingerprint") !== inputFingerprint) continue;
+      const failure = isJsonRecord(event.payload.failure) ? event.payload.failure : undefined;
+      const code = readStringProperty(failure, "code");
+      if (code === undefined || code === "tool_loop_guard_triggered") continue;
+      const count = (counts.get(code) ?? 0) + 1;
+      counts.set(code, count);
+      if (count >= repeatedToolFailureThreshold) return { code, count };
+    }
+    return undefined;
   }
 
   private async checkIdempotency({ input, toolDefinition, toolCallId, timestamp, inputObject, idempotencyKey }: CheckIdempotencyInput): Promise<RuntimeToolCallResult | undefined> {
@@ -644,6 +671,42 @@ interface PersistAuditInput {
   readonly timestamp: string;
   readonly action: string;
   readonly details: JsonObject;
+}
+
+const repeatedToolFailureThreshold = 3;
+
+function classifyToolFailure(reason: string, inputFingerprint: string): ToolFailure {
+  const code = safeToolFailureCode(reason);
+  if (code === "tool_loop_guard_triggered") return toolFailure("internal", code, "stop", false, inputFingerprint);
+  if (code.includes("patch") && (code.includes("parse") || code.includes("invalid") || code.includes("malformed"))) return toolFailure("patch_parse", code, "revise_input", false, inputFingerprint);
+  if (code.includes("schema") || code === "invalid_tool_input") return toolFailure("schema_input", code, "revise_input", false, inputFingerprint);
+  if (code.includes("path") || code.includes("symlink") || code.includes("outside_workspace")) return toolFailure("path_guard", code, "revise_input", false, inputFingerprint);
+  if (code.includes("workspace") || code.includes("run_workspace_view")) return toolFailure("workspace_view", code, "inspect_workspace", false, inputFingerprint);
+  if (code.includes("provider") || code.includes("upstream") || code.includes("timeout") || code.includes("unavailable") || code.includes("rate_limit")) {
+    const retryable = code.includes("timeout") || code.includes("unavailable") || code.includes("rate_limit") || code.includes("transient");
+    return toolFailure("provider", code, retryable ? "retry" : "contact_operator", retryable, inputFingerprint);
+  }
+  if (code.includes("deny") || code.includes("forbidden") || code.includes("permission") || code.includes("policy") || code.includes("scope") || code.includes("boundary") || code.includes("integration") || code.includes("unknown_tool") || code.includes("idempotency")) {
+    return toolFailure("policy", code, "request_permission", false, inputFingerprint);
+  }
+  return toolFailure("internal", code, "contact_operator", false, inputFingerprint);
+}
+
+function toolFailure(category: ToolFailure["category"], code: string, recoveryAction: ToolFailure["recoveryAction"], retryable: boolean, inputFingerprint: string): ToolFailure {
+  return { category, code, reason: publicToolFailureReason(category), recoveryAction, retryable, inputFingerprint };
+}
+
+function safeToolFailureCode(reason: string): string {
+  const normalized = reason.trim().toLowerCase().replace(/[^a-z0-9_.-]+/gu, "_").replace(/^_+|_+$/gu, "").slice(0, 64);
+  return normalized.length === 0 ? "tool_execution_failed" : normalized;
+}
+
+function publicToolFailureReason(category: ToolFailure["category"]): string {
+  if (category === "schema_input" || category === "patch_parse") return "The tool input must be revised.";
+  if (category === "path_guard" || category === "workspace_view") return "The requested workspace operation is not available.";
+  if (category === "policy") return "The tool call is not allowed by the active policy.";
+  if (category === "provider") return "The tool provider could not complete the request.";
+  return "The tool call could not be completed safely.";
 }
 
 function requiresWorkspaceConfirmation(output: JsonObject): boolean {

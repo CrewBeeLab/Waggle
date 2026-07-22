@@ -96,4 +96,4 @@ Run terminal transition 使用 compare-and-set。取消、超时、成功和失�
 
 UI 可以展示工具 started/terminal、确认、测试与 diff 摘要，但不得从开发者 trace 推导第二套 Run 状态。Run terminal、Session history 和 Evidence 以 Control Plane 持久状态为权威。
 
-本验收没有新增公开 protocol schema 或 SDK 方法，因此不要求 SDK 发布。
+后续加固新增了 `run.progress`、`ToolFailure`、SSE 增量投影和 loop guard 公共合同，详见 [Run 进度与工具失败公共合同](./run-progress-tool-failure-contract.zh-CN.md)。对应 SDK 最低版本为 `@crewbeelab/waggle-sdk@0.8.21`。

@@ -184,7 +184,7 @@ class SqliteRunTraceEventRepository extends SqliteJsonRepository<RunTraceEvent> 
 
   async query(input: RunTraceEventQuery): Promise<readonly RunTraceEvent[]> {
     if (input.runIds?.length === 0 || input.types?.length === 0) return [];
-    const values: string[] = [this.id];
+    const values: Array<string | number> = [this.id];
     const predicates = ["repository_id = ?"];
     if (input.runIds !== undefined) {
       predicates.push(`json_extract(payload_json, '$.runId') IN (${input.runIds.map(() => "?").join(", ")})`);
@@ -193,6 +193,10 @@ class SqliteRunTraceEventRepository extends SqliteJsonRepository<RunTraceEvent> 
     if (input.types !== undefined) {
       predicates.push(`json_extract(payload_json, '$.type') IN (${input.types.map(() => "?").join(", ")})`);
       values.push(...input.types);
+    }
+    if (input.afterSequence !== undefined) {
+      predicates.push("CAST(json_extract(payload_json, '$.sequence') AS INTEGER) > ?");
+      values.push(input.afterSequence);
     }
     const rows = this.database().prepare(`
       SELECT payload_json FROM waggle_repository_records

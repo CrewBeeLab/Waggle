@@ -30,6 +30,7 @@ export type RunEventType =
   | "run.context_packed"
   | "run.worker_scheduled"
   | "run.started"
+  | "run.progress"
   | "run.loop.phase_changed"
   | "message.part.started"
   | "message.part.delta"
@@ -81,6 +82,13 @@ export interface RunEvent {
   readonly redactionLevel?: RunEventRedactionLevel;
   readonly correlation?: RunEventCorrelation;
   readonly schemaVersion?: "waggle.run_event.v1.1" | (string & {});
+}
+
+export type RunProgressPhase = "preparing" | "model" | "tool" | "waiting_for_confirmation" | "finalizing";
+
+export interface RunProgressPayload extends JsonObject {
+  readonly phase: RunProgressPhase;
+  readonly lastProgressAt: string;
 }
 
 export interface MessagePartStartedPayload extends JsonObject {

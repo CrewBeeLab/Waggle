@@ -6,6 +6,7 @@ export type AppendRunTraceEventInput = Omit<RunTraceEvent, "id" | "sequence"> & 
 export interface RunTraceEventQuery {
   readonly runIds?: readonly string[];
   readonly types?: readonly string[];
+  readonly afterSequence?: number;
 }
 
 export interface RunTraceEventRepository extends WaggleRepository<RunTraceEvent> {
@@ -49,6 +50,7 @@ export class SequentialRunTraceEventRepository implements RunTraceEventRepositor
     return (await this.repository.list())
       .filter((event) => runIds === undefined || runIds.has(event.runId))
       .filter((event) => types === undefined || types.has(event.type))
+      .filter((event) => input.afterSequence === undefined || event.sequence > input.afterSequence)
       .sort(compareTraceEvents);
   }
 

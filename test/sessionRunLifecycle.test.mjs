@@ -405,11 +405,14 @@ test("LocalRunExecutionService executes queued run through Tool Proxy to termina
     "run.context_packed",
     "run.worker_scheduled",
     "run.started",
+    "run.progress",
     "message.delta",
+    "run.progress",
     "tool.call.started",
     "permission.decision.recorded",
     "tool.call.completed",
     "message.completed",
+    "run.progress",
     "run.succeeded"
   ]);
   const toolCalls = await repositories.toolCalls.list();
@@ -422,12 +425,55 @@ test("LocalRunExecutionService executes queued run through Tool Proxy to termina
   assert.ok(updatedSession.metadata.messages.some((message) => message.role === "assistant" && message.metadata.runId === "run_runtime_unit_1"));
   assert.equal((await repositories.outboxEvents.list()).find((event) => event.aggregateId === "run_runtime_unit_1")?.eventType, "run.succeeded");
   assert.equal((await repositories.callbackDeliveries.list()).find((delivery) => delivery.runId === "run_runtime_unit_1")?.status, "pending");
-  const productEventTypes = (await runEvidence.listProductRunEvents("run_runtime_unit_1")).map((event) => event.type);
+  const productEvents = await runEvidence.listProductRunEvents("run_runtime_unit_1");
+  const productEventTypes = productEvents.map((event) => event.type);
   assert.ok(productEventTypes.includes("message.delta"));
   assert.ok(productEventTypes.includes("permission.decision.recorded"));
   assert.ok(productEventTypes.includes("tool.call.started"));
   assert.ok(productEventTypes.includes("tool.call.completed"));
   assert.ok(productEventTypes.includes("message.completed"));
+  assert.deepEqual(productEvents.filter((event) => event.type === "run.progress").map((event) => Object.keys(event.payload).sort()), [
+    ["lastProgressAt", "phase"],
+    ["lastProgressAt", "phase"],
+    ["lastProgressAt", "phase"]
+  ]);
+});
+
+test("RunEvidenceRepositoryService coalesces concurrent cursor refreshes and does not replay trace history", async () => {
+  const repositories = createInMemoryWaggleRepositories();
+  await repositories.agentRuns.upsert({
+    id: "run_projection_cursor_unit_1",
+    sessionId: "session_projection_cursor_unit_1",
+    status: "running",
+    createdAt: "2026-07-22T00:00:00.000Z",
+    updatedAt: "2026-07-22T00:00:00.000Z"
+  });
+  for (let sequence = 1; sequence <= 100; sequence += 1) {
+    await repositories.traceEvents.create({
+      id: `trace_projection_cursor_${sequence}`,
+      runId: "run_projection_cursor_unit_1",
+      sequence,
+      timestamp: `2026-07-22T00:00:${String(sequence % 60).padStart(2, "0")}.000Z`,
+      type: "run.progress",
+      actor: "runtime",
+      payload: { phase: "model", lastProgressAt: "2026-07-22T00:00:00.000Z" },
+      redactionLevel: "full"
+    });
+  }
+  const query = repositories.traceEvents.query.bind(repositories.traceEvents);
+  let productQueries = 0;
+  repositories.traceEvents.query = async (input) => {
+    if (input.types === undefined) productQueries += 1;
+    return query(input);
+  };
+  const evidence = new RunEvidenceRepositoryService(repositories);
+  const initial = await Promise.all(Array.from({ length: 24 }, () => evidence.listProductRunEvents("run_projection_cursor_unit_1", 95)));
+  assert.equal(productQueries, 1);
+  assert.ok(initial.every((events) => events.length === 5 && events[0].sequence === 96));
+
+  await new Promise((resolve) => setTimeout(resolve, 220));
+  await Promise.all(Array.from({ length: 24 }, () => evidence.listProductRunEvents("run_projection_cursor_unit_1", 100)));
+  assert.equal(productQueries, 2);
 });
 
 test("LocalRunExecutionService packs OpenCode-like session and project history into runtime input", async () => {

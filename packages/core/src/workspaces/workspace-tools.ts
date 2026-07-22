@@ -395,7 +395,7 @@ export class WorkspaceToolService {
   }
 
   private async recordDiffOperation(input: ExecuteWorkspaceToolInput, workspace: WorkspaceRecord, snapshot: WorkspaceDiffSnapshot, decision: WorkspaceFileOperation["decision"], reason: string): Promise<void> {
-    await this.#repositories.workspaceFileOperations.upsert({
+    const operation: WorkspaceFileOperation = {
       id: snapshot.workspaceOperationId,
       projectId: workspace.projectId,
       workspaceId: workspace.id,
@@ -408,7 +408,9 @@ export class WorkspaceToolService {
       diffRef: snapshot.diffId,
       afterHash: snapshot.patchHash,
       createdAt: snapshot.createdAt
-    });
+    };
+    await this.#repositories.workspaceFileOperations.upsert(operation);
+    await this.appendWorkspaceOperationTrace(operation);
   }
 
   private async applyDiffSnapshot(input: ExecuteWorkspaceToolInput, scope: ResolvedWorkspaceScope, snapshot: WorkspaceDiffSnapshot, backupRef?: string): Promise<JsonObject> {
@@ -526,7 +528,7 @@ export class WorkspaceToolService {
   }
 
   private async recordOperation(input: ExecuteWorkspaceToolInput, workspace: WorkspaceRecord, operation: WorkspaceFileOperation["operation"], targetPath: string | undefined, decision: WorkspaceFileOperation["decision"], reason: string, beforeHash?: string, afterHash?: string, diffRef?: string, artifact?: { readonly artifactId: string; readonly displayName: string; readonly kind: NonNullable<WorkspaceFileOperation["artifactKind"]>; readonly mediaType?: string; readonly sizeBytes: number; readonly revision: number }): Promise<void> {
-    await this.#repositories.workspaceFileOperations.create({
+    const record: WorkspaceFileOperation = {
       id: `wfo_${randomUUID()}`,
       projectId: workspace.projectId,
       workspaceId: workspace.id,
@@ -548,6 +550,28 @@ export class WorkspaceToolService {
         artifactRevision: artifact.revision
       }),
       createdAt: this.#now()
+    };
+    await this.#repositories.workspaceFileOperations.create(record);
+    await this.appendWorkspaceOperationTrace(record);
+  }
+
+  private async appendWorkspaceOperationTrace(operation: WorkspaceFileOperation): Promise<void> {
+    await this.#repositories.traceEvents.append({
+      id: `workspace_operation_${operation.id}`,
+      runId: operation.runId,
+      timestamp: operation.createdAt,
+      type: "workspace.operation.recorded",
+      actor: "tool",
+      payload: {
+        workspaceOperationId: operation.id,
+        toolCallId: operation.toolCallId,
+        operation: operation.operation === "artifact" ? "artifact_create" : operation.operation,
+        ...(operation.path === undefined || operation.operation === "shell" ? {} : { path: operation.path }),
+        status: operation.decision === "allow" ? (operation.operation === "patch" ? "applied" : "recorded") : "failed",
+        reason: operation.reason,
+        ...(operation.diffRef === undefined ? {} : { diffId: operation.diffRef, diffRef: { diffId: operation.diffRef } })
+      },
+      redactionLevel: "partial"
     });
   }
 }

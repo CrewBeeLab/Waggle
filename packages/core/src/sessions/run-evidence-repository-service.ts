@@ -1,4 +1,4 @@
-import type { AgentRunRecord, ConfirmationResult, JsonObject, ProjectRecord, RunEvent, RunEventCorrelation, RunEventSource, RunPermissionBoundary, RunTraceEvent, ToolCallPublicView, ToolDefinition, ToolEffect, ToolPreview, WorkspaceDiffSnapshot, WorkspaceFileOperation } from "@crewbeelab/waggle-protocol";
+import type { AgentRunRecord, ConfirmationResult, JsonObject, ProjectRecord, RunEvent, RunEventCorrelation, RunEventSource, RunPermissionBoundary, RunTraceEvent, ToolCallPublicView, ToolDefinition, ToolEffect, ToolFailure, ToolPreview, WorkspaceDiffSnapshot, WorkspaceFileOperation } from "@crewbeelab/waggle-protocol";
 import { scheduleDurableCallbackEvent } from "../events/durable-callbacks.js";
 import type { AuditRecord, PermissionDecisionRecord, ToolCallRecord, WaggleRepositories } from "../storage/repositories.js";
 import { storageRecordToRunPermissionBoundary } from "./run-permission-boundary-repository-service.js";
@@ -10,52 +10,117 @@ export interface RunPermissionView {
 
 export class RunEvidenceRepositoryService {
   readonly #workspaceProjectionLocks = new Map<string, Promise<void>>();
+  readonly #productProjectionCaches = new Map<string, ProductRunProjectionCache>();
+  readonly #productProjectionInitializations = new Map<string, Promise<ProductRunProjectionCache | undefined>>();
 
   constructor(private readonly repositories: Pick<WaggleRepositories, "agentRuns" | "projects" | "productIntegrations" | "runProviderSurfaces" | "traceEvents" | "auditRecords" | "toolCalls" | "permissionDecisions" | "runPermissionBoundaries" | "workspaceDiffSnapshots" | "workspaceFileOperations" | "toolDefinitions" | "outboxEvents" | "callbackDeliveries">) {}
 
-  async listProductRunEvents(runId: string): Promise<readonly RunEvent[]> {
-    const run = await this.repositories.agentRuns.get(runId);
-    if (run === undefined) return [];
-    await this.ensureWorkspaceOperationTraceEvents(runId);
-    const events = await this.listTraceEvents(runId);
-    const [toolDefinitions, project] = await Promise.all([
-      this.repositories.toolDefinitions.list(),
-      run.projectId === undefined ? undefined : this.repositories.projects.get(run.projectId)
-    ]);
-    const projectionMode = toolProjectionMode(project);
-    const messageProjection = createPublicMessageProjectionState();
-    const toolProjection = createPublicToolProjectionState();
-    const traceRunEvents = events.flatMap((event) => {
-      observeMessageBoundary(messageProjection, event);
-      const type = productRunEventType(event.type);
-      if (type === undefined) return [];
-      const payload = sanitizeProductRunEventPayload(type, event, toolDefinitions, messageProjection, toolProjection, projectionMode);
-      if (payload === undefined) return [];
-      const correlation = runEventCorrelation(payload);
-      return [{
-        id: event.id,
-        eventId: event.id,
-        runId: event.runId,
-        sessionId: run.sessionId,
-        ...(run.projectId === undefined ? {} : { projectId: run.projectId }),
-        sequence: event.sequence,
-        type,
-        timestamp: event.timestamp,
-        payload,
-        source: runEventSource(event.actor, type),
-        visibility: "product" as const,
-        redactionLevel: event.redactionLevel,
-        ...(correlation === undefined ? {} : { correlation }),
-        schemaVersion: "waggle.run_event.v1.1" as const
-      }];
-    });
-    return traceRunEvents.sort((left, right) => left.sequence - right.sequence);
+  async listProductRunEvents(runId: string, afterSequence = 0, options: { readonly fresh?: boolean } = {}): Promise<readonly RunEvent[]> {
+    const cache = await this.getOrCreateProductProjectionCache(runId);
+    if (cache === undefined) return [];
+    if (afterSequence === 0 && cache.lastTraceSequence > 0) {
+      await this.ensureWorkspaceOperationTraceEvents(runId);
+      cache.lastRefreshedAt = 0;
+    }
+    if (options.fresh === true) cache.lastRefreshedAt = 0;
+    await this.refreshProductProjectionCache(cache);
+    cache.lastAccessedAt = Date.now();
+    return afterSequence <= 0 ? cache.events : cache.events.filter((event) => event.sequence > afterSequence);
+  }
+
+  private async getOrCreateProductProjectionCache(runId: string): Promise<ProductRunProjectionCache | undefined> {
+    const cached = this.#productProjectionCaches.get(runId);
+    if (cached !== undefined) return cached;
+    const existing = this.#productProjectionInitializations.get(runId);
+    if (existing !== undefined) return existing;
+    const initialization = (async () => {
+      const run = await this.repositories.agentRuns.get(runId);
+      if (run === undefined) return undefined;
+      await this.ensureWorkspaceOperationTraceEvents(runId);
+      const [toolDefinitions, project] = await Promise.all([
+        this.repositories.toolDefinitions.list(),
+        run.projectId === undefined ? undefined : this.repositories.projects.get(run.projectId)
+      ]);
+      const cache: ProductRunProjectionCache = {
+        run,
+        toolDefinitions,
+        projectionMode: toolProjectionMode(project),
+        messageProjection: createPublicMessageProjectionState(),
+        toolProjection: createPublicToolProjectionState(),
+        events: [],
+        lastTraceSequence: 0,
+        lastRefreshedAt: 0,
+        lastAccessedAt: Date.now()
+      };
+      this.#productProjectionCaches.set(runId, cache);
+      this.evictProductProjectionCaches();
+      return cache;
+    })();
+    this.#productProjectionInitializations.set(runId, initialization);
+    try {
+      return await initialization;
+    } finally {
+      if (this.#productProjectionInitializations.get(runId) === initialization) this.#productProjectionInitializations.delete(runId);
+    }
+  }
+
+  private async refreshProductProjectionCache(cache: ProductRunProjectionCache): Promise<void> {
+    if (cache.refresh !== undefined) return cache.refresh;
+    if (Date.now() - cache.lastRefreshedAt < productProjectionRefreshIntervalMs) return;
+    const refresh = (async () => {
+      const traceEvents = await this.repositories.traceEvents.query({ runIds: [cache.run.id], afterSequence: cache.lastTraceSequence });
+      for (const event of traceEvents) {
+        observeMessageBoundary(cache.messageProjection, event);
+        const type = productRunEventType(event.type);
+        if (type !== undefined) {
+          const payload = sanitizeProductRunEventPayload(type, event, cache.toolDefinitions, cache.messageProjection, cache.toolProjection, cache.projectionMode);
+          if (payload !== undefined) {
+            const correlation = runEventCorrelation(payload);
+            cache.events.push({
+              id: event.id,
+              eventId: event.id,
+              runId: event.runId,
+              sessionId: cache.run.sessionId,
+              ...(cache.run.projectId === undefined ? {} : { projectId: cache.run.projectId }),
+              sequence: event.sequence,
+              type,
+              timestamp: event.timestamp,
+              payload,
+              source: runEventSource(event.actor, type),
+              visibility: "product",
+              redactionLevel: event.redactionLevel,
+              ...(correlation === undefined ? {} : { correlation }),
+              schemaVersion: "waggle.run_event.v1.1"
+            });
+          }
+        }
+        cache.lastTraceSequence = Math.max(cache.lastTraceSequence, event.sequence);
+      }
+      cache.lastRefreshedAt = Date.now();
+    })();
+    cache.refresh = refresh;
+    try {
+      await refresh;
+    } finally {
+      if (cache.refresh === refresh) delete cache.refresh;
+    }
+  }
+
+  private evictProductProjectionCaches(): void {
+    while (this.#productProjectionCaches.size > productProjectionCacheLimit) {
+      const oldest = [...this.#productProjectionCaches.entries()].sort((left, right) => left[1].lastAccessedAt - right[1].lastAccessedAt)[0];
+      if (oldest === undefined) return;
+      this.#productProjectionCaches.delete(oldest[0]);
+    }
   }
 
   private async ensureWorkspaceOperationTraceEvents(runId: string): Promise<void> {
     const previous = this.#workspaceProjectionLocks.get(runId) ?? Promise.resolve();
     const current = previous.then(async () => {
-      const [events, operations] = await Promise.all([this.listTraceEvents(runId), this.listWorkspaceFileOperations(runId)]);
+      const [events, operations] = await Promise.all([
+        this.repositories.traceEvents.query({ runIds: [runId], types: ["workspace.operation.recorded"] }),
+        this.listWorkspaceFileOperations(runId)
+      ]);
       const existingIds = new Set(events.map((event) => event.id));
       for (const operation of operations) {
         const id = `workspace_operation_${operation.id}`;
@@ -127,6 +192,7 @@ export class RunEvidenceRepositoryService {
       const toolDefinition = toolDefinitions.find((definition) => definition.name === toolCall.toolName);
       const status: ToolCallPublicView["status"] = toolCall.status === "executed" ? "succeeded" : toolCall.status === "denied" ? "denied" : toolCall.status === "failed" ? "failed" : "running";
       const durationMs = toolCallDurationMs(events, toolCall.id);
+      const failure = toolCallFailure(events, toolCall.id);
       const sensitiveValues = collectSensitiveValues(toolCall.input, toolDefinition);
       return {
         id: toolCall.id,
@@ -134,7 +200,7 @@ export class RunEvidenceRepositoryService {
         ...(projectionMode === "direct" ? { toolName: toolCall.toolName } : {}),
         status: toolCall.status,
         createdAt: toolCall.createdAt,
-        publicView: buildToolCallPublicView({ mode: projectionMode, toolCallId: toolCall.id, toolName: toolCall.toolName, ...(toolDefinition === undefined ? {} : { toolDefinition }), status, input: toolCall.input, ...(toolCall.output === undefined ? {} : { output: toolCall.output }), ...(durationMs === undefined ? {} : { durationMs }), sensitiveValues })
+        publicView: buildToolCallPublicView({ mode: projectionMode, toolCallId: toolCall.id, toolName: toolCall.toolName, ...(toolDefinition === undefined ? {} : { toolDefinition }), status, input: toolCall.input, ...(toolCall.output === undefined ? {} : { output: toolCall.output }), ...(durationMs === undefined ? {} : { durationMs }), ...(failure === undefined ? {} : { failure }), sensitiveValues })
       };
     });
   }
@@ -243,6 +309,22 @@ export class RunEvidenceRepositoryService {
 
 }
 
+const productProjectionRefreshIntervalMs = 200;
+const productProjectionCacheLimit = 32;
+
+interface ProductRunProjectionCache {
+  readonly run: AgentRunRecord;
+  readonly toolDefinitions: readonly ToolDefinition[];
+  readonly projectionMode: ToolProjectionMode;
+  readonly messageProjection: PublicMessageProjectionState;
+  readonly toolProjection: PublicToolProjectionState;
+  readonly events: RunEvent[];
+  lastTraceSequence: number;
+  lastRefreshedAt: number;
+  lastAccessedAt: number;
+  refresh?: Promise<void>;
+}
+
 const directProductRunEventTypes = new Set([
   "run.created",
   "run.session_resolved",
@@ -251,6 +333,7 @@ const directProductRunEventTypes = new Set([
   "run.context_packed",
   "run.worker_scheduled",
   "run.started",
+  "run.progress",
   "run.loop.phase_changed",
   "message.part.started",
   "message.part.delta",
@@ -352,6 +435,12 @@ function observeMessageBoundary(state: PublicMessageProjectionState, event: RunT
 
 function sanitizeProductRunEventPayload(type: string, event: RunTraceEvent, toolDefinitions: readonly ToolDefinition[], messageState: PublicMessageProjectionState, toolState: PublicToolProjectionState, mode: ToolProjectionMode): JsonObject | undefined {
   const payload = event.payload;
+  if (type === "run.progress") {
+    const phase = readString(payload, "phase");
+    const lastProgressAt = readString(payload, "lastProgressAt");
+    if (!isPublicProgressPhase(phase) || lastProgressAt === undefined) return undefined;
+    return { phase, lastProgressAt };
+  }
   if (event.type === "pi.message_update") return projectPiMessageDelta(event, messageState);
   if (event.type === "pi.message_end") return projectPiMessageCompleted(event, messageState);
   if (type.startsWith("message.")) return projectDirectMessageEvent(type, event, messageState);
@@ -374,17 +463,23 @@ function sanitizeProductRunEventPayload(type: string, event: RunTraceEvent, tool
       sensitiveValues
     });
     const durationMs = type === "tool.call.started" || startedAt === undefined ? undefined : elapsedMs(startedAt, event.timestamp);
+    const failure = readToolFailure(payload);
     return {
       toolCallId,
       ...(mode !== "direct" || toolName === undefined ? {} : { toolName }),
       ...(readNumber(sanitized, "statusCode") === undefined ? {} : { statusCode: readNumber(sanitized, "statusCode") }),
       ...(Array.isArray(sanitized.schemaErrors) ? { schemaErrorCount: sanitized.schemaErrors.length } : {}),
-      publicView: buildToolCallPublicView({ mode, toolCallId, ...(toolName === undefined ? {} : { toolName }), ...(toolDefinition === undefined ? {} : { toolDefinition }), status, ...(inputObject === undefined ? {} : { input: inputObject }), ...(outputObject === undefined ? {} : { output: outputObject }), ...(durationMs === undefined ? {} : { durationMs }), sensitiveValues })
+      ...(failure === undefined ? {} : { failure }),
+      publicView: buildToolCallPublicView({ mode, toolCallId, ...(toolName === undefined ? {} : { toolName }), ...(toolDefinition === undefined ? {} : { toolDefinition }), status, ...(inputObject === undefined ? {} : { input: inputObject }), ...(outputObject === undefined ? {} : { output: outputObject }), ...(durationMs === undefined ? {} : { durationMs }), ...(failure === undefined ? {} : { failure }), sensitiveValues })
     };
   }
   if (type.startsWith("confirmation.")) return { ...pickJsonFields(sanitized, ["confirmationId", "proposalId", "toolCallId", "workspaceOperationId", "kind", "owner", "title", "status", "riskLevel", "requiredReview", "allowedDecisions", "diffRef", "artifactRef", "decision", "createdAt", "decidedAt"]), ...(type === "confirmation.requested" ? { confirmationRequired: true } : {}) };
   if (type === "workspace.operation.recorded" && readString(sanitized, "operation") === "shell") return pickJsonFields(sanitized, ["workspaceOperationId", "toolCallId", "operation", "status", "decision", "diffId", "diffRef", "createdAt"]);
   return sanitized;
+}
+
+function isPublicProgressPhase(value: string | undefined): value is "preparing" | "model" | "tool" | "waiting_for_confirmation" | "finalizing" {
+  return value === "preparing" || value === "model" || value === "tool" || value === "waiting_for_confirmation" || value === "finalizing";
 }
 
 function projectPiMessageDelta(event: RunTraceEvent, state: PublicMessageProjectionState): JsonObject | undefined {
@@ -558,7 +653,7 @@ function workspaceDiffSnapshotSummary(snapshot: WorkspaceDiffSnapshot): JsonObje
   };
 }
 
-function buildToolCallPublicView(input: { readonly mode: ToolProjectionMode; readonly toolCallId: string; readonly toolName?: string; readonly toolDefinition?: ToolDefinition; readonly status: ToolCallPublicView["status"]; readonly input?: JsonObject; readonly output?: JsonObject; readonly reason?: string; readonly durationMs?: number; readonly sensitiveValues: readonly string[] }): ToolCallPublicView {
+function buildToolCallPublicView(input: { readonly mode: ToolProjectionMode; readonly toolCallId: string; readonly toolName?: string; readonly toolDefinition?: ToolDefinition; readonly status: ToolCallPublicView["status"]; readonly input?: JsonObject; readonly output?: JsonObject; readonly reason?: string; readonly durationMs?: number; readonly failure?: ToolFailure; readonly sensitiveValues: readonly string[] }): ToolCallPublicView {
   const metadata = toolUiMetadata(input.toolName, input.toolDefinition);
   const target = input.mode === "product" && input.toolName === "shell.exec" ? undefined : toolTarget(input.input, input.output, metadata.targetFields);
   const inputPreview = buildInputPreview(input.mode, input.toolName, input.input, input.sensitiveValues);
@@ -582,7 +677,8 @@ function buildToolCallPublicView(input: { readonly mode: ToolProjectionMode; rea
     ...(target === undefined || metadata.inspectorKind !== "file" ? {} : { relatedFiles: [{ path: target }] }),
     ...(diffPath === undefined ? {} : { diffRef: { diffId: `diff_${input.toolCallId}`, path: diffPath } }),
     ...(artifactId === undefined ? {} : { artifactRef: { artifactId, ...(readString(input.output, "path") === undefined ? {} : { path: readString(input.output, "path") }), ...(readString(input.output, "title") === undefined ? {} : { title: readString(input.output, "title") }) } }),
-    ...(actions === undefined ? {} : { actions })
+    ...(actions === undefined ? {} : { actions }),
+    ...(input.failure === undefined ? {} : { failure: input.failure })
   };
 }
 
@@ -740,6 +836,30 @@ function toolCallDurationMs(events: readonly RunTraceEvent[], toolCallId: string
   const started = relevant.find((event) => event.type === "tool.call.started");
   const terminal = relevant.findLast((event) => event.type === "tool.call.completed" || event.type === "tool.call.failed" || event.type === "tool.call.denied");
   return started === undefined || terminal === undefined ? undefined : elapsedMs(started.timestamp, terminal.timestamp);
+}
+
+function toolCallFailure(events: readonly RunTraceEvent[], toolCallId: string): ToolFailure | undefined {
+  const terminal = events.findLast((event) => readString(event.payload, "toolCallId") === toolCallId && (event.type === "tool.call.failed" || event.type === "tool.call.denied"));
+  return terminal === undefined ? undefined : readToolFailure(terminal.payload);
+}
+
+function readToolFailure(payload: JsonObject): ToolFailure | undefined {
+  const value = readJsonObject(payload, "failure");
+  const category = readString(value, "category");
+  const code = safeFailureIdentifier(readString(value, "code"));
+  const reason = truncate(readString(value, "reason"), 256);
+  const recoveryAction = readString(value, "recoveryAction");
+  const inputFingerprint = readString(value, "inputFingerprint");
+  if (!isToolFailureCategory(category) || code === undefined || reason === undefined || !isToolFailureRecoveryAction(recoveryAction)) return undefined;
+  return { category, code, reason, recoveryAction, retryable: readBoolean(value, "retryable") === true, ...(inputFingerprint === undefined ? {} : { inputFingerprint }) };
+}
+
+function isToolFailureCategory(value: string | undefined): value is ToolFailure["category"] {
+  return value === "schema_input" || value === "patch_parse" || value === "path_guard" || value === "policy" || value === "workspace_view" || value === "provider" || value === "internal";
+}
+
+function isToolFailureRecoveryAction(value: string | undefined): value is ToolFailure["recoveryAction"] {
+  return value === "revise_input" || value === "request_permission" || value === "inspect_workspace" || value === "retry" || value === "contact_operator" || value === "stop";
 }
 
 function elapsedMs(startedAt: string, endedAt: string): number | undefined {

@@ -35,7 +35,7 @@ export async function streamRunEventsAsSse(input: { readonly services: ControlPl
   await writeSseRaw(input.reply, "retry: 1000\n\n");
   let nextHeartbeatAt = Date.now();
   while (!closed && !input.reply.raw.writableEnded) {
-    const events = filterRunEvents(await input.services.runEvidence.listProductRunEvents(input.runId), input.request.query, after);
+    const events = filterRunEvents(await input.services.runEvidence.listProductRunEvents(input.runId, after), input.request.query, after);
     const terminal = await writeRunEvents(input.reply, events, input.request.query.eventName ?? "typed");
     const lastEvent = events.at(-1);
     if (lastEvent !== undefined) {

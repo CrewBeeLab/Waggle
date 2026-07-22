@@ -314,7 +314,7 @@ export const callbackEventEnvelopeJsonSchema = {
   required: ["eventId", "eventType", "providerId", "projectId", "runId", "sequence", "idempotencyKey", "occurredAt", "payload", "signature", "redactionLevel"],
   properties: {
     eventId: { type: "string" },
-    eventType: { enum: ["run.lifecycle", "message.delta", "message.completed", "tool.call.public_view", "business_effect.proposed", "confirmation.required", "confirmation.resolved", "artifact.created", "evidence.ready", "run.terminal"] },
+    eventType: { enum: ["run.lifecycle", "run.progress", "message.delta", "message.completed", "tool.call.public_view", "business_effect.proposed", "confirmation.required", "confirmation.resolved", "artifact.created", "evidence.ready", "run.terminal"] },
     providerId: { type: "string" },
     projectId: { type: "string" },
     runId: { type: "string" },

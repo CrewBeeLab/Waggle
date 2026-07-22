@@ -3,6 +3,34 @@ import { createSdkSchemaDescriptor } from "./schema-descriptor.js";
 
 export const runEventSchemaDescriptor = createSdkSchemaDescriptor("RunEvent", "waggle.sdk.RunEvent");
 export const runTraceEventSchemaDescriptor = createSdkSchemaDescriptor("RunTraceEvent", "waggle.sdk.RunTraceEvent");
+export const runProgressPayloadSchemaDescriptor = createSdkSchemaDescriptor("RunProgressPayload", "waggle.sdk.RunProgressPayload");
+export const toolFailureSchemaDescriptor = createSdkSchemaDescriptor("ToolFailure", "waggle.sdk.ToolFailure");
+
+export const runProgressPayloadJsonSchema = {
+  $id: runProgressPayloadSchemaDescriptor.id,
+  type: "object",
+  additionalProperties: false,
+  required: ["phase", "lastProgressAt"],
+  properties: {
+    phase: { enum: ["preparing", "model", "tool", "waiting_for_confirmation", "finalizing"] },
+    lastProgressAt: { type: "string", format: "date-time" }
+  }
+} satisfies JsonSchema;
+
+export const toolFailureJsonSchema = {
+  $id: toolFailureSchemaDescriptor.id,
+  type: "object",
+  additionalProperties: false,
+  required: ["category", "code", "reason", "recoveryAction", "retryable"],
+  properties: {
+    category: { enum: ["schema_input", "patch_parse", "path_guard", "policy", "workspace_view", "provider", "internal"] },
+    code: { type: "string", pattern: "^[A-Za-z0-9_.-]{1,64}$" },
+    reason: { type: "string", maxLength: 256 },
+    recoveryAction: { enum: ["revise_input", "request_permission", "inspect_workspace", "retry", "contact_operator", "stop"] },
+    retryable: { type: "boolean" },
+    inputFingerprint: { type: "string", maxLength: 128 }
+  }
+} satisfies JsonSchema;
 
 export const runEventJsonSchema = {
   $id: runEventSchemaDescriptor.id,

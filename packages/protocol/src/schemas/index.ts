@@ -15,7 +15,7 @@ export { listProjectsResponseJsonSchema, listProjectsResponseSchemaDescriptor, p
 export { createSessionRunRequestJsonSchema, createSessionRunRequestSchemaDescriptor, runDiffFileResponseJsonSchema, runDiffFileResponseSchemaDescriptor, runDiffResponseJsonSchema, runDiffResponseSchemaDescriptor, runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
 export { agentRunRecordJsonSchema, agentRunRecordSchemaDescriptor, agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor, projectSessionsResponseJsonSchema, projectSessionsResponseSchemaDescriptor, publicProjectSessionViewJsonSchema, publicProjectSessionViewSchemaDescriptor } from "./session-schema.js";
 export { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
-export { runEventJsonSchema, runEventSchemaDescriptor, runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
+export { runEventJsonSchema, runEventSchemaDescriptor, runProgressPayloadJsonSchema, runProgressPayloadSchemaDescriptor, runTraceEventJsonSchema, runTraceEventSchemaDescriptor, toolFailureJsonSchema, toolFailureSchemaDescriptor } from "./trace-schema.js";
 export { toolDefinitionJsonSchema, toolDefinitionSchemaDescriptor } from "./tool-schema.js";
 export { runnerWorkerPoolManifestJsonSchema, runnerWorkerPoolManifestSchemaDescriptor } from "./worker-pool-schema.js";
 export { createProjectRequestZodSchema, createProjectRunRequestZodSchema, productIntegrationManifestZodSchema, releaseRequestZodSchema, runPermissionBoundaryZodSchema, runRequestZodSchema, zodRuntimeSchemaPlan } from "./zod-schema.js";
@@ -36,7 +36,7 @@ import { listProjectsResponseJsonSchema, listProjectsResponseSchemaDescriptor, p
 import { createSessionRunRequestJsonSchema, createSessionRunRequestSchemaDescriptor, runDiffFileResponseJsonSchema, runDiffFileResponseSchemaDescriptor, runDiffResponseJsonSchema, runDiffResponseSchemaDescriptor, runRequestJsonSchema, runRequestSchemaDescriptor } from "./run-schema.js";
 import { agentRunRecordJsonSchema, agentRunRecordSchemaDescriptor, agentSessionRecordJsonSchema, agentSessionRecordSchemaDescriptor, projectSessionsResponseJsonSchema, projectSessionsResponseSchemaDescriptor, publicProjectSessionViewJsonSchema, publicProjectSessionViewSchemaDescriptor } from "./session-schema.js";
 import { sandboxProfileJsonSchema, sandboxProfileSchemaDescriptor } from "./sandbox-profile-schema.js";
-import { runEventJsonSchema, runEventSchemaDescriptor, runTraceEventJsonSchema, runTraceEventSchemaDescriptor } from "./trace-schema.js";
+import { runEventJsonSchema, runEventSchemaDescriptor, runProgressPayloadJsonSchema, runProgressPayloadSchemaDescriptor, runTraceEventJsonSchema, runTraceEventSchemaDescriptor, toolFailureJsonSchema, toolFailureSchemaDescriptor } from "./trace-schema.js";
 import { toolDefinitionJsonSchema, toolDefinitionSchemaDescriptor } from "./tool-schema.js";
 import { runnerWorkerPoolManifestJsonSchema, runnerWorkerPoolManifestSchemaDescriptor } from "./worker-pool-schema.js";
 
@@ -114,6 +114,8 @@ export const sdkSchemaDescriptors = [
   permissionDecisionOutputSchemaDescriptor,
   memoryRecordSchemaDescriptor,
   runEventSchemaDescriptor,
+  runProgressPayloadSchemaDescriptor,
+  toolFailureSchemaDescriptor,
   runTraceEventSchemaDescriptor,
   businessEffectProposalSchemaDescriptor,
   confirmationResultSchemaDescriptor,
@@ -198,6 +200,8 @@ export const sdkJsonSchemaContracts = [
   permissionDecisionOutputJsonSchema,
   memoryRecordJsonSchema,
   runEventJsonSchema,
+  runProgressPayloadJsonSchema,
+  toolFailureJsonSchema,
   runTraceEventJsonSchema,
   businessEffectProposalJsonSchema,
   confirmationResultJsonSchema,

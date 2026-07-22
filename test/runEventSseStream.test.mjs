@@ -8,11 +8,13 @@ test("SSE waits for the durable terminal event after Run status becomes terminal
   const started = traceEvent("trace_started", "run.started", 1);
   const succeeded = traceEvent("trace_succeeded", "run.succeeded", 2);
   let reads = 0;
+  const cursors = [];
   const services = {
     runEvidence: {
-      async listProductRunEvents() {
+      async listProductRunEvents(_runId, afterSequence) {
         reads += 1;
-        return reads === 1 ? [started] : [started, succeeded];
+        cursors.push(afterSequence);
+        return reads === 1 ? [started] : [succeeded];
       }
     },
     runs: { async get() { return { status: "succeeded" }; } }
@@ -32,6 +34,7 @@ test("SSE waits for the durable terminal event after Run status becomes terminal
   });
 
   assert.ok(reads >= 2);
+  assert.deepEqual(cursors.slice(0, 2), [0, 1]);
   assert.match(body, /event: run\.started/u);
   assert.match(body, /event: run\.succeeded/u);
   assert.match(body, /"sequence":2/u);

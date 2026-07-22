@@ -38,6 +38,58 @@ ON waggle_repository_records ((payload_json->>'type'), (payload_json->>'timestam
 WHERE repository_id = 'trace_events';
 `;
 
+const postgresTraceSequenceClaimsSql = `
+CREATE TABLE IF NOT EXISTS waggle_trace_sequence_claims (
+  run_id text NOT NULL,
+  sequence bigint NOT NULL,
+  record_id text NOT NULL UNIQUE,
+  PRIMARY KEY (run_id, sequence)
+);
+
+INSERT INTO waggle_trace_sequence_claims (run_id, sequence, record_id)
+SELECT DISTINCT ON (payload_json->>'runId', (payload_json->>'sequence')::bigint)
+  payload_json->>'runId',
+  (payload_json->>'sequence')::bigint,
+  record_id
+FROM waggle_repository_records
+WHERE repository_id = 'trace_events'
+  AND NOT EXISTS (SELECT 1 FROM waggle_trace_sequence_claims LIMIT 1)
+ORDER BY payload_json->>'runId', (payload_json->>'sequence')::bigint, record_id
+ON CONFLICT DO NOTHING;
+
+CREATE OR REPLACE FUNCTION waggle_claim_trace_sequence() RETURNS trigger AS $$
+DECLARE
+  claimed_record_id text;
+BEGIN
+  IF NEW.repository_id <> 'trace_events' THEN
+    RETURN NEW;
+  END IF;
+  IF TG_OP = 'UPDATE' AND (
+    OLD.payload_json->>'runId' <> NEW.payload_json->>'runId'
+    OR (OLD.payload_json->>'sequence')::bigint <> (NEW.payload_json->>'sequence')::bigint
+  ) THEN
+    RAISE EXCEPTION 'trace sequence identity is immutable for record %', NEW.record_id USING ERRCODE = '23505';
+  END IF;
+  INSERT INTO waggle_trace_sequence_claims (run_id, sequence, record_id)
+  VALUES (NEW.payload_json->>'runId', (NEW.payload_json->>'sequence')::bigint, NEW.record_id)
+  ON CONFLICT (run_id, sequence) DO NOTHING;
+  SELECT record_id INTO claimed_record_id
+  FROM waggle_trace_sequence_claims
+  WHERE run_id = NEW.payload_json->>'runId'
+    AND sequence = (NEW.payload_json->>'sequence')::bigint;
+  IF claimed_record_id IS DISTINCT FROM NEW.record_id THEN
+    RAISE EXCEPTION 'duplicate trace sequence for Run %, sequence %', NEW.payload_json->>'runId', NEW.payload_json->>'sequence' USING ERRCODE = '23505';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS waggle_trace_sequence_claim_trigger ON waggle_repository_records;
+CREATE TRIGGER waggle_trace_sequence_claim_trigger
+BEFORE INSERT OR UPDATE OF payload_json ON waggle_repository_records
+FOR EACH ROW EXECUTE FUNCTION waggle_claim_trace_sequence();
+`;
+
 const postgresMigrationHistorySql = `
 CREATE TABLE IF NOT EXISTS schema_migration_history (
   id text PRIMARY KEY,
@@ -158,6 +210,10 @@ class PostgresRunTraceEventRepository extends PostgresJsonRepository<RunTraceEve
       values.push(input.types);
       predicates.push(`payload_json->>'type' = ANY($${values.length}::text[])`);
     }
+    if (input.afterSequence !== undefined) {
+      values.push(input.afterSequence);
+      predicates.push(`(payload_json->>'sequence')::bigint > $${values.length}`);
+    }
     const result = await this.queryable().query(
       `SELECT payload_json FROM waggle_repository_records
        WHERE ${predicates.join(" AND ")}
@@ -235,6 +291,7 @@ export class PostgresStorageAdapter implements StorageAdapter {
       await client.query(postgresRepositoryRecordsSql);
       await client.query(postgresTraceSequenceLookupIndexSql);
       await client.query(postgresTraceTypeTimestampLookupIndexSql);
+      await client.query(postgresTraceSequenceClaimsSql);
       const existing = await client.query("SELECT id FROM schema_migration_history WHERE id = $1", [migrationId]);
       if (input.dryRun === true) {
         return { driver: "postgres", profile: this.profile, toVersion: migrationId, appliedMigrationIds: [], status: "dry_run" };

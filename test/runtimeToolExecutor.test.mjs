@@ -1217,6 +1217,14 @@ test("RuntimeToolExecutor denies protected or schema-invalid tool calls fail clo
 
   assert.equal(invalid.status, "deny");
   assert.equal(invalid.reason, "tool_input_schema_invalid");
+  assert.deepEqual(invalid.failure, {
+    category: "schema_input",
+    code: "tool_input_schema_invalid",
+    reason: "The tool input must be revised.",
+    recoveryAction: "revise_input",
+    retryable: false,
+    inputFingerprint: invalid.failure.inputFingerprint
+  });
   assert.deepEqual((await repositories.permissionDecisions.get("permission_decision_tool_call_invalid_schema_1")).details.schemaErrors, ["input.query is required"]);
   const lifecycleEvents = await repositories.traceEvents.list();
   for (const toolCallId of ["tool_call_denied_1", "tool_call_invalid_schema_1"]) {
@@ -1284,6 +1292,34 @@ test("RuntimeToolExecutor returns ask without provider execution when boundary r
     else process.env[providerTokenEnv] = previousProviderToken;
     await new Promise((resolve) => providerServer.close(resolve));
   }
+});
+
+test("RuntimeToolExecutor stops repeated identical failures before another side effect", async () => {
+  const { repositories, executor, run, runPermissionBoundary } = await createToolExecutorFixture();
+  const results = [];
+  for (let attempt = 1; attempt <= 4; attempt += 1) {
+    results.push(await executor.execute(createRuntimeToolCallInput({
+      run,
+      runPermissionBoundary,
+      toolName: "fs.read",
+      toolCallId: `tool_call_loop_guard_${attempt}`,
+      input: { path: "same-protected-path.txt" }
+    })));
+  }
+  assert.deepEqual(results.slice(0, 3).map((result) => result.failure.code), ["protected_tool_family", "protected_tool_family", "protected_tool_family"]);
+  assert.equal(results[3].reason, "tool_loop_guard_triggered");
+  assert.deepEqual(results[3].failure, {
+    category: "internal",
+    code: "tool_loop_guard_triggered",
+    reason: "The tool call could not be completed safely.",
+    recoveryAction: "stop",
+    retryable: false,
+    inputFingerprint: results[0].failure.inputFingerprint
+  });
+  const publicEvents = await new RunEvidenceRepositoryService(repositories).listProductRunEvents(run.id);
+  const terminal = publicEvents.find((event) => event.payload.toolCallId === "tool_call_loop_guard_4" && event.type === "tool.call.denied");
+  assert.equal(terminal.payload.failure.code, "tool_loop_guard_triggered");
+  assert.equal(terminal.payload.publicView.failure.inputFingerprint, results[0].failure.inputFingerprint);
 });
 
 test("RuntimeToolExecutor enforces tool-call idempotency for proposal tools", async () => {
