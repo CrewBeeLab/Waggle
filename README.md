@@ -1,6 +1,6 @@
-# Waggle
+# Waggle — Governed AI Agent Harness & Agent Control Plane
 
-Waggle is CrewBeeLab's product-native Governed Agent Runtime / Agent Control Plane: a general governed Agent Harness that loads product-specific AgentPackages, runs each AgentRun inside an explicit RunPermissionBoundary, and turns Agent action into a permissioned, confirmable, explainable, auditable, reversible, private-first, and runtime-agnostic product capability.
+Waggle is CrewBeeLab's software-first, Project-first governed **AI Agent Harness / Agent Control Plane** for product-native agent governance. It turns product software into agent-operable skills and runs AgentPackages inside Projects with explicit RunPermissionBoundaries, Tool Proxy enforcement, product-owned confirmations, and audit evidence.
 
 > Waggle is not a chat backend, model gateway, workflow engine, MCP server, PI wrapper, product backend, coding-agent runtime, or unlimited automation platform. It is the governed control plane that lets product systems safely own Agent capabilities: Agent power, product control.
 
