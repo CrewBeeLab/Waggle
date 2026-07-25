@@ -18,8 +18,8 @@ importers:
   apps/cli:
     dependencies:
       '@crewbeelab/waggle-sdk':
-        specifier: link:../../../waggle-sdk
-        version: link:../../../waggle-sdk
+        specifier: 0.8.22
+        version: 0.8.22
     devDependencies:
       '@types/node':
         specifier: ^24.0.0
@@ -219,6 +219,9 @@ packages:
   '@babel/runtime@7.29.2':
     resolution: {integrity: sha512-JiDShH45zKHWyGe4ZNVRrCjBz8Nh9TMmZG1kh4QTK8hCBTWBi8Da+i7s1fJw7/lYpM4ccepSNfqzZ/QvABBi5g==}
     engines: {node: '>=6.9.0'}
+
+  '@crewbeelab/waggle-sdk@0.8.22':
+    resolution: {integrity: sha512-ly34AckIZYlK2Vcd/U8/XUK69otXFa0FigwW2iH58JO3KusHKi0a27ItSmZvVTFJzyjrzmxUpcudu0ineaNUPQ==}
 
   '@earendil-works/pi-agent-core@0.80.10':
     resolution: {integrity: sha512-nwnOR3SuLYGRFfyQm8ri4Nj5VGVAvAM9GuqQd3u7BUQj0d6hmD2F8w7OHAAjThE3CuySIdM+v8E22QJG6/RfCg==}
@@ -1148,6 +1151,8 @@ snapshots:
   '@aws/lambda-invoke-store@0.2.4': {}
 
   '@babel/runtime@7.29.2': {}
+
+  '@crewbeelab/waggle-sdk@0.8.22': {}
 
   '@earendil-works/pi-agent-core@0.80.10(ws@8.20.1)(zod@4.4.3)':
     dependencies:
