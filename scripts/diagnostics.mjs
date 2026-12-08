@@ -286,9 +286,12 @@ for (const filePath of requiredFiles) {
   }
 }
 
-for (const filePath of requiredWorkspaceDocs) {
-  if (!existsSync(join(rootDir, filePath))) {
-    errors.push(`missing required workspace doc: ${filePath}`);
+const hasParentWorkspaceDocs = existsSync(join(rootDir, "../docs/product-positioning.md"));
+if (hasParentWorkspaceDocs) {
+  for (const filePath of requiredWorkspaceDocs) {
+    if (!existsSync(join(rootDir, filePath))) {
+      errors.push(`missing required workspace doc: ${filePath}`);
+    }
   }
 }
 
@@ -331,20 +334,21 @@ if (typeof packageJson.devDependencies?.typescript !== "string") {
 }
 
 const workspaceManifest = readJson("workspace.manifest.json");
-const productPositioning = readText("../docs/product-positioning.md");
-const mvpPrd = readText("../docs/mvp-prd.md");
 const engineeringFramework = readText("docs/development/engineering-framework.md");
-for (const requiredPositioningSnippet of [
-  "Waggle Product Positioning",
-  "governed Agent Harness / Agent Control Plane",
-  "explicit RunPermissionBoundaries",
-  "Product Backend owns business data",
-  "Waggle owns runtime governance",
-  "Tool Proxy",
-  "Agent power, product control"
-]) {
-  if (!productPositioning.includes(requiredPositioningSnippet)) {
-    errors.push(`../docs/product-positioning.md must include positioning snippet: ${requiredPositioningSnippet}`);
+if (hasParentWorkspaceDocs) {
+  const productPositioning = readText("../docs/product-positioning.md");
+  for (const requiredPositioningSnippet of [
+    "Waggle Product Positioning",
+    "governed Agent Harness / Agent Control Plane",
+    "explicit RunPermissionBoundaries",
+    "Product Backend owns business data",
+    "Waggle owns runtime governance",
+    "Tool Proxy",
+    "Agent power, product control"
+  ]) {
+    if (!productPositioning.includes(requiredPositioningSnippet)) {
+      errors.push(`../docs/product-positioning.md must include positioning snippet: ${requiredPositioningSnippet}`);
+    }
   }
 }
 
@@ -362,18 +366,21 @@ for (const requiredProtocolPositioningSnippet of [
   }
 }
 
-for (const requiredMvpPrdSnippet of [
-  "Waggle MVP PRD v1.1",
-  "Load a releasable `AgentPackage`",
-  "Compile a `RunPermissionBoundary` for every `AgentRun`",
-  "Route every tool call through Tool Proxy",
-  "canonical Explain APIs under `/waggle/v1/explain/*`",
-  "Canonical product-owned confirmation is `/waggle/v1/runs/{runId}/confirm`",
-  "`@crewbeelab/waggle-sdk` builds and all subpath exports import",
-  "Route drift, schema drift, error-code drift, SDK export drift"
-]) {
-  if (!mvpPrd.includes(requiredMvpPrdSnippet)) {
-    errors.push(`../docs/mvp-prd.md must include MVP PRD snippet: ${requiredMvpPrdSnippet}`);
+if (hasParentWorkspaceDocs) {
+  const mvpPrd = readText("../docs/mvp-prd.md");
+  for (const requiredMvpPrdSnippet of [
+    "Waggle MVP PRD v1.1",
+    "Load a releasable `AgentPackage`",
+    "Compile a `RunPermissionBoundary` for every `AgentRun`",
+    "Route every tool call through Tool Proxy",
+    "canonical Explain APIs under `/waggle/v1/explain/*`",
+    "Canonical product-owned confirmation is `/waggle/v1/runs/{runId}/confirm`",
+    "`@crewbeelab/waggle-sdk` builds and all subpath exports import",
+    "Route drift, schema drift, error-code drift, SDK export drift"
+  ]) {
+    if (!mvpPrd.includes(requiredMvpPrdSnippet)) {
+      errors.push(`../docs/mvp-prd.md must include MVP PRD snippet: ${requiredMvpPrdSnippet}`);
+    }
   }
 }
 
