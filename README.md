@@ -3,46 +3,94 @@
 [English](README.md) | [简体中文](README.zh-CN.md)
 
 <p align="center">
-  <img src="./WaggleIcon.png" alt="Waggle" width="180" />
+  <img src="./WaggleIcon.png" alt="Waggle — Software-first Governed AI Agent Harness and Control Plane" width="160" />
 </p>
 
-Waggle is CrewBeeLab's software-first, Project-first governed **AI Agent Harness / Agent Control Plane** for product-native agent governance. It turns product software into agent-operable skills and runs AgentPackages inside Projects with explicit RunPermissionBoundaries, Tool Proxy enforcement, product-owned confirmations, and audit evidence.
+<p align="center">
+  <a href="https://www.npmjs.com/package/@crewbeelab/waggle-sdk"><img src="https://img.shields.io/npm/v/@crewbeelab/waggle-sdk?color=f6bb4d&amp;label=%40crewbeelab%2Fwaggle-sdk" alt="npm @crewbeelab/waggle-sdk" /></a>
+  <a href="https://github.com/CrewBeeLab/Waggle/releases"><img src="https://img.shields.io/github/v/release/CrewBeeLab/Waggle?color=10b981" alt="GitHub Release" /></a>
+  <img src="https://img.shields.io/badge/Node.js-%3E%3D24-339933?logo=nodedotjs&amp;logoColor=white" alt="Node.js >= 24" />
+  <img src="https://img.shields.io/badge/Deploy-SQLite%20%7C%20PostgreSQL%20%7C%20Docker-2496ED?logo=docker&amp;logoColor=white" alt="SQLite, PostgreSQL, and Docker Compose" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="Apache-2.0 License" /></a>
+</p>
 
-> **Agent soul, product control.**
+Waggle is CrewBeeLab's **software-first, Project-first governed AI Agent Harness & Agent Control Plane**. It turns real software products into bounded, agent-operable skills (`Software as a Skill`) and runs `AgentPackages` inside `Projects` with compiled `RunPermissionBoundaries`, mandatory `Tool Proxy` enforcement, product-owned confirmations, and redacted audit evidence.
 
-Product teams keep ownership of business data, business rules, final writes, confirmation UX, and the end-user experience. Waggle owns the governed run: Project, Session, Run, model resolution, tool enforcement, workspace access, events, evidence, and runtime hosting.
+> **Software as a Skill. Agent soul, product control.**
 
-Not a chat backend.<br />
-Not a model gateway.<br />
-Not a workflow DAG engine.<br />
-Not an unlimited host-automation platform.
+Product teams keep 100% ownership of business databases, domain invariants, confirmation UX, final writes, and end-user experience. Waggle owns the governed execution lifecycle: `Project`, `AgentSession`, `AgentRun`, `RunModelSurface`, `RunProviderSurface`, `RunPermissionBoundary`, `Tool Proxy`, `Workspace Guard`, ordered `SSE` events, and `Governed Evidence`.
 
-**Available today:** a TypeScript Control Plane with HTTP/SSE APIs, a CLI and reference clients, PI-backed agent execution, SQLite and PostgreSQL storage profiles, Docker Compose deployment, and the public [`@crewbeelab/waggle-sdk`](https://www.npmjs.com/package/@crewbeelab/waggle-sdk).
+- Not a chat backend or LLM model gateway.
+- Not a static workflow DAG engine.
+- Not an unrestricted host-automation runtime.
+
+**Available today:** TypeScript Control Plane (`Fastify` HTTP/SSE + OpenAPI), CLI & HTTP-first Developer Console, PI-backed agent execution substrate, SQLite & PostgreSQL storage profiles, Docker Compose deployment, and the published [`@crewbeelab/waggle-sdk`](https://www.npmjs.com/package/@crewbeelab/waggle-sdk) ([GitHub SDK repo](https://github.com/CrewBeeLab/waggle-sdk)).
 
 ---
 
-## Why Waggle
+## 30-Second Architect Preview: How Product Governance Works
 
-Giving an agent a model and a list of tools is enough for a demo. It is not enough for a product.
+### 1. Embed Governed Agent Runs in 15 Lines (`@crewbeelab/waggle-sdk`)
 
-Real product integration needs answers to harder questions:
+```ts
+import { createWaggleInteractiveClient } from "@crewbeelab/waggle-sdk/interactive";
 
-- Which product capabilities may this run use?
-- Which files, commands, network targets, and models are in scope?
-- Who owns confirmation for a high-impact action?
-- Can a client reconnect without inventing a second run?
-- What evidence explains what happened?
-- Can the product add agent capability without handing over its database or credentials?
+const waggle = createWaggleInteractiveClient({ apiBaseUrl: "http://127.0.0.1:8787", auth: { type: "none" } });
+const project = await waggle.resolveProject({ displayName: "Acme Q4 Workspace", templateId: "product-provider-default" });
 
-Waggle focuses on three current product differentiators:
+const run = await waggle.createRun({
+  projectId: project.projectId,
+  agentPackageId: "product.todo-manager",
+  actorRef: "user:pm_lead_42",
+  input: { task: "Archive duplicate backlog items and align Q4 milestone dates" },
+  idempotencyKey: "msg:2026-12-09:001"
+});
 
-- **Software as a Skill** - Products expose focused tools, context, callbacks, and confirmation semantics. Agents operate the product through that controlled surface; the product keeps business ownership.
-- **Enforced per-run governance** - Every AgentRun receives a compiled `RunPermissionBoundary`. Model calls go through the Model Gateway, tool calls go through the Tool Proxy, and workspace operations go through the Workspace Guard.
-- **Project-first Agent Control Plane** - Clients work with Projects, Sessions, Runs, events, confirmations, artifacts, and evidence over HTTP/SSE. Internal Workspace and worker details stay behind the control-plane boundary.
+for await (const state of waggle.watchRun(run.runId)) {
+  renderProductProposalsAndConfirmations(state); // Product UI renders domain confirmation; Product Backend performs final DB write
+}
+```
 
-Waggle is governance-first, not automation-first. More capability is useful only when its authority, lifecycle, and evidence remain understandable.
+### 2. What Waggle Compiles & Enforces Per Run
 
-### The control boundary
+```json
+{
+  "runId": "run_01J9XKA8G7P4M2",
+  "projectId": "prj_01J9XK2SaaSWorkspace",
+  "RunPermissionBoundary": {
+    "defaultDecision": "deny",
+    "allow": ["product.tasks.list", "workspace.read"],
+    "confirmationRequired": ["product.tasks.propose_delta"],
+    "deny": ["shell.exec", "product.db.raw_query"]
+  },
+  "pendingConfirmation": {
+    "confirmationId": "cnf_01J9XKB29DELTA",
+    "owner": "product_backend",
+    "proposalSummary": "Archive 3 duplicate items & update 4 Q4 milestone dates"
+  }
+}
+```
+
+![Waggle Dev Console inspecting an active governed AgentRun, compiled RunPermissionBoundary, Tool Proxy decisions, SSE run events, and pending product confirmation](./assets/waggle-dev-console.png)
+
+*Above: The built-in HTTP/SSE **Waggle Dev Console** (`/waggle/console`) inspecting live `RunEvents`, compiled `RunPermissionBoundary` rules, `Tool Proxy` decisions, and product-owned confirmation state.*
+
+---
+
+## Where Waggle Sits in the Agent Stack
+
+Giving an agent a model key and raw backend APIs works for a weekend demo—and fails immediately in multi-tenant B2B or enterprise software. Here is how Waggle differs from adjacent infrastructure layers:
+
+| Layer / Category | What It Solves Well | What It Does **Not** Solve | How Waggle Complements or Differs |
+| --- | --- | --- | --- |
+| **Raw MCP Servers** | Standard protocol for exposing tool schemas to agent clients | Does not compile per-run actor/project permission boundaries, pause/resume runs for product-owned business confirmations, or persist governed run evidence | Products can expose tools via Waggle's `Product Provider` protocol while every invocation is gated by `RunPermissionBoundary` + `Tool Proxy` |
+| **LLM / Model Gateways** (e.g., LiteLLM, OpenRouter) | Unified LLM routing, retries, and provider key proxying | Zero awareness of product tool side effects, workspace file boundaries, or business confirmation semantics | Waggle separates `RunModelSurface` (sanitized model access) from `RunProviderSurface` (governed product capabilities) |
+| **Workflow DAG Engines** (e.g., LangGraph, Temporal) | Deterministic state graphs and durable background job orchestration | Forces every user goal into pre-wired developer graphs rather than governed open-ended agent runs over a product capability surface | Waggle governs dynamic agent loops (`AgentPackage` + `AgentRun`) inside explicit per-run boundaries without hardcoding business workflows |
+| **Raw Coding Agent Runtimes** (e.g., PI, OpenCode, Claude Code) | High-capability agent loop, streaming, and local developer ergonomics | Built for direct host operation rather than embedding safely behind a SaaS/enterprise product backend | Waggle hosts runtimes (currently **PI Core**) behind an adapter boundary (`toolProxyOnly: true`), disabling unsafe built-ins |
+
+---
+
+## Why Waggle: The Control Boundary
 
 ```mermaid
 flowchart LR
@@ -58,127 +106,7 @@ flowchart LR
   Evidence --> Client
 ```
 
-The runtime executes the agent loop. Waggle defines and enforces the product-facing governance semantics around that loop.
-
----
-
-## Quick Links
-
-- [Documentation index](docs/README.md)
-- [Build, deploy, and operate](docs/user-guides/build-deploy-operate.md)
-- [Run tasks through CLI or HTTP](docs/user-guides/task-execution.md)
-- [Configure providers, models, and credentials](docs/user-guides/model-configuration.md)
-- [Integrate a product with the Waggle SDK](docs/package/waggle-integration-manual.md)
-- [Control Plane API contract](docs/development/api-contract.md)
-- [Architecture](docs/development/architecture.md)
-- [Current implementation and known gaps](docs/development/current-implementation.md)
-- [Testing strategy](docs/development/testing-strategy.md)
-
-For Chinese operator documentation, start with [PACKAGE-QUICKSTART.zh-CN.md](PACKAGE-QUICKSTART.zh-CN.md) or the Chinese guides under `docs/`.
-
----
-
-## Table of Contents
-
-- [What Waggle Is](#what-waggle-is)
-- [What Waggle Solves](#what-waggle-solves)
-- [Core Concepts](#core-concepts)
-- [Core Features](#core-features)
-- [Two Integration Modes](#two-integration-modes)
-- [How a Run Works](#how-a-run-works)
-- [Get Started](#get-started)
-- [Run Your First Task](#run-your-first-task)
-- [Integrate a Product](#integrate-a-product)
-- [Deployment Profiles](#deployment-profiles)
-- [Current Scope and Roadmap](#current-scope-and-roadmap)
-- [Repository Map](#repository-map)
-- [Development](#development)
-- [Acknowledgements](#acknowledgements)
-
----
-
-## What Waggle Is
-
-Waggle is a **Project-first governed Agent Harness** for software products.
-
-Its first-class public work unit is a `Project`. An `AgentPackage` defines a focused agent capability. An `AgentRun` executes that capability against a Project under a short-lived, explicit `RunPermissionBoundary`.
-
-Waggle sits between product/client surfaces and the agent runtime:
-
-```text
-Product UI / Product Backend / CLI / Desktop
-  -> Waggle HTTP/SSE API
-  -> Project / Session / AgentRun
-  -> RunModelSurface + RunPermissionBoundary
-  -> Runtime adapter
-  -> Model Gateway + Tool Proxy + Workspace Guard
-  -> Events / confirmations / artifacts / evidence
-  -> Product-owned result and final business commit
-```
-
-The stable responsibility split is:
-
-| Layer | Owns |
-| --- | --- |
-| Product | Business data, business rules, user identity, confirmation UX, final writes, end-user experience |
-| Waggle | AgentPackage loading, Project/Session/Run lifecycle, model and provider surfaces, permission compilation, tool/workspace enforcement, events, trace, audit, evidence |
-| Runtime | Agent loop, model/tool call mechanics, streaming mechanics |
-| Protocol and SDK | Versioned contracts and developer-facing integration ergonomics |
-
-Waggle currently uses PI Core as its production execution substrate. Runtime semantics are kept behind an adapter boundary so product governance does not become a PI-specific configuration format.
-
----
-
-## What Waggle Solves
-
-### 1. Product capabilities need a safer shape than raw APIs
-
-Agents should not receive a product database, service credential, or arbitrary API client.
-
-Waggle lets a product expose named tools, bounded context, callbacks, and confirmation descriptions through a Product Provider. The Tool Proxy invokes only the capability resolved for the current run.
-
-### 2. A tool list is not an execution boundary
-
-A tool may exist in a catalog and still be unavailable to a particular Project, actor, AgentPackage, or Run.
-
-Waggle resolves a run-scoped capability surface and compiles a `RunPermissionBoundary`. Catalog presence, provider installation, or model availability never grants execution authority by itself.
-
-### 3. Agent work must outlive one UI request
-
-A desktop window, browser tab, or HTTP request should not become the authority for the run.
-
-Waggle persists canonical Session, Run, event, confirmation, lease, and evidence state in the Control Plane. Clients can replay events and rebuild public task state from stable IDs and cursors.
-
-### 4. High-impact actions need product semantics
-
-Ordinary product users should not see internal questions such as `Allow tool product.todo.propose_delta?`
-
-In Product-integrated Mode, Waggle emits a business effect proposal and confirmation event. The product renders a domain-specific confirmation, performs the deterministic final write, and records the result as evidence.
-
-### 5. Model choice and credentials need their own boundary
-
-An LLM provider is not a Product Provider.
-
-Waggle resolves provider, model, endpoint, settings, and a credential reference into a sanitized `RunModelSurface`. Raw keys are not stored in ordinary run records, prompts, trace, callbacks, or evidence.
-
----
-
-## Core Concepts
-
-| Concept | Meaning |
-| --- | --- |
-| `Project` | Typeless public work unit and governance container. Clients operate on Projects; they do not need internal Workspace IDs. |
-| `AgentPackage` | Smallest versioned and releasable agent capability unit: mission, agents, tool needs, policy, output contract, and evals. |
-| `AgentSession` | Durable conversation/work context within a Project. |
-| `AgentRun` | One governed execution of an AgentPackage in a Project. |
-| `RunModelSurface` | Sanitized, immutable model execution snapshot for one Run. |
-| `RunProviderSurface` | Product capability snapshot dynamically resolved for one Run. |
-| `RunPermissionBoundary` | Final per-run execution boundary compiled from Project, package, actor, model, provider, tool, and global policy inputs. |
-| `Tool Proxy` | Mandatory exit for agent tool calls and their permission, confirmation, idempotency, redaction, trace, and audit checks. |
-| `Workspace Guard` | Enforcement boundary for governed file, patch, artifact, and shell operations. |
-| `Evidence` | Product-safe account of stages, decisions, tool outcomes, artifacts, confirmations, and terminal result. |
-
-Three rules matter most:
+Three architectural rules never bend:
 
 ```text
 Product owns business.
@@ -186,112 +114,71 @@ Waggle owns governance.
 Runtime owns mechanics.
 ```
 
+1. **Software as a Skill**: Products expose named tools, bounded context, callbacks, and confirmation descriptions—never raw DB credentials or unrestricted internal clients.
+2. **Enforced Per-Run Governance**: Catalog presence never implies execution authority. Every `AgentRun` compiles an immutable `RunPermissionBoundary` (`allow` / `deny` / `confirmation_required`).
+3. **Durable Runs Beyond One HTTP Request**: Sessions, Runs, event cursors, leases, confirmations, and evidence persist in the Control Plane so browser tabs or desktop clients can disconnect and replay cleanly.
+4. **Domain-Language Confirmations**: End users approve *"Apply Q4 milestone schedule changes?"* inside your Product UI—not raw internal prompts like `Allow tool product.todo.propose_delta?`.
+
 ---
 
-## Core Features
+## Quick Links
 
-### 1. Project-first run lifecycle
+- [Documentation Index](docs/README.md)
+- [Integrate a Product with `@crewbeelab/waggle-sdk`](docs/package/waggle-integration-manual.md)
+- [Build, Deploy, and Operate](docs/user-guides/build-deploy-operate.md)
+- [Run Tasks via CLI or HTTP/SSE](docs/user-guides/task-execution.md)
+- [Configure Providers, Models, and Credentials](docs/user-guides/model-configuration.md)
+- [Control Plane API Contract](docs/development/api-contract.md) · [Architecture](docs/development/architecture.md) · [Current Implementation & Known Gaps](docs/development/current-implementation.md)
+- Chinese operator quickstart: [README.zh-CN.md](README.zh-CN.md) · [PACKAGE-QUICKSTART.zh-CN.md](PACKAGE-QUICKSTART.zh-CN.md)
 
-- Create or upsert typeless Projects.
-- Create Project Sessions and AgentRuns.
-- Use idempotency keys for product message/run mapping.
-- Execute, cancel, inspect, and converge Runs to one canonical terminal state.
-- Read active-task snapshots and a resumable attention feed across Projects.
+---
 
-### 2. AgentPackage registry and policy
+## Core Concepts
 
-- Register and version AgentPackage manifests.
-- Validate, eval, release, roll back, and deprecate package versions.
-- Select a package-level agent through a stable `agentId`.
-- Keep package policy and runtime adapters separate from product business code.
-
-### 3. Governed tools and workspaces
-
-- Default-deny Permission Guard decisions.
-- Tool Proxy enforcement for every runtime tool call.
-- Workspace Guard-backed file tree, read, search, patch, write, and shell tools.
-- Diff-first file modification and confirmation-aware execution.
-- Stable public tool previews without exposing raw internal payloads.
-
-### 4. Provider and model configuration
-
-- Runtime-derived provider/model catalog.
-- Reusable Model Connections with provider, model, endpoint, scope, and credential references.
-- Run-scoped provider/model overrides and BYOK with `persist=false`.
-- Separate Product Provider and LLM ModelProvider concepts.
-- Secret references and public evidence redaction.
-
-### 5. Observable and reviewable runs
-
-- Ordered HTTP/SSE RunEvent streams with replay cursors.
-- Public conversation and tool lifecycle projections.
-- Confirmations that pause and resume the same Run and ToolCall.
-- Project Artifact Center with bounded, hash-verified preview/download.
-- Typed Governed Run Evidence for ordinary product surfaces.
-- Developer trace, audit, permissions, and explain APIs.
-
-### 6. Product and client integration
-
-- Versioned Control Plane HTTP API and OpenAPI/schema endpoints.
-- Public TypeScript SDK for browser, Node.js, Electron, and product backends.
-- Provider authoring and HTTP Provider Protocol helpers.
-- CLI for project, run, event, confirmation, evidence, and model workflows.
-- SQLite local process and Docker Compose/PostgreSQL deployment profiles.
+| Concept | Meaning |
+| --- | --- |
+| `Project` | Typeless public work unit and governance container (`projectId` / `externalRef`). Clients never need internal Workspace IDs. |
+| `AgentPackage` | Smallest versioned, evaluable, and releasable agent capability unit: mission, agents, tool needs, policy, output contract, and evals. |
+| `AgentSession` | Durable conversation and work context within a `Project`. |
+| `AgentRun` | One governed execution of an `AgentPackage` against a `Project`. |
+| `RunModelSurface` | Sanitized, immutable model execution snapshot for one Run (raw keys never enter prompts, traces, or evidence). |
+| `RunProviderSurface` | Product capability snapshot dynamically resolved for one Run. |
+| `RunPermissionBoundary` | Final per-run execution boundary compiled from Project, package, actor, model, provider, tool, and global safety policies. |
+| `Tool Proxy` | Mandatory exit gate for every runtime tool call: schema validation, permission check, confirmation pause/resume, idempotency, redaction, and audit. |
+| `Workspace Guard` | Enforcement boundary for staged file reads, diff-first patches, artifacts, and governed shell operations. |
+| `Evidence` | Product-safe account of stages, permission decisions, tool outcomes, artifacts, confirmations, and terminal result. |
 
 ---
 
 ## Two Integration Modes
 
-### Direct Mode
-
-Waggle Desktop or CLI is the user-facing workbench.
-
-This mode is appropriate for local projects, governed workspace changes, shell commands, and open-ended tasks. Waggle may ask the user to approve a command, file change, or network action. Approval resumes the same ToolCall; denial records a governed failure without executing it.
-
-### Product-integrated Mode
-
-Waggle runs behind an existing product UI and backend.
-
-The product exposes a small capability surface and keeps domain ownership. Waggle returns messages, progress, proposals, confirmations, artifacts, and evidence. The product renders business language and performs final business writes.
-
-| Concern | Direct Mode | Product-integrated Mode |
+| Concern | Product-Integrated Mode *(Primary)* | Direct Mode *(CLI / Desktop Workbench)* |
 | --- | --- | --- |
-| User-facing surface | Waggle CLI/Desktop | Product UI |
-| Confirmation owner | Waggle client | Product |
-| Typical confirmation | Allow this command or patch? | Apply this business change? |
-| Final write | Governed workspace/tool | Product Backend |
-| Model configuration | Local config, Connection, or run request | Package/profile default or run-scoped request |
-
----
-
-## How a Run Works
-
-1. A client creates or resolves a `Project`.
-2. The client creates an `AgentRun`, optionally inside an existing Session.
-3. Waggle resolves the AgentPackage, agent, model, Product Provider capabilities, Workspace view, and actor context.
-4. Waggle compiles and persists the `RunPermissionBoundary`.
-5. The runtime starts the agent loop through the selected adapter.
-6. Model calls pass through the Model Gateway; tool calls pass through the Tool Proxy; workspace operations pass through the Workspace Guard.
-7. Waggle emits ordered public events and records permission, tool, confirmation, artifact, trace, and audit evidence.
-8. The Run succeeds, fails, is cancelled, expires, or waits for confirmation.
-9. A product may commit a confirmed business effect and attach that outcome to the Run evidence.
-
-The client displays and controls the run. It does not implement a second tool loop or become the run authority.
+| **User-facing surface** | Your existing Product UI | Waggle CLI / Desktop / Dev Console |
+| **Confirmation owner** | Product UI & Product Backend | Waggle client |
+| **Typical confirmation** | *"Apply this business change?"* | *"Allow this workspace patch or command?"* |
+| **Final write owner** | Product Backend (deterministic domain commit) | Governed Workspace / Tool |
 
 ---
 
 ## Get Started
 
-### Requirements
+### Option A: One-Command Docker Compose (PostgreSQL + Control Plane)
 
-- Node.js `>=24`
-- Corepack and pnpm `11.1.2`
-- Docker Desktop or Docker Engine with Compose for the PostgreSQL deployment
-- An LLM provider credential for a real model-backed Run
+Start a server-like local Control Plane + PostgreSQL 16 stack on port `8787`:
 
-### Fast local Control Plane with SQLite
+```bash
+git clone https://github.com/CrewBeeLab/Waggle.git
+cd Waggle
+ZAI_API_KEY="your-optional-llm-key" docker compose up --build -d
 
-From the repository root:
+curl http://127.0.0.1:8787/waggle/v1/health
+# Open http://127.0.0.1:8787/waggle/console in your browser to inspect runs visually
+```
+
+*(For packaged release-channel Compose verification from source, see [`docs/user-guides/build-deploy-operate.md`](docs/user-guides/build-deploy-operate.md).)*
+
+### Option B: Fast Local SQLite Process (Node.js `>=24` + `pnpm 11.1.2`)
 
 ```bash
 corepack enable
@@ -306,7 +193,7 @@ node scripts/start.mjs \
   --port 8787
 ```
 
-Verify it in another terminal:
+Verify health, diagnostics, and protocol compatibility:
 
 ```bash
 curl http://127.0.0.1:8787/waggle/v1/health
@@ -314,58 +201,22 @@ curl http://127.0.0.1:8787/waggle/v1/doctor
 curl http://127.0.0.1:8787/waggle/v1/compatibility
 ```
 
-### Complete local deployment with PostgreSQL
-
-Build a fresh development package, then deploy that exact package:
-
-```bash
-corepack pnpm package:dev
-cd dist/packages/waggle-0.7.0-development
-node scripts/deploy.mjs \
-  --environment development \
-  --target compose \
-  --profile developer-lite \
-  --database postgres \
-  --apply
-```
-
-This is the recommended server-like local path. Building the package first ensures the image contains the current source rather than an older unpacked artifact.
-
-Full instructions: [Build, Deploy, and Operate Waggle](docs/user-guides/build-deploy-operate.md).
-
----
-
-## Run Your First Task
-
-With the Control Plane running, configure a credential reference:
+### Run Your First CLI or HTTP Task
 
 ```bash
 export ZAI_API_KEY="your-key"
 node apps/cli/dist/index.js connect zai \
   --env ZAI_API_KEY \
   --base-url https://open.bigmodel.cn/api/coding/paas/v4
-```
 
-Create or open a Project:
-
-```bash
-node apps/cli/dist/index.js project open . \
-  --template desktop-default \
-  --server http://127.0.0.1:8787
-```
-
-Run a real task:
-
-```bash
-node apps/cli/dist/index.js run \
-  "Inspect this project and summarize its purpose." \
+node apps/cli/dist/index.js project open . --template desktop-default --server http://127.0.0.1:8787
+node apps/cli/dist/index.js run "Inspect this project and summarize its purpose." \
   --package waggle.default-assistant \
   --server http://127.0.0.1:8787 \
-  --trace \
-  --permission
+  --trace --permission
 ```
 
-The same lifecycle is available through direct HTTP:
+Core HTTP/SSE lifecycle endpoints:
 
 ```text
 POST /waggle/v1/projects
@@ -375,141 +226,59 @@ GET  /waggle/v1/runs/:runId/events:stream
 GET  /waggle/v1/runs/:runId/governed-evidence
 ```
 
-See [Task Execution by CLI or HTTP](docs/user-guides/task-execution.md) for complete curl and PowerShell examples.
-
-Never commit a raw provider key. Use environment references, local auth, an external secret manager, a Model Connection, or run-scoped `inline_api_key` with `persist=false`.
-
 ---
 
-## Integrate a Product
+## Deployment Profiles & Honest Maturity Scope
 
-Install the public SDK:
-
-```bash
-pnpm add @crewbeelab/waggle-sdk
-```
-
-Create an interactive client:
-
-```ts
-import { createWaggleInteractiveClient } from "@crewbeelab/waggle-sdk/interactive";
-
-const waggle = createWaggleInteractiveClient({
-  apiBaseUrl: process.env.WAGGLE_URL ?? "http://127.0.0.1:8787",
-  auth: { type: "none" }
-});
-
-const project = await waggle.resolveProject({
-  displayName: "Product workspace",
-  templateId: "product-provider-default"
-});
-
-const run = await waggle.createRun({
-  projectId: project.projectId,
-  agentPackageId: "product.todo-manager",
-  actorRef: "user:123",
-  input: { task: "Organize this week's tasks" },
-  idempotencyKey: "message:123"
-});
-
-for await (const state of waggle.watchRun(run.runId)) {
-  renderProductState(state);
-}
-```
-
-A complete product integration normally adds:
-
-1. A focused AgentPackage.
-2. A Product Provider with named tools, context, callbacks, and confirmation descriptions.
-3. Provider contract tests.
-4. Project mapping and idempotency keys.
-5. Product-owned confirmation and deterministic final writes.
-6. Public event, artifact, and evidence rendering.
-
-Start with the [Waggle Integration Manual](docs/package/waggle-integration-manual.md).
-
----
-
-## Deployment Profiles
-
-| Profile | Runtime | Storage | Intended use |
+| Profile | Runtime | Storage | Intended Use |
 | --- | --- | --- | --- |
-| Desktop Local | Local Node process | SQLite | Fast local development and desktop sidecar use |
-| Advanced Local | Docker Compose | PostgreSQL | Private/local server-like deployment and integration verification |
-| Server Single Node | Docker Compose | PostgreSQL | Dedicated VM/server deployment |
+| **Desktop Local** | Local Node.js process | SQLite | Fast local development and desktop sidecar embedding |
+| **Advanced Local** | Docker Compose | PostgreSQL 16 | Private/local server-like integration verification |
+| **Server Single Node** | Docker Compose | PostgreSQL 16 | Dedicated VM / single-node private deployment |
 
-The Control Plane listens on port `8787` by default. PostgreSQL uses `5432` by default in Compose deployments.
+### Current Scope vs. Active Maturity Roadmap
 
-Kubernetes, multi-node high availability, and a hosted Waggle cloud service are not current default deployment claims.
-
----
-
-## Current Scope and Roadmap
-
-Waggle currently delivers the Project-first governed run baseline: real PI-backed runs, model and provider selection, governed tools/workspaces, confirmations, HTTP/SSE observation, SQLite/PostgreSQL persistence, artifacts, evidence, CLI/SDK integration, package validation, and single-node deployment.
-
-The following remain active maturity work, not finished product claims:
-
-- Full model-context reconstruction and continuation after a Control Plane process crash.
-- Production multi-worker scheduling, authenticated remote runners, and high availability.
-- Complete callback/outbox delivery guarantees across failures and deployments.
-- Stronger secret-store integrations, model quota/cost accounting, and provider health policy.
-- Container/process sandbox lifecycle beyond the current governed workspace boundary.
-- Broader runtime adapter support beyond PI Core and the mock/debug paths.
-- Kubernetes/Helm deployment and enterprise multi-tenant administration.
-
-Longer-term direction includes durable long-running agent control, parent/child run orchestration with equal-or-narrower boundaries, richer memory/context governance, a broader AgentPackage ecosystem, and additional runtime adapters.
-
-The current executable truth is maintained in [Current Implementation](docs/development/current-implementation.md).
+- **Delivered today:** Project-first governed run lifecycle, PI-backed agent execution, model & Product Provider surfaces, default-deny `RunPermissionBoundary` + `Tool Proxy` + `Workspace Guard`, product confirmations, HTTP/SSE cursor replay, SQLite & PostgreSQL persistence, artifacts, governed evidence, CLI, Dev Console, and `@crewbeelab/waggle-sdk`.
+- **Active roadmap (not claimed as finished today):** post-crash in-flight model context continuation, multi-worker distributed scheduling & HA, outbox callback delivery guarantees across network partitions, container-level sandboxes beyond workspace guards, additional runtime adapters beyond PI Core, and Kubernetes/Helm multi-tenant control. See [Current Implementation](docs/development/current-implementation.md).
 
 ---
 
-## Repository Map
+## Repository Map & Verification
 
 ```text
 apps/
   cli/                  HTTP-first CLI and local sidecar workflows
-  control-plane/        Fastify Control Plane API
-  dev-console/          Developer inspection surface
-  runner/               Runner/worker execution boundary
+  control-plane/        Fastify Control Plane HTTP/SSE API & OpenAPI surface
+  dev-console/          Zero-core-import HTTP/SSE Developer Inspection Console
+  runner/               Isolated runner/worker execution boundary
 packages/
-  protocol/             Canonical public contracts and schemas
-  core/                 Governance, lifecycle, storage, tools, evidence
-  runtime-pi/           PI runtime adapter and model catalog bridge
-config/                 Product-agnostic policy and registry samples
-docs/
-  user-guides/          Build, deployment, task, and model guides
-  package/              Packaged operator and product integration docs
-  development/          Architecture, contracts, implementation, testing
-examples/               AgentPackage and Product Provider examples
-scripts/                Build, package, deploy, diagnostics, acceptance
-test/                   Unit, contract, integration, and runloop tests
+  protocol/             Canonical public TypeScript contracts, Zod & JSON Schemas
+  core/                 Governance, lifecycle, storage, Tool Proxy, Workspace Guard, evidence
+  runtime-pi/           PI runtime adapter (toolProxyOnly: true) & model catalog bridge
+config/                 Product-agnostic policy, sandbox, and tool registry samples
+examples/               Sample AgentPackage, Product Provider template, and callback mocks
+docs/                   Operator, SDK integration, API contract, and architecture manuals
 ```
 
-Product-specific business code and AgentPackages belong in product repositories. Waggle core stays product-agnostic.
-
----
-
-## Development
-
-Common checks:
+Run the full repository verification gate:
 
 ```bash
-corepack pnpm diagnostics
-corepack pnpm test
-corepack pnpm typecheck
-corepack pnpm build
 corepack pnpm check
 ```
 
-`corepack pnpm check` is the full repository gate. Public protocol changes must also pass SDK contract-drift verification.
-
-The CI baseline covers TypeScript build, diagnostics, tests, a complex tool Run E2E, typecheck, package build, contract tests, SQLite/PostgreSQL deployment smoke, and optional live model smoke when a provider key is available.
-
 ---
 
-## Acknowledgements
+## CrewBeeLab Ecosystem & Engineering Deep Dives
 
-Waggle is built with appreciation for PI and the broader open-source agent ecosystem.
+- **[CrewBeeLab Website (`crewbee.art`)](https://www.crewbee.art)** — CrewBeeLab product ecosystem overview.
+- **[CrewBeeLab/CrewBee](https://github.com/CrewBeeLab/CrewBee)** — Reusable AI Agent Team asset layer (roles, workflows, rules, independent review, and completion criteria for OpenCode and multi-harness previews).
+- **[CrewBeeLab/waggle-sdk](https://github.com/CrewBeeLab/waggle-sdk)** — Public TypeScript client SDK ([`@crewbeelab/waggle-sdk` on npm](https://www.npmjs.com/package/@crewbeelab/waggle-sdk)).
+- **Agent Harness Engineering Case Studies on `pystone.net`**:
+  - [How to Evaluate an Agent Harness (Part 1): A Controlled Debugging Case Study on Context Overflow](https://www.pystone.net/en/notes/agent-harness-context-overflow-case-study/) ([中文版](https://www.pystone.net/notes/agent-harness-context-overflow-case-study/))
+  - [How to Evaluate an Agent Harness (Part 2): Premise Verification, Uncertainty, and Human Judgment](https://www.pystone.net/en/notes/agent-harness-context-overflow-retrospective/) ([中文版](https://www.pystone.net/notes/agent-harness-context-overflow-retrospective/))
 
-PI Core is Waggle's current production execution substrate. Waggle works from a different layer: it owns the Project, Run, permission, tool, workspace, event, confirmation, and evidence semantics that let software products use an agent runtime without surrendering product control.
+## Governance, Acknowledgements & License
+
+- Built with appreciation for PI Core (used behind Waggle's runtime adapter boundary) and the open-source agent ecosystem.
+- Governance & contributions: [CONTRIBUTING.md](CONTRIBUTING.md) · [GOVERNANCE.md](GOVERNANCE.md) · [TRADEMARKS.md](TRADEMARKS.md).
+- Source code is licensed under the [Apache License 2.0](LICENSE).
